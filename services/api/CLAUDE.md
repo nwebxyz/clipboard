@@ -60,18 +60,18 @@ yarn workspace @clipboard/api test
 
 ## Env vars (planned)
 
-| Var                                                                                 | Default                           | Notes                                      |
-| ----------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------ |
-| `PORT`                                                                              | `8080`                            |                                            |
-| `CORS_ORIGINS`                                                                      | `http://localhost:5173`           | Comma-separated web origins                |
-| `REDIS_URL`                                                                         | `redis://redis:6379`              |                                            |
-| `MONGODB_URI`                                                                       | `mongodb://mongo:27017/clipboard` |                                            |
-| `STORAGE_DRIVER`                                                                    | `disk`                            | `s3` or `disk`                             |
-| `STORAGE_DISK_PATH`                                                                 | `/data/blobs`                     | When `disk`                                |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | —                                 | When `s3`                                  |
-| `AUTH_PROVIDER`                                                                     | `none`                            | `firebase` or `none`                       |
-| `FIREBASE_PROJECT_ID`                                                               | —                                 | Needed when `firebase`                     |
-| `TRUSTED_IP_HEADER`                                                                 | —                                 | e.g. `CF-Connecting-IP`, `X-Forwarded-For` |
-| `DEFAULT_TIER`                                                                      | `free`                            | Tier for new users                         |
+| Var                                                                                 | Default                               | Notes                                      |
+| ----------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------ |
+| `PORT`                                                                              | `8080`                                |                                            |
+| `CORS_ORIGINS`                                                                      | `http://localhost:5173`               | Comma-separated web origins                |
+| `REDIS_URL`                                                                         | `redis://localhost:6379`              |                                            |
+| `MONGODB_URI`                                                                       | `mongodb://localhost:27017/clipboard` |                                            |
+| `STORAGE_DRIVER`                                                                    | `disk`                                | `s3` or `disk`                             |
+| `STORAGE_DISK_PATH`                                                                 | `./data/blobs`                        | When `disk`                                |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | —                                     | When `s3`                                  |
+| `AUTH_PROVIDER`                                                                     | `none`                                | `firebase` or `none`                       |
+| `FIREBASE_PROJECT_ID`                                                               | —                                     | Needed when `firebase`                     |
+| `TRUSTED_IP_HEADER`                                                                 | —                                     | e.g. `CF-Connecting-IP`, `X-Forwarded-For` |
+| `DEFAULT_TIER`                                                                      | `free`                                | Tier for new users                         |
 
 Tier limits and lifetimes are listed in [`docs/configuration.md`](../../docs/configuration.md).

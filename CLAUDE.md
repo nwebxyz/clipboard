@@ -1,0 +1,65 @@
+# clipboard.now
+
+TypeScript monorepo for clipboard.now: end-to-end encrypted sending of files, text, secrets and clipboards
+between devices, locally or remotely. It will be **open source** (private for now), so everything committed
+here must be fit for the public.
+
+## Layout
+
+Every component has its own `CLAUDE.md`. Read the one for the component you're changing.
+
+| Path                 | Package                | CLAUDE.md                                                    |
+| -------------------- | ---------------------- | ------------------------------------------------------------ |
+| `apps/web`           | `@clipboard/web`       | [apps/web/CLAUDE.md](apps/web/CLAUDE.md)                     |
+| `apps/mobile`        | `@clipboard/mobile`    | [apps/mobile/CLAUDE.md](apps/mobile/CLAUDE.md)               |
+| `services/api`       | `@clipboard/api`       | [services/api/CLAUDE.md](services/api/CLAUDE.md)             |
+| `packages/proto`     | `@clipboard/proto`     | [packages/proto/CLAUDE.md](packages/proto/CLAUDE.md)         |
+| `packages/proto-gen` | `@clipboard/proto-gen` | [packages/proto-gen/CLAUDE.md](packages/proto-gen/CLAUDE.md) |
+| `packages/protocol`  | `@clipboard/protocol`  | [packages/protocol/CLAUDE.md](packages/protocol/CLAUDE.md)   |
+| `packages/crypto`    | `@clipboard/crypto`    | [packages/crypto/CLAUDE.md](packages/crypto/CLAUDE.md)       |
+| `packages/config`    | `@clipboard/config`    | [packages/config/CLAUDE.md](packages/config/CLAUDE.md)       |
+| `.ci`                | —                      | [.ci/CLAUDE.md](.ci/CLAUDE.md)                               |
+
+Project docs live in [`docs/`](docs). `docs/superpowers/` is local-only planning material: it's gitignored and
+must never be committed.
+
+## Commands
+
+Yarn 4 workspaces + Turborepo. Yarn is stored in `.yarn/releases`, so any `yarn` binary works.
+
+```sh
+yarn install
+yarn codegen         # buf generate → packages/proto-gen/src/gen (Turbo also runs it before build/typecheck/test)
+yarn build
+yarn typecheck
+yarn test
+yarn lint            # ESLint, whole repo
+yarn format          # Prettier, whole repo (yarn format:check in CI)
+.ci/scripts/check.sh # everything CI runs, locally
+```
+
+## Stack
+
+- Node **26+**, TypeScript (strict, `tsconfig.base.json`), ESM.
+- Web: React + Vite. Mobile: React Native + Expo. Backend: ConnectRPC (`@connectrpc/connect-node`).
+- Contracts: Protobuf 3 + buf + `protoc-gen-es` v2. Redis, MongoDB, S3-compatible object storage.
+- Login: Firebase (optional, `AUTH_PROVIDER=firebase|none`). With login off, the app is anonymous-only.
+
+## Rules for every change
+
+1. **End-to-end encryption is the product.** Plaintext content and keys never reach the server, logs or
+   storage. Local transfers never fall back to sending data through the cloud.
+2. **Contracts first.** Every RPC, every MongoDB document and every Redis value is a Protobuf message in
+   `packages/proto`. Follow [its rules](packages/proto/CLAUDE.md). Never hand-edit generated code.
+3. **Config, not constants.** Sizes, lifetimes and TTLs come from `@clipboard/config`, never literals.
+4. **Self-hostable.** Nothing may require Firebase, a specific cloud or Cloudflare to run. Every external
+   dependency sits behind an interface with a self-hostable option.
+5. **Nothing internal.** No secrets, internal hostnames, internal infrastructure code or internal service names.
+   Hosted deployment config lives outside this repo. `.ci/scripts/leak-check.sh` enforces this in CI; don't
+   write the patterns it checks for anywhere else.
+6. **Every new app, service or package ships a `CLAUDE.md`** (purpose, owns, must not, may depend on,
+   commands, env vars, conventions) and a short README, and gets a row in the table above.
+7. Workspace packages use the `@clipboard/*` scope and stay `"private": true`.
+8. UI text uses sentence case. The home page groups are "My devices" and "On this network".
+9. New env vars go in `.env.sample` and [`docs/configuration.md`](docs/configuration.md) in the same change.
+10. No `LICENSE` file yet. The license will be chosen when the repo opens; don't add one.
