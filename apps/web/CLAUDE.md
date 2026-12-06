@@ -51,8 +51,9 @@ One simple page. No plans, no payments.
 
 - Send plaintext content or keys to the API. Everything goes through `@clipboard/crypto` first.
 - Talk to anything but `services/api` (plus Firebase Auth when login is on, and STUN for WebRTC).
-- Hard-code limits. Read them from `GetServerInfo` once it carries them (planned fields), never from literals.
-- Show login UI when `GetServerInfo` returns `auth_enabled = false`.
+- Hard-code limits. The API enforces them and returns a clear error, which the app shows.
+- Fetch its configuration from the API. Configuration comes only from `VITE_*` env vars at build time.
+- Show login UI unless `VITE_AUTH_PROVIDER=firebase` and all `VITE_FIREBASE_*` values are set.
 
 ## May depend on
 
@@ -69,13 +70,14 @@ yarn workspace @clipboard/web test
 
 ## Env vars (planned)
 
-| Var                         | Notes                                                         |
-| --------------------------- | ------------------------------------------------------------- |
-| `VITE_API_URL`              | Base URL of `services/api`                                    |
-| `VITE_FIREBASE_API_KEY`     | Optional. Login only works when all `VITE_FIREBASE_*` are set |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Optional                                                      |
-| `VITE_FIREBASE_PROJECT_ID`  | Optional                                                      |
-| `VITE_FIREBASE_APP_ID`      | Optional                                                      |
+| Var                         | Notes                                                           |
+| --------------------------- | --------------------------------------------------------------- |
+| `VITE_API_URL`              | Base URL of `services/api`                                      |
+| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER` |
+| `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                       |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Optional                                                        |
+| `VITE_FIREBASE_PROJECT_ID`  | Optional                                                        |
+| `VITE_FIREBASE_APP_ID`      | Optional                                                        |
 
 ## Conventions
 

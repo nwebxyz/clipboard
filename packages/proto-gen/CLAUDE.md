@@ -8,7 +8,7 @@ TypeScript messages and service descriptors generated from [`@clipboard/proto`](
 ## Owns
 
 - `src/gen/**` — generated, **gitignored**, never hand-edited.
-- `src/index.ts` — the public entry point. It re-exports each generated `*_pb.js` module.
+- `src/index.ts` — the public entry point. It re-exports each generated `*_pb.js` module (none yet).
 
 ## Must not
 
@@ -26,5 +26,5 @@ yarn workspace @clipboard/proto-gen typecheck
 
 - When you add a `.proto` file, add a matching `export * from './gen/clipboard/<domain>/v1/<file>_pb.js';`
   to `src/index.ts`.
-- Import from the package root: `import { ServerInfoSchema } from '@clipboard/proto-gen';`.
+- Import from the package root, e.g. `import { DeviceSchema } from '@clipboard/proto-gen';`.
 - Runtime dependency: `@bufbuild/protobuf` v2 (`create`, `toBinary`, `fromBinary`, `toJson`, …).

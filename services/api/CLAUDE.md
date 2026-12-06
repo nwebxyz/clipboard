@@ -11,8 +11,6 @@ target) only when there's a concrete reason, such as scaling signaling on its ow
 
 ## Responsibilities
 
-- **Server info**: `ServerService.GetServerInfo` (login on/off today; public tier limits are planned fields, added with
-  `packages/config`).
 - **Auth**: verify the caller's token through an `AuthVerifier` interface. Implementations: `firebase`
   (Firebase Admin token verification) and `none` (everyone is anonymous). Selected by `AUTH_PROVIDER`.
 - **Devices**: register and remove devices, store device info and public keys, list "My devices".
@@ -37,7 +35,8 @@ Every MongoDB document and Redis value is a Protobuf message from `@clipboard/pr
 - Ever receive plaintext content or keys. It stores and relays ciphertext only.
 - Keep state in memory between requests. It runs as several stateless instances (e.g. on Cloud Run), and shared
   state goes in Redis.
-- Hard-code limits or lifetimes. Read them from `@clipboard/config`.
+- Hard-code limits or lifetimes. Read them from `@clipboard/config`. The API is the one place limits are
+  enforced; oversize or expired requests get a clear error the clients can show.
 - Trust the client for its IP. Read it from the configured `TRUSTED_IP_HEADER`, and only when running behind a
   proxy that sets it.
 

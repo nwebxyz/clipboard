@@ -54,15 +54,16 @@ Sizes are a number of bytes or a value with a unit (`10MB`, `100MB`, `1TB`), or 
 
 ## Web app (`apps/web`, build time)
 
-| Variable                    | Default                 | Description                                                                                          |
-| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
-| `VITE_API_URL`              | `http://localhost:8080` | API base URL                                                                                         |
-| `VITE_FIREBASE_API_KEY`     | —                       | Optional. Login UI appears only when all `VITE_FIREBASE_*` are set and the API reports login enabled |
-| `VITE_FIREBASE_AUTH_DOMAIN` | —                       |                                                                                                      |
-| `VITE_FIREBASE_PROJECT_ID`  | —                       |                                                                                                      |
-| `VITE_FIREBASE_APP_ID`      | —                       |                                                                                                      |
+| Variable                    | Default                 | Description                                                                                    |
+| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`              | `http://localhost:8080` | API base URL                                                                                   |
+| `VITE_AUTH_PROVIDER`        | `none`                  | `firebase` or `none`. Shows or hides login in the web app. Keep it the same as `AUTH_PROVIDER` |
+| `VITE_FIREBASE_API_KEY`     | —                       | Needed when `VITE_AUTH_PROVIDER=firebase` (as are the three below)                             |
+| `VITE_FIREBASE_AUTH_DOMAIN` | —                       |                                                                                                |
+| `VITE_FIREBASE_PROJECT_ID`  | —                       |                                                                                                |
+| `VITE_FIREBASE_APP_ID`      | —                       |                                                                                                |
 
 ## Running without login
 
-Leave `AUTH_PROVIDER=none` (the default). The app then supports local and code/QR transfers only. There's no
+Leave `AUTH_PROVIDER=none` and `VITE_AUTH_PROVIDER=none` (the defaults). The app then supports local and code/QR transfers only. There's no
 "My devices" and no cloud drop, and the login button is hidden.

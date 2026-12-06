@@ -19,5 +19,4 @@ if [ -z "$ref" ]; then
 fi
 
 echo "proto-breaking: comparing against ${ref}"
-cd packages/proto
-yarn buf breaking --against "../../.git#branch=${ref},subdir=packages/proto"
+packages/proto/scripts/buf.sh breaking --against "../../.git#branch=${ref},subdir=packages/proto"

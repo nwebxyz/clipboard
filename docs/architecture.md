@@ -31,7 +31,7 @@ flowchart LR
 | -------------- | ----------------------------------------------------------------------------------------- |
 | `apps/web`     | React SPA. Hosted on Cloudflare Pages, or served from the `web` Docker image.             |
 | `apps/mobile`  | iOS and Android app (React Native + Expo). Adds mDNS LAN discovery and real device names. |
-| `services/api` | The one backend: server info, auth, devices, presence, pairing, signaling, transfers.     |
+| `services/api` | The one backend: auth, devices, presence, pairing, signaling, transfers.                  |
 | Redis          | Presence (TTL), pairing codes (TTL), approvals, signaling pub/sub, rate limits.           |
 | MongoDB        | Users (with `tier`), devices, transfer item metadata.                                     |
 | Object storage | Encrypted blobs for remote transfers and cloud drop. S3-compatible, or local disk.        |

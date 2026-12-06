@@ -57,7 +57,8 @@ Configure a bucket lifecycle rule too, as a safety net.
 ## Login
 
 Login is off by default (`AUTH_PROVIDER=none`), giving an anonymous-only instance. To turn it on, create a
-Firebase project and set `AUTH_PROVIDER=firebase`, `FIREBASE_PROJECT_ID` and the `VITE_FIREBASE_*` variables.
+Firebase project and set `AUTH_PROVIDER=firebase` and `FIREBASE_PROJECT_ID` for the API, and
+`VITE_AUTH_PROVIDER=firebase` plus the `VITE_FIREBASE_*` variables when building the web app.
 
 ## Behind a proxy
 

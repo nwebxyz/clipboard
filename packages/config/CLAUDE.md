@@ -5,8 +5,8 @@
 ## Purpose
 
 One typed place for every configurable value in clipboard.now: tier limits, file lifetimes, pairing TTLs and
-feature flags like login on/off. Services read it from environment variables; clients get the public parts from
-`ServerService.GetServerInfo`.
+feature flags like login on/off. Everything comes from environment variables: the API reads its own, and the
+web app gets its public settings from `VITE_*` variables at build time (there's no config endpoint).
 
 **Rule:** feature code reads limits only from here. A size, lifetime or TTL written as a literal anywhere else
 is a bug.
@@ -43,6 +43,8 @@ Local transfers are never limited: their data never touches the server.
 - `AUTH_PROVIDER=firebase | none` (default `none`).
 - `firebase` needs `FIREBASE_PROJECT_ID` (server) and the `VITE_FIREBASE_*` values (web). If they're missing,
   the server logs a warning and runs as `none`.
+- The web app has its own flag, `VITE_AUTH_PROVIDER=firebase | none`, set at build time. Set it to the same
+  value as the API's `AUTH_PROVIDER`.
 - With `none`: anonymous-only mode — no "My devices", no cloud drop; local and code/QR transfers only.
 
 ## Must not

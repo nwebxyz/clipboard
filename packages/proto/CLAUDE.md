@@ -21,15 +21,18 @@ yarn codegen                               # from repo root: regenerate packages
 packages/proto/
   buf.yaml               lint + breaking config (every lint exception is explained there)
   buf.gen.yaml           codegen: protoc-gen-es (v2), target=ts → ../proto-gen/src/gen
+  scripts/buf.sh         runs buf, or skips while there are no .proto files
   clipboard/
     <domain>/v1/*.proto  package clipboard.<domain>.v1
 ```
+
+There are no contracts yet. Until the first `.proto` file exists, `lint`, `codegen` and `breaking` skip with a
+message (`scripts/buf.sh`).
 
 Planned domains (create them when their feature is built, not before):
 
 | Domain      | Owns                                                                     |
 | ----------- | ------------------------------------------------------------------------ |
-| `server`    | Server capabilities / public config (`GetServerInfo`) — exists           |
 | `account`   | Logged-in user, tier                                                     |
 | `device`    | Registered devices, device info (type, OS, public IP, name)              |
 | `pairing`   | 6-character codes, QR payloads, sender approval                          |

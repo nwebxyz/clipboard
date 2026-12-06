@@ -44,7 +44,9 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
 - Node **26+**, TypeScript (strict, `tsconfig.base.json`), ESM.
 - Web: React + Vite. Mobile: React Native + Expo. Backend: ConnectRPC (`@connectrpc/connect-node`).
 - Contracts: Protobuf 3 + buf + `protoc-gen-es` v2. Redis, MongoDB, S3-compatible object storage.
-- Login: Firebase (optional, `AUTH_PROVIDER=firebase|none`). With login off, the app is anonymous-only.
+- Login: Firebase (optional): `AUTH_PROVIDER=firebase|none` for the API, `VITE_AUTH_PROVIDER` for the web app.
+  With login off, the app is anonymous-only. The web app reads all its configuration from `VITE_*` env vars;
+  there is no config endpoint.
 
 ## Rules for every change
 

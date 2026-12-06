@@ -4,9 +4,9 @@
   "private": true,
   "description": "Protobuf contracts (source of truth) for clipboard.now",
   "scripts": {
-    "lint": "buf lint",
+    "lint": "scripts/buf.sh lint",
     "breaking": "../../.ci/scripts/proto-breaking.sh",
-    "codegen": "buf generate"
+    "codegen": "scripts/buf.sh generate"
   },
   "devDependencies": {
     "@bufbuild/buf": "^1.76.0",
