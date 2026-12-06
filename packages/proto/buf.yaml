@@ -1,0 +1,25 @@
+# Lint configuration for clipboard.now contracts.
+# Every exception below mirrors a rule in packages/proto/CLAUDE.md.
+version: v2
+
+modules:
+  - path: .
+
+lint:
+  use:
+    - STANDARD
+  except:
+    # CLAUDE.md "RPC naming": list RPCs use `<Items>Request`/`<Items>Response`
+    # and single-item RPCs return the entity message itself, not
+    # `Get<X>Response`. buf's standard names contradict that.
+    - RPC_REQUEST_RESPONSE_UNIQUE
+    - RPC_REQUEST_STANDARD_NAME
+    - RPC_RESPONSE_STANDARD_NAME
+    # CLAUDE.md "Enums": the zero value is `<ENUM>_UNKNOWN` when it means
+    # unknown, or a real meaningful member — never `_UNSPECIFIED`.
+    - ENUM_ZERO_VALUE_SUFFIX
+  disallow_comment_ignores: true
+
+breaking:
+  use:
+    - FILE

@@ -180,6 +180,143 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@bufbuild/buf-darwin-arm64@npm:1.76.0":
+  version: 1.76.0
+  resolution: "@bufbuild/buf-darwin-arm64@npm:1.76.0"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@bufbuild/buf-darwin-x64@npm:1.76.0":
+  version: 1.76.0
+  resolution: "@bufbuild/buf-darwin-x64@npm:1.76.0"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@bufbuild/buf-linux-aarch64@npm:1.76.0":
+  version: 1.76.0
+  resolution: "@bufbuild/buf-linux-aarch64@npm:1.76.0"
+  conditions: os=linux & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@bufbuild/buf-linux-armv7@npm:1.76.0":
+  version: 1.76.0
+  resolution: "@bufbuild/buf-linux-armv7@npm:1.76.0"
+  conditions: os=linux & cpu=arm
+  languageName: node
+  linkType: hard
+
+"@bufbuild/buf-linux-x64@npm:1.76.0":
+  version: 1.76.0
+  resolution: "@bufbuild/buf-linux-x64@npm:1.76.0"
+  conditions: os=linux & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@bufbuild/buf-win32-arm64@npm:1.76.0":
+  version: 1.76.0
+  resolution: "@bufbuild/buf-win32-arm64@npm:1.76.0"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@bufbuild/buf-win32-x64@npm:1.76.0":
+  version: 1.76.0
+  resolution: "@bufbuild/buf-win32-x64@npm:1.76.0"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@bufbuild/buf@npm:^1.76.0":
+  version: 1.76.0
+  resolution: "@bufbuild/buf@npm:1.76.0"
+  dependencies:
+    "@bufbuild/buf-darwin-arm64": "npm:1.76.0"
+    "@bufbuild/buf-darwin-x64": "npm:1.76.0"
+    "@bufbuild/buf-linux-aarch64": "npm:1.76.0"
+    "@bufbuild/buf-linux-armv7": "npm:1.76.0"
+    "@bufbuild/buf-linux-x64": "npm:1.76.0"
+    "@bufbuild/buf-win32-arm64": "npm:1.76.0"
+    "@bufbuild/buf-win32-x64": "npm:1.76.0"
+  dependenciesMeta:
+    "@bufbuild/buf-darwin-arm64":
+      optional: true
+    "@bufbuild/buf-darwin-x64":
+      optional: true
+    "@bufbuild/buf-linux-aarch64":
+      optional: true
+    "@bufbuild/buf-linux-armv7":
+      optional: true
+    "@bufbuild/buf-linux-x64":
+      optional: true
+    "@bufbuild/buf-win32-arm64":
+      optional: true
+    "@bufbuild/buf-win32-x64":
+      optional: true
+  bin:
+    buf: bin/buf
+    protoc-gen-buf-breaking: bin/protoc-gen-buf-breaking
+    protoc-gen-buf-lint: bin/protoc-gen-buf-lint
+  checksum: 10c0/a83c9865459efad54be674f50530c173579d04caa2384338921aacf44e9df1d9c5b2b7df3a3a4e1ba5d9f006f348c2f74ac39383269a1b8c1673ddc051c3b2b7
+  languageName: node
+  linkType: hard
+
+"@bufbuild/protobuf@npm:2.17.0, @bufbuild/protobuf@npm:^2.17.0":
+  version: 2.17.0
+  resolution: "@bufbuild/protobuf@npm:2.17.0"
+  checksum: 10c0/29140e179408e9ed8601843f6c423658bd130e5cc2e4da470b7a305e4500054872f6f5f62884dc8a1652e85beed19bd5ba6d9482c323e773db84a6c26c183957
+  languageName: node
+  linkType: hard
+
+"@bufbuild/protoc-gen-es@npm:^2.17.0":
+  version: 2.17.0
+  resolution: "@bufbuild/protoc-gen-es@npm:2.17.0"
+  dependencies:
+    "@bufbuild/protobuf": "npm:2.17.0"
+    "@bufbuild/protoplugin": "npm:2.17.0"
+  peerDependencies:
+    "@bufbuild/protobuf": 2.17.0
+  peerDependenciesMeta:
+    "@bufbuild/protobuf":
+      optional: true
+  bin:
+    protoc-gen-es: bin/protoc-gen-es
+  checksum: 10c0/1ed1a81b7282d5da2b79c75daed6a2a61852125ae09b828ca68f2900d6dedef8d24c06b42e8550a1398d84f13fd37e600dcbc78d7134b96e194895614fc41e37
+  languageName: node
+  linkType: hard
+
+"@bufbuild/protoplugin@npm:2.17.0":
+  version: 2.17.0
+  resolution: "@bufbuild/protoplugin@npm:2.17.0"
+  dependencies:
+    "@bufbuild/protobuf": "npm:2.17.0"
+    "@typescript/vfs": "npm:^1.6.2"
+    typescript: "npm:5.4.5"
+  checksum: 10c0/b21f05f42afbe2fe6f3ad1a5b91707d4b10506901541102c1a7e17ea5a940bcfda8398a0984553cd5fc11e6eefebfbc30ee3e51280e672457bfc603f80be84e3
+  languageName: node
+  linkType: hard
+
+"@clipboard/proto-gen@workspace:packages/proto-gen":
+  version: 0.0.0-use.local
+  resolution: "@clipboard/proto-gen@workspace:packages/proto-gen"
+  dependencies:
+    "@bufbuild/protobuf": "npm:^2.17.0"
+    "@clipboard/proto": "workspace:*"
+    typescript: "npm:~6.0.0"
+  languageName: unknown
+  linkType: soft
+
+"@clipboard/proto@workspace:*, @clipboard/proto@workspace:packages/proto":
+  version: 0.0.0-use.local
+  resolution: "@clipboard/proto@workspace:packages/proto"
+  dependencies:
+    "@bufbuild/buf": "npm:^1.76.0"
+    "@bufbuild/protoc-gen-es": "npm:^2.17.0"
+  languageName: unknown
+  linkType: soft
+
 "@dual-bundle/import-meta-resolve@npm:^4.2.1":
   version: 4.2.1
   resolution: "@dual-bundle/import-meta-resolve@npm:4.2.1"
@@ -580,6 +717,17 @@ __metadata:
     "@typescript-eslint/types": "npm:8.74.0"
     eslint-visitor-keys: "npm:^5.0.0"
   checksum: 10c0/8003ed9ff1e00d5a6e44f9c2112b5b210e85e6580f611e8427124587ee85b7c71d66eebc8c52b8b5ad29d02be4e7db9ea5b47fc1f858d463cea1afb369f38999
+  languageName: node
+  linkType: hard
+
+"@typescript/vfs@npm:^1.6.2":
+  version: 1.6.6
+  resolution: "@typescript/vfs@npm:1.6.6"
+  dependencies:
+    debug: "npm:^4.4.3"
+  peerDependencies:
+    typescript: "*"
+  checksum: 10c0/e51b7024efa4bcc3a3ed88592292081bee17e104e04e480c8af818f4e5389190883b819a5858cb31adaad0e1a6d7f6eab2adc43e4bf66670c4e46cc67c298efe
   languageName: node
   linkType: hard
 
@@ -2957,6 +3105,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"typescript@npm:5.4.5":
+  version: 5.4.5
+  resolution: "typescript@npm:5.4.5"
+  bin:
+    tsc: bin/tsc
+    tsserver: bin/tsserver
+  checksum: 10c0/2954022ada340fd3d6a9e2b8e534f65d57c92d5f3989a263754a78aba549f7e6529acc1921913560a4b816c46dce7df4a4d29f9f11a3dc0d4213bb76d043251e
+  languageName: node
+  linkType: hard
+
 "typescript@npm:~6.0.0":
   version: 6.0.3
   resolution: "typescript@npm:6.0.3"
@@ -2964,6 +3122,16 @@ __metadata:
     tsc: bin/tsc
     tsserver: bin/tsserver
   checksum: 10c0/4a25ff5045b984370f48f196b3a0120779b1b343d40b9a68d114ea5e5fff099809b2bb777576991a63a5cd59cf7bffd96ff6fe10afcefbcb8bd6fb96ad4b6606
+  languageName: node
+  linkType: hard
+
+"typescript@patch:typescript@npm%3A5.4.5#optional!builtin<compat/typescript>":
+  version: 5.4.5
+  resolution: "typescript@patch:typescript@npm%3A5.4.5#optional!builtin<compat/typescript>::version=5.4.5&hash=5adc0c"
+  bin:
+    tsc: bin/tsc
+    tsserver: bin/tsserver
+  checksum: 10c0/db2ad2a16ca829f50427eeb1da155e7a45e598eec7b086d8b4e8ba44e5a235f758e606d681c66992230d3fc3b8995865e5fd0b22a2c95486d0b3200f83072ec9
   languageName: node
   linkType: hard
 

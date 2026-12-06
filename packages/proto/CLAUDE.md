@@ -1,0 +1,150 @@
+# @clipboard/proto — contracts
+
+The **source of truth for every API and every stored data shape** in clipboard.now. All communication between
+clients (web, mobile) and services uses ConnectRPC with the messages defined here, and every database document
+(MongoDB) and cached value (Redis) is a Protobuf message defined here too.
+
+TypeScript code is generated into [`@clipboard/proto-gen`](../proto-gen/CLAUDE.md). Never hand-edit generated
+code; change the `.proto` and regenerate.
+
+## Commands
+
+```sh
+yarn workspace @clipboard/proto lint       # buf lint (runs in CI)
+yarn workspace @clipboard/proto breaking   # buf breaking against main (runs in CI)
+yarn codegen                               # from repo root: regenerate packages/proto-gen/src/gen
+```
+
+## Layout
+
+```
+packages/proto/
+  buf.yaml               lint + breaking config (every lint exception is explained there)
+  buf.gen.yaml           codegen: protoc-gen-es (v2), target=ts → ../proto-gen/src/gen
+  clipboard/
+    <domain>/v1/*.proto  package clipboard.<domain>.v1
+```
+
+Planned domains (create them when their feature is built, not before):
+
+| Domain      | Owns                                                                     |
+| ----------- | ------------------------------------------------------------------------ |
+| `server`    | Server capabilities / public config (`GetServerInfo`) — exists           |
+| `account`   | Logged-in user, tier                                                     |
+| `device`    | Registered devices, device info (type, OS, public IP, name)              |
+| `pairing`   | 6-character codes, QR payloads, sender approval                          |
+| `signaling` | WebRTC signaling messages between peers                                  |
+| `transfer`  | Transfer items (file / text / secret / clipboard), cloud drop, lifetimes |
+
+A domain's DB documents live in that domain (e.g. the Mongo `Device` document is in `device/v1/device.proto`).
+
+## Rules
+
+### 1. Proto3 only
+
+Every file starts with `syntax = "proto3";`. No proto2, no editions.
+
+### 2. Mark nullable fields with `optional`
+
+Use `optional` whenever "not set" must be distinguishable from the zero value (`""`, `0`, `false`). This is
+encouraged by default for scalar fields that can be absent.
+
+```protobuf
+message Device {
+  string id = 1;
+  optional string display_name = 2;   // correct: absent ≠ empty string
+}
+```
+
+Message-typed fields already have presence; don't add `optional` to them.
+
+### 3. Avoid shared files; use Google well-known types
+
+Each domain is self-contained. Don't create a `common` package for convenience: a little duplication between
+domains beats coupling every domain to one shared file. Importing another domain is allowed only when you
+really reuse its entity (e.g. `transfer` referencing `device.v1.Device`), not for small helpers.
+
+Google's well-known types are standard and always allowed — prefer them:
+
+- `google.protobuf.Timestamp` for every date-time
+- `google.protobuf.Duration` for durations (lifetimes, TTLs)
+
+```protobuf
+import "google/protobuf/timestamp.proto";
+
+message TransferItem {
+  google.protobuf.Timestamp expires_at = 5;   // correct
+  int64 expires_at_ms = 6;                    // wrong: use Timestamp
+}
+```
+
+### 4. Package and file naming
+
+- Directory `clipboard/<domain>/v1/`, package `clipboard.<domain>.v1`.
+- Services are named `<X>Service`, e.g. `DeviceService`, in `service.proto` or `<domain>.proto`.
+- Fields are `lower_snake_case`.
+
+### 5. Enums
+
+Values are prefixed with the enum name in `UPPER_SNAKE_CASE` (proto3 enum values are package-scoped, so
+unprefixed values collide). When the zero value means "unknown/empty", suffix it `_UNKNOWN`, never
+`_UNSPECIFIED`. A meaningful first member is fine as zero.
+
+```protobuf
+enum Type {
+  TYPE_UNKNOWN = 0;    // correct
+  TYPE_DESKTOP = 1;
+  TYPE_MOBILE = 2;
+}
+
+enum Type {
+  DESKTOP = 0;         // wrong: no prefix (buf lint fails)
+}
+```
+
+### 6. Nested types
+
+Don't repeat the parent's name, and nest a type in the message that directly uses it.
+
+```protobuf
+message Device {
+  enum Type { TYPE_UNKNOWN = 0; TYPE_DESKTOP = 1; }   // correct: Device.Type
+  enum DeviceType { ... }                             // wrong: repeats parent name
+}
+```
+
+### 7. RPC naming
+
+| Kind                    | RPC                     | Request                       | Response                 |
+| ----------------------- | ----------------------- | ----------------------------- | ------------------------ |
+| List                    | `Get<Items>`            | `<Items>Request`              | `<Items>Response`        |
+| Single item by id       | `Get<Item>`             | `<Item>Request` (`string id`) | `<Item>` (entity itself) |
+| Single item, custom out | `Get<Item>`             | `<Item>Request`               | `<Item>Response`         |
+| Mutations               | `Create/Update/Delete…` | `<Verb><Item>Request`         | entity or small response |
+
+- Never prefix message names with `Get` — the verb belongs to the RPC.
+- There is no shared `Id` message: single-item RPCs take a small request message of their own domain.
+- Filter fields are `repeated` wherever multi-select makes sense (`repeated Device.Type types`).
+
+### 8. Stored entities
+
+- Every MongoDB document and Redis value is a message here.
+- Stored entities that users create or change carry `google.protobuf.Timestamp created_at` and `updated_at`.
+- Expiring items carry `google.protobuf.Timestamp expires_at`.
+
+### 9. ConnectRPC, not REST
+
+- Do **not** add `google.api.http` annotations; ConnectRPC serves every RPC over HTTP already.
+- Browsers support unary and server-streaming only. Never design a flow that needs bidi or client streaming
+  from the web app; use a server-streaming subscription plus unary sends.
+
+### 10. Compatibility
+
+- Never reuse or renumber a field number; `reserved` removed numbers and names.
+- `buf breaking` runs in CI against `main`. A breaking change needs a new `v2` package, not an edit.
+
+## Not adopted from NWEB `api-contracts`
+
+For people coming from NWEB's internal contracts: no shared `common.v1.Id` / `Nrn`, no `google.api.http`
+annotations, no Go `@inject_tag` comments. Those exist for internal infrastructure this open-source project
+doesn't have.

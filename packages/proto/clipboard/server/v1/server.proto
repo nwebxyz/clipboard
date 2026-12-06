@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package clipboard.server.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ServerService exposes what this server instance supports, so clients can
+// adapt their UI (e.g. hide login when auth is disabled).
+service ServerService {
+  // Returns the features and configuration this server exposes to clients.
+  rpc GetServerInfo(ServerInfoRequest) returns (ServerInfo);
+}
+
+// ServerInfoRequest is intentionally empty.
+message ServerInfoRequest {}
+
+// ServerInfo describes the public capabilities of this server.
+message ServerInfo {
+  // True when login is configured and enabled. False means anonymous-only.
+  bool auth_enabled = 1;
+  // Auth provider name (e.g. "firebase"); absent when auth is disabled.
+  optional string auth_provider = 2;
+  // Server clock, so clients can correct for local clock skew.
+  google.protobuf.Timestamp server_time = 3;
+}

@@ -5,17 +5,17 @@
       "outputs": ["src/gen/**"]
     },
     "build": {
-      "dependsOn": ["^build", "codegen"],
+      "dependsOn": ["^codegen", "^build", "codegen"],
       "outputs": ["dist/**"]
     },
     "typecheck": {
-      "dependsOn": ["^build", "codegen"]
+      "dependsOn": ["^codegen", "^build", "codegen"]
     },
     "test": {
-      "dependsOn": ["codegen"]
+      "dependsOn": ["^codegen", "codegen"]
     },
     "dev": {
-      "dependsOn": ["codegen"],
+      "dependsOn": ["^codegen", "codegen"],
       "cache": false,
       "persistent": true
     }
