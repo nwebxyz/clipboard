@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.turbo
+**/src/gen
+.git
+.env
+.env.*
+!.env.sample
+docs/superpowers
+.superpowers
+.idea
+.DS_Store
