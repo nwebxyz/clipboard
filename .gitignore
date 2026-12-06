@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Yarn 4 (keep the vendored release and plugins)
+.yarn/*
+!.yarn/releases
+!.yarn/plugins
+.pnp.*
+
+# Build output and caches
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# Generated protobuf code (run `yarn codegen`)
+packages/proto-gen/src/gen/
+
+# Environment
+.env
+.env.*
+!.env.sample
+
+# Local-only planning docs and agent scratch — never committed
+docs/superpowers/
+.superpowers/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
