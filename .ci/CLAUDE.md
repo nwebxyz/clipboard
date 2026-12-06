@@ -13,15 +13,16 @@ only call these scripts, so CI behavior never lives only in YAML.
     check.sh        all PR checks, in order, fail-fast (install, leak check, buf lint, codegen,
                     typecheck, lint, format, test)
     leak-check.sh   fails if local-only or internal material is tracked
+    proto-breaking.sh  buf breaking against origin/main (or main); skips until main has packages/proto
   docker/           support files for the root Dockerfile (entrypoints, all-in-one supervisor config) — planned
 ```
 
 Workflows:
 
-| Workflow                        | Trigger                    | Does                                                            |
-| ------------------------------- | -------------------------- | --------------------------------------------------------------- |
-| `.github/workflows/ci.yml`      | pull requests, push `main` | `check.sh`, `buf breaking` on PRs, Docker builds (when enabled) |
-| `.github/workflows/release.yml` | manual (skeleton)          | builds and pushes `ghcr.io/nwebxyz/clipboard{,-web,-api}`       |
+| Workflow                        | Trigger                    | Does                                                                 |
+| ------------------------------- | -------------------------- | -------------------------------------------------------------------- |
+| `.github/workflows/ci.yml`      | pull requests, push `main` | `check.sh`, `proto-breaking.sh` on PRs, Docker builds (when enabled) |
+| `.github/workflows/release.yml` | manual (skeleton)          | builds and pushes `ghcr.io/nwebxyz/clipboard{,-web,-api}`            |
 
 ## Rules
 

@@ -22,17 +22,23 @@ export default [
   { languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   pluginJs.configs.recommended,
   ...tsEslint.configs.recommended,
-  pluginReact.configs.flat.recommended,
-  pluginReact.configs.flat['jsx-runtime'],
   prettierRecommended,
-  {
-    plugins: { 'react-hooks': pluginReactHooks, import: pluginImport },
-    settings: {
-      react: { version: 'detect' },
+  // React rules apply to the apps only (web, mobile).
+  ...[
+    pluginReact.configs.flat.recommended,
+    pluginReact.configs.flat['jsx-runtime'],
+    {
+      plugins: { 'react-hooks': pluginReactHooks },
+      settings: { react: { version: 'detect' } },
+      rules: {
+        'react-hooks/rules-of-hooks': 'error',
+        'react-hooks/exhaustive-deps': 'warn',
+      },
     },
+  ].map((config) => ({ ...config, files: ['apps/**/*.{js,jsx,ts,tsx}'] })),
+  {
+    plugins: { import: pluginImport },
     rules: {
-      'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
       'import/no-duplicates': 'error',
       '@typescript-eslint/no-unused-vars': [
         'error',

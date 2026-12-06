@@ -32,7 +32,8 @@ All limits are configurable. Suggested values for the hosted service:
 | Free         | unlimited      | 100 MB          | 2 hours                             |
 | Paid (later) | unlimited      | 1 TB            | 2 days                              |
 
-Self-hosted defaults: **unlimited sizes**, 2-day lifetime. See [docs/configuration.md](docs/configuration.md).
+Self-hosted defaults: **unlimited sizes**, 2-day lifetime (anonymous items: deleted on download, at most
+1 hour). See [docs/configuration.md](docs/configuration.md).
 
 ## Quick start
 
@@ -43,7 +44,7 @@ works), or prefix every command with `npx` (`npx yarn install`).
 ```sh
 yarn install
 yarn codegen               # generate TypeScript from the protobuf contracts
-docker compose up -d       # Redis, MongoDB and MinIO for local development
+docker compose up -d       # Redis, MongoDB and S3 storage (RustFS) for local development
 ```
 
 Running the whole app with one command (`docker compose --profile app up`) arrives with the first release. See

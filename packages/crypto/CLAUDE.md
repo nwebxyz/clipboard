@@ -14,7 +14,7 @@ drop alike.
 
 1. Plaintext content and content keys never leave the sending and receiving devices.
 2. The server never learns a key, a pairing secret or anything that lets it derive one.
-3. The 6-character pairing code is **never used directly as a key**. It is low-entropy (about 31 bits), so code
+3. The 6-character pairing code is **never used directly as a key**. It is low-entropy (about 30 bits), so code
    pairing runs a PAKE (password-authenticated key exchange) over it, and the result is only used after the
    sender approves.
 4. E2E must be **convenient**: users never copy, paste or manage keys by hand.

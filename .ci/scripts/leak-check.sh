@@ -13,9 +13,18 @@ if git ls-files | grep -E '^(docs/superpowers/|\.superpowers/)'; then
 fi
 
 pattern='nweb\.app|nweb\.ai|run\.app|terraform'
-if git ls-files -z | grep -zv '^\.ci/scripts/leak-check\.sh$' | grep -zv '^\.yarn/' |
-  xargs -0 grep -nIiE "$pattern" --; then
+# Search the index (what would be committed), so files deleted from the
+# working tree can't make grep error out and hide a match.
+# git grep exits 0 = match, 1 = no match, anything else = error.
+set +e
+git grep --cached -nIiE "$pattern" -- . ':!.ci/scripts/leak-check.sh' ':!.yarn/'
+rc=$?
+set -e
+if [ "$rc" -eq 0 ]; then
   echo "leak-check: internal references found (see above). Remove them before committing." >&2
+  status=1
+elif [ "$rc" -ne 1 ]; then
+  echo "leak-check: git grep failed (exit $rc)." >&2
   status=1
 fi
 

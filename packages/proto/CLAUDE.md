@@ -11,7 +11,7 @@ code; change the `.proto` and regenerate.
 
 ```sh
 yarn workspace @clipboard/proto lint       # buf lint (runs in CI)
-yarn workspace @clipboard/proto breaking   # buf breaking against main (runs in CI)
+yarn workspace @clipboard/proto breaking   # buf breaking against origin/main or main (runs in CI on PRs)
 yarn codegen                               # from repo root: regenerate packages/proto-gen/src/gen
 ```
 

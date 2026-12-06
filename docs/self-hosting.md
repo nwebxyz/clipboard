@@ -25,14 +25,14 @@ Each component runs in its own container:
 | `api`   | `Dockerfile` → `api` | ConnectRPC backend              |
 | `redis` | `redis:7`            | Ephemeral state                 |
 | `mongo` | `mongo:8`            | Durable state                   |
-| `minio` | `minio/minio`        | S3-compatible storage for blobs |
+| `s3`    | `rustfs/rustfs`      | S3-compatible storage for blobs |
 
 ```sh
 cp .env.sample .env      # adjust as needed
 docker compose --profile app up -d
 ```
 
-Without `--profile app`, only `redis`, `mongo` and `minio` start. That's the development setup.
+Without `--profile app`, only `redis`, `mongo` and `s3` start. That's the development setup.
 
 ## Option 3: your own platform
 
@@ -48,7 +48,7 @@ The API is stateless, so run as many instances as you need, pointed at the same 
 ## Storage
 
 - `STORAGE_DRIVER=disk`: blobs on a local path (`STORAGE_DISK_PATH`). Simple, single instance only.
-- `STORAGE_DRIVER=s3`: any S3-compatible service (MinIO, AWS S3, Cloudflare R2, GCS through its S3 interop).
+- `STORAGE_DRIVER=s3`: any S3-compatible service (RustFS, MinIO, AWS S3, Cloudflare R2, GCS through its S3 interop).
   Required when you run more than one API instance.
 
 Blobs are always end-to-end encrypted before upload. Expired items are removed by the API's cleanup job.
@@ -66,4 +66,5 @@ IP. "On this network" groups devices by public IP, so getting it wrong groups ev
 
 ## Limits
 
-Self-hosted defaults are unlimited sizes and a 2-day lifetime. See [configuration.md](configuration.md).
+Self-hosted defaults are unlimited sizes and a 2-day lifetime (anonymous items: deleted on download, at most
+1 hour). See [configuration.md](configuration.md).

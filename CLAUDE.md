@@ -34,7 +34,7 @@ yarn codegen         # buf generate → packages/proto-gen/src/gen (Turbo also r
 yarn build
 yarn typecheck
 yarn test
-yarn lint            # ESLint, whole repo
+yarn lint            # ESLint, whole repo (runs at the root, not through Turbo)
 yarn format          # Prettier, whole repo (yarn format:check in CI)
 .ci/scripts/check.sh # everything CI runs, locally
 ```

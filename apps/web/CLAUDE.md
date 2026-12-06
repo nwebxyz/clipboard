@@ -51,7 +51,7 @@ One simple page. No plans, no payments.
 
 - Send plaintext content or keys to the API. Everything goes through `@clipboard/crypto` first.
 - Talk to anything but `services/api` (plus Firebase Auth when login is on, and STUN for WebRTC).
-- Hard-code limits; read them from `GetServerInfo`.
+- Hard-code limits. Read them from `GetServerInfo` once it carries them (planned fields), never from literals.
 - Show login UI when `GetServerInfo` returns `auth_enabled = false`.
 
 ## May depend on

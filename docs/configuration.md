@@ -28,7 +28,7 @@ isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone 
 | `MONGODB_URI`          | `mongodb://localhost:27017/clipboard` | MongoDB connection                                                                 |
 | `STORAGE_DRIVER`       | `disk`                                | `disk` or `s3`                                                                     |
 | `STORAGE_DISK_PATH`    | `./data/blobs`                        | Blob directory when `disk`                                                         |
-| `S3_ENDPOINT`          | —                                     | S3-compatible endpoint when `s3` (MinIO, R2, GCS interop, …)                       |
+| `S3_ENDPOINT`          | —                                     | S3-compatible endpoint when `s3` (RustFS, R2, GCS interop, …)                      |
 | `S3_REGION`            | —                                     |                                                                                    |
 | `S3_BUCKET`            | —                                     |                                                                                    |
 | `S3_ACCESS_KEY_ID`     | —                                     |                                                                                    |
@@ -39,7 +39,7 @@ isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone 
 
 ## Tiers and limits (`packages/config`)
 
-Sizes are in bytes, or `unlimited`. Lifetimes are durations such as `1h` or `2d`.
+Sizes are a number of bytes or a value with a unit (`10MB`, `100MB`, `1TB`), or `unlimited`. Lifetimes are durations such as `1h` or `2d`.
 
 | Variable                          | Open-source default | Suggested hosted value |
 | --------------------------------- | ------------------- | ---------------------- |

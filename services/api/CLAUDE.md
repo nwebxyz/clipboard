@@ -11,7 +11,8 @@ target) only when there's a concrete reason, such as scaling signaling on its ow
 
 ## Responsibilities
 
-- **Server info**: `ServerService.GetServerInfo` (login on/off, public limits).
+- **Server info**: `ServerService.GetServerInfo` (login on/off today; public tier limits are planned fields, added with
+  `packages/config`).
 - **Auth**: verify the caller's token through an `AuthVerifier` interface. Implementations: `firebase`
   (Firebase Admin token verification) and `none` (everyone is anonymous). Selected by `AUTH_PROVIDER`.
 - **Devices**: register and remove devices, store device info and public keys, list "My devices".
@@ -27,7 +28,7 @@ target) only when there's a concrete reason, such as scaling signaling on its ow
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | Redis          | Ephemeral: presence (TTL), pairing codes (TTL), approvals, signaling pub/sub between instances, rate limits |
 | MongoDB        | Durable: users (with `tier`), devices, transfer item metadata                                               |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; MinIO in docker-compose) or `disk`    |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`   |
 
 Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`.
 

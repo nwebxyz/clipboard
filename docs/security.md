@@ -9,7 +9,7 @@ provider, not the network. This holds for local transfers, remote transfers and 
 
 1. Plaintext content and content keys never leave the sending and receiving devices.
 2. The server never learns a key or anything that lets it derive one.
-3. The 6-character pairing code is never used as a key. It's low-entropy (about 31 bits), so it's only used as
+3. The 6-character pairing code is never used as a key. It's low-entropy (about 30 bits: 31 symbols, 6 characters), so it's only used as
    the password in a PAKE, and it's short-lived, single-use and rate-limited.
 4. Nothing is sent in a remote transfer until the **sender approves** the receiver.
 5. Local transfers never fall back to sending data through the cloud.

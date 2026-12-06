@@ -12,7 +12,7 @@ ships without Yarn or corepack: install one with `npm install -g yarn`, or use `
 ```sh
 yarn install
 yarn codegen
-docker compose up -d     # Redis, MongoDB, MinIO
+docker compose up -d     # Redis, MongoDB, S3 storage (RustFS)
 cp .env.sample .env
 ```
 

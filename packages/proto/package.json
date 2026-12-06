@@ -5,7 +5,7 @@
   "description": "Protobuf contracts (source of truth) for clipboard.now",
   "scripts": {
     "lint": "buf lint",
-    "breaking": "buf breaking --against '../../.git#branch=main,subdir=packages/proto'",
+    "breaking": "../../.ci/scripts/proto-breaking.sh",
     "codegen": "buf generate"
   },
   "devDependencies": {
