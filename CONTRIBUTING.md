@@ -6,7 +6,8 @@ the core team.
 
 ## Setup
 
-Requirements: Node 26+ (see `.nvmrc`), Docker, and any `yarn` binary (Yarn 4 is stored in the repo).
+Requirements: Node 26+ (see `.nvmrc`), Docker, and any `yarn` binary (Yarn 4 is stored in the repo). Node 26
+ships without Yarn or corepack: install one with `npm install -g yarn`, or use `npx yarn …`.
 
 ```sh
 yarn install

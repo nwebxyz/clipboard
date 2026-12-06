@@ -25,7 +25,8 @@ must never be committed.
 
 ## Commands
 
-Yarn 4 workspaces + Turborepo. Yarn is stored in `.yarn/releases`, so any `yarn` binary works.
+Yarn 4 workspaces + Turborepo. Yarn is stored in `.yarn/releases`, so any `yarn` binary works. Node 26 has no
+Yarn or corepack built in: `npm install -g yarn` (any version) or `npx yarn …`.
 
 ```sh
 yarn install

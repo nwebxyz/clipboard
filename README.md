@@ -36,8 +36,9 @@ Self-hosted defaults: **unlimited sizes**, 2-day lifetime. See [docs/configurati
 
 ## Quick start
 
-Requirements: Node 26+, Docker. Yarn 4 is stored in the repo, so `yarn` from any install (even Yarn 1) uses
-the right version, and corepack isn't needed.
+Requirements: Node 26+, Docker. Yarn 4 is stored in the repo, so any `yarn` command uses the right version.
+Node 26 ships without Yarn or corepack: if `yarn` isn't found, run `npm install -g yarn` once (any version
+works), or prefix every command with `npx` (`npx yarn install`).
 
 ```sh
 yarn install

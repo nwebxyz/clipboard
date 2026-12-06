@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # SKELETON — the web, api and all-in-one targets are completed when apps/web
-# and services/api have code. The shared stages below already work.
+# and services/api have code. The shared base/deps/build stages are complete.
 #
 # Targets:
 #   docker build --target web        -t clipboard-web .   # static web app
@@ -12,6 +12,9 @@ ARG NODE_VERSION=26
 
 # ── base: Node + the Yarn release stored in the repo ─────────────────────────
 FROM node:${NODE_VERSION}-slim AS base
+# Node 26 images ship without yarn or corepack. Any yarn binary works: it hands
+# off to the Yarn 4 release in .yarn/releases via yarnPath.
+RUN npm install -g yarn && yarn --version
 WORKDIR /repo
 COPY .yarnrc.yml package.json yarn.lock ./
 COPY .yarn/releases .yarn/releases
