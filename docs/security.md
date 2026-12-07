@@ -11,7 +11,9 @@ provider, not the network. This holds for local transfers, remote transfers and 
 2. The server never learns a key or anything that lets it derive one.
 3. The 6-character pairing code is never used as a key. It's low-entropy (about 30 bits: 31 symbols, 6 characters), so it's only used as
    the password in a PAKE, and it's short-lived, single-use and rate-limited.
-4. Nothing is sent in a remote transfer until the **sender approves** the receiver.
+4. A receiver gets nothing (no key, no download) until it's approved: by the sender for a code or QR, by the
+   receiver for a device on this network. The sender may upload ciphertext early; it's useless without the key.
+   Sessions between a user's own devices need no approval.
 5. Local transfers never fall back to sending data through the cloud.
 6. Plaintext, keys and secrets are never logged, put in error messages, or sent to analytics.
 7. Stored items are deleted when their lifetime ends, or right after download where the tier says so.
@@ -39,7 +41,7 @@ which devices, and how big they are. It doesn't know file names (encrypted insid
 "Same network" means "same public IP", so people behind a shared IP (cafés, offices, carrier-grade NAT) can see
 each other's devices. We reduce the impact:
 
-- Every transfer needs the other side to accept (local) or the sender to approve (remote).
+- Every session needs the other side to accept (local) or the sender to approve (code or QR).
 - Anonymous browsers show only a random fruit name, device type and OS. Nothing personal.
 - Users can hide their device from the list (planned).
 
@@ -56,6 +58,12 @@ each other's devices. We reduce the impact:
 
 - QR flow: the secret is in the URL fragment, which browsers never send to servers.
 - Code flow: PAKE, finished only after sender approval.
+- Sessions: the session key (from PAKE, the QR secret or the local key exchange) is kept **in memory only** and
+  deleted when the session ends (after `SESSION_IDLE_TTL` idle, `SESSION_MAX_LIFETIME`, by a user, or when a
+  device reloads). It never encrypts content directly: every item has a fresh content key wrapped with it.
+  When a code/QR session ends, the API deletes every blob not yet downloaded.
+- Inside an open session, items arrive without a new approval: approving the session means trusting that
+  device until it ends. Received files are never opened automatically, and secrets are shown only when tapped.
 - Own devices: each device has a long-term key pair. Private keys stay on the device (non-extractable WebCrypto
   keys in IndexedDB on web, secure storage on mobile). Content keys are wrapped to recipients' public keys.
 

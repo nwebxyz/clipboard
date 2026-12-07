@@ -12,8 +12,10 @@ clipboard.now is a product of [NWEB](https://nweb.xyz), built with [Retask](http
 
 - **Local transfer**: send to devices on the same network. The data goes directly between the devices, never
   through the cloud, with no size limit.
-- **Remote transfer**: send anywhere using a 6-character code or a QR code. The sender approves before anything
-  is sent.
+- **Remote transfer**: send anywhere using a 6-character code or a QR code. The sender approves before the
+  receiver gets anything.
+- **Sessions**: once two devices are connected and approved, both can keep sending files, text and secrets
+  back and forth without new codes or approvals. A session closes after 10 minutes without a transfer.
 - **Cloud drop** (logged in): upload something now, download it later from any of your devices. Items expire
   automatically.
 - **My devices**: see and manage every device you've logged in on.
@@ -59,7 +61,7 @@ Running the whole app with one command (`docker compose --profile app up`) arriv
 | [`services/api`](services/api)             | ConnectRPC backend (TypeScript)              |
 | [`packages/proto`](packages/proto)         | Protobuf 3 contracts, the source of truth    |
 | [`packages/proto-gen`](packages/proto-gen) | Generated TypeScript from the contracts      |
-| [`packages/protocol`](packages/protocol)   | Pairing, approval and device logic           |
+| [`packages/protocol`](packages/protocol)   | Pairing, sessions, approval and device logic |
 | [`packages/crypto`](packages/crypto)       | End-to-end encryption                        |
 | [`packages/config`](packages/config)       | Limits, tiers and feature flags              |
 | [`.ci`](.ci)                               | CI/CD scripts used by GitHub Actions         |

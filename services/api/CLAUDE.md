@@ -15,18 +15,21 @@ target) only when there's a concrete reason, such as scaling signaling on its ow
   API into public and authenticated handlers. See [Authentication](#authentication) below.
 - **Devices**: register and remove devices, store device info and public keys, list "My devices".
 - **Presence**: track online devices per public IP for "On this network".
-- **Pairing**: issue and redeem 6-character codes and QR sessions, and run the sender-approval flow.
+- **Pairing and sessions**: issue and redeem 6-character codes and QR pairings, run the approval flow, and keep
+  each open session alive while it's used: reset its idle TTL when an item starts or finishes, end it at
+  `SESSION_IDLE_TTL` / `SESSION_MAX_LIFETIME` or when a side ends it, and tell both sides. When a code/QR
+  session ends, delete its blobs that weren't downloaded.
 - **Signaling**: relay WebRTC offers, answers and ICE candidates between peers.
 - **Transfers / cloud drop**: transfer metadata, upload and download URLs for encrypted blobs, lifetimes and
   cleanup.
 
 ## Data
 
-| Store          | Holds                                                                                                       |
-| -------------- | ----------------------------------------------------------------------------------------------------------- |
-| Redis          | Ephemeral: presence (TTL), pairing codes (TTL), approvals, signaling pub/sub between instances, rate limits |
-| MongoDB        | Durable: users (with `tier`), devices, transfer item metadata                                               |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`   |
+| Store          | Holds                                                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Redis          | Ephemeral: presence (TTL), pairing codes (TTL), sessions (idle TTL), signaling pub/sub between instances, rate limits |
+| MongoDB        | Durable: users (with `tier`), devices, transfer item metadata                                                         |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`             |
 
 Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`.
 
@@ -48,9 +51,9 @@ Every API is either **public** (anyone, logged in or not: local and code/QR tran
 **authenticated** (logged-in users only: "My devices", cloud drop, account). The split is visible everywhere:
 
 - **Contracts:** each domain defines up to two services, `Public<Domain>Service` and `Auth<Domain>Service`
-  (e.g. `PublicPairingService`, `AuthDeviceService`). See [proto rule 4](../../packages/proto/CLAUDE.md).
+  (e.g. `PublicSessionService`, `AuthDeviceService`). See [proto rule 4](../../packages/proto/CLAUDE.md).
 - **Files:** each one is implemented in its own file, `Public_<Domain>.ts` and `Auth_<Domain>.ts`
-  (e.g. `src/services/pairing/Public_Pairing.ts`). Never mix public and authenticated RPCs in one file.
+  (e.g. `src/services/session/Public_Session.ts`). Never mix public and authenticated RPCs in one file.
 - **Base classes:** a `Public_*` handler extends `PublicHandler`; an `Auth_*` handler extends `AuthHandler`.
   They live in `src/auth/` and are the only way handlers learn who is calling:
 
@@ -92,8 +95,9 @@ when a token is sent. Clients don't change: they always send the Firebase ID tok
 
 ## Real-time flows
 
-Browsers support only unary and server-streaming ConnectRPC calls. Presence, approvals and signaling are a
-server-streaming `Subscribe…` RPC plus unary `Send…` RPCs, fanned out across instances through Redis pub/sub.
+Browsers support only unary and server-streaming ConnectRPC calls. Presence, approvals, session events ("item
+ready", "session ended") and signaling are a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs, fanned
+out across instances through Redis pub/sub.
 
 ## May depend on
 

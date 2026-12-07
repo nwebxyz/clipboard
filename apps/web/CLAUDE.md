@@ -38,7 +38,11 @@ One simple page. No plans, no payments.
   action.
 - **On this network**: other devices currently online from the same public IP, as the server sees it.
 - **Send with code / QR**: remote transfer. The receiver enters the 6-character code or scans the QR code, and
-  the sender approves before anything is sent.
+  the sender approves before the receiver gets anything.
+- **Open session**: once a session is open (see [transfer protocol](../../docs/transfer-protocol.md)), show
+  who you're connected to (name, type, OS), the items sent and received both ways, the idle time left, a way to
+  send another item, and an _End session_ button. The session key lives in memory only; warn before a reload
+  or close ends an open session.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random
   fruit name from `@clipboard/protocol`, kept in local storage.
 

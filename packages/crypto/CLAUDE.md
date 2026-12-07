@@ -13,7 +13,8 @@ drop alike.
 ## The invariants (never break these)
 
 1. Plaintext content and content keys never leave the sending and receiving devices.
-2. The server never learns a key, a pairing secret or anything that lets it derive one.
+2. The server never learns a key (content, session or device), a pairing secret or anything that lets it
+   derive one.
 3. The 6-character pairing code is **never used directly as a key**. It is low-entropy (about 30 bits), so code
    pairing runs a PAKE (password-authenticated key exchange) over it, and the result is only used after the
    sender approves.
@@ -23,10 +24,15 @@ drop alike.
 
 - **Envelope format** — encrypting and decrypting a transfer item (content + metadata such as file name and
   type) with a fresh random content key per item. Large files are encrypted in chunks so they can stream.
-- **Key exchange per transfer**:
+- **Session keys** — every session (see [transfer protocol](../../docs/transfer-protocol.md)) has one session
+  key, agreed once when it opens:
   - QR code: the key or key-exchange secret travels in the URL fragment (see `@clipboard/protocol`).
   - 6-character code: PAKE over the code, finished after sender approval.
-  - Logged-in user's own devices: each device creates a long-term key pair at registration. Its public key is
+  - Device on this network: a key exchange relayed by the API, finished when the receiver accepts.
+  - The session key is held in memory only (a non-extractable WebCrypto key on web) and deleted when the
+    session ends. It never encrypts content directly: each item's fresh content key is wrapped with a key
+    derived from it, separately per direction.
+  - Logged-in user's own devices ("My devices" sessions): no session key. Each device creates a long-term key pair at registration. Its public key is
     stored with the device, and content keys are wrapped to the recipient devices' public keys. A device added
     after an upload can't read that upload; that's acceptable, because items expire within days.
 - **Key storage helpers** — interfaces for keeping a device's private key on the device (IndexedDB +
