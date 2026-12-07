@@ -35,7 +35,7 @@ Planned domains (create them when their feature is built, not before):
 | ----------- | ------------------------------------------------------------------------ |
 | `account`   | Logged-in user, tier                                                     |
 | `device`    | Registered devices, device info (type, OS, public IP, name)              |
-| `pairing`   | 6-character codes, QR payloads, sender approval                          |
+| `session`   | 6-character codes, QR payloads, approval, open sessions                  |
 | `signaling` | WebRTC signaling messages between peers                                  |
 | `transfer`  | Transfer items (file / text / secret / clipboard), cloud drop, lifetimes |
 
@@ -85,7 +85,7 @@ message TransferItem {
 
 - Directory `clipboard/<domain>/v1/`, package `clipboard.<domain>.v1`.
 - Each domain has up to two services, split by who may call them: `Public<Domain>Service` (anyone, logged in
-  or not) and `Auth<Domain>Service` (logged-in users only), e.g. `PublicPairingService`, `AuthDeviceService`.
+  or not) and `Auth<Domain>Service` (logged-in users only), e.g. `PublicSessionService`, `AuthDeviceService`.
   Put them in `public_service.proto` and `auth_service.proto`. Never mix public and authenticated RPCs in one
   service; the API mounts and checks them by this split (see
   [services/api/CLAUDE.md](../../services/api/CLAUDE.md#authentication)).

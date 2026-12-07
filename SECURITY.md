@@ -28,4 +28,4 @@ before you disclose it. We'll acknowledge your report, keep you updated, and cre
 - Attacks that need a compromised device (malware on the sender's or receiver's machine).
 - Volume-based denial of service against the hosted service.
 - Seeing that another device is online on the same network ("On this network" works this way by design;
-  transfers still need approval).
+  sessions still need approval).

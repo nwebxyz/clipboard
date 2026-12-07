@@ -53,6 +53,12 @@ Sizes are a number of bytes or a value with a unit (`10MB`, `100MB`, `1TB`), or 
 | `LIMIT_PAID_REMOTE_MAX_SIZE`      | `unlimited`         | `1TB`                  |
 | `LIMIT_PAID_LIFETIME`             | `2d`                | `2d`                   |
 | `PAIRING_CODE_TTL`                | `10m`               | `10m`                  |
+| `SESSION_IDLE_TTL`                | `10m`               | `10m`                  |
+| `SESSION_MAX_LIFETIME`            | `24h`               | `24h`                  |
+
+`PAIRING_CODE_TTL` is how long an unused code or QR stays valid. Once a session is open, it ends after
+`SESSION_IDLE_TTL` without a transfer starting or finishing, or after `SESSION_MAX_LIFETIME` in total. See
+[sessions](transfer-protocol.md#session-end).
 
 ## Web app (`apps/web`, build time)
 

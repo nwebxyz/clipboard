@@ -31,14 +31,14 @@ flowchart LR
 | -------------- | ----------------------------------------------------------------------------------------- |
 | `apps/web`     | React SPA. Hosted on Cloudflare Pages, or served from the `web` Docker image.             |
 | `apps/mobile`  | iOS and Android app (React Native + Expo). Adds mDNS LAN discovery and real device names. |
-| `services/api` | The one backend: auth, devices, presence, pairing, signaling, transfers.                  |
-| Redis          | Presence (TTL), pairing codes (TTL), approvals, signaling pub/sub, rate limits.           |
+| `services/api` | The one backend: auth, devices, presence, pairing and sessions, signaling, transfers.     |
+| Redis          | Presence (TTL), pairing codes (TTL), sessions (idle TTL), signaling pub/sub, rate limits. |
 | MongoDB        | Users (with `tier`), devices, transfer item metadata.                                     |
 | Object storage | Encrypted blobs for remote transfers and cloud drop. S3-compatible, or local disk.        |
 | Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                   |
 | API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it.  |
 
-Shared packages: `@clipboard/proto-gen` (contracts), `@clipboard/protocol` (pairing, approval, device logic),
+Shared packages: `@clipboard/proto-gen` (contracts), `@clipboard/protocol` (pairing, sessions, device logic),
 `@clipboard/crypto` (E2E encryption), `@clipboard/config` (limits and flags).
 
 ## Principles
@@ -63,7 +63,7 @@ The mobile app can also discover peers with mDNS/Bonjour without the server, and
 ## Real-time communication
 
 ConnectRPC in browsers supports unary and server-streaming calls only. Every real-time flow (presence updates,
-approval requests, WebRTC signaling) is a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs.
+approval requests, session events, WebRTC signaling) is a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs.
 
 ## Device identity
 

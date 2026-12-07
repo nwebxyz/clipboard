@@ -4,7 +4,7 @@
 
 ## Purpose
 
-One typed place for every configurable value in clipboard.now: tier limits, file lifetimes, pairing TTLs and
+One typed place for every configurable value in clipboard.now: tier limits, file lifetimes, pairing and session TTLs and
 feature flags like login on/off. Everything comes from environment variables: the API reads its own, and the
 web app gets its public settings from `VITE_*` variables at build time (there's no config endpoint).
 
@@ -37,6 +37,16 @@ Local transfers are never limited: their data never touches the server.
 - A `tier` field on the MongoDB user document. An external payments system (not part of this repo) writes it.
 - New users get `DEFAULT_TIER` (default `free`).
 - With login disabled, everyone is `anonymous`.
+
+## Pairing and sessions
+
+| Variable               | Default | Meaning                                                                |
+| ---------------------- | ------- | ---------------------------------------------------------------------- |
+| `PAIRING_CODE_TTL`     | `10m`   | How long an unused 6-character code or QR stays valid                  |
+| `SESSION_IDLE_TTL`     | `10m`   | An open session ends this long after the last item started or finished |
+| `SESSION_MAX_LIFETIME` | `24h`   | An open session ends this long after it opened, even if it's busy      |
+
+`SESSION_MAX_LIFETIME` must be at least `SESSION_IDLE_TTL`; startup fails otherwise.
 
 ## Login
 
