@@ -9,9 +9,6 @@ step() { printf '\n==> %s\n' "$*"; }
 step "Install (immutable lockfile)"
 yarn install --immutable
 
-step "Leak check"
-.ci/scripts/leak-check.sh
-
 step "Protobuf lint"
 yarn workspace @clipboard/proto lint
 

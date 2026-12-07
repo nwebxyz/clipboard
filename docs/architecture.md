@@ -36,6 +36,7 @@ flowchart LR
 | MongoDB        | Users (with `tier`), devices, transfer item metadata.                                     |
 | Object storage | Encrypted blobs for remote transfers and cloud drop. S3-compatible, or local disk.        |
 | Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                   |
+| API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it.  |
 
 Shared packages: `@clipboard/proto-gen` (contracts), `@clipboard/protocol` (pairing, approval, device logic),
 `@clipboard/crypto` (E2E encryption), `@clipboard/config` (limits and flags).

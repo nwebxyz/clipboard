@@ -43,6 +43,15 @@ each other's devices. We reduce the impact:
 - Anonymous browsers show only a random fruit name, device type and OS. Nothing personal.
 - Users can hide their device from the list (planned).
 
+## Authentication
+
+- Every API is either public or authenticated, and the contracts say which (`Public<Domain>Service`,
+  `Auth<Domain>Service`). Handlers learn the caller (user + tier) only through the verification base classes.
+- An invalid or expired token is rejected, never downgraded to anonymous.
+- With `AUTH_VERIFIER=gateway`, the API trusts identity claims forwarded by an API gateway in a header, without
+  checking a signature. This is only safe when the API can't be reached except through that gateway. Anyone who
+  can reach the API directly could forge the header.
+
 ## Key handling
 
 - QR flow: the secret is in the URL fragment, which browsers never send to servers.

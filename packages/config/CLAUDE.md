@@ -41,8 +41,12 @@ Local transfers are never limited: their data never touches the server.
 ## Login
 
 - `AUTH_PROVIDER=firebase | none` (default `none`).
-- `firebase` needs `FIREBASE_PROJECT_ID` (server) and the `VITE_FIREBASE_*` values (web). If they're missing,
+- `firebase` needs `FIREBASE_PROJECT_ID` (server, unless `AUTH_VERIFIER=gateway`) and the `VITE_FIREBASE_*` values (web). If they're missing,
   the server logs a warning and runs as `none`.
+- `AUTH_VERIFIER=firebase | gateway` (default `firebase`): the API checks the Firebase ID token itself, or
+  trusts verified claims an API gateway forwards in `AUTH_GATEWAY_HEADER` (default `X-Endpoint-API-UserInfo`).
+  `gateway` doesn't need `FIREBASE_PROJECT_ID`. Details in
+  [services/api/CLAUDE.md](../../services/api/CLAUDE.md#authentication).
 - The web app has its own flag, `VITE_AUTH_PROVIDER=firebase | none`, set at build time. Set it to the same
   value as the API's `AUTH_PROVIDER`.
 - With `none`: anonymous-only mode — no "My devices", no cloud drop; local and code/QR transfers only.

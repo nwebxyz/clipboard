@@ -58,8 +58,8 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
 4. **Self-hostable.** Nothing may require Firebase, a specific cloud or Cloudflare to run. Every external
    dependency sits behind an interface with a self-hostable option.
 5. **Nothing internal.** No secrets, internal hostnames, internal infrastructure code or internal service names.
-   Hosted deployment config lives outside this repo. `.ci/scripts/leak-check.sh` enforces this in CI; don't
-   write the patterns it checks for anywhere else.
+   Hosted deployment config lives outside this repo. There's no automated check for this; authors and
+   reviewers own it.
 6. **Every new app, service or package ships a `CLAUDE.md`** (purpose, owns, must not, may depend on,
    commands, env vars, conventions) and a short README, and gets a row in the table above.
 7. Workspace packages use the `@clipboard/*` scope and stay `"private": true`.

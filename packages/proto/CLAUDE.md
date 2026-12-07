@@ -84,7 +84,11 @@ message TransferItem {
 ### 4. Package and file naming
 
 - Directory `clipboard/<domain>/v1/`, package `clipboard.<domain>.v1`.
-- Services are named `<X>Service`, e.g. `DeviceService`, in `service.proto` or `<domain>.proto`.
+- Each domain has up to two services, split by who may call them: `Public<Domain>Service` (anyone, logged in
+  or not) and `Auth<Domain>Service` (logged-in users only), e.g. `PublicPairingService`, `AuthDeviceService`.
+  Put them in `public_service.proto` and `auth_service.proto`. Never mix public and authenticated RPCs in one
+  service; the API mounts and checks them by this split (see
+  [services/api/CLAUDE.md](../../services/api/CLAUDE.md#authentication)).
 - Fields are `lower_snake_case`.
 
 ### 5. Enums
