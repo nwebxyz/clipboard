@@ -1,0 +1,15 @@
+{
+  "name": "@clipboard/proto",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Protobuf contracts (source of truth) for clipboard.now",
+  "scripts": {
+    "lint": "scripts/buf.sh lint",
+    "breaking": "../../.ci/scripts/proto-breaking.sh",
+    "codegen": "scripts/buf.sh generate"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "^1.76.0",
+    "@bufbuild/protoc-gen-es": "^2.17.0"
+  }
+}

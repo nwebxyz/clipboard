@@ -1,0 +1,23 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "codegen": {
+      "outputs": ["src/gen/**"]
+    },
+    "build": {
+      "dependsOn": ["^codegen", "^build", "codegen"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^codegen", "^build", "codegen"]
+    },
+    "test": {
+      "dependsOn": ["^codegen", "codegen"]
+    },
+    "dev": {
+      "dependsOn": ["^codegen", "codegen"],
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

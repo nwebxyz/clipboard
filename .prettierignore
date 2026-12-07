@@ -1,0 +1,9 @@
+.yarn/
+node_modules/
+dist/
+build/
+.turbo/
+**/src/gen/
+docs/superpowers/
+.superpowers/
+yarn.lock

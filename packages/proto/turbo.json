@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "codegen": {
+      "inputs": ["**/*.proto", "buf.yaml", "buf.gen.yaml"],
+      "outputs": ["../proto-gen/src/gen/**"]
+    }
+  }
+}

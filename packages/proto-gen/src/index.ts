@@ -1,0 +1,4 @@
+// Public entry point for generated contracts. Add a re-export here for every
+// new proto file under packages/proto, e.g.:
+//   export * from './gen/clipboard/device/v1/device_pb.js';
+export {};

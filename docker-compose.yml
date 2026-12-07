@@ -1,0 +1,57 @@
+# Local development and self-hosting stack.
+#   docker compose up -d                  # data stores only (development)
+#   docker compose --profile app up -d    # whole app (once web/api targets are real)
+name: clipboard
+
+services:
+  redis:
+    image: redis:7
+    ports: ['6379:6379']
+    volumes: ['redis-data:/data']
+
+  mongo:
+    image: mongo:8
+    ports: ['27017:27017']
+    volumes: ['mongo-data:/data/db']
+
+  # S3-compatible storage for local development. RustFS (Apache-2.0) replaces
+  # MinIO, whose community images are no longer published.
+  s3:
+    image: rustfs/rustfs:1.0.7
+    command: /data
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_CONSOLE_ENABLE: 'true'
+    ports: ['9000:9000', '9001:9001']
+    volumes: ['s3-data:/data']
+
+  # SKELETON — enable with --profile app once the Dockerfile targets are real.
+  api:
+    profiles: ['app']
+    build:
+      context: .
+      target: api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379
+      MONGODB_URI: mongodb://mongo:27017/clipboard
+      STORAGE_DRIVER: s3
+      S3_ENDPOINT: http://s3:9000
+    ports: ['8080:8080']
+    depends_on: [redis, mongo, s3]
+
+  web:
+    profiles: ['app']
+    build:
+      context: .
+      target: web
+    ports: ['5173:8080']
+    depends_on: [api]
+
+volumes:
+  redis-data:
+  mongo-data:
+  s3-data:
