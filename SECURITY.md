@@ -18,9 +18,10 @@ before you disclose it. We'll acknowledge your report, keep you updated, and cre
 
 - Anything that lets the server, storage, a network observer or another user read or change transferred
   content, keys or secrets.
-- Weaknesses in pairing (6-character code, QR code) or sender approval, such as guessing, replay or hijacking.
+- Weaknesses in joining a session (session link, QR code, invites) or approval, such as guessing, replay or
+  hijacking, or a receiver reading another receiver's items.
 - Authentication and authorization flaws (seeing or removing another user's devices or items).
-- Items that aren't deleted when their lifetime ends.
+- Items that aren't deleted when their session ends.
 - Leaks of plaintext or keys into logs, errors or analytics.
 
 ## Out of scope
@@ -28,4 +29,4 @@ before you disclose it. We'll acknowledge your report, keep you updated, and cre
 - Attacks that need a compromised device (malware on the sender's or receiver's machine).
 - Volume-based denial of service against the hosted service.
 - Seeing that another device is online on the same network ("On this network" works this way by design;
-  sessions still need approval).
+  joining a session still needs an invite or approval).

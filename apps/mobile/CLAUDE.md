@@ -10,14 +10,15 @@ Native clipboard.now apps for **iOS and Android**, built with **React Native + E
 
 A native app can do what the browser can't:
 
-- **True LAN discovery** with mDNS / Bonjour, so devices on the same Wi-Fi find each other without the server.
+- **True local discovery** with mDNS / Bonjour, so devices on the same Wi-Fi find each other without the
+  server. Discovery only: items are still uploaded encrypted, like everywhere else.
 - The **real device name** instead of a fruit name.
 - The OS **share sheet**, clipboard access and background transfers.
 
 ## Owns
 
-- Mobile UI and the React Native adapters for `@clipboard/protocol` and `@clipboard/crypto`: WebRTC
-  (`react-native-webrtc`), secure key storage, mDNS discovery, device info (Expo APIs).
+- Mobile UI and the React Native adapters for `@clipboard/protocol` and `@clipboard/crypto`: secure
+  key storage, mDNS discovery, device info (Expo APIs).
 
 ## Must not
 

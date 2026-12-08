@@ -4,30 +4,37 @@
 
 ## Purpose
 
-The pure, platform-independent logic of how clipboard.now devices find each other, pair, open a session and
-transfer.
+The pure, platform-independent logic of how clipboard.now devices find each other, open and join a session, and
+send items.
 One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so every client behaves the same.
 
 ## Owns
 
-- **Pairing codes** — generation, normalisation and validation of the 6-character code.
+- **Session IDs** — generation, normalisation and validation of the public 6-character session ID.
   - Alphabet: digits + uppercase letters **without look-alikes** (no `0/O`, `1/I/L`). Input is case-insensitive
-    and the UI may show it as `ABC-DEF`; the canonical form is 6 characters with no separator.
-  - Codes are short-lived (TTL from `@clipboard/config`) and single-use. The server stores them in Redis.
-- **QR payload** — the URL encoded in a QR code. Any key material goes in the URL **fragment** (`#…`), which
-  browsers never send to a server. Build and parse helpers live here; crypto comes from `@clipboard/crypto`.
-- **Session state machine** — the states and allowed transitions of a session and of each item in it (see
+    and the UI shows it as `ABC-DEF`; the canonical form is 6 characters with no separator. Not a secret.
+- **Session link** — `/s/<session ID>#k=<link secret>`, also encoded as a QR code. The link secret goes in the
+  URL **fragment** (`#…`), which browsers never send to a server. Build and parse helpers live here; crypto
+  comes from `@clipboard/crypto`.
+- **State machines** — the states and allowed transitions of a session, of each member and of each item (see
   [transfer protocol](../../docs/transfer-protocol.md#states)):
-  - session: `requested → open | rejected | expired`, then `open → ended` (idle, max lifetime, by user, key
-    lost). Sessions between a user's own devices start `open`.
-  - item: `sending → completed | failed | cancelled`.
-  - Who approves: the receiver for a device picked "On this network", the sender for a code or QR, nobody for
-    "My devices". A receiver gets nothing before approval.
-- **Session timing** — when a session is idle or past its maximum lifetime, given its open time, its item
-  activity and `SESSION_IDLE_TTL` / `SESSION_MAX_LIFETIME`. Pure functions of timestamps; callers own the
-  clock and the timers.
-- **Transfer item kinds** — file, text, secret, clipboard; per-kind rules (e.g. secrets are never previewed in
-  lists and are deleted on first read).
+  - session: `open → ended` (idle, max lifetime, by sender, sender's tab closed).
+  - member: `invited | requested → joined | declined | rejected | expired`, then `joined → left | removed`.
+  - item: `uploading → ready | failed | cancelled`, then `ready → deleted` at session end.
+  - Who approves: the receiver for an invite "On this network", the sender for a link or QR request, nobody for
+    "My devices". A device gets nothing before it's a member.
+  - Who sees what: the sender sees every member and item; a receiver sees only the sender, the sender's items
+    and its own.
+- **Session limits** — whether another receiver may join, from the sender's tier and
+  `LIMIT_<TIER>_SESSION_MAX_DEVICES`.
+- **Session timing** — when a session is idle or past its maximum lifetime, given its open time, its activity
+  (joins and items), extensions, and `SESSION_IDLE_TTL` / `SESSION_MAX_LIFETIME`. Pure functions of timestamps;
+  callers own the clock and the timers.
+- **Activity log entries** — the event types of the per-device session log, and which events a sender and a
+  receiver each see. The log itself is kept by the client, in memory.
+- **Item kinds** — file, text, secret, clipboard; per-kind rules (e.g. secrets are never previewed in lists and
+  a receiver fetches one once, then reveals or copies it from memory until the
+  session ends).
 - **Device naming** — the fruit-name fallback (`Mango`, `Kiwi`, `Plum`, …) used when the platform can't tell us a
   real name (always the case in browsers). Generated once per device and persisted by the client.
 - **Device info parsing** — device type (`desktop`, `mobile`, `tablet`, `watch`) and OS (macOS, Windows, Linux,

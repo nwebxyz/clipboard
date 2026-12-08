@@ -10,32 +10,31 @@ clipboard.now is a product of [NWEB](https://nweb.xyz), built with [Retask](http
 
 ## Features
 
-- **Local transfer**: send to devices on the same network. The data goes directly between the devices, never
-  through the cloud, with no size limit.
-- **Remote transfer**: send anywhere using a 6-character code or a QR code. The sender approves before the
-  receiver gets anything.
-- **Sessions**: once two devices are connected and approved, both can keep sending files, text and secrets
-  back and forth without new codes or approvals. A session closes after 10 minutes without a transfer.
-- **Cloud drop** (logged in): upload something now, download it later from any of your devices. Items expire
-  automatically.
-- **My devices**: see and manage every device you've logged in on.
+- **Drop first, choose later**: drop files, text, a secret or your clipboard. It's encrypted on your device and
+  starts uploading right away, while you pick who gets it.
+- **Sessions**: everything you add goes into a live session with its own ID. Invite devices on your network or
+  your own devices, or share the session link or QR code with anyone. You approve each person who uses the link.
+- **Private by design**: each receiver sees only you and what you share, and can send things back to you alone.
 - **On this network**: see other devices on the same network, with their type and OS, so you know who you're
-  sending to.
-- **Works without an account**: anonymous users get local and code/QR transfers. Login is optional, and
+  inviting.
+- **My devices** (logged in): add any of your devices to a session without approval.
+- **Short-lived**: a session ends after 10 minutes without activity (you can extend it) or after 24 hours, and
+  everything in it is deleted. Sessions live only in your browser tab.
+- **Works without an account**: anonymous users get "On this network" and session links. Login is optional, and
   self-hosters can turn it off completely.
 
 ## Limits
 
 All limits are configurable. Suggested values for the hosted service:
 
-| Tier         | Local transfer | Remote transfer | Stored item lifetime                |
-| ------------ | -------------- | --------------- | ----------------------------------- |
-| Anonymous    | unlimited      | 10 MB           | deleted on download, at most 1 hour |
-| Free         | unlimited      | 100 MB          | 2 hours                             |
-| Paid (later) | unlimited      | 1 TB            | 2 days                              |
+| Tier         | Max item size | Devices per session |
+| ------------ | ------------- | ------------------- |
+| Anonymous    | 10 MB         | 3                   |
+| Free         | 100 MB        | 10                  |
+| Paid (later) | 1 TB          | 1000                |
 
-Self-hosted defaults: **unlimited sizes**, 2-day lifetime (anonymous items: deleted on download, at most
-1 hour). See [docs/configuration.md](docs/configuration.md).
+Self-hosted defaults: **unlimited**. Items are kept until their session ends. See
+[docs/configuration.md](docs/configuration.md).
 
 ## Quick start
 
@@ -54,18 +53,18 @@ Running the whole app with one command (`docker compose --profile app up`) arriv
 
 ## Repository map
 
-| Path                                       | What it is                                   |
-| ------------------------------------------ | -------------------------------------------- |
-| [`apps/web`](apps/web)                     | React web app (Cloudflare Pages or Docker)   |
-| [`apps/mobile`](apps/mobile)               | iOS and Android app (React Native + Expo)    |
-| [`services/api`](services/api)             | ConnectRPC backend (TypeScript)              |
-| [`packages/proto`](packages/proto)         | Protobuf 3 contracts, the source of truth    |
-| [`packages/proto-gen`](packages/proto-gen) | Generated TypeScript from the contracts      |
-| [`packages/protocol`](packages/protocol)   | Pairing, sessions, approval and device logic |
-| [`packages/crypto`](packages/crypto)       | End-to-end encryption                        |
-| [`packages/config`](packages/config)       | Limits, tiers and feature flags              |
-| [`.ci`](.ci)                               | CI/CD scripts used by GitHub Actions         |
-| [`docs`](docs)                             | Architecture, protocol, security, operations |
+| Path                                       | What it is                                    |
+| ------------------------------------------ | --------------------------------------------- |
+| [`apps/web`](apps/web)                     | React web app (Cloudflare Pages or Docker)    |
+| [`apps/mobile`](apps/mobile)               | iOS and Android app (React Native + Expo)     |
+| [`services/api`](services/api)             | ConnectRPC backend (TypeScript)               |
+| [`packages/proto`](packages/proto)         | Protobuf 3 contracts, the source of truth     |
+| [`packages/proto-gen`](packages/proto-gen) | Generated TypeScript from the contracts       |
+| [`packages/protocol`](packages/protocol)   | Sessions, membership, timing and device logic |
+| [`packages/crypto`](packages/crypto)       | End-to-end encryption                         |
+| [`packages/config`](packages/config)       | Limits, tiers and feature flags               |
+| [`.ci`](.ci)                               | CI/CD scripts used by GitHub Actions          |
+| [`docs`](docs)                             | Architecture, protocol, security, operations  |
 
 ## Documentation
 

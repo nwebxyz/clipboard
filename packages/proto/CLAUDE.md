@@ -31,13 +31,12 @@ message (`scripts/buf.sh`).
 
 Planned domains (create them when their feature is built, not before):
 
-| Domain      | Owns                                                                     |
-| ----------- | ------------------------------------------------------------------------ |
-| `account`   | Logged-in user, tier                                                     |
-| `device`    | Registered devices, device info (type, OS, public IP, name)              |
-| `session`   | 6-character codes, QR payloads, approval, open sessions                  |
-| `signaling` | WebRTC signaling messages between peers                                  |
-| `transfer`  | Transfer items (file / text / secret / clipboard), cloud drop, lifetimes |
+| Domain     | Owns                                                                             |
+| ---------- | -------------------------------------------------------------------------------- |
+| `account`  | Logged-in user, tier                                                             |
+| `device`   | Registered devices, device info (type, OS, public IP, name), long-term keys      |
+| `session`  | Sessions, members, invites, join requests and approval, session events           |
+| `transfer` | Items (file / text / secret / clipboard), wrapped keys, upload and download URLs |
 
 A domain's DB documents live in that domain (e.g. the Mongo `Device` document is in `device/v1/device.proto`).
 
