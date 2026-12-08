@@ -24,27 +24,28 @@ flowchart LR
   W -. login .-> F
   M -. login .-> F
   A -. verify token .-> F
-  W <-. WebRTC data, local .-> M
 ```
 
-| Component      | Role                                                                                      |
-| -------------- | ----------------------------------------------------------------------------------------- |
-| `apps/web`     | React SPA. Hosted on Cloudflare Pages, or served from the `web` Docker image.             |
-| `apps/mobile`  | iOS and Android app (React Native + Expo). Adds mDNS LAN discovery and real device names. |
-| `services/api` | The one backend: auth, devices, presence, pairing and sessions, signaling, transfers.     |
-| Redis          | Presence (TTL), pairing codes (TTL), sessions (idle TTL), signaling pub/sub, rate limits. |
-| MongoDB        | Users (with `tier`), devices, transfer item metadata.                                     |
-| Object storage | Encrypted blobs for remote transfers and cloud drop. S3-compatible, or local disk.        |
-| Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                   |
-| API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it.  |
+| Component      | Role                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| `apps/web`     | React SPA. Hosted on Cloudflare Pages, or served from the `web` Docker image.            |
+| `apps/mobile`  | iOS and Android app (React Native + Expo). Adds mDNS discovery and real device names.    |
+| `services/api` | The one backend: auth, devices, presence, sessions and membership, items, blob clean-up. |
+| Redis          | Presence (TTL), sessions and members (idle TTL), session event pub/sub, rate limits.     |
+| MongoDB        | Users (with `tier`), devices and their long-term public keys.                            |
+| Object storage | Encrypted item blobs, deleted at session end. S3-compatible, or local disk.              |
+| Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                  |
+| API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it. |
 
-Shared packages: `@clipboard/proto-gen` (contracts), `@clipboard/protocol` (pairing, sessions, device logic),
+Shared packages: `@clipboard/proto-gen` (contracts), `@clipboard/protocol` (sessions, membership, timing, device logic),
 `@clipboard/crypto` (E2E encryption), `@clipboard/config` (limits and flags).
 
 ## Principles
 
-- **The server is a coordinator, never a reader.** It introduces devices, relays signaling and stores
-  ciphertext. All encryption and decryption happens on devices.
+- **The server is a coordinator, never a reader.** It introduces devices, relays session events and public
+  keys, and stores ciphertext until the session ends. All encryption and decryption happens on devices.
+- **Sessions live in the sender's tab.** Keys exist only in tab memory, so a reload ends the session and two
+  tabs are two sessions. There's no offline delivery.
 - **Stateless API.** Any instance can serve any request. Shared state is in Redis, and real-time events fan out
   across instances through Redis pub/sub. That's what lets it run on Cloud Run or any container platform.
 - **Contracts are the source of truth.** Every RPC, document and cached value is a Protobuf message.
@@ -56,14 +57,14 @@ A browser can't scan its LAN or read its hostname. So for the web app:
 
 - **Discovery** goes through the server: devices online from the same public IP appear under "On this
   network".
-- **Data** still stays local: WebRTC connects the two devices directly with host (LAN) candidates.
+- **Data** is uploaded as ciphertext like every other item. "On this network" is only for finding devices.
 
 The mobile app can also discover peers with mDNS/Bonjour without the server, and reports its real device name.
 
 ## Real-time communication
 
 ConnectRPC in browsers supports unary and server-streaming calls only. Every real-time flow (presence updates,
-approval requests, session events, WebRTC signaling) is a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs.
+join requests, session events, wrapped keys) is a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs.
 
 ## Device identity
 

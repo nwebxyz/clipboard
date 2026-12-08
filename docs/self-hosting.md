@@ -67,5 +67,5 @@ IP. "On this network" groups devices by public IP, so getting it wrong groups ev
 
 ## Limits
 
-Self-hosted defaults are unlimited sizes and a 2-day lifetime (anonymous items: deleted on download, at most
-1 hour). See [configuration.md](configuration.md).
+Self-hosted defaults are unlimited item sizes and unlimited devices per session. Items are kept until their
+session ends. See [configuration.md](configuration.md).

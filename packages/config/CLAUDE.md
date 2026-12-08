@@ -4,7 +4,7 @@
 
 ## Purpose
 
-One typed place for every configurable value in clipboard.now: tier limits, file lifetimes, pairing and session TTLs and
+One typed place for every configurable value in clipboard.now: tier limits, session timing and
 feature flags like login on/off. Everything comes from environment variables: the API reads its own, and the
 web app gets its public settings from `VITE_*` variables at build time (there's no config endpoint).
 
@@ -19,18 +19,19 @@ is a bug.
 
 ## Tiers
 
-| Tier         | Local transfer | Remote transfer max | Stored item lifetime                |
-| ------------ | -------------- | ------------------- | ----------------------------------- |
-| Anonymous    | unlimited      | 10 MB               | deleted on download, at most 1 hour |
-| Free         | unlimited      | 100 MB              | 2 hours                             |
-| Paid (later) | unlimited      | 1 TB                | 2 days                              |
+| Tier         | Max item size | Devices per session |
+| ------------ | ------------- | ------------------- |
+| Anonymous    | 10 MB         | 3                   |
+| Free         | 100 MB        | 10                  |
+| Paid (later) | 1 TB          | 1000                |
 
-These are the **suggested values for the hosted clipboard.now**, set there through env vars.
+These are the **suggested values for the hosted clipboard.now**, set there through env vars
+(`LIMIT_<TIER>_MAX_ITEM_SIZE`, `LIMIT_<TIER>_SESSION_MAX_DEVICES`).
 
-**Open-source defaults:** all size limits are **unlimited**, and the stored item lifetime is **2 days**
-(anonymous items: deleted on download, at most 1 hour). Self-hosters change them through env vars.
+**Open-source defaults:** everything **unlimited**. Self-hosters change them through env vars.
 
-Local transfers are never limited: their data never touches the server.
+- Max item size applies to every item (every item is uploaded) and uses the uploader's tier.
+- Devices per session counts receivers, not the sender, and uses the sender's tier.
 
 ## Where a user's tier comes from
 
@@ -38,13 +39,13 @@ Local transfers are never limited: their data never touches the server.
 - New users get `DEFAULT_TIER` (default `free`).
 - With login disabled, everyone is `anonymous`.
 
-## Pairing and sessions
+## Sessions
 
-| Variable               | Default | Meaning                                                                |
-| ---------------------- | ------- | ---------------------------------------------------------------------- |
-| `PAIRING_CODE_TTL`     | `10m`   | How long an unused 6-character code or QR stays valid                  |
-| `SESSION_IDLE_TTL`     | `10m`   | An open session ends this long after the last item started or finished |
-| `SESSION_MAX_LIFETIME` | `24h`   | An open session ends this long after it opened, even if it's busy      |
+| Variable               | Default | Meaning                                                                               |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `SESSION_IDLE_TTL`     | `10m`   | A session ends this long after the last activity (a join or an item), or an extension |
+| `SESSION_MAX_LIFETIME` | `24h`   | A session ends this long after it opened, even if it's busy                           |
+| `ITEM_STORAGE_GRACE`   | `20m`   | Safety-net blob expiry: upload time + `SESSION_MAX_LIFETIME` + this                   |
 
 `SESSION_MAX_LIFETIME` must be at least `SESSION_IDLE_TTL`; startup fails otherwise.
 
@@ -59,7 +60,7 @@ Local transfers are never limited: their data never touches the server.
   [services/api/CLAUDE.md](../../services/api/CLAUDE.md#authentication).
 - The web app has its own flag, `VITE_AUTH_PROVIDER=firebase | none`, set at build time. Set it to the same
   value as the API's `AUTH_PROVIDER`.
-- With `none`: anonymous-only mode — no "My devices", no cloud drop; local and code/QR transfers only.
+- With `none`: anonymous-only mode — no "My devices"; "On this network" and session links only.
 
 ## Must not
 

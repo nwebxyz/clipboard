@@ -20,7 +20,7 @@ Every component has its own `CLAUDE.md`. Read the one for the component you're c
 | `packages/config`    | `@clipboard/config`    | [packages/config/CLAUDE.md](packages/config/CLAUDE.md)       |
 | `.ci`                | —                      | [.ci/CLAUDE.md](.ci/CLAUDE.md)                               |
 
-Project docs live in [`docs/`](docs). `docs/superpowers/` is local-only planning material: it's gitignored and
+Project docs live in [`docs/`](docs). Clickable HTML mockups of the UI live in [`design/`](design). `docs/superpowers/` is local-only planning material: it's gitignored and
 must never be committed.
 
 ## Commands
@@ -51,7 +51,8 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
 ## Rules for every change
 
 1. **End-to-end encryption is the product.** Plaintext content and keys never reach the server, logs or
-   storage. Local transfers never fall back to sending data through the cloud.
+   storage. Every item gets its own key, wrapped only to the devices meant to read it. Session keys live in tab
+   memory only.
 2. **Contracts first.** Every RPC, every MongoDB document and every Redis value is a Protobuf message in
    `packages/proto`. Follow [its rules](packages/proto/CLAUDE.md). Never hand-edit generated code.
 3. **Config, not constants.** Sizes, lifetimes and TTLs come from `@clipboard/config`, never literals.
