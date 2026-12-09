@@ -51,7 +51,7 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
 ## Rules for every change
 
 1. **End-to-end encryption is the product.** Plaintext content and keys never reach the server, logs or
-   storage. Every item gets its own key, wrapped only to the devices meant to read it. Session keys live in tab
+   storage. Every item gets its own key, wrapped only to the devices meant to read it. Clipboard keys live in tab
    memory only.
 2. **Contracts first.** Every RPC, every MongoDB document and every Redis value is a Protobuf message in
    `packages/proto`. Follow [its rules](packages/proto/CLAUDE.md). Never hand-edit generated code.
@@ -64,6 +64,7 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
 6. **Every new app, service or package ships a `CLAUDE.md`** (purpose, owns, must not, may depend on,
    commands, env vars, conventions) and a short README, and gets a row in the table above.
 7. Workspace packages use the `@clipboard/*` scope and stay `"private": true`.
-8. UI text uses sentence case. The home page groups are "My devices" and "On this network".
+8. UI text uses sentence case. Users share through **clipboards** (never "sessions"); the device groups on the
+   home page are "My devices" and "On this network".
 9. New env vars go in `.env.sample` and [`docs/configuration.md`](docs/configuration.md) in the same change.
 10. No `LICENSE` file yet. The license will be chosen when the repo opens; don't add one.

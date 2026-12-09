@@ -4,7 +4,7 @@
 
 ## Purpose
 
-One typed place for every configurable value in clipboard.now: tier limits, session timing and
+One typed place for every configurable value in clipboard.now: tier limits, clipboard timing and
 feature flags like login on/off. Everything comes from environment variables: the API reads its own, and the
 web app gets its public settings from `VITE_*` variables at build time (there's no config endpoint).
 
@@ -19,19 +19,21 @@ is a bug.
 
 ## Tiers
 
-| Tier         | Max item size | Devices per session |
-| ------------ | ------------- | ------------------- |
-| Anonymous    | 10 MB         | 3                   |
-| Free         | 100 MB        | 10                  |
-| Paid (later) | 1 TB          | 1000                |
+| Tier         | Max item size | Devices per clipboard | Clipboards at once |
+| ------------ | ------------- | --------------------- | ------------------ |
+| Anonymous    | 10 MB         | 3                     | 1                  |
+| Free         | 100 MB        | 10                    | 10                 |
+| Paid (later) | 1 TB          | 1000                  | 100                |
 
 These are the **suggested values for the hosted clipboard.now**, set there through env vars
-(`LIMIT_<TIER>_MAX_ITEM_SIZE`, `LIMIT_<TIER>_SESSION_MAX_DEVICES`).
+(`LIMIT_<TIER>_MAX_ITEM_SIZE`, `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`, `LIMIT_<TIER>_MAX_CLIPBOARDS`).
 
-**Open-source defaults:** everything **unlimited**. Self-hosters change them through env vars.
+**Open-source defaults:** everything **unlimited**, except `LIMIT_ANONYMOUS_MAX_CLIPBOARDS=1` (anonymous users
+are in one clipboard at a time; a product rule, not a capacity limit). Self-hosters change them through env vars.
 
 - Max item size applies to every item (every item is uploaded) and uses the uploader's tier.
-- Devices per session counts receivers, not the sender, and uses the sender's tier.
+- Devices per clipboard counts members, not the owner or the owner's own devices, and uses the owner's tier.
+- Clipboards at once counts distinct clipboards a user is in, as owner or member.
 
 ## Where a user's tier comes from
 
@@ -39,15 +41,15 @@ These are the **suggested values for the hosted clipboard.now**, set there throu
 - New users get `DEFAULT_TIER` (default `free`).
 - With login disabled, everyone is `anonymous`.
 
-## Sessions
+## Clipboards
 
-| Variable               | Default | Meaning                                                                               |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------- |
-| `SESSION_IDLE_TTL`     | `10m`   | A session ends this long after the last activity (a join or an item), or an extension |
-| `SESSION_MAX_LIFETIME` | `24h`   | A session ends this long after it opened, even if it's busy                           |
-| `ITEM_STORAGE_GRACE`   | `20m`   | Safety-net blob expiry: upload time + `SESSION_MAX_LIFETIME` + this                   |
+| Variable                 | Default | Meaning                                                                                   |
+| ------------------------ | ------- | ----------------------------------------------------------------------------------------- |
+| `CLIPBOARD_IDLE_TTL`     | `10m`   | A clipboard closes this long after the last activity (a join or an item), or an extension |
+| `CLIPBOARD_MAX_LIFETIME` | `24h`   | A clipboard closes this long after it opened, even if it's busy                           |
+| `ITEM_STORAGE_GRACE`     | `20m`   | Safety-net blob expiry: upload time + `CLIPBOARD_MAX_LIFETIME` + this                     |
 
-`SESSION_MAX_LIFETIME` must be at least `SESSION_IDLE_TTL`; startup fails otherwise.
+`CLIPBOARD_MAX_LIFETIME` must be at least `CLIPBOARD_IDLE_TTL`; startup fails otherwise.
 
 ## Login
 
@@ -60,7 +62,7 @@ These are the **suggested values for the hosted clipboard.now**, set there throu
   [services/api/CLAUDE.md](../../services/api/CLAUDE.md#authentication).
 - The web app has its own flag, `VITE_AUTH_PROVIDER=firebase | none`, set at build time. Set it to the same
   value as the API's `AUTH_PROVIDER`.
-- With `none`: anonymous-only mode — no "My devices"; "On this network" and session links only.
+- With `none`: anonymous-only mode — no "My devices"; "On this network", clipboard codes and links only.
 
 ## Must not
 

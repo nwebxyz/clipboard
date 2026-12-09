@@ -31,12 +31,12 @@ message (`scripts/buf.sh`).
 
 Planned domains (create them when their feature is built, not before):
 
-| Domain     | Owns                                                                             |
-| ---------- | -------------------------------------------------------------------------------- |
-| `account`  | Logged-in user, tier                                                             |
-| `device`   | Registered devices, device info (type, OS, public IP, name), long-term keys      |
-| `session`  | Sessions, members, invites, join requests and approval, session events           |
-| `transfer` | Items (file / text / secret / clipboard), wrapped keys, upload and download URLs |
+| Domain      | Owns                                                                         |
+| ----------- | ---------------------------------------------------------------------------- |
+| `account`   | Logged-in user, tier                                                         |
+| `device`    | Registered devices, device info (type, OS, public IP, name), long-term keys  |
+| `clipboard` | Clipboards, members, invites, code and link join requests, approval, events  |
+| `transfer`  | Items (file / text / image / secret), wrapped keys, upload and download URLs |
 
 A domain's DB documents live in that domain (e.g. the Mongo `Device` document is in `device/v1/device.proto`).
 
@@ -84,7 +84,7 @@ message TransferItem {
 
 - Directory `clipboard/<domain>/v1/`, package `clipboard.<domain>.v1`.
 - Each domain has up to two services, split by who may call them: `Public<Domain>Service` (anyone, logged in
-  or not) and `Auth<Domain>Service` (logged-in users only), e.g. `PublicSessionService`, `AuthDeviceService`.
+  or not) and `Auth<Domain>Service` (logged-in users only), e.g. `PublicClipboardService`, `AuthDeviceService`.
   Put them in `public_service.proto` and `auth_service.proto`. Never mix public and authenticated RPCs in one
   service; the API mounts and checks them by this split (see
   [services/api/CLAUDE.md](../../services/api/CLAUDE.md#authentication)).

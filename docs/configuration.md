@@ -5,19 +5,22 @@ open-source defaults. Validation and defaults live in [`@clipboard/config`](../p
 
 ## Tiers and limits
 
-| Tier         | Max item size | Devices per session |
-| ------------ | ------------- | ------------------- |
-| Anonymous    | 10 MB         | 3                   |
-| Free         | 100 MB        | 10                  |
-| Paid (later) | 1 TB          | 1000                |
+| Tier         | Max item size | Devices per clipboard | Clipboards at once |
+| ------------ | ------------- | --------------------- | ------------------ |
+| Anonymous    | 10 MB         | 3                     | 1                  |
+| Free         | 100 MB        | 10                    | 10                 |
+| Paid (later) | 1 TB          | 1000                  | 100                |
 
-That table holds the **suggested hosted values**. **Open-source defaults:** all unlimited.
+That table holds the **suggested hosted values**. **Open-source defaults:** all unlimited, except that anonymous
+users are in one clipboard at a time (a product rule, not a capacity limit).
 
 - **Max item size** applies to every item, including items for devices on the same network, because every item is
   uploaded. It uses the tier of the device that uploads the item.
-- **Devices per session** is how many receivers can be in one session, not counting the sender. It uses the
-  sender's tier.
-- Items are kept until their session ends. See [session end](transfer-protocol.md#session-end).
+- **Devices per clipboard** is how many members can be in one clipboard. Every member counts, including the
+  account's other devices; only the owner device doesn't. It uses the owner's tier.
+- **Clipboards at once** is how many clipboards one user is in at the same time, as owner or member. A clipboard
+  several of the user's devices are in counts once. For anonymous users the tab enforces it.
+- Items are kept until their clipboard closes. See [when a clipboard closes](transfer-protocol.md#when-a-clipboard-closes).
 
 A user's tier comes from the `tier` field on their user record, written by an external payments system that
 isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone is anonymous.
@@ -48,23 +51,27 @@ isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone 
 Sizes are a number of bytes or a value with a unit (`10MB`, `100MB`, `1TB`), or `unlimited`. Device counts are a
 number or `unlimited`. Durations are values such as `10m`, `1h` or `24h`.
 
-| Variable                              | Open-source default | Suggested hosted value |
-| ------------------------------------- | ------------------- | ---------------------- |
-| `DEFAULT_TIER`                        | `free`              | `free`                 |
-| `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`       | `unlimited`         | `10MB`                 |
-| `LIMIT_ANONYMOUS_SESSION_MAX_DEVICES` | `unlimited`         | `3`                    |
-| `LIMIT_FREE_MAX_ITEM_SIZE`            | `unlimited`         | `100MB`                |
-| `LIMIT_FREE_SESSION_MAX_DEVICES`      | `unlimited`         | `10`                   |
-| `LIMIT_PAID_MAX_ITEM_SIZE`            | `unlimited`         | `1TB`                  |
-| `LIMIT_PAID_SESSION_MAX_DEVICES`      | `unlimited`         | `1000`                 |
-| `SESSION_IDLE_TTL`                    | `10m`               | `10m`                  |
-| `SESSION_MAX_LIFETIME`                | `24h`               | `24h`                  |
-| `ITEM_STORAGE_GRACE`                  | `20m`               | `20m`                  |
+| Variable                                | Open-source default | Suggested hosted value |
+| --------------------------------------- | ------------------- | ---------------------- |
+| `DEFAULT_TIER`                          | `free`              | `free`                 |
+| `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`         | `unlimited`         | `10MB`                 |
+| `LIMIT_ANONYMOUS_CLIPBOARD_MAX_DEVICES` | `unlimited`         | `3`                    |
+| `LIMIT_ANONYMOUS_MAX_CLIPBOARDS`        | `1`                 | `1`                    |
+| `LIMIT_FREE_MAX_ITEM_SIZE`              | `unlimited`         | `100MB`                |
+| `LIMIT_FREE_CLIPBOARD_MAX_DEVICES`      | `unlimited`         | `10`                   |
+| `LIMIT_FREE_MAX_CLIPBOARDS`             | `unlimited`         | `10`                   |
+| `LIMIT_PAID_MAX_ITEM_SIZE`              | `unlimited`         | `1TB`                  |
+| `LIMIT_PAID_CLIPBOARD_MAX_DEVICES`      | `unlimited`         | `1000`                 |
+| `LIMIT_PAID_MAX_CLIPBOARDS`             | `unlimited`         | `100`                  |
+| `CLIPBOARD_IDLE_TTL`                    | `10m`               | `10m`                  |
+| `CLIPBOARD_MAX_LIFETIME`                | `24h`               | `24h`                  |
+| `ITEM_STORAGE_GRACE`                    | `20m`               | `20m`                  |
 
-A session ends after `SESSION_IDLE_TTL` with no activity (a device joining or an item being added), or after
-`SESSION_MAX_LIFETIME` in total. The sender can extend an idle session back to the full `SESSION_IDLE_TTL`. When a
-session ends, its blobs are deleted; as a safety net, each blob is stored with an expiry of its upload time +
-`SESSION_MAX_LIFETIME` + `ITEM_STORAGE_GRACE`. See [session end](transfer-protocol.md#session-end).
+A clipboard closes after `CLIPBOARD_IDLE_TTL` with no activity (a device joining or an item being added), or after
+`CLIPBOARD_MAX_LIFETIME` in total. The owner can extend an idle clipboard back to the full `CLIPBOARD_IDLE_TTL`.
+When a clipboard closes, its blobs are deleted; as a safety net, each blob is stored with an expiry of its upload
+time + `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE`. See
+[when a clipboard closes](transfer-protocol.md#when-a-clipboard-closes).
 
 ## Web app (`apps/web`, build time)
 
@@ -80,5 +87,5 @@ session ends, its blobs are deleted; as a safety net, each blob is stored with a
 
 ## Running without login
 
-Leave `AUTH_PROVIDER=none` and `VITE_AUTH_PROVIDER=none` (the defaults). Sessions then work with "On this
-network" and the session link or QR only. There's no "My devices", and the login button is hidden.
+Leave `AUTH_PROVIDER=none` and `VITE_AUTH_PROVIDER=none` (the defaults). Clipboards then work with "On this
+network", the clipboard code, and the clipboard link or QR only. There's no "My devices", and the login button is hidden.

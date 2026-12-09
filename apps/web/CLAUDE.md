@@ -4,8 +4,8 @@
 
 ## Purpose
 
-The clipboard.now web app: a single-page React app where anyone, anonymous or logged in, sees nearby and
-registered devices and sends files, text, secrets or their clipboard to them.
+The clipboard.now web app: a single-page React app where anyone, anonymous or logged in, sees their clipboards,
+nearby and registered devices, and sends files, text, images or secrets to them.
 
 - Hosted: deployed to **Cloudflare Pages**. Hosted deploy config lives outside this repo, so don't add
   `wrangler.toml`, `_redirects` or deploy scripts here.
@@ -21,37 +21,67 @@ Vitest + Testing Library. ConnectRPC client: `@connectrpc/connect-web` with `@cl
 One simple page. No plans, no payments. The clickable mockup is [`design/home.html`](../../design/home.html).
 
 ```
-┌ clipboard.now          Home  Contact  GitHub     [Log in] ┐
-│ ┌ Session 7Q4-KX9 ──┐ ┌ In this session (2 of 3) ────────┐ │
-│ │ ⬆ Drop anything   │ │ Kiwi · joined [Remove]  Lychee …  │ │
-│ │ report.pdf  ✓     │ ├ On this network ─────────────────┤ │
-│ │ Secret      ✓     │ │ Mango (this device)  Plum [Invite]│ │
-│ │ [QR] link  [Copy] │ ├ My devices ──────────────────────┤ │
-│ │ Ends in 9:12 [Extend]│ Sam's iPhone [Add] (or Log in)  │ │
-│ │ [End session]     │ ├ Session activity ────────────────┤ │
-│ └───────────────────┘ └──────────────────────────────────┘ │
-│ What is clipboard.now? · Common questions                  │
-└────────────────────────────────────────────────────────────┘
+┌ clipboard.now                Home  Contact  GitHub     [Log in] ┐
+│ Online clipboard: send anything to any device                   │
+│ ┌ ⬆ Drop anything ─────────────────────┐ ┌ Receive ───────────┐ │
+│ │ Choose files · Paste · Text · Secret │ │ [ABC-123]   [Join] │ │
+│ └──────────────────────────────────────┘ └────────────────────┘ │
+│░┌ Clipboard 7Q4-KX9 · started here ─────────────────── Open ▴┐░│
+│░│ + Add more        │ In this clipboard (2 of 10)             │░│
+│░│ report.pdf ✓      │ Kiwi · sent you 2  [Remove]             │░│
+│░│ [QR] link [Copy]  │ Lychee asks to join  [Reject] [Approve] │░│
+│░│ Closes in 9:12    │ Activity ▾        [Close clipboard]     │░│
+│░└───────────────────────────────────────────────────────────┘░│
+│░┌ From Sam's iPhone · R8F-2ZD · joined on its own ──── Open ▴┐░│
+│░│ From Sam's iPhone │ Sent to Sam's iPhone                    │░│
+│░│ IMG_2038 [Download]│ ⬆ Send something back · boarding.pdf ✓ │░│
+│░└───────────────────────────────────────────────────────────┘░│
+│░┌ From Work MacBook · M2P-8RT ─────────────────── Waiting ▾┐░│
+│ ┌ On this network ─────────────┐ ┌ My devices ───────────────┐ │
+│ │ Mango (this device) Kiwi [Invite]│ Sam's iPhone ● [Rename]  │ │
+│ └──────────────────────────────┘ └───────────────────────────┘ │
+│ What is clipboard.now? · Common questions                       │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-- **Session panel** (left, 1/3): a drop zone for files, text, a secret or the clipboard. Adding something opens
-  the session (see [transfer protocol](../../docs/transfer-protocol.md)) and starts encrypting and uploading.
-  Once open, it shows the session ID, the items with who sent each one, the session link and QR, the idle
-  countdown with _Extend_, and _End session_.
-- **In this session** (top of the right 2/3, only while someone has joined, been invited or asked to join):
-  one collapsible row per member with _Remove_, listing the items that member sent to the sender (with
-  _Download_, _Copy_ or _Reveal_, and upload progress); join requests with _Approve_ / _Reject_; and the device
-  count against the sender's limit. The session panel lists only what the sender shares.
-- **On this network**: other devices online from the same public IP, each with _Invite_.
-- **My devices**: the user's own devices, each with _Add_. Logged out, a "Log in" prompt instead. Hidden
-  entirely when login is off.
-- **Session activity**: the session log, kept in memory and cleared when the session ends.
+- **Hero**: "**Online clipboard**: send anything to any device" ("Online clipboard" in `--brand`), the subline
+  and the end-to-end line. The page title and meta description lead with "Online clipboard" too: it's the search
+  term the page is built around.
+- **Start area**: a drop zone (drop, ⌘V / Ctrl+V, _Choose files_, _Paste clipboard_, _Text_, _Secret_) that
+  always **starts a new clipboard** (see [transfer protocol](../../docs/transfer-protocol.md)) and starts
+  encrypting and uploading; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
+  start area is how you start or join one.
+- **Clipboards**: every clipboard this device is in, on a full-width grey band, each a folding card. Live ones
+  open on their own; waiting ones and those started before login ("This device only") are folded.
+  - **Owner card** — left: _Add more_ (a drop target of its own, "goes to everyone"), the items, the code with
+    link and QR (_Copy_), the idle countdown with _Extend_. Right: "In this clipboard", one collapsible row per
+    member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
+    progress); join requests with _Approve_ / _Reject_; the device count against the owner's limit; Activity
+    (folded); _Close clipboard_.
+  - **Member card** — left: "From <owner>", the owner's items with _Download_, or _Reveal_ and _Copy_ for a
+    secret, then the countdown. Right: "Sent to <owner>", _Send something back_ (a drop target that sends to the
+    owner only) and what this device sent, Activity (folded), _Leave clipboard_ (and _Close clipboard_ when the
+    owner is one of the account's devices).
+  - **Waiting card** — an own device's clipboard whose owner is inactive: "Open clipboard.now on <device> so this
+    device can join", and _Close clipboard_.
+  - A code or link join shows a waiting card ("Waiting for <owner> to let you in", "You appear to them as …")
+    until the owner approves. The link (`/c/<first half>#c=<second half>&k=…`) opens this page; there's no separate receiver page.
+- **On this network**: other devices online from the same public IP, each with its status and _Invite_.
+  Signed in, _Invite_ opens a menu of the clipboards this device owns plus "+ New clipboard". This device's own
+  card has _Rename_.
+- **My devices**: the user's own devices, each with its status and _Rename_ (names are saved through the API).
+  No _Add_: they join the account's clipboards on their own. Logged out, a "Log in" prompt instead. Hidden
+  entirely when login is off. Device cards never show which clipboards a device is in.
 - **About and Q&A** below, then the footer. The header menu is Home, Contact and a GitHub link
   (`VITE_GITHUB_URL`; hidden when empty, and on mobile, where the menu is Home and Contact only).
-- **Receiver page** (`/s/<session ID>#k=…`): waiting for approval, then "Connected to <sender>", the sender's
-  items with _Download_, or _Reveal_ and _Copy_ for a secret, a drop zone that sends to the sender only, its own activity log, and
-  _Leave session_.
-- A session lives only in this tab's memory: warn before a reload or close ends it. Two tabs are two sessions.
+- **Anonymous users are in one clipboard at a time.** Dropping, pasting, entering a code or accepting an invite
+  while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
+- **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard
+  started before login stays on this device only.
+- A clipboard lives only in its owner tab's memory: warn before a reload or close ends it, and tell the API when
+  the tab goes away. Two tabs are two separate owners.
+- Only existing design tokens, styles and icons from the mockup. Text buttons show a border on hover.
+- Code that touches the OS clipboard is named `systemClipboard`, never `clipboard`.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random
   fruit name from `@clipboard/protocol`, kept in local storage.
 
@@ -96,5 +126,5 @@ yarn workspace @clipboard/web test
 ## Conventions
 
 - Sentence case in all UI text ("My devices", "On this network").
-- Real-time updates (presence, invites, join requests, session events) use ConnectRPC server-streaming. Browsers can't do
+- Real-time updates (presence, invites, join requests, clipboard events) use ConnectRPC server-streaming. Browsers can't do
   bidirectional streaming.

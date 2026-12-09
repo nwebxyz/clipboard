@@ -4,37 +4,46 @@
 
 ## Purpose
 
-The pure, platform-independent logic of how clipboard.now devices find each other, open and join a session, and
+The pure, platform-independent logic of how clipboard.now devices find each other, open and join a clipboard, and
 send items.
 One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so every client behaves the same.
 
 ## Owns
 
-- **Session IDs** — generation, normalisation and validation of the public 6-character session ID.
+- **Clipboard codes** — generation, normalisation and validation of the 6-character clipboard code, and its
+  split into two halves: the first locates the clipboard (the API sees it), the second is the PAKE password (the
+  API never receives it). See [the code](../../docs/transfer-protocol.md#the-code).
   - Alphabet: digits + uppercase letters **without look-alikes** (no `0/O`, `1/I/L`). Input is case-insensitive
-    and the UI shows it as `ABC-DEF`; the canonical form is 6 characters with no separator. Not a secret.
-- **Session link** — `/s/<session ID>#k=<link secret>`, also encoded as a QR code. The link secret goes in the
-  URL **fragment** (`#…`), which browsers never send to a server. Build and parse helpers live here; crypto
-  comes from `@clipboard/crypto`.
-- **State machines** — the states and allowed transitions of a session, of each member and of each item (see
+    and the UI shows it as `ABC-DEF`; the canonical form is 6 characters with no separator.
+  - The failed-attempt limit is a fixed protocol constant, not configuration.
+- **Clipboard link** — `/c/<first half>#c=<second half>&k=<link secret>`, also encoded as a QR code. Only the
+  code's first half is in the path; its second half and the link secret go in the URL **fragment** (`#…`), which
+  browsers never send to a server. Build and parse helpers live here; crypto comes
+  from `@clipboard/crypto`.
+- **State machines** — the states and allowed transitions of a clipboard, of each member and of each item (see
   [transfer protocol](../../docs/transfer-protocol.md#states)):
-  - session: `open → ended` (idle, max lifetime, by sender, sender's tab closed).
-  - member: `invited | requested → joined | declined | rejected | expired`, then `joined → left | removed`.
-  - item: `uploading → ready | failed | cancelled`, then `ready → deleted` at session end.
-  - Who approves: the receiver for an invite "On this network", the sender for a link or QR request, nobody for
-    "My devices". A device gets nothing before it's a member.
-  - Who sees what: the sender sees every member and item; a receiver sees only the sender, the sender's items
-    and its own.
-- **Session limits** — whether another receiver may join, from the sender's tier and
-  `LIMIT_<TIER>_SESSION_MAX_DEVICES`.
-- **Session timing** — when a session is idle or past its maximum lifetime, given its open time, its activity
-  (joins and items), extensions, and `SESSION_IDLE_TTL` / `SESSION_MAX_LIFETIME`. Pure functions of timestamps;
-  callers own the clock and the timers.
-- **Activity log entries** — the event types of the per-device session log, and which events a sender and a
-  receiver each see. The log itself is kept by the client, in memory.
-- **Item kinds** — file, text, secret, clipboard; per-kind rules (e.g. secrets are never previewed in lists and
-  a receiver fetches one once, then reveals or copies it from memory until the
-  session ends).
+  - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed, from another device on the
+    account); owner presence `active ⇄ inactive` while open.
+  - member: `invited | requested → joined | declined | rejected | expired`, then `joined → left | removed`; an
+    own device whose owner is inactive is `waiting → joined`.
+  - item: `uploading → ready | failed | cancelled`, then `ready → deleted` when the clipboard closes.
+  - Who approves: the invited device for "On this network", the owner for a code, link or QR request, nobody for
+    "My devices". Only the owner invites. A device gets nothing before it's a member.
+  - Who sees what: the owner sees every member and item; a member sees only the owner, the owner's items and its
+    own. An account's devices see the clipboards the account owns, never other people's clipboards one of them
+    joined.
+- **Clipboard limits** — whether another member may join, from the owner's tier and
+  `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included; not the owner device), and whether a user may start or
+  join another clipboard, from `LIMIT_<TIER>_MAX_CLIPBOARDS` (a clipboard several of the user's devices are in
+  counts once).
+- **Clipboard timing** — when a clipboard is idle or past its maximum lifetime, given its open time, its activity
+  (joins and items), extensions, and `CLIPBOARD_IDLE_TTL` / `CLIPBOARD_MAX_LIFETIME`. Pure functions of
+  timestamps; callers own the clock and the timers.
+- **Activity log entries** — the event types of the per-device clipboard log, and which events an owner and a
+  member each see. The log itself is kept by the client, in memory.
+- **Item kinds** — file, text, image, secret; per-kind rules (e.g. secrets are never previewed in lists and a
+  member fetches one once, then reveals or copies it from memory until the clipboard closes). Pasting from the
+  system clipboard isn't a kind: it produces a text, image or file item.
 - **Device naming** — the fruit-name fallback (`Mango`, `Kiwi`, `Plum`, …) used when the platform can't tell us a
   real name (always the case in browsers). Generated once per device and persisted by the client.
 - **Device info parsing** — device type (`desktop`, `mobile`, `tablet`, `watch`) and OS (macOS, Windows, Linux,

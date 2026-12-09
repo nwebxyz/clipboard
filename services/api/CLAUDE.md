@@ -5,9 +5,9 @@
 ## Purpose
 
 The single backend service for clipboard.now: a stateless **ConnectRPC** server (`@connectrpc/connect-node`) in
-TypeScript. It's the only backend to start with. Sessions, devices and items share most of their state, so
+TypeScript. It's the only backend to start with. Clipboards, devices and items share most of their state, so
 splitting them now would only add deploy work. Add a new `services/<name>/` (with its own CLAUDE.md and Docker
-target) only when there's a concrete reason, such as scaling session events on their own.
+target) only when there's a concrete reason, such as scaling clipboard events on their own.
 
 ## Responsibilities
 
@@ -15,22 +15,25 @@ target) only when there's a concrete reason, such as scaling session events on t
   API into public and authenticated handlers. See [Authentication](#authentication) below.
 - **Devices**: register and remove devices, store device info and public keys, list "My devices".
 - **Presence**: track online devices per public IP for "On this network".
-- **Sessions**: create sessions and their public IDs, relay invites, join requests, approvals and public keys,
-  and enforce the sender's `LIMIT_<TIER>_SESSION_MAX_DEVICES`. Keep each session alive while it's used: reset
-  its idle TTL when a device joins, an item is added or the sender extends it; end it at `SESSION_IDLE_TTL` /
-  `SESSION_MAX_LIFETIME` or when the sender ends it; tell every member. Only send each receiver the events that
-  involve it.
+- **Clipboards**: create clipboards and assign the first half of their code; relay invites, join requests,
+  approvals, public keys and the code's PAKE messages (without being able to complete the PAKE); count failed code
+  attempts; enforce the owner's `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included) and
+  each user's `LIMIT_<TIER>_MAX_CLIPBOARDS`. Track whether each owner is active. List a signed-in account's open
+  clipboards (those owned by its devices) and let any of its devices close one. Keep each clipboard alive while
+  it's used: reset its idle TTL when a device joins, an item is added or the owner extends it; close it at
+  `CLIPBOARD_IDLE_TTL` / `CLIPBOARD_MAX_LIFETIME` or when it's closed; tell every member. Only send each member the
+  events that involve it.
 - **Items**: upload and download URLs for encrypted blobs, wrapped keys (each delivered only to the device it's
-  wrapped for), size limits by the uploader's tier. When a session ends, delete all its blobs. Every blob is
-  also stored with an expiry of upload time + `SESSION_MAX_LIFETIME` + `ITEM_STORAGE_GRACE` as a safety net.
+  wrapped for), size limits by the uploader's tier. When a clipboard closes, delete all its blobs. Every blob is
+  also stored with an expiry of upload time + `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE` as a safety net.
 
 ## Data
 
-| Store          | Holds                                                                                                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Redis          | Ephemeral: presence (TTL), sessions, members and item metadata (session TTL), session event pub/sub, rate limits |
-| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                            |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`        |
+| Store          | Holds                                                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Redis          | Ephemeral: presence (TTL), clipboards, members and item metadata (clipboard TTL), clipboard event pub/sub, rate limits |
+| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                  |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`              |
 
 Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`.
 
@@ -48,13 +51,14 @@ Every MongoDB document and Redis value is a Protobuf message from `@clipboard/pr
 
 ### Two kinds of API
 
-Every API is either **public** (anyone, logged in or not: sessions, "On this network" invites, link joins,
-presence, items) or **authenticated** (logged-in users only: "My devices", account). The split is visible everywhere:
+Every API is either **public** (anyone, logged in or not: clipboards, "On this network" invites, code and link
+joins, presence, items) or **authenticated** (logged-in users only: "My devices", the account's clipboards,
+account). The split is visible everywhere:
 
 - **Contracts:** each domain defines up to two services, `Public<Domain>Service` and `Auth<Domain>Service`
-  (e.g. `PublicSessionService`, `AuthDeviceService`). See [proto rule 4](../../packages/proto/CLAUDE.md).
+  (e.g. `PublicClipboardService`, `AuthDeviceService`). See [proto rule 4](../../packages/proto/CLAUDE.md).
 - **Files:** each one is implemented in its own file, `Public_<Domain>.ts` and `Auth_<Domain>.ts`
-  (e.g. `src/services/session/Public_Session.ts`). Never mix public and authenticated RPCs in one file.
+  (e.g. `src/services/clipboard/Public_Clipboard.ts`). Never mix public and authenticated RPCs in one file.
 - **Base classes:** a `Public_*` handler extends `PublicHandler`; an `Auth_*` handler extends `AuthHandler`.
   They live in `src/auth/` and are the only way handlers learn who is calling:
 
@@ -96,8 +100,8 @@ when a token is sent. Clients don't change: they always send the Firebase ID tok
 
 ## Real-time flows
 
-Browsers support only unary and server-streaming ConnectRPC calls. Presence, invites, join requests, session
-events ("device joined", "item ready", "session ended") and wrapped keys are a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs, fanned
+Browsers support only unary and server-streaming ConnectRPC calls. Presence, invites, join requests, clipboard
+events ("device joined", "item ready", "clipboard closed", "owner active") and wrapped keys are a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs, fanned
 out across instances through Redis pub/sub.
 
 ## May depend on
@@ -131,4 +135,4 @@ yarn workspace @clipboard/api test
 | `TRUSTED_IP_HEADER`                                                                 | —                                     | e.g. `CF-Connecting-IP`, `X-Forwarded-For` |
 | `DEFAULT_TIER`                                                                      | `free`                                | Tier for new users                         |
 
-Tier limits and session timing are listed in [`docs/configuration.md`](../../docs/configuration.md).
+Tier limits and clipboard timing are listed in [`docs/configuration.md`](../../docs/configuration.md).

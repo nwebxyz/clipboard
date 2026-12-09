@@ -7,16 +7,16 @@
 ## Purpose
 
 All encryption for clipboard.now, written once and used by every client (web, mobile). It guarantees the core
-promise: **the server and storage only ever see ciphertext**, and each receiver can read only what's meant for
+promise: **the server and storage only ever see ciphertext**, and each member can read only what's meant for
 it.
 
 ## The invariants (never break these)
 
 1. Plaintext content, file names and content keys never leave the devices that add or read an item.
-2. The server never learns a key (content, session or device), the link secret or anything that lets it derive
-   one.
-3. Every item has a fresh content key, wrapped only to the devices meant to read it: the sender's items to each
-   receiver, a receiver's items to the sender alone.
+2. The server never learns a key (content, clipboard or device), the link secret, the second half of a
+   clipboard code or anything that lets it derive one.
+3. Every item has a fresh content key, wrapped only to the devices meant to read it: the owner's items to each
+   member, a member's items to the owner alone.
 4. E2E must be **convenient**: users never copy, paste or manage keys by hand.
 
 ## Owns
@@ -24,12 +24,13 @@ it.
 - **Envelope format** — encrypting and decrypting an item with a fresh random content key, plus a small
   encrypted metadata header (file name, type, text preview) under the same key. Large files are encrypted in
   chunks so they can stream.
-- **Session key pairs** — every member of a session (see [transfer protocol](../../docs/transfer-protocol.md))
-  creates its own key pair in memory when it joins, deleted when the session ends or the tab reloads. Content
+- **Clipboard key pairs** — every member of a clipboard (see [transfer protocol](../../docs/transfer-protocol.md))
+  creates its own key pair in memory when it joins, deleted when the clipboard closes or the tab reloads. Content
   keys are wrapped to the public keys of the devices meant to read them.
 - **Key authenticity** — the link-secret proofs for link and QR joins (the secret travels in the URL fragment),
-  and signing a session public key with the device's long-term key for "My devices".
-- **Device keys** — each device creates a long-term key pair at registration, used only to sign its session
+  the PAKE for code joins (keyed with the code's second half; an audited implementation only), and signing a
+  clipboard public key with the device's long-term key for "My devices".
+- **Device keys** — each device creates a long-term key pair at registration, used only to sign its clipboard
   keys. Its public key is stored with the device.
 - **Key storage helpers** — interfaces for keeping a device's private key on the device (IndexedDB +
   non-extractable WebCrypto keys on web, secure storage on mobile). Platform adapters are injected.
