@@ -864,6 +864,58 @@
         color: var(--muted);
       }
 
+      /* confirmation code: shown only while a join waits for approval */
+      .check {
+        position: relative;
+        font-weight: 400;
+        font-size: inherit;
+        color: var(--muted);
+        cursor: help;
+        white-space: nowrap;
+        border-bottom: 1px dotted var(--line2);
+      }
+      .check[data-tip]:hover::after,
+      .check[data-tip]:focus::after {
+        content: attr(data-tip);
+        position: absolute;
+        left: 0;
+        top: calc(100% + 6px);
+        z-index: 20;
+        width: 240px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--ink);
+        color: #fff;
+        font-size: 12.5px;
+        font-weight: 400;
+        line-height: 1.4;
+        white-space: normal;
+        text-align: left;
+      }
+      .check-big {
+        margin-top: 16px;
+      }
+      .check-big .check {
+        display: inline-block;
+        padding: 10px 16px;
+        border: 1px solid var(--line2);
+        border-bottom: 1px solid var(--line2);
+        border-radius: 10px;
+        background: var(--tint);
+        color: var(--deep);
+        font-size: 15px;
+      }
+      .check-big .check .sid {
+        margin-left: 6px;
+        font-size: 1.5rem;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+      }
+      .check-big .check[data-tip]:hover::after,
+      .check-big .check[data-tip]:focus::after {
+        left: 50%;
+        transform: translateX(-50%);
+      }
       .sid {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         letter-spacing: 0.04em;
@@ -1620,7 +1672,7 @@
                     <div class="link">
                       <div class="label">Invite with the code, link or QR</div>
                       <div class="url">
-                        <code>clipboard.now/c/7Q4#KX9…</code
+                        <code>clipboard.now/#7Q4-KX9</code
                         ><button class="btn btn-outline btn-sm">Copy</button>
                       </div>
                       <small
@@ -1786,13 +1838,49 @@
                             <use href="#i-phone" /></svg
                         ></span>
                         <div class="mmeta">
-                          <div class="dn">Lychee asks to join</div>
+                          <div class="dn">
+                            Lychee asks to join ·
+                            <span
+                              class="check"
+                              tabindex="0"
+                              data-tip="The member's screen shows the same code. If it's different, reject: someone may be in between."
+                              >check code <span class="sid">9HXW</span></span
+                            >
+                          </div>
                           <div class="dm">
                             Android · Chrome · with the code · 10:44
                           </div>
                         </div>
                         <button class="btn btn-text btn-sm">Reject</button
                         ><button class="btn btn-primary btn-sm">Approve</button>
+                      </div>
+                    </div>
+                    <div class="member asking auth-in hide">
+                      <div class="mrow">
+                        <span
+                          class="dic"
+                          style="background: #fef3c7; color: #92400e"
+                          ><svg class="ico" width="20" height="20">
+                            <use href="#i-desktop" /></svg
+                        ></span>
+                        <div class="mmeta">
+                          <div class="dn">
+                            New device: Home PC ·
+                            <span
+                              class="check"
+                              tabindex="0"
+                              data-tip="Your new device shows the same code. If it's different, reject: someone may be in between."
+                              >check code <span class="sid">M3TV</span></span
+                            >
+                          </div>
+                          <div class="dm">
+                            Windows · Edge · my device, not trusted yet
+                          </div>
+                        </div>
+                        <button class="btn btn-text btn-sm">Reject</button
+                        ><button class="btn btn-primary btn-sm" id="trust-open">
+                          Trust &amp; accept
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -2090,6 +2178,14 @@
                   <b>Papaya · macOS · Safari</b>.<br />You'll see what they've
                   shared once they approve.
                 </p>
+                <div class="check-big">
+                  <span
+                    class="check"
+                    tabindex="0"
+                    data-tip="Papaya sees the same code next to your request. If it's different, cancel: someone may be in between."
+                    >Check code <b class="sid">K7Q2</b></span
+                  >
+                </div>
                 <div class="appear">
                   You appear to them as
                   <span class="pill"
@@ -2541,6 +2637,22 @@
             </div>
           </div>
 
+          <!-- signed in: trusting a new device of mine -->
+          <div class="overlay hide" id="trust">
+            <div class="paper">
+              <h2 class="sec">Trust this device?</h2>
+              <p class="sub" style="margin-top: 8px">
+                <b>Home PC · Windows · Edge</b> is signed in to your account.
+                Check that it shows the code <span class="sid">M3TV</span>. Once
+                trusted, it joins your clipboards on its own.
+              </p>
+              <div class="overlay-actions">
+                <button class="btn btn-primary" id="trust-ok">Trust</button>
+                <button class="btn btn-text" id="trust-cancel">Cancel</button>
+              </div>
+            </div>
+          </div>
+
           <!-- anonymous: already in a clipboard -->
           <div class="overlay hide" id="limit">
             <div class="paper">
@@ -2708,7 +2820,18 @@
               Your own devices are linked to your account, so they join your
               clipboards on their own while the device that started them is
               online. A code, link or QR code works for anyone, anywhere, but
-              you approve each person before they get anything.
+              you approve each person before they get anything. A new device on
+              your account asks once: you trust it, and from then on it joins on
+              its own.
+            </p>
+          </details>
+          <details>
+            <summary>What's the check code when someone asks to join?</summary>
+            <p>
+              A 4-character code, such as K7Q2, that both devices work out from
+              their own keys. If it's the same on both screens, nobody in
+              between, not even our server, can read what you send. Checking it
+              is optional, but worth a glance before you approve someone.
             </p>
           </details>
           <details>
@@ -2819,6 +2942,16 @@
       document.getElementById('join').onclick = () =>
         setState(blockedAnon() ? 'popup' : 'rwait');
       document.getElementById('limit-cancel').onclick = () => setState('recv');
+      // a new device of mine: Trust & accept asks once, then it joins on its own
+      const trust = document.getElementById('trust');
+      document.getElementById('trust-open').onclick = () =>
+        trust.classList.remove('hide');
+      document.getElementById('trust-cancel').onclick = () =>
+        trust.classList.add('hide');
+      document.getElementById('trust-ok').onclick = () => {
+        trust.classList.add('hide');
+        document.getElementById('trust-open').closest('.member').remove();
+      };
       // drag: light up the clipboard under the cursor, else the start area
       const dz = document.getElementById('dz');
       const target = (ev) => {

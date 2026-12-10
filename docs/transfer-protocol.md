@@ -8,13 +8,15 @@ Logic lives in [`@clipboard/protocol`](../packages/protocol/CLAUDE.md), encrypti
 
 ## Terms
 
-| Term               | Meaning                                                                                                     |
-| ------------------ | ----------------------------------------------------------------------------------------------------------- |
-| **Clipboard**      | A live, end-to-end encrypted sharing space owned by one **owner**. It exists only in the owner's tab.       |
-| **Owner**          | The device that started the clipboard. It's the hub: it sees every member and every item.                   |
-| **Member**         | A device that joined the clipboard. It sees only the owner, the owner's items and the items it sent.        |
-| **Item**           | One thing in a clipboard: a file, text, image or secret.                                                    |
-| **Clipboard code** | A 6-character code such as `7Q4-KX9`, shown in the UI and in the clipboard link. See [the code](#the-code). |
+| Term                  | Meaning                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Clipboard**         | A live, end-to-end encrypted sharing space owned by one **owner**. It exists only in the owner's tab.                                       |
+| **Owner**             | The device that started the clipboard. It's the hub: it sees every member and every item.                                                   |
+| **Member**            | A device that joined the clipboard. It sees only the owner, the owner's items and the items it sent.                                        |
+| **Item**              | One thing in a clipboard: a file, text, image or secret.                                                                                    |
+| **Clipboard code**    | A public 6-character code such as `7Q4-KX9`, shown in the UI, the link and the QR. See [the code](#the-clipboard-code).                     |
+| **Confirmation code** | A 4-character code such as `K7Q2`, worked out by both devices from their public keys. See [the confirmation code](#the-confirmation-code).  |
+| **Trusted device**    | One of the account's devices whose long-term key this device has checked. See [my devices](#my-devices-trusted-devices-join-automatically). |
 
 Every transfer happens inside a clipboard: **add an item or invite a device → clipboard opens → devices join →
 items flow → clipboard closes**.
@@ -64,9 +66,10 @@ A clipboard opens the moment the owner does either of these:
   right away.
 - **invites a device** from "On this network", even before any item is added.
 
-When it opens, the owner's tab creates a clipboard key pair and a random link secret, both in memory, and the API
-assigns the clipboard code. The clipboard link is `https://<host>/c/<first half>#c=<second half>&k=<link secret>`, shown as `clipboard.now/c/7Q4#KX9…` and as a QR
-code. The fragment (`#…`) is never sent to any server.
+When it opens, the owner's tab creates a clipboard key pair in memory and sends its public key to the API, which
+assigns the clipboard code. The clipboard link is `https://<host>/#<code>`, such as `clipboard.now/#7Q4-KX9`, also
+shown as a QR code. The code, the link and the QR are the same way in (see
+[joining](#joining-with-the-code-link-or-qr)).
 
 ### How many clipboards
 
@@ -97,22 +100,62 @@ left. It costs one random key and one small wrap per reader.
 
 ## Joining
 
-There are four ways to join a clipboard. In all of them, a device gets nothing (no wrapped key, no download) until
-it's a member, and the owner must be active.
+There are three ways to join a clipboard, and they all end the same way. A device gets nothing (no wrapped key,
+no download) until it's a member, and the owner must be active.
 
-| Way                    | Who can be added                 | Who approves                        | How public keys are checked                                       |
-| ---------------------- | -------------------------------- | ----------------------------------- | ----------------------------------------------------------------- |
-| Pick "On this network" | Devices online from the same IP  | The **invited device** accepts      | Relayed by the API (see [security](security.md#key-authenticity)) |
-| My devices (signed in) | The logged-in user's own devices | Nobody: they join automatically     | Signed with each device's registered long-term key                |
-| Clipboard code (typed) | Anyone, anywhere                 | The **owner** approves each request | A PAKE keyed with the code's secret half                          |
-| Clipboard link or QR   | Anyone, anywhere                 | The **owner** approves each request | Authenticated with the link secret from the URL fragment          |
+| Way                         | Who can join                      | The joining device does           | Who approves                    | How keys are checked                         |
+| --------------------------- | --------------------------------- | --------------------------------- | ------------------------------- | -------------------------------------------- |
+| Pick "On this network"      | Devices online from the same IP   | Presses _Accept_ on the invite    | The **invited device**          | Confirmation code, on both screens           |
+| Clipboard code, link or QR  | Anyone, anywhere                  | Types the code, opens or scans it | The **owner**: _Approve_        | Confirmation code, on both screens           |
+| My devices, already trusted | The account's own devices         | Nothing: joins automatically      | Nobody                          | Both devices sign their clipboard keys       |
+| My devices, new device      | An account device not yet trusted | Nothing: its request appears      | The **owner**: _Trust & accept_ | Confirmation code, then trusted from then on |
 
 The side that didn't start it approves: a device invited from "On this network" accepts, and the owner approves
-whoever used the code or link. **Only the owner invites**: a member can send to the owner alone, so a device it
-invited couldn't receive anything from it. The number of members is limited by the **owner's tier**
+whoever used the code. **Only the owner invites**: a member can send to the owner alone, so a device it invited
+couldn't receive anything from it. The number of members is limited by the **owner's tier**
 (`LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`). Every member counts, including the account's other devices; only the owner
 device doesn't. When the clipboard is full, invites, approvals and automatic joins are refused with a clear message
 ("This clipboard is full").
+
+### The key exchange
+
+Every way in is the same exchange, in the same order:
+
+1. The owner's clipboard key pair exists from the moment the clipboard opens. The API keeps its public key with
+   the clipboard.
+2. The joining device receives the **owner's public key first**, with who the owner is (name, type, OS).
+3. Only then does it create a **fresh** clipboard key pair for this attempt and send its public key.
+4. Both devices now show the same **confirmation code**. The approving side approves (or, for trusted own devices,
+   the signatures are checked and nobody needs to).
+5. The owner wraps every item's content key to the new member's public key.
+
+The order in steps 2 and 3 is what keeps the confirmation code short: see below.
+
+### The confirmation code
+
+Both devices work out a 4-character **confirmation code**, such as `K7Q2`, from the clipboard code, the owner's
+public key and the member's public key:
+
+```
+confirmation code = first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard code ‖ owner public key ‖ member public key),
+                    shown as 4 characters in the clipboard code's alphabet
+```
+
+- Each device computes it itself. The API never sends it and can't change what either screen shows.
+- It's shown **only while a join waits** for approval, before the approving side presses its button: on the invite
+  and on the owner's pending row for "On this network", on the owner's join request and on the joining device's
+  waiting card for a code, link or QR, and on the request row and the _Trust & accept_ pop-up for a new own
+  device. On the owner's side it sits on the request line ("Lychee asks to join · check code 9HXW"); on the
+  joining device it's the most prominent thing on the waiting card. Once the member has joined, it's no longer
+  shown.
+- A tooltip on the code explains it: the other screen shows the same code, and if it's different, reject (or
+  cancel), because someone may be in between.
+- Comparing it is **optional**. The codes match unless something between the two devices swapped a key.
+
+**Why 4 characters are enough.** A dishonest server in the middle gives each side a fake key and wins only if both
+screens still show the same code. Because the joining device receives the owner's key (real or fake) **before** it
+reveals its own fresh key, the server has to pick its fake owner key blind: it can't try key after key until the
+codes match. It gets one guess per attempt, about 1 in a million (32⁴), and a miss shows two different codes.
 
 ### Inviting a device on this network
 
@@ -124,9 +167,14 @@ sequenceDiagram
   O->>A: SubscribePresence (same public IP)
   M->>A: SubscribePresence
   A-->>O: Member is on this network
-  O->>A: Invite Member to clipboard + owner public key
-  A-->>M: Invite (owner name, type, OS, number and kinds of items)
-  M->>A: Accept + member public key
+  O->>A: Invite Member
+  A-->>M: Invite (owner name, type, OS, number and kinds of items) + owner public key
+  Note over M: Creates a fresh clipboard key pair
+  M->>A: Member public key (not yet a member)
+  A-->>O: Member public key
+  Note over O,M: Both show the confirmation code (K7Q2)
+  Note over M: Shows Accept / Decline next to the code
+  M->>A: Accept
   A-->>O: Member joined
   Note over O: Wraps every item's content key to the member's public key
   O->>A: Wrapped keys
@@ -135,81 +183,134 @@ sequenceDiagram
   Note over M: Unwraps, decrypts locally
 ```
 
-A signed-in owner picks which of its clipboards to invite the device to, or starts a new one. An anonymous owner
-has only one, so _Invite_ adds to it or starts it.
+The invited device sends its public key as soon as the invite arrives, so the owner's row ("Invited · K7Q2")
+shows the same code while the invite waits. Sending the key doesn't make it a member: nothing is wrapped to it
+until it accepts. A signed-in owner picks which of its clipboards to invite the device to, or starts a new one. An
+anonymous owner has only one, so _Invite_ adds to it or starts it.
 
-### My devices: joining automatically
+### Joining with the code, link or QR
 
-Every device signed in to the same account sees **every open clipboard owned by one of the account's
-devices**, whichever device started it, and joins each one on its own. Someone else's clipboard that one of my
-devices joined as a member shows on that device only: my other devices never see or join it, so its owner's
-approval always holds.
-
-- **Owner active:** the device creates a clipboard key pair, signs its public key with its long-term device key and
-  asks to join. The owner checks the signature against the device keys registered to the account, adds it as a
-  member and wraps every item's key to it. No approval. This counts as activity (see
-  [closing](#when-a-clipboard-closes)).
-- **Owner inactive:** the clipboard is listed with "Open clipboard.now on <owner device> so this device can join".
-  The device joins as soon as the owner is active again, if the clipboard hasn't closed.
-
-A clipboard started **before** its owner logged in stays on that device only: it isn't linked to the account, and
-the account's other devices don't see it.
-
-### The code
-
-The clipboard code is 6 characters, shown as two halves such as `7Q4-KX9`:
-
-- **The first half locates the clipboard.** The API sees it and maps it to the clipboard while it's open.
-- **The second half is a password the API never receives.** It's never in a URL path either: the clipboard link
-  carries only the first half in its path and puts the second half in the fragment, which browsers never send.
-  It keys a PAKE (password-authenticated key exchange, from an audited library) between the joining device and
-  the owner. The API relays the exchange but can't take
-  part in it, so it can't swap in its own keys even though it knows the first half.
-- A wrong code makes the exchange fail. After a small, fixed number of failed attempts the code stops working for
-  that clipboard; the owner can press _New code_ to get another one (the link changes with it). Requests are also
-  rate-limited.
-- A request that passes the exchange still waits for the owner to approve it.
+The code, the link and the QR are the same way in, with one flow. The link is the home page with the code in the
+fragment, `https://<host>/#<code>` (`clipboard.now/#7Q4-KX9`), and the QR encodes the link. Opening the link fills
+in the code, exactly as if it had been typed in "Receive". There's no secret in it: anyone with the code can ask to
+join, and the owner decides.
 
 ```mermaid
 sequenceDiagram
   participant M as Member
   participant A as API
   participant O as Owner
-  Note over M: Types 7Q4-KX9 in "Receive"
-  M->>A: Join request for 7Q4 + PAKE message (keyed with KX9)
-  A-->>O: Join request (member name, type, OS, IP) + PAKE message
-  Note over O: Completes the PAKE. Shows Approve / Reject
-  O->>A: Approve + PAKE reply + owner public key, authenticated with the PAKE key
+  Note over M: Types 7Q4-KX9 in "Receive", opens the link or scans the QR
+  M->>A: Look up 7Q4-KX9
+  A-->>M: Owner name, type, OS + owner public key (or "closed" / "not found")
+  Note over M: Creates a fresh clipboard key pair
+  M->>A: Join request + member public key
+  A-->>O: Join request (member name, type, OS, IP) + member public key
+  Note over O,M: Both show the confirmation code (K7Q2)
+  Note over M: Waiting card: "Waiting for Mango to let you in · K7Q2"
+  Note over O: Shows Approve / Reject next to the code
+  O->>A: Approve
   A-->>M: Approved
-  Note over M: Completes the PAKE, checks the owner's key
-  M->>A: Member public key, authenticated with the PAKE key
-  O->>A: Wrapped keys for every item
-  A-->>M: Items ready
-```
-
-### Joining with the link or QR
-
-```mermaid
-sequenceDiagram
-  participant O as Owner
-  participant A as API
-  participant M as Member
-  Note over M: Opens /c/7Q4#c=KX9&k=… (fragment stays on the device)
-  M->>A: Join request for 7Q4 + member public key + proof of the link secret
-  A-->>O: Join request (member name, type, OS, IP)
-  Note over O: Checks the proof. Shows Approve / Reject
-  O->>A: Approve + owner public key + proof of the link secret
-  A-->>M: Approved
-  Note over M: Checks the owner's proof
   O->>A: Wrapped keys for every item
   A-->>M: Items ready
 ```
 
 - The link opens the home page with that clipboard in the list, waiting for approval and then joined. There's no
   separate receiver page.
-- The code and the link stay valid for as long as the clipboard is open. They can be used by several people; each
-  one is approved separately.
-- Both sides show the code, so people can check they're in the same clipboard.
+- The joining device shows who it's asking to join (owner name, type and OS) from the first step, so someone with a
+  wrong code sees a stranger's device before anything happens.
+- Several people can use the same code; each one is approved separately. Requests are rate-limited per IP and per
+  code.
+
+### The clipboard code
+
+- **6 characters**, shown as `7Q4-KX9`, from a 32-character alphabet without look-alikes (no `0/O`, `1/I/L`). Input
+  is case-insensitive, with or without the dash. That's about a billion codes.
+- **Public.** The API sees the whole code and maps it to the clipboard. It's a way to find the clipboard, not a
+  secret: the owner's approval and the confirmation code protect the join.
+- **Random, never sequential**, so nobody can work out other open codes from their own. The API picks a code that
+  is neither in use nor cooling down, and tries again if it is.
+- **Lives with its clipboard.** It works for as long as the clipboard is open. The owner can press _New code_ at
+  any time (for example, if it was shared too widely); the old code stops working at once.
+- **Cool-down.** When a clipboard closes, or its code is replaced, the API keeps a tombstone of the code (the code
+  only, nothing about the clipboard) for `CLIPBOARD_CODE_COOLDOWN` (default 7 days). During that time the code is
+  never given to another clipboard, and anyone who uses it gets "This clipboard has closed. Ask for a new code."
+  So someone with an old link can't land in a stranger's clipboard by mistake.
+
+### My devices: trusted devices join automatically
+
+Every device signed in to the same account sees **every open clipboard owned by one of the account's devices**,
+whichever device started it, and joins each one on its own. Someone else's clipboard that one of my devices joined
+as a member shows on that device only: my other devices never see or join it, so its owner's approval always holds.
+
+Each device keeps a **trusted devices** list: the long-term public keys of the account's other devices that it has
+trusted, stored next to its own device key (IndexedDB on web, secure storage on mobile). Only public keys go in it.
+The account's device list on the API says which devices exist; the trusted list says which of their keys this
+device has checked.
+
+When both devices trust each other, the join is automatic:
+
+```mermaid
+sequenceDiagram
+  participant D as My device (member)
+  participant A as API
+  participant O as Owner (my other device)
+  D->>A: SubscribeAccountClipboards (signed in)
+  A-->>D: Clipboard 7Q4-KX9: owner device, owner public key, owner's signature
+  Note over D: Checks the owner's signature with the owner device's trusted key
+  Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
+  D->>A: Join request + member public key + signature
+  A-->>O: Join request from my device + member public key + signature
+  Note over O: Checks the signature with the device's trusted key
+  Note over O: Adds it as a member, no approval
+  O->>A: Wrapped keys for every item
+  A-->>D: Items ready
+```
+
+- Each signature covers the clipboard code, the device ID and the clipboard public key, so it can't be reused in
+  another clipboard or for another device.
+- This counts as activity (see [closing](#when-a-clipboard-closes)).
+- **Owner inactive:** the clipboard is listed with "Open clipboard.now on <owner device> so this device can join".
+  The device joins as soon as the owner is active again, if the clipboard hasn't closed.
+- **A changed key:** if a device on the trusted list shows up with a different long-term key, the device that
+  notices shows a warning ("Work MacBook's key has changed") and doesn't join automatically. It can be trusted
+  again only the way a new device is.
+
+A clipboard started **before** its owner logged in stays on that device only: it isn't linked to the account, and
+the account's other devices don't see it.
+
+### My devices: trusting a new device
+
+A device that isn't on the other's trusted list (just logged in, or its key changed) still gets to the clipboard
+on its own, but as a **request**: the owner confirms it once.
+
+```mermaid
+sequenceDiagram
+  participant D as New device (member)
+  participant A as API
+  participant O as Owner (my other device)
+  D->>A: SubscribeAccountClipboards (signed in)
+  A-->>D: Clipboard 7Q4-KX9: owner device, owner public key, owner's signature
+  Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
+  D->>A: Join request + member public key + signature
+  A-->>O: Join request from a device this one doesn't trust yet
+  Note over O,D: Both show the confirmation code (K7Q2)
+  Note over D: Waiting card: "Waiting for Mango to trust this device · K7Q2"
+  Note over O: Request row: "New device: Work MacBook" · Trust & accept / Reject
+  O->>A: Trust & accept (after the "Trust this device?" pop-up)
+  Note over O: Adds the device's long-term key to its trusted list
+  A-->>D: Accepted
+  Note over D: Adds the owner device's long-term key to its trusted list
+  O->>A: Wrapped keys for every item
+  A-->>D: Items ready
+```
+
+- _Trust & accept_ opens a pop-up: "Trust Work MacBook? Check that it shows K7Q2. Once trusted, it joins this
+  account's clipboards on its own." with _Trust_ and _Cancel_.
+- One confirmation covers both directions: the code is made from both keys, so a match on the owner's screen
+  proves the owner's key to the new device too. The new device trusts the owner device when it's accepted.
+- After that, both devices are on each other's trusted lists, and later clipboards between them join
+  automatically. Each pair of devices does this once.
 
 ## Sending items
 
@@ -224,12 +325,12 @@ sequenceDiagram
 
 Item metadata is split into what the server needs and what only readers see.
 
-| Visible to the API                                                            | Encrypted, readable only by the item's readers |
-| ----------------------------------------------------------------------------- | ---------------------------------------------- |
-| Kind (file, text, image, secret), size, number of files                       | File names, MIME types                         |
-| Upload time, which device added it, which devices may read it                 | Text preview, image preview                    |
-| First half of the code, member devices (name, type, OS), join and leave times | The content itself                             |
-| The account a signed-in owner's clipboard belongs to                          |                                                |
+| Visible to the API                                                        | Encrypted, readable only by the item's readers |
+| ------------------------------------------------------------------------- | ---------------------------------------------- |
+| Kind (file, text, image, secret), size, number of files                   | File names, MIME types                         |
+| Upload time, which device added it, which devices may read it             | Text preview, image preview                    |
+| The clipboard code, member devices (name, type, OS), join and leave times | The content itself                             |
+| The account a signed-in owner's clipboard belongs to                      |                                                |
 
 The encrypted metadata is a small header encrypted with the item's own content key, so a reader decrypts it as
 soon as it has the key. Before joining, an invited device sees only what the API can see: who's inviting it and
@@ -280,6 +381,9 @@ open ──► closed (idle | max lifetime | by owner | owner's tab closed | fro
 
 Owner presence, while open: `active ⇄ inactive`.
 
+Clipboard code: `in use ──► cooling down (CLIPBOARD_CODE_COOLDOWN) ──► free`. A code goes to cooling down when its
+clipboard closes or the owner presses _New code_.
+
 Membership, for each member:
 
 ```
@@ -287,7 +391,7 @@ invited / requested ──► joined ──► left | removed
         │
         ├──► declined | rejected
         └──► expired        (no answer before the clipboard closed)
-waiting (own device, owner inactive) ──► joined
+waiting (own device, owner inactive) ──► joined | requested (not trusted yet)
 ```
 
 Item:
@@ -301,6 +405,6 @@ uploading ──► ready ──► deleted (clipboard closes)
 ## Wire format and test vectors
 
 > **TODO before the first release.** Specify the envelope format (version byte, header, chunking), the encrypted
-> metadata header, the clipboard key pairs and how content keys are wrapped to them, the link-secret proofs, the
-> PAKE used with the code and its failed-attempt limit, how own devices sign their clipboard keys, the clipboard
-> link format and the code alphabet. Publish test vectors that every client implementation must pass.
+> metadata header, the clipboard key pairs and how content keys are wrapped to them, the confirmation code
+> (exact hash input encoding and the mapping to 4 characters), what own devices sign with their long-term keys,
+> the clipboard link format and the code alphabet. Publish test vectors that every client implementation must pass.

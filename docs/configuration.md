@@ -22,6 +22,10 @@ users are in one clipboard at a time (a product rule, not a capacity limit).
   several of the user's devices are in counts once. For anonymous users the tab enforces it.
 - Items are kept until their clipboard closes. See [when a clipboard closes](transfer-protocol.md#when-a-clipboard-closes).
 
+When a clipboard closes, or its owner replaces its code, the code isn't given to another clipboard for
+`CLIPBOARD_CODE_COOLDOWN`. Anyone who uses it in that time is told the clipboard has closed. See
+[the clipboard code](transfer-protocol.md#the-clipboard-code).
+
 A user's tier comes from the `tier` field on their user record, written by an external payments system that
 isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone is anonymous.
 
@@ -49,7 +53,7 @@ isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone 
 ## Tiers and limits (`packages/config`)
 
 Sizes are a number of bytes or a value with a unit (`10MB`, `100MB`, `1TB`), or `unlimited`. Device counts are a
-number or `unlimited`. Durations are values such as `10m`, `1h` or `24h`.
+number or `unlimited`. Durations are values such as `10m`, `1h`, `24h` or `7d`.
 
 | Variable                                | Open-source default | Suggested hosted value |
 | --------------------------------------- | ------------------- | ---------------------- |
@@ -66,12 +70,17 @@ number or `unlimited`. Durations are values such as `10m`, `1h` or `24h`.
 | `CLIPBOARD_IDLE_TTL`                    | `10m`               | `10m`                  |
 | `CLIPBOARD_MAX_LIFETIME`                | `24h`               | `24h`                  |
 | `ITEM_STORAGE_GRACE`                    | `20m`               | `20m`                  |
+| `CLIPBOARD_CODE_COOLDOWN`               | `7d`                | `7d`                   |
 
 A clipboard closes after `CLIPBOARD_IDLE_TTL` with no activity (a device joining or an item being added), or after
 `CLIPBOARD_MAX_LIFETIME` in total. The owner can extend an idle clipboard back to the full `CLIPBOARD_IDLE_TTL`.
 When a clipboard closes, its blobs are deleted; as a safety net, each blob is stored with an expiry of its upload
 time + `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE`. See
 [when a clipboard closes](transfer-protocol.md#when-a-clipboard-closes).
+
+When a clipboard closes, or its owner replaces its code, the code isn't given to another clipboard for
+`CLIPBOARD_CODE_COOLDOWN`. Anyone who uses it in that time is told the clipboard has closed. See
+[the clipboard code](transfer-protocol.md#the-clipboard-code).
 
 ## Web app (`apps/web`, build time)
 

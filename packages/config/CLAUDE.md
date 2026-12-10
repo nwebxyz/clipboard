@@ -43,11 +43,12 @@ are in one clipboard at a time; a product rule, not a capacity limit). Self-host
 
 ## Clipboards
 
-| Variable                 | Default | Meaning                                                                                   |
-| ------------------------ | ------- | ----------------------------------------------------------------------------------------- |
-| `CLIPBOARD_IDLE_TTL`     | `10m`   | A clipboard closes this long after the last activity (a join or an item), or an extension |
-| `CLIPBOARD_MAX_LIFETIME` | `24h`   | A clipboard closes this long after it opened, even if it's busy                           |
-| `ITEM_STORAGE_GRACE`     | `20m`   | Safety-net blob expiry: upload time + `CLIPBOARD_MAX_LIFETIME` + this                     |
+| Variable                  | Default | Meaning                                                                                   |
+| ------------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `CLIPBOARD_IDLE_TTL`      | `10m`   | A clipboard closes this long after the last activity (a join or an item), or an extension |
+| `CLIPBOARD_MAX_LIFETIME`  | `24h`   | A clipboard closes this long after it opened, even if it's busy                           |
+| `ITEM_STORAGE_GRACE`      | `20m`   | Safety-net blob expiry: upload time + `CLIPBOARD_MAX_LIFETIME` + this                     |
+| `CLIPBOARD_CODE_COOLDOWN` | `7d`    | A closed or replaced clipboard code isn't given to another clipboard for this long        |
 
 `CLIPBOARD_MAX_LIFETIME` must be at least `CLIPBOARD_IDLE_TTL`; startup fails otherwise.
 

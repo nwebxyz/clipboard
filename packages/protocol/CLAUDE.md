@@ -10,25 +10,30 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
 
 ## Owns
 
-- **Clipboard codes** — generation, normalisation and validation of the 6-character clipboard code, and its
-  split into two halves: the first locates the clipboard (the API sees it), the second is the PAKE password (the
-  API never receives it). See [the code](../../docs/transfer-protocol.md#the-code).
-  - Alphabet: digits + uppercase letters **without look-alikes** (no `0/O`, `1/I/L`). Input is case-insensitive
-    and the UI shows it as `ABC-DEF`; the canonical form is 6 characters with no separator.
-  - The failed-attempt limit is a fixed protocol constant, not configuration.
-- **Clipboard link** — `/c/<first half>#c=<second half>&k=<link secret>`, also encoded as a QR code. Only the
-  code's first half is in the path; its second half and the link secret go in the URL **fragment** (`#…`), which
-  browsers never send to a server. Build and parse helpers live here; crypto comes
-  from `@clipboard/crypto`.
+- **Clipboard codes** — random generation, normalisation and validation of the public 6-character clipboard
+  code, and the cool-down rule (`CLIPBOARD_CODE_COOLDOWN`). See
+  [the clipboard code](../../docs/transfer-protocol.md#the-clipboard-code).
+  - Alphabet: 32 symbols, digits + uppercase letters **without look-alikes** (no `0/O`, `1/I/L`). Input is
+    case-insensitive and the UI shows it as `ABC-DEF`; the canonical form is 6 characters with no separator.
+  - Never sequential.
+- **Clipboard link** — `https://<host>/#<code>` (`clipboard.now/#7Q4-KX9`), also encoded as a QR code. Opening
+  it is the same as typing the code. Build and parse helpers live here.
+- **Join order** — the joining device takes the owner's public key **before** it creates and sends its own fresh
+  key pair. That order is what keeps the 4-character confirmation code safe (see
+  [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code)); the code itself comes from
+  `@clipboard/crypto`.
+- **Trusted devices** — when a join between the account's devices is automatic (both trust each other), when it
+  becomes a _Trust & accept_ request (either one doesn't), and when to warn (a known device's key changed).
 - **State machines** — the states and allowed transitions of a clipboard, of each member and of each item (see
   [transfer protocol](../../docs/transfer-protocol.md#states)):
   - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed, from another device on the
     account); owner presence `active ⇄ inactive` while open.
   - member: `invited | requested → joined | declined | rejected | expired`, then `joined → left | removed`; an
-    own device whose owner is inactive is `waiting → joined`.
+    own device whose owner is inactive is `waiting → joined`, or `waiting → requested` when not trusted yet.
+  - clipboard code: `in use → cooling down → free`.
   - item: `uploading → ready | failed | cancelled`, then `ready → deleted` when the clipboard closes.
   - Who approves: the invited device for "On this network", the owner for a code, link or QR request, nobody for
-    "My devices". Only the owner invites. A device gets nothing before it's a member.
+    a trusted own device, the owner (_Trust & accept_) for an own device not trusted yet. Only the owner invites. A device gets nothing before it's a member.
   - Who sees what: the owner sees every member and item; a member sees only the owner, the owner's items and its
     own. An account's devices see the clipboards the account owns, never other people's clipboards one of them
     joined.

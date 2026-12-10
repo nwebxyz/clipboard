@@ -10,29 +10,33 @@ server, not the storage provider, not the network, and not other members of the 
 1. Plaintext content, file names and keys never leave the devices that add or read an item.
 2. The server never learns a key or anything that lets it derive one.
 3. A device gets nothing (no wrapped key, no download) until it's a member of the clipboard: accepted by the
-   invited device for "On this network", approved by the owner for the code, link or QR, or on the same account
-   for "My devices".
-4. Every item has a fresh content key, wrapped only to the devices meant to read it. A member's items are wrapped
+   invited device for "On this network", approved by the owner for the code, link or QR, or a trusted device on
+   the same account for "My devices" (a device not trusted yet needs the owner's _Trust & accept_).
+4. Every public key a device uses is checked one of two ways: by a signature from a trusted device key, or by a
+   confirmation code both screens show before anyone approves.
+5. Every item has a fresh content key, wrapped only to the devices meant to read it. A member's items are wrapped
    to the owner alone, so members can't read each other's items.
-5. Clipboard keys and activity logs live in tab memory only and are deleted when the clipboard closes.
-6. Plaintext, keys and secrets are never logged, put in error messages, or sent to analytics.
-7. Every blob is deleted when its clipboard closes, and in any case by its upload time + `CLIPBOARD_MAX_LIFETIME` +
+6. Clipboard keys and activity logs live in tab memory only and are deleted when the clipboard closes.
+7. Plaintext, keys and secrets are never logged, put in error messages, or sent to analytics.
+8. Every blob is deleted when its clipboard closes, and in any case by its upload time + `CLIPBOARD_MAX_LIFETIME` +
    `ITEM_STORAGE_GRACE`.
-8. Encryption uses audited primitives only (WebCrypto, `@noble/*`, `@scure/*`). No home-made crypto.
+9. Encryption uses audited primitives only (WebCrypto, `@noble/*`, `@scure/*`). No home-made crypto.
 
 ## Threat model
 
-| Adversary                          | Can                                                                    | Can't                                                       |
-| ---------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
-| The server operator (or a breach)  | See metadata: devices, accounts, IPs, item kinds, sizes and timing     | Read content, file names, keys or secrets                   |
-| Storage provider                   | See encrypted blobs and their sizes                                    | Read content                                                |
-| Network observer                   | See traffic to the API                                                 | Read content (TLS + E2E)                                    |
-| Someone with half the code         | See that the clipboard exists                                          | Pass the key exchange without the second half               |
-| Someone guessing the code          | Try a few codes before the code stops working                          | Join without the owner approving                            |
-| Someone with the full code or link | Ask to join                                                            | Receive anything without the owner's approval               |
-| Another member of the clipboard    | Read the owner's items                                                 | See other members or read what they sent                    |
-| A stranger on the same public IP   | See that a fruit-named device is online                                | Join without the owner inviting them and them accepting     |
-| Another device on the same account | Join every clipboard the account owns automatically, close any of them | Join someone else's clipboard that one of my devices joined |
+| Adversary                               | Can                                                                                            | Can't                                                                              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The server operator (or a breach)       | See metadata: devices, accounts, IPs, item kinds, sizes and timing                             | Read content, file names, keys or secrets                                          |
+| A dishonest server swapping keys        | Get in the middle of a code, link, QR or network join if nobody compares the confirmation code | Do it without the two screens showing different codes (1 in a million per attempt) |
+| A dishonest server adding a fake device | Add a device to the account's list on the API                                                  | Join automatically: a device nobody trusts yet needs _Trust & accept_              |
+| Storage provider                        | See encrypted blobs and their sizes                                                            | Read content                                                                       |
+| Network observer                        | See traffic to the API                                                                         | Read content (TLS + E2E)                                                           |
+| Someone with the code, link or QR       | Ask to join, and see the owner's device name, type and OS                                      | Receive anything without the owner's approval                                      |
+| Someone guessing codes                  | Find an open clipboard now and then, within the rate limits                                    | Join without the owner approving                                                   |
+| Someone with an old code                | Try it after the clipboard closed                                                              | Land in another clipboard: the code isn't reused for `CLIPBOARD_CODE_COOLDOWN`     |
+| Another member of the clipboard         | Read the owner's items                                                                         | See other members or read what they sent                                           |
+| A stranger on the same public IP        | See that a fruit-named device is online                                                        | Join without the owner inviting them and them accepting                            |
+| A trusted device on the same account    | Join every clipboard the account owns automatically, close any of them                         | Join someone else's clipboard that one of my devices joined                        |
 
 Out of scope: a compromised owner or member device, or a compromised account (anyone logged in to the account is
 one of "my devices").
@@ -52,23 +56,22 @@ is only for finding devices.
 
 ## Key authenticity
 
-Public keys reach other devices through the API, so how each one is checked matters:
+Public keys reach other devices through the API, so a dishonest server could try to hand each side its own key
+instead. Every key is checked one of two ways (flows in [joining](transfer-protocol.md#joining)):
 
-- **Link or QR:** both sides prove they hold the link secret from the URL fragment, which the server never sees.
-  The server can't swap in its own keys.
-- **Code:** the second half of the code keys a PAKE between the joining device and the owner. The API sees only
-  the first half, so it can relay the exchange but can't complete it with either side. It can't swap in its own
-  keys without guessing the second half, and a wrong guess fails the exchange and counts against the code's
-  small failed-attempt limit. The code is short, so this protection rests on that limit and on the owner
-  approving each request.
-- **My devices:** each device signs its clipboard key with its long-term device key. Those public keys are
-  registered to the account through the server, so this relies on the server's device list being honest.
-- **On this network:** keys are relayed by the API with no shared secret, so a malicious server could swap them.
-  A short safety code shown on both screens, for people to compare, is planned.
+- **Confirmation code** (code, link, QR, "On this network", and a new own device): both devices show a 4-character
+  code made from the clipboard code and both public keys while the join waits, before anyone approves. If the server swapped a key, the codes differ. The joining device receives the owner's
+  key **before** it sends its own fresh key, so the server can't search for fake keys that happen to match: it
+  gets one blind guess in about a million per attempt, and a miss is visible. Comparing is optional, so this
+  protects people who look. Someone who approves without looking is trusting the server for that join.
+- **Trusted device signatures** ("My devices"): each device signs its clipboard key with its long-term device key,
+  over the clipboard code and its device ID. The other device checks it against its own **trusted devices** list,
+  not against the API's device list. A device is added to that list only by _Trust & accept_ after a confirmation
+  code, so the server can't add a fake device to the account and have it join on its own. A known device whose
+  key changes gets a warning and has to be trusted again.
 
-The clipboard link carries only the first half of the code in its path (`/c/7Q4#c=KX9&k=…`). The second half and
-the link secret are in the fragment, so neither the API nor whoever serves the web app ever sees them, not even in
-logs.
+The clipboard code itself is public: the API sees it, and the link (`clipboard.now/#7Q4-KX9`) carries it in plain
+sight. It finds the clipboard. It doesn't prove anything, so nobody joins on the code alone: the owner approves.
 
 ## Privacy of "On this network"
 
@@ -96,11 +99,13 @@ each other's devices. We reduce the impact:
 - Clipboard key pairs and content keys are created in tab memory and never stored. Reloading the tab loses them,
   which closes the clipboard for the owner and makes a member leave.
 - Logging in happens in a pop-up window, so it never reloads the tab and never loses a clipboard's keys.
-- The link secret is in the URL fragment, which browsers never send to servers.
 - Inside a clipboard, items arrive without a new approval: joining means trusting the clipboard until it closes.
   Received files are never opened automatically, and secrets are shown only when tapped.
 - Own devices: each device has a long-term key pair used only to sign its clipboard keys. Private keys stay on the
-  device (non-extractable WebCrypto keys in IndexedDB on web, secure storage on mobile).
+  device (non-extractable WebCrypto keys in IndexedDB on web, secure storage on mobile). The trusted devices list
+  (other devices' long-term public keys) is stored next to it.
+- Every join attempt uses a fresh clipboard key pair, so a failed or swapped attempt teaches nothing about the
+  next one.
 
 ## Reporting
 
