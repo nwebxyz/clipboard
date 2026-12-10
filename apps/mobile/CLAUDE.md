@@ -24,7 +24,8 @@ A native app can do what the browser can't:
 
 - Re-implement protocol or crypto logic. Reuse the shared packages, so all clients stay compatible.
 - Send plaintext content or keys to the API.
-- Persist a session key. It lives in memory only; if the OS kills the app, the session ends.
+- Persist a clipboard key. It lives in memory only; if the OS kills the app, its clipboards close (as owner) or
+  it leaves them (as member).
 
 ## May depend on
 

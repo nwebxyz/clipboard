@@ -26,26 +26,29 @@ flowchart LR
   A -. verify token .-> F
 ```
 
-| Component      | Role                                                                                     |
-| -------------- | ---------------------------------------------------------------------------------------- |
-| `apps/web`     | React SPA. Hosted on Cloudflare Pages, or served from the `web` Docker image.            |
-| `apps/mobile`  | iOS and Android app (React Native + Expo). Adds mDNS discovery and real device names.    |
-| `services/api` | The one backend: auth, devices, presence, sessions and membership, items, blob clean-up. |
-| Redis          | Presence (TTL), sessions and members (idle TTL), session event pub/sub, rate limits.     |
-| MongoDB        | Users (with `tier`), devices and their long-term public keys.                            |
-| Object storage | Encrypted item blobs, deleted at session end. S3-compatible, or local disk.              |
-| Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                  |
-| API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it. |
+| Component      | Role                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `apps/web`     | React SPA. Hosted on Cloudflare Pages, or served from the `web` Docker image.              |
+| `apps/mobile`  | iOS and Android app (React Native + Expo). Adds mDNS discovery and real device names.      |
+| `services/api` | The one backend: auth, devices, presence, clipboards and membership, items, blob clean-up. |
+| Redis          | Presence (TTL), clipboards and members (idle TTL), clipboard event pub/sub, rate limits.   |
+| MongoDB        | Users (with `tier`), devices and their long-term public keys.                              |
+| Object storage | Encrypted item blobs, deleted when their clipboard closes. S3-compatible, or local disk.   |
+| Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                    |
+| API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it.   |
 
-Shared packages: `@clipboard/proto-gen` (contracts), `@clipboard/protocol` (sessions, membership, timing, device logic),
+Shared packages: `@clipboard/proto-gen` (contracts), `@clipboard/protocol` (clipboards, membership, timing, device logic),
 `@clipboard/crypto` (E2E encryption), `@clipboard/config` (limits and flags).
 
 ## Principles
 
-- **The server is a coordinator, never a reader.** It introduces devices, relays session events and public
-  keys, and stores ciphertext until the session ends. All encryption and decryption happens on devices.
-- **Sessions live in the sender's tab.** Keys exist only in tab memory, so a reload ends the session and two
-  tabs are two sessions. There's no offline delivery.
+- **The server is a coordinator, never a reader.** It introduces devices, relays clipboard events and public
+  keys, and stores ciphertext until the clipboard closes. All encryption and decryption happens on devices.
+- **Everything goes through the cloud.** Every item is uploaded as ciphertext; there's no device-to-device
+  transfer.
+- **Clipboards live in the owner's tab.** Keys exist only in tab memory, so a reload closes the clipboard and two
+  tabs are two owners. A signed-in user's other devices see the clipboard and join it while that tab is active.
+  There's no offline delivery.
 - **Stateless API.** Any instance can serve any request. Shared state is in Redis, and real-time events fan out
   across instances through Redis pub/sub. That's what lets it run on Cloud Run or any container platform.
 - **Contracts are the source of truth.** Every RPC, document and cached value is a Protobuf message.
@@ -64,7 +67,7 @@ The mobile app can also discover peers with mDNS/Bonjour without the server, and
 ## Real-time communication
 
 ConnectRPC in browsers supports unary and server-streaming calls only. Every real-time flow (presence updates,
-join requests, session events, wrapped keys) is a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs.
+join requests, clipboard events, wrapped keys) is a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs.
 
 ## Device identity
 

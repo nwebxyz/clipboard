@@ -18,15 +18,15 @@ before you disclose it. We'll acknowledge your report, keep you updated, and cre
 
 - Anything that lets the server, storage, a network observer or another user read or change transferred
   content, keys or secrets.
-- Weaknesses in joining a session (session link, QR code, invites) or approval, such as guessing, replay or
-  hijacking, or a receiver reading another receiver's items.
+- Weaknesses in joining a clipboard (clipboard code, link, QR code, invites, automatic joins of your own
+  devices) or approval, such as guessing, replay or hijacking, or a member reading another member's items.
 - Authentication and authorization flaws (seeing or removing another user's devices or items).
-- Items that aren't deleted when their session ends.
+- Items that aren't deleted when their clipboard closes.
 - Leaks of plaintext or keys into logs, errors or analytics.
 
 ## Out of scope
 
-- Attacks that need a compromised device (malware on the sender's or receiver's machine).
+- Attacks that need a compromised device (malware on the owner's or a member's machine).
 - Volume-based denial of service against the hosted service.
 - Seeing that another device is online on the same network ("On this network" works this way by design;
-  joining a session still needs an invite or approval).
+  joining a clipboard still needs an invite or approval).

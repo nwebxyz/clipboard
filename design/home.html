@@ -3,7 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clipboard.now — home mockup</title>
+    <title>Online clipboard: send anything to any device · clipboard.now</title>
+    <meta
+      name="description"
+      content="A free, end-to-end encrypted online clipboard. Send files, text and secrets between any devices, no account needed."
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
@@ -188,6 +192,12 @@
         color: var(--danger);
         padding: 8px 12px;
       }
+      .btn-text:not([disabled]):hover {
+        box-shadow: inset 0 0 0 1.5px var(--btnline);
+      }
+      .btn-danger:not([disabled]):hover {
+        box-shadow: inset 0 0 0 1.5px currentColor;
+      }
       .btn[disabled] {
         opacity: 0.45;
         cursor: not-allowed;
@@ -203,6 +213,9 @@
         font-weight: 800;
         letter-spacing: -0.02em;
         line-height: 1.15;
+      }
+      .hero h1 .kw {
+        color: var(--brand);
       }
       .hero p {
         margin: 8px 0 0;
@@ -222,14 +235,6 @@
         margin-top: 12px;
       }
 
-      /* ---------- main grid ---------- */
-      .grid {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-        gap: 24px;
-        padding-bottom: 56px;
-        align-items: start;
-      }
       .paper {
         background: #fff;
         border: 1px solid var(--line);
@@ -238,10 +243,6 @@
       }
       .paper.tinted {
         background: var(--tint2);
-      }
-      .left {
-        position: sticky;
-        top: 56px;
       }
       h2.sec {
         font-size: 1.125rem;
@@ -458,7 +459,7 @@
         font-size: 14px;
       }
 
-      /* session footer */
+      /* clipboard footer */
       .divider {
         height: 1px;
         background: var(--line);
@@ -577,11 +578,6 @@
       }
 
       /* devices */
-      .right {
-        display: flex;
-        flex-direction: column;
-        gap: 24px;
-      }
       .devices {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -689,12 +685,7 @@
         font-size: 13.5px;
       }
 
-      /* receiver */
-      .recv {
-        max-width: 640px;
-        margin: 0 auto;
-        padding: 40px 0 64px;
-      }
+      /* waiting + connected */
       .connected {
         display: flex;
         gap: 14px;
@@ -1045,14 +1036,170 @@
         display: none !important;
       }
 
+      /* ---------- clipboards section (layout only, existing tokens) ---------- */
+      svg.ico {
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      svg.ico:not([stroke]):not([style]) {
+        stroke: currentColor;
+      }
+      svg.ico:not([stroke-width]) {
+        stroke-width: 2;
+      }
+      .start {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        gap: 24px;
+        margin-bottom: 24px;
+        align-items: stretch;
+      }
+      .receive {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 10px;
+      }
+      .receive .sub {
+        margin: 0;
+      }
+      .code-input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        background: transparent;
+        outline: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--deep);
+      }
+      .clips {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        margin-bottom: 24px;
+        padding: 24px 0;
+        background: #eef2f1;
+        box-shadow: 0 0 0 100vmax #eef2f1;
+        clip-path: inset(0 -100vmax);
+      }
+      details.clip > summary,
+      details.activity > summary {
+        list-style: none;
+        cursor: pointer;
+        margin-bottom: 0;
+      }
+      details.clip > summary::-webkit-details-marker,
+      details.activity > summary::-webkit-details-marker {
+        display: none;
+      }
+      details.clip[open] > summary,
+      details.activity[open] > summary {
+        margin-bottom: 14px;
+      }
+      details.clip[open] > summary .chev,
+      details.activity[open] > summary .chev {
+        transform: rotate(180deg);
+      }
+      details.clip:not([open]) {
+        padding-top: 16px;
+        padding-bottom: 16px;
+      }
+      .sum-end {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: none;
+      }
+      .clip .cbody {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+      .clip .cbody .items {
+        margin-top: 14px;
+      }
+      .activity {
+        margin-top: 16px;
+      }
+      .clip .cbody .sec-head + .items {
+        margin-top: 0;
+      }
+      .appear {
+        display: inline-flex;
+        gap: 10px;
+        margin-top: 20px;
+        align-items: center;
+        background: var(--tint2);
+        border-radius: 14px;
+        padding: 10px 14px;
+        font-size: 13.5px;
+      }
+      .devgrid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 24px;
+        padding-bottom: 56px;
+        align-items: start;
+      }
+      .device {
+        position: relative;
+      }
+      .menu {
+        position: absolute;
+        right: 10px;
+        top: calc(100% - 8px);
+        z-index: 5;
+        padding: 8px;
+        border-radius: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        min-width: 200px;
+        box-shadow: 0 10px 30px rgba(14, 42, 42, 0.12);
+      }
+      .menu .label {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        padding: 4px 12px;
+      }
+      .menu .btn {
+        text-align: left;
+      }
+      .viewport {
+        position: relative;
+      }
+      .overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 40;
+        background: rgba(14, 42, 42, 0.35);
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 200px 16px 0;
+      }
+      .overlay .paper {
+        max-width: 440px;
+        width: 100%;
+      }
+      .overlay-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 18px;
+      }
+
       /* ---------- narrow (mobile) ---------- */
       @container (max-width: 760px) {
-        .grid {
-          grid-template-columns: minmax(0, 1fr);
-        }
-        .left {
-          position: static;
-        }
         nav a,
         nav .btn {
           display: none;
@@ -1066,6 +1213,11 @@
         .features,
         .steps {
           grid-template-columns: 1fr;
+        }
+        .start,
+        .clip .cbody,
+        .devgrid {
+          grid-template-columns: minmax(0, 1fr);
         }
         .drop.compact .quick {
           display: none;
@@ -1087,12 +1239,15 @@
     <div class="demo">
       <b>Demo state</b>
       <button data-s="empty" class="on">1 · Empty</button>
-      <button data-s="open">2 · Session open + members</button>
-      <button data-s="warn">3 · Idle, nearly ending</button>
+      <button data-s="open">2 · Owner: clipboard open</button>
+      <button data-s="warn">3 · Idle, nearly closing</button>
       <button data-s="hard">4 · Max lifetime reached</button>
       <span class="sep"></span>
-      <button data-s="rwait">5 · Receiver: waiting</button>
-      <button data-s="recv">6 · Receiver: connected</button>
+      <button data-s="rwait">5 · Member: waiting</button>
+      <button data-s="recv">6 · Member: joined</button>
+      <button data-s="popup">7 · Anonymous: already in one</button>
+      <span class="sep"></span>
+      <button data-s="multi">8 · Logged in: 4 clipboards</button>
       <span class="sep"></span>
       <button id="auth">Logged out</button>
       <button id="mob">Desktop</button>
@@ -1176,11 +1331,14 @@
         </div>
       </header>
 
-      <!-- ================= SENDER HOME ================= -->
-      <main id="sender">
+      <!-- ================= HOME ================= -->
+      <main id="home">
         <div class="wrap">
           <div class="hero">
-            <h1>Send anything to any device</h1>
+            <h1>
+              <span class="kw">Online clipboard</span>: send anything to any
+              device
+            </h1>
             <p>
               Drop files, text, secrets or your clipboard, then choose who gets
               them.
@@ -1203,877 +1361,742 @@
             </span>
           </div>
 
-          <div class="grid">
-            <!-- LEFT: session panel -->
-            <section class="left">
-              <div class="paper">
-                <div class="sec-head">
-                  <div>
-                    <h2 class="sec st-empty">New session</h2>
-                    <h2 class="sec st-session hide">
-                      Session <span class="sid">7Q4-KX9</span>
-                    </h2>
-                    <p class="sub st-empty">
-                      Starts when you add something or invite a device
-                    </p>
-                    <p class="sub st-session hide">
-                      What you share. Everyone you let in gets these.
-                    </p>
-                  </div>
-                  <span class="chip grey st-empty">Not started</span>
-                  <span class="chip st-open hide">Open</span>
-                  <span class="chip warn st-warn hide">Ending soon</span>
-                  <span class="chip grey st-hard hide">Closing</span>
-                </div>
+          <!-- ================= CLIPBOARDS ================= -->
+          <svg
+            width="0"
+            height="0"
+            style="position: absolute"
+            aria-hidden="true"
+          >
+            <symbol id="i-file" viewBox="0 0 24 24">
+              <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+              <path
+                d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"
+              />
+            </symbol>
+            <symbol id="i-clip" viewBox="0 0 24 24">
+              <path
+                d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"
+              />
+              <rect x="9" y="3" width="6" height="4" rx="2" />
+            </symbol>
+            <symbol id="i-text" viewBox="0 0 24 24">
+              <path d="M4 7V5h16v2M9 19h6M12 5v14" />
+            </symbol>
+            <symbol id="i-secret" viewBox="0 0 24 24">
+              <circle cx="8" cy="15" r="4" />
+              <path d="M10.85 12.15L19 4M18 5l2 2M15 8l2 2" />
+            </symbol>
+            <symbol id="i-image" viewBox="0 0 24 24">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <circle cx="9" cy="10" r="2" />
+              <path d="M21 15l-5-5L5 19" />
+            </symbol>
+            <symbol id="i-upload" viewBox="0 0 24 24">
+              <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              <path d="M7 9l5-5 5 5M12 4v12" />
+            </symbol>
+            <symbol id="i-plus" viewBox="0 0 24 24">
+              <path d="M12 5v14M5 12h14" />
+            </symbol>
+            <symbol id="i-lock" viewBox="0 0 24 24">
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </symbol>
+            <symbol id="i-clock" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </symbol>
+            <symbol id="i-check" viewBox="0 0 24 24">
+              <path d="M5 12l5 5L20 7" />
+            </symbol>
+            <symbol id="i-chev" viewBox="0 0 24 24">
+              <path d="M6 9l6 6 6-6" />
+            </symbol>
+            <symbol id="i-laptop" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="12" rx="1" />
+              <path d="M2 20h20" />
+            </symbol>
+            <symbol id="i-desktop" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="12" rx="1" />
+              <path d="M7 20h10M9 16v4M15 16v4" />
+            </symbol>
+            <symbol id="i-phone" viewBox="0 0 24 24">
+              <rect x="7" y="3" width="10" height="18" rx="2" />
+              <path d="M11 18h2" />
+            </symbol>
+          </svg>
 
-                <!-- big drop zone (empty) -->
-                <div class="drop st-empty" id="dz">
-                  <span class="ic"
-                    ><svg
-                      width="28"
-                      height="28"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      style="stroke: var(--brand)"
-                      stroke-width="2.2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-                      <path d="M7 9l5-5 5 5M12 4v12" /></svg
-                  ></span>
-                  <h3>Drop anything</h3>
-                  <p>Files, text, a secret or your clipboard</p>
-                  <div class="quick">
-                    <button class="btn btn-primary btn-sm">Choose files</button>
-                    <button class="btn btn-outline btn-sm">
-                      Paste clipboard
-                    </button>
-                    <button class="btn btn-outline btn-sm">Text</button>
-                    <button class="btn btn-outline btn-sm">Secret</button>
-                  </div>
-                </div>
-                <div class="note st-empty">
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
+          <!-- start: drop to start a clipboard, or receive with a code -->
+          <div class="start">
+            <div class="paper">
+              <div class="drop" id="dz">
+                <span class="ic"
+                  ><svg
+                    class="ico"
+                    width="28"
+                    height="28"
+                    style="stroke: var(--brand)"
                     stroke-width="2.2"
-                    stroke-linecap="round"
                   >
-                    <rect x="5" y="11" width="14" height="10" rx="2" />
-                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                  </svg>
-                  Encrypted on this device before it's uploaded
+                    <use href="#i-upload" /></svg
+                ></span>
+                <h3>Drop anything</h3>
+                <p>Files, text, a secret or your clipboard. Or press ⌘V.</p>
+                <div class="quick">
+                  <button class="btn btn-primary btn-sm">Choose files</button>
+                  <button class="btn btn-outline btn-sm">
+                    Paste clipboard
+                  </button>
+                  <button class="btn btn-outline btn-sm">Text</button>
+                  <button class="btn btn-outline btn-sm">Secret</button>
                 </div>
-
-                <!-- compact drop zone (session) -->
-                <div class="drop compact st-session hide">
-                  <span class="ic"
-                    ><svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      style="stroke: var(--brand)"
-                      stroke-width="2.2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M12 5v14M5 12h14" /></svg
-                  ></span>
-                  <div>
-                    <h3>Add more</h3>
-                    <p>Drop, paste or choose</p>
-                  </div>
-                  <div class="quick">
-                    <button class="iconbtn" title="Files">
-                      <svg
-                        width="17"
-                        height="17"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-                        <path
-                          d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"
-                        />
-                      </svg>
-                    </button>
-                    <button class="iconbtn" title="Paste clipboard">
-                      <svg
-                        width="17"
-                        height="17"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path
-                          d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"
-                        />
-                        <rect x="9" y="3" width="6" height="4" rx="2" />
-                      </svg>
-                    </button>
-                    <button class="iconbtn" title="Text">
-                      <svg
-                        width="17"
-                        height="17"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                      >
-                        <path d="M4 7V5h16v2M9 19h6M12 5v14" />
-                      </svg>
-                    </button>
-                    <button class="iconbtn" title="Secret">
-                      <svg
-                        width="17"
-                        height="17"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <circle cx="8" cy="15" r="4" />
-                        <path d="M10.85 12.15L19 4M18 5l2 2M15 8l2 2" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-
-                <!-- items -->
-                <ul class="items st-session hide">
-                  <li class="item">
-                    <span class="ki"
-                      ><svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-                        <path
-                          d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"
-                        /></svg
-                    ></span>
-                    <div class="meta">
-                      <div class="name">quarterly-report.pdf</div>
-                      <div class="info">2.1 MB · uploaded</div>
-                    </div>
-                    <span class="from me">You</span
-                    ><span class="ok"
-                      ><svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.4"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M5 12l5 5L20 7" /></svg
-                    ></span>
-                  </li>
-                  <li class="item">
-                    <span class="ki"
-                      ><svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <circle cx="8" cy="15" r="4" />
-                        <path d="M10.85 12.15L19 4M18 5l2 2M15 8l2 2" /></svg
-                    ></span>
-                    <div class="meta">
-                      <div class="name">Secret</div>
-                      <div class="info">Hidden · never previewed</div>
-                    </div>
-                    <span class="from me">You</span
-                    ><span class="ok"
-                      ><svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.4"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M5 12l5 5L20 7" /></svg
-                    ></span>
-                  </li>
-                  <li class="item">
-                    <span class="ki"
-                      ><svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect x="3" y="5" width="18" height="14" rx="2" />
-                        <circle cx="9" cy="10" r="2" />
-                        <path d="M21 15l-5-5L5 19" /></svg
-                    ></span>
-                    <div class="meta">
-                      <div class="name">holiday-photos.zip</div>
-                      <div class="info">148 MB · uploading 64%</div>
-                      <div class="bar"><i style="width: 64%"></i></div>
-                    </div>
-                    <span class="from me">You</span>
-                  </li>
-                </ul>
-
-                <div class="divider st-session hide"></div>
-
-                <!-- share -->
-                <div class="share st-session hide">
-                  <svg
-                    class="qr"
-                    viewBox="0 0 29 29"
-                    shape-rendering="crispEdges"
-                  >
-                    <path
-                      style="fill: var(--ink)"
-                      d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM22 0h7v7h-7zM23 1v5h5V1zM24 2h3v3h-3zM0 22h7v7H0zM1 23v5h5v-5zM2 24h3v3H2zM9 0h2v2H9zM12 1h3v1h-3zM16 0h2v3h-2zM9 3h1v3H9zM11 4h3v2h-3zM15 4h4v1h-4zM19 2h1v4h-1zM8 8h3v1H8zM12 8h2v3h-2zM15 7h2v2h-2zM18 8h3v1h-3zM22 8h2v2h-2zM25 9h3v1h-3zM0 9h2v2H0zM3 10h3v1H3zM8 10h1v3H8zM10 11h1v2h-1zM16 10h3v3h-3zM20 10h1v4h-1zM23 11h2v2h-2zM26 11h3v1h-3zM1 13h3v1H1zM5 12h2v3H5zM12 13h3v1h-3zM22 14h4v1h-4zM27 13h1v3h-1zM0 16h2v2H0zM3 16h4v1H3zM9 15h2v3H9zM13 16h2v2h-2zM17 15h3v1h-3zM21 16h1v3h-1zM24 16h2v2h-2zM8 19h4v1H8zM14 19h3v2h-3zM18 18h2v2h-2zM23 19h1v2h-1zM26 18h3v1h-3zM9 21h2v3H9zM12 22h3v1h-3zM16 22h1v3h-1zM18 21h4v1h-4zM24 22h4v1h-4zM8 25h3v1H8zM12 25h2v4h-2zM15 26h3v1h-3zM19 24h3v3h-3zM23 25h1v4h-1zM25 26h3v3h-3zM9 27h2v2H9zM16 28h4v1h-4z"
-                    />
-                  </svg>
-                  <div class="link">
-                    <div class="label">Invite with a link or QR</div>
-                    <div class="url">
-                      <code>clipboard.now/s/7Q4-KX9#k=…</code
-                      ><button class="btn btn-outline btn-sm">Copy</button>
-                    </div>
-                    <small
-                      >You approve each person before they get anything. Read
-                      the session ID out loud so they can check it.</small
-                    >
-                  </div>
-                </div>
-
-                <!-- timer -->
-                <div class="timer st-open hide">
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#4B5563"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  >
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3 2" />
-                  </svg>
-                  <div class="t">Ends in <b>9:12</b> if idle</div>
-                  <button class="btn btn-text btn-sm">Extend</button>
-                </div>
-                <div class="timer warn st-warn hide">
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#B45309"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  >
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3 2" />
-                  </svg>
-                  <div class="t">Ends in <b>1:48</b> if idle</div>
-                  <button class="btn btn-primary btn-sm">
-                    Extend to 10:00
+              </div>
+              <div class="note">
+                <svg class="ico" width="13" height="13" stroke-width="2.2">
+                  <use href="#i-lock" />
+                </svg>
+                Starts a new clipboard. Encrypted on this device before it's
+                uploaded.
+              </div>
+            </div>
+            <div class="paper receive">
+              <h2 class="sec">Receive</h2>
+              <p class="sub">
+                Enter the code shown on the other device. Its owner lets you in.
+              </p>
+              <div class="link">
+                <div class="url">
+                  <input
+                    class="code-input"
+                    maxlength="7"
+                    placeholder="ABC-123"
+                    aria-label="Clipboard code"
+                  /><button class="btn btn-primary btn-sm" id="join">
+                    Join
                   </button>
                 </div>
-                <div class="timer hard st-hard hide">
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#4B5563"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  >
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3 2" />
-                  </svg>
-                  <div class="t">
-                    Closes in <b>6:30</b><br /><span style="font-size: 12px"
-                      >Sessions last up to 24 hours</span
-                    >
-                  </div>
-                  <button
-                    class="btn btn-text btn-sm"
-                    disabled
-                    title="Maximum session length reached"
-                  >
-                    Extend
-                  </button>
-                </div>
-                <div class="session-actions st-session hide">
-                  <button class="btn btn-danger btn-sm">End session</button>
-                </div>
+                <small>Or open the link or scan the QR code they share.</small>
               </div>
-            </section>
-
-            <!-- RIGHT: devices -->
-            <section class="right">
-              <div class="paper members st-open hide">
-                <div class="sec-head">
-                  <div>
-                    <h2 class="sec">In this session</h2>
-                    <p class="sub">
-                      Each device sees only you and what you share. What they
-                      send comes only to you.
-                    </p>
-                  </div>
-                  <span class="chip">2 of 3 devices</span>
-                </div>
-                <div class="mlist">
-                  <details class="member" open>
-                    <summary class="mrow">
-                      <span class="dic"
-                        ><svg
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect x="3" y="4" width="18" height="12" rx="1" />
-                          <path d="M7 20h10M9 16v4M15 16v4" /></svg
-                      ></span>
-                      <div class="mmeta">
-                        <div class="dn">Kiwi</div>
-                        <div class="dm">
-                          Windows · Edge · this network · joined 10:40
-                        </div>
-                      </div>
-                      <span class="chip">Sent you 2</span
-                      ><svg
-                        class="chev"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M6 9l6 6 6-6" />
-                      </svg>
-                      <button
-                        class="btn btn-text btn-sm"
-                        onclick="event.preventDefault()"
-                      >
-                        Remove
-                      </button>
-                    </summary>
-                    <ul class="ritems">
-                      <li>
-                        <span class="ki"
-                          ><svg
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                          >
-                            <path d="M4 7V5h16v2M9 19h6M12 5v14" /></svg
-                        ></span>
-                        <div class="meta">
-                          <div class="name">
-                            "Here's the wifi password for…"
-                          </div>
-                          <div class="info">Text · 84 characters · 10:43</div>
-                        </div>
-                        <button class="btn btn-outline btn-sm">Copy</button>
-                      </li>
-                      <li>
-                        <span class="ki"
-                          ><svg
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-                            <path
-                              d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"
-                            /></svg
-                        ></span>
-                        <div class="meta">
-                          <div class="name">meeting-notes.txt</div>
-                          <div class="info">12 KB · 10:44</div>
-                        </div>
-                        <button class="btn btn-primary btn-sm">Download</button>
-                      </li>
-                    </ul>
-                  </details>
-                  <details class="member" open>
-                    <summary class="mrow">
-                      <span class="dic"
-                        ><svg
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect x="7" y="3" width="10" height="18" rx="2" />
-                          <path d="M11 18h2" /></svg
-                      ></span>
-                      <div class="mmeta">
-                        <div class="dn">Sam's iPhone</div>
-                        <div class="dm">
-                          iOS · app · my device · joined 10:41
-                        </div>
-                      </div>
-                      <span class="chip">Sending 1</span
-                      ><svg
-                        class="chev"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M6 9l6 6 6-6" />
-                      </svg>
-                      <button
-                        class="btn btn-text btn-sm"
-                        onclick="event.preventDefault()"
-                      >
-                        Remove
-                      </button>
-                    </summary>
-                    <ul class="ritems">
-                      <li>
-                        <span class="ki"
-                          ><svg
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <rect x="3" y="5" width="18" height="14" rx="2" />
-                            <circle cx="9" cy="10" r="2" />
-                            <path d="M21 15l-5-5L5 19" /></svg
-                        ></span>
-                        <div class="meta">
-                          <div class="name">IMG_2041.HEIC</div>
-                          <div class="info">3.4 MB · uploading 40%</div>
-                          <div class="bar"><i style="width: 40%"></i></div>
-                        </div>
-                      </li>
-                    </ul>
-                  </details>
-                  <div class="member asking">
-                    <div class="mrow">
-                      <span
-                        class="dic"
-                        style="background: #fef3c7; color: #92400e"
-                        ><svg
-                          width="20"
-                          height="20"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect x="7" y="3" width="10" height="18" rx="2" />
-                          <path d="M11 18h2" /></svg
-                      ></span>
-                      <div class="mmeta">
-                        <div class="dn">Lychee asks to join</div>
-                        <div class="dm">
-                          Android · Chrome · via link · 10:44
-                        </div>
-                      </div>
-                      <button class="btn btn-text btn-sm">Reject</button
-                      ><button class="btn btn-primary btn-sm">Approve</button>
-                    </div>
-                  </div>
-                </div>
-                <p class="sub" style="margin-top: 12px">
-                  Anonymous sessions allow up to 3 devices.
-                  <a href="#" style="color: var(--deep); font-weight: 600"
-                    >Log in</a
-                  >
-                  for up to 10.
-                </p>
-              </div>
-              <div class="paper">
-                <div class="sec-head">
-                  <div>
-                    <h2 class="sec">On this network</h2>
-                    <p class="sub">
-                      Devices on the same Wi-Fi or office network. Data still
-                      travels encrypted.
-                    </p>
-                  </div>
-                </div>
-                <div class="devices">
-                  <div class="device self">
-                    <div class="top">
-                      <span class="dic"
-                        ><svg
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect x="3" y="4" width="18" height="12" rx="1" />
-                          <path d="M2 20h20" /></svg
-                      ></span>
-                      <div>
-                        <div class="dn">Mango</div>
-                        <div class="dm">macOS · Chrome</div>
-                      </div>
-                    </div>
-                    <div class="act">
-                      <span class="status">This device</span
-                      ><button class="btn btn-text btn-sm">Rename</button>
-                    </div>
-                  </div>
-                  <div class="device dev-kiwi">
-                    <div class="top">
-                      <span class="dic"
-                        ><svg
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect x="3" y="4" width="18" height="12" rx="1" />
-                          <path d="M7 20h10M9 16v4M15 16v4" /></svg
-                      ></span>
-                      <div>
-                        <div class="dn">Kiwi</div>
-                        <div class="dm">Windows · Edge</div>
-                      </div>
-                    </div>
-                    <div class="act">
-                      <span class="status st-off"
-                        ><span class="online"></span>Online</span
-                      >
-                      <button class="btn btn-outline btn-sm st-off">
-                        Invite
-                      </button>
-                      <span class="status on st-on hide"
-                        ><svg
-                          width="15"
-                          height="15"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.6"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <path d="M5 12l5 5L20 7" /></svg
-                        >In this session</span
-                      >
-                    </div>
-                  </div>
-                  <div class="device">
-                    <div class="top">
-                      <span class="dic"
-                        ><svg
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect x="7" y="3" width="10" height="18" rx="2" />
-                          <path d="M11 18h2" /></svg
-                      ></span>
-                      <div>
-                        <div class="dn">Plum</div>
-                        <div class="dm">Android · Chrome</div>
-                      </div>
-                    </div>
-                    <div class="act">
-                      <span class="status"
-                        ><span class="online"></span>Online</span
-                      >
-                      <button class="btn btn-outline btn-sm">Invite</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="paper">
-                <div class="sec-head">
-                  <div>
-                    <h2 class="sec">My devices</h2>
-                    <p class="sub">
-                      Your devices, wherever they are. No approval needed.
-                    </p>
-                  </div>
-                  <button class="btn btn-text btn-sm auth-in hide">
-                    Manage
-                  </button>
-                </div>
-                <div class="login-card auth-out">
-                  <span
-                    class="dic"
-                    style="
-                      width: 44px;
-                      height: 44px;
-                      border-radius: 14px;
-                      background: #fff;
-                      color: var(--deep);
-                      display: inline-flex;
-                      align-items: center;
-                      justify-content: center;
-                      box-shadow: inset 0 0 0 1px var(--line);
-                    "
-                    ><svg
-                      width="22"
-                      height="22"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect x="3" y="4" width="18" height="12" rx="1" />
-                      <path d="M2 20h20" /></svg
-                  ></span>
-                  <div class="txt">
-                    <b>See all your devices here</b
-                    ><span
-                      >Log in to send to your phone, laptop or work computer
-                      from anywhere.</span
-                    >
-                  </div>
-                  <button class="btn btn-primary">Log in</button>
-                </div>
-                <div class="devices auth-in hide">
-                  <div class="device dev-phone">
-                    <div class="top">
-                      <span class="dic"
-                        ><svg
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect x="7" y="3" width="10" height="18" rx="2" />
-                          <path d="M11 18h2" /></svg
-                      ></span>
-                      <div>
-                        <div class="dn">Sam's iPhone</div>
-                        <div class="dm">iOS · app</div>
-                      </div>
-                    </div>
-                    <div class="act">
-                      <span class="status st-off"
-                        ><span class="online"></span>Online</span
-                      >
-                      <button class="btn btn-outline btn-sm st-off">Add</button>
-                      <span class="status on st-on hide"
-                        ><svg
-                          width="15"
-                          height="15"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.6"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <path d="M5 12l5 5L20 7" /></svg
-                        >In this session</span
-                      >
-                    </div>
-                  </div>
-                  <div class="device">
-                    <div class="top">
-                      <span class="dic"
-                        ><svg
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <rect x="3" y="4" width="18" height="12" rx="1" />
-                          <path d="M2 20h20" /></svg
-                      ></span>
-                      <div>
-                        <div class="dn">Work MacBook</div>
-                        <div class="dm">macOS · Safari</div>
-                      </div>
-                    </div>
-                    <div class="act">
-                      <span class="status"
-                        ><span class="offline"></span>Last seen 2 h ago</span
-                      ><button class="btn btn-outline btn-sm">Add</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="paper st-session hide">
-                <div class="sec-head">
-                  <div>
-                    <h2 class="sec">Session activity</h2>
-                    <p class="sub">
-                      Kept on this device only. Cleared when the session ends.
-                    </p>
-                  </div>
-                </div>
-                <ul class="log">
-                  <li class="st-open">
-                    <time>10:44</time
-                    ><span><b>Lychee</b> asked to join via link</span>
-                  </li>
-                  <li class="st-open">
-                    <time>10:45</time
-                    ><span><b>Sam's iPhone</b> is sending IMG_2041.HEIC</span>
-                  </li>
-                  <li class="st-open">
-                    <time>10:44</time
-                    ><span><b>Kiwi</b> sent meeting-notes.txt</span>
-                  </li>
-                  <li class="st-open">
-                    <time>10:43</time><span><b>Kiwi</b> sent text</span>
-                  </li>
-                  <li class="st-open">
-                    <time>10:42</time
-                    ><span><b>Kiwi</b> downloaded quarterly-report.pdf</span>
-                  </li>
-                  <li class="st-open">
-                    <time>10:41</time><span><b>Sam's iPhone</b> joined</span>
-                  </li>
-                  <li class="st-open">
-                    <time>10:40</time
-                    ><span><b>Kiwi</b> accepted your invite and joined</span>
-                  </li>
-                  <li class="st-open">
-                    <time>10:39</time
-                    ><span><b>Plum</b> declined your invite</span>
-                  </li>
-                  <li>
-                    <time>10:39</time><span>You added holiday-photos.zip</span>
-                  </li>
-                  <li><time>10:38</time><span>You added a secret</span></li>
-                  <li>
-                    <time>10:38</time
-                    ><span
-                      >You added quarterly-report.pdf · session started</span
-                    >
-                  </li>
-                </ul>
-              </div>
-            </section>
+            </div>
           </div>
-        </div>
-      </main>
 
-      <!-- ================= RECEIVER ================= -->
-      <main id="receiver" class="hide">
-        <div class="wrap">
-          <div class="recv">
-            <div class="paper r-wait">
+          <!-- the user's clipboards: open ones unfold on their own -->
+          <div class="clips">
+            <!-- OWNER: started on this device -->
+            <details class="paper clip" data-show="open warn hard multi" open>
+              <summary class="sec-head">
+                <div>
+                  <h2 class="sec">
+                    Clipboard <span class="sid">7Q4-KX9</span>
+                  </h2>
+                  <p class="sub">
+                    Started here · everyone you let in gets what you add
+                  </p>
+                </div>
+                <span class="sum-end">
+                  <span class="chip" data-show="open multi">Open</span>
+                  <span class="chip warn" data-show="warn">Closing soon</span>
+                  <span class="chip grey" data-show="hard">Closing</span>
+                  <svg
+                    class="ico chev"
+                    width="16"
+                    height="16"
+                    stroke-width="2.2"
+                  >
+                    <use href="#i-chev" />
+                  </svg>
+                </span>
+              </summary>
+              <div class="cbody">
+                <div>
+                  <div class="drop compact">
+                    <span class="ic"
+                      ><svg
+                        class="ico"
+                        width="20"
+                        height="20"
+                        style="stroke: var(--brand)"
+                        stroke-width="2.2"
+                      >
+                        <use href="#i-plus" /></svg
+                    ></span>
+                    <div>
+                      <h3>Add more</h3>
+                      <p>Drop here, paste or choose · goes to everyone</p>
+                    </div>
+                    <div class="quick">
+                      <button class="iconbtn" title="Files">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-file" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Paste clipboard">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-clip" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Text">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-text" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Secret">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-secret" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <ul class="items">
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-file" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">quarterly-report.pdf</div>
+                        <div class="info">2.1 MB · uploaded</div>
+                      </div>
+                      <span class="from me">You</span
+                      ><span class="ok"
+                        ><svg
+                          class="ico"
+                          width="18"
+                          height="18"
+                          stroke-width="2.4"
+                        >
+                          <use href="#i-check" /></svg
+                      ></span>
+                    </li>
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-secret" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">Secret</div>
+                        <div class="info">Hidden · never previewed</div>
+                      </div>
+                      <span class="from me">You</span
+                      ><span class="ok"
+                        ><svg
+                          class="ico"
+                          width="18"
+                          height="18"
+                          stroke-width="2.4"
+                        >
+                          <use href="#i-check" /></svg
+                      ></span>
+                    </li>
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-image" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">holiday-photos.zip</div>
+                        <div class="info">148 MB · uploading 64%</div>
+                        <div class="bar"><i style="width: 64%"></i></div>
+                      </div>
+                      <span class="from me">You</span>
+                    </li>
+                  </ul>
+
+                  <div class="divider"></div>
+
+                  <div class="share">
+                    <svg
+                      class="qr"
+                      viewBox="0 0 29 29"
+                      shape-rendering="crispEdges"
+                    >
+                      <path
+                        style="fill: var(--ink)"
+                        d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM22 0h7v7h-7zM23 1v5h5V1zM24 2h3v3h-3zM0 22h7v7H0zM1 23v5h5v-5zM2 24h3v3H2zM9 0h2v2H9zM12 1h3v1h-3zM16 0h2v3h-2zM9 3h1v3H9zM11 4h3v2h-3zM15 4h4v1h-4zM19 2h1v4h-1zM8 8h3v1H8zM12 8h2v3h-2zM15 7h2v2h-2zM18 8h3v1h-3zM22 8h2v2h-2zM25 9h3v1h-3zM0 9h2v2H0zM3 10h3v1H3zM8 10h1v3H8zM10 11h1v2h-1zM16 10h3v3h-3zM20 10h1v4h-1zM23 11h2v2h-2zM26 11h3v1h-3zM1 13h3v1H1zM5 12h2v3H5zM12 13h3v1h-3zM22 14h4v1h-4zM27 13h1v3h-1zM0 16h2v2H0zM3 16h4v1H3zM9 15h2v3H9zM13 16h2v2h-2zM17 15h3v1h-3zM21 16h1v3h-1zM24 16h2v2h-2zM8 19h4v1H8zM14 19h3v2h-3zM18 18h2v2h-2zM23 19h1v2h-1zM26 18h3v1h-3zM9 21h2v3H9zM12 22h3v1h-3zM16 22h1v3h-1zM18 21h4v1h-4zM24 22h4v1h-4zM8 25h3v1H8zM12 25h2v4h-2zM15 26h3v1h-3zM19 24h3v3h-3zM23 25h1v4h-1zM25 26h3v3h-3zM9 27h2v2H9zM16 28h4v1h-4z"
+                      />
+                    </svg>
+                    <div class="link">
+                      <div class="label">Invite with the code, link or QR</div>
+                      <div class="url">
+                        <code>clipboard.now/c/7Q4#KX9…</code
+                        ><button class="btn btn-outline btn-sm">Copy</button>
+                      </div>
+                      <small
+                        >Code <span class="sid">7Q4-KX9</span>. You approve each
+                        person before they get anything.</small
+                      >
+                    </div>
+                  </div>
+
+                  <div class="timer" data-show="open multi">
+                    <svg class="ico" width="18" height="18" stroke="#4B5563">
+                      <use href="#i-clock" />
+                    </svg>
+                    <div class="t">Closes in <b>9:12</b> if idle</div>
+                    <button class="btn btn-text btn-sm">Extend</button>
+                  </div>
+                  <div class="timer warn" data-show="warn">
+                    <svg class="ico" width="18" height="18" stroke="#B45309">
+                      <use href="#i-clock" />
+                    </svg>
+                    <div class="t">Closes in <b>1:48</b> if idle</div>
+                    <button class="btn btn-primary btn-sm">
+                      Extend to 10:00
+                    </button>
+                  </div>
+                  <div class="timer hard" data-show="hard">
+                    <svg class="ico" width="18" height="18" stroke="#4B5563">
+                      <use href="#i-clock" />
+                    </svg>
+                    <div class="t">
+                      Closes in <b>6:30</b><br /><span style="font-size: 12px"
+                        >Clipboards last up to 24 hours</span
+                      >
+                    </div>
+                    <button
+                      class="btn btn-text btn-sm"
+                      disabled
+                      title="Maximum clipboard length reached"
+                    >
+                      Extend
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="sec-head">
+                    <div>
+                      <h3 class="sec" style="font-size: 15px">
+                        In this clipboard
+                      </h3>
+                      <p class="sub">
+                        Each device sees only you and what you share. What they
+                        send comes only to you.
+                      </p>
+                    </div>
+                    <span class="chip auth-out">1 of 3 devices</span>
+                    <span class="chip auth-in hide">2 of 10 devices</span>
+                  </div>
+                  <div class="mlist">
+                    <details class="member" open>
+                      <summary class="mrow">
+                        <span class="dic"
+                          ><svg class="ico" width="20" height="20">
+                            <use href="#i-desktop" /></svg
+                        ></span>
+                        <div class="mmeta">
+                          <div class="dn">Kiwi</div>
+                          <div class="dm">
+                            Windows · Edge · this network · joined 10:40
+                          </div>
+                        </div>
+                        <span class="chip">Sent you 2</span
+                        ><svg
+                          class="ico chev"
+                          width="16"
+                          height="16"
+                          stroke-width="2.2"
+                        >
+                          <use href="#i-chev" /></svg
+                        ><button
+                          class="btn btn-text btn-sm"
+                          onclick="event.preventDefault()"
+                        >
+                          Remove
+                        </button>
+                      </summary>
+                      <ul class="ritems">
+                        <li>
+                          <span class="ki"
+                            ><svg class="ico" width="16" height="16">
+                              <use href="#i-text" /></svg
+                          ></span>
+                          <div class="meta">
+                            <div class="name">
+                              "Here's the wifi password for…"
+                            </div>
+                            <div class="info">Text · 84 characters · 10:43</div>
+                          </div>
+                          <button class="btn btn-outline btn-sm">Copy</button>
+                        </li>
+                        <li>
+                          <span class="ki"
+                            ><svg class="ico" width="16" height="16">
+                              <use href="#i-file" /></svg
+                          ></span>
+                          <div class="meta">
+                            <div class="name">meeting-notes.txt</div>
+                            <div class="info">12 KB · 10:44</div>
+                          </div>
+                          <button class="btn btn-primary btn-sm">
+                            Download
+                          </button>
+                        </li>
+                      </ul>
+                    </details>
+                    <details class="member auth-in hide">
+                      <summary class="mrow">
+                        <span class="dic"
+                          ><svg class="ico" width="20" height="20">
+                            <use href="#i-phone" /></svg
+                        ></span>
+                        <div class="mmeta">
+                          <div class="dn">Sam's iPhone</div>
+                          <div class="dm">
+                            iOS · app · my device · joined on its own 10:41
+                          </div>
+                        </div>
+                        <span class="chip">Sending 1</span
+                        ><svg
+                          class="ico chev"
+                          width="16"
+                          height="16"
+                          stroke-width="2.2"
+                        >
+                          <use href="#i-chev" /></svg
+                        ><button
+                          class="btn btn-text btn-sm"
+                          onclick="event.preventDefault()"
+                        >
+                          Remove
+                        </button>
+                      </summary>
+                      <ul class="ritems">
+                        <li>
+                          <span class="ki"
+                            ><svg class="ico" width="16" height="16">
+                              <use href="#i-image" /></svg
+                          ></span>
+                          <div class="meta">
+                            <div class="name">IMG_2041.HEIC</div>
+                            <div class="info">3.4 MB · uploading 40%</div>
+                            <div class="bar"><i style="width: 40%"></i></div>
+                          </div>
+                        </li>
+                      </ul>
+                    </details>
+                    <div class="member asking">
+                      <div class="mrow">
+                        <span
+                          class="dic"
+                          style="background: #fef3c7; color: #92400e"
+                          ><svg class="ico" width="20" height="20">
+                            <use href="#i-phone" /></svg
+                        ></span>
+                        <div class="mmeta">
+                          <div class="dn">Lychee asks to join</div>
+                          <div class="dm">
+                            Android · Chrome · with the code · 10:44
+                          </div>
+                        </div>
+                        <button class="btn btn-text btn-sm">Reject</button
+                        ><button class="btn btn-primary btn-sm">Approve</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <details class="activity">
+                    <summary class="sec-head">
+                      <div>
+                        <h3 class="sec" style="font-size: 15px">Activity</h3>
+                        <p class="sub">
+                          Kept on this device only. Cleared when the clipboard
+                          closes.
+                        </p>
+                      </div>
+                      <svg
+                        class="ico chev"
+                        width="16"
+                        height="16"
+                        stroke-width="2.2"
+                      >
+                        <use href="#i-chev" />
+                      </svg>
+                    </summary>
+                    <ul class="log">
+                      <li>
+                        <time>10:44</time
+                        ><span><b>Lychee</b> asked to join with the code</span>
+                      </li>
+                      <li>
+                        <time>10:44</time
+                        ><span><b>Kiwi</b> sent meeting-notes.txt</span>
+                      </li>
+                      <li>
+                        <time>10:42</time
+                        ><span
+                          ><b>Kiwi</b> downloaded quarterly-report.pdf</span
+                        >
+                      </li>
+                      <li class="auth-in hide">
+                        <time>10:41</time
+                        ><span><b>Sam's iPhone</b> joined on its own</span>
+                      </li>
+                      <li>
+                        <time>10:40</time
+                        ><span
+                          ><b>Kiwi</b> accepted your invite and joined</span
+                        >
+                      </li>
+                      <li>
+                        <time>10:38</time
+                        ><span
+                          >You added quarterly-report.pdf · clipboard
+                          started</span
+                        >
+                      </li>
+                    </ul>
+                  </details>
+
+                  <div class="session-actions">
+                    <button class="btn btn-danger btn-sm">
+                      Close clipboard
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <!-- MEMBER: joined another device's clipboard -->
+            <details class="paper clip" data-show="recv popup" open>
+              <summary class="sec-head">
+                <div class="connected">
+                  <span class="dic"
+                    ><svg class="ico" width="24" height="24">
+                      <use href="#i-laptop" /></svg
+                  ></span>
+                  <div>
+                    <p class="sub" style="margin: 0">
+                      Clipboard <span class="sid">C6N-5TB</span> · joined with
+                      the code
+                    </p>
+                    <h2 class="sec">From Papaya · macOS · Safari</h2>
+                  </div>
+                </div>
+                <span class="sum-end">
+                  <span class="chip">Open</span>
+                  <svg
+                    class="ico chev"
+                    width="16"
+                    height="16"
+                    stroke-width="2.2"
+                  >
+                    <use href="#i-chev" />
+                  </svg>
+                </span>
+              </summary>
+              <div class="cbody">
+                <div>
+                  <div class="sec-head">
+                    <div>
+                      <h3 class="sec" style="font-size: 15px">From Papaya</h3>
+                      <p class="sub">
+                        Decrypted on this device. Nothing opens automatically.
+                      </p>
+                    </div>
+                    <span class="chip">3 items</span>
+                  </div>
+                  <ul class="items">
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-file" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">quarterly-report.pdf</div>
+                        <div class="info">2.1 MB</div>
+                      </div>
+                      <button class="btn btn-primary btn-sm">Download</button>
+                    </li>
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-secret" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">Secret</div>
+                        <div class="info">
+                          Hidden · copy it without showing it
+                        </div>
+                      </div>
+                      <span style="display: flex; gap: 6px"
+                        ><button class="btn btn-outline btn-sm">Reveal</button
+                        ><button class="btn btn-primary btn-sm">
+                          Copy
+                        </button></span
+                      >
+                    </li>
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-image" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">holiday-photos.zip</div>
+                        <div class="info">
+                          148 MB · Papaya is still uploading (64%)
+                        </div>
+                        <div class="bar"><i style="width: 64%"></i></div>
+                      </div>
+                    </li>
+                  </ul>
+                  <div class="timer">
+                    <svg class="ico" width="18" height="18" stroke="#4B5563">
+                      <use href="#i-clock" />
+                    </svg>
+                    <div class="t">
+                      Closes in <b>9:12</b> if idle · Papaya can extend it
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div class="sec-head">
+                    <div>
+                      <h3 class="sec" style="font-size: 15px">
+                        Sent to Papaya
+                      </h3>
+                      <p class="sub">
+                        Only Papaya sees what you send. Nobody else in this
+                        clipboard does.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="drop compact">
+                    <span class="ic"
+                      ><svg
+                        class="ico"
+                        width="20"
+                        height="20"
+                        style="stroke: var(--brand)"
+                        stroke-width="2.2"
+                      >
+                        <use href="#i-upload" /></svg
+                    ></span>
+                    <div>
+                      <h3>Send something back</h3>
+                      <p>Drop here, paste or choose</p>
+                    </div>
+                    <div class="quick">
+                      <button class="iconbtn" title="Files">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-file" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Paste clipboard">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-clip" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Text">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-text" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Secret">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-secret" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                  <ul class="items">
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-text" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">"Here's the wifi password for…"</div>
+                        <div class="info">Text · 84 characters · 10:43</div>
+                      </div>
+                      <span class="from me">You</span
+                      ><span class="ok"
+                        ><svg
+                          class="ico"
+                          width="18"
+                          height="18"
+                          stroke-width="2.4"
+                        >
+                          <use href="#i-check" /></svg
+                      ></span>
+                    </li>
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-file" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">notes-from-call.txt</div>
+                        <div class="info">4 KB · uploading 30%</div>
+                        <div class="bar"><i style="width: 30%"></i></div>
+                      </div>
+                      <span class="from me">You</span>
+                    </li>
+                  </ul>
+                  <details class="activity">
+                    <summary class="sec-head">
+                      <div>
+                        <h3 class="sec" style="font-size: 15px">Activity</h3>
+                        <p class="sub">
+                          Only what involves you. Kept on this device, cleared
+                          when the clipboard closes.
+                        </p>
+                      </div>
+                      <svg
+                        class="ico chev"
+                        width="16"
+                        height="16"
+                        stroke-width="2.2"
+                      >
+                        <use href="#i-chev" />
+                      </svg>
+                    </summary>
+                    <ul class="log">
+                      <li>
+                        <time>10:43</time><span>You sent text to Papaya</span>
+                      </li>
+                      <li>
+                        <time>10:42</time
+                        ><span>You downloaded quarterly-report.pdf</span>
+                      </li>
+                      <li><time>10:40</time><span>Papaya let you in</span></li>
+                      <li>
+                        <time>10:40</time
+                        ><span>You asked to join with the code</span>
+                      </li>
+                    </ul>
+                  </details>
+                  <div class="session-actions">
+                    <button class="btn btn-danger btn-sm">
+                      Leave clipboard
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <!-- MEMBER: waiting for the owner to approve the code or link -->
+            <div class="paper" data-show="rwait">
               <div class="wait">
                 <div class="spinner"></div>
                 <h2 class="sec" style="font-size: 1.35rem">
-                  Waiting for Mango to let you in
+                  Waiting for Papaya to let you in
                 </h2>
                 <p class="sub" style="font-size: 14.5px; margin-top: 6px">
-                  You're asking to join session
-                  <span class="sid">7Q4-KX9</span> from
-                  <b>Mango · macOS · Chrome</b>.<br />You'll see what they've
+                  You're asking to join clipboard
+                  <span class="sid">C6N-5TB</span> from
+                  <b>Papaya · macOS · Safari</b>.<br />You'll see what they've
                   shared once they approve.
                 </p>
-                <div
-                  style="
-                    display: inline-flex;
-                    gap: 10px;
-                    margin-top: 20px;
-                    align-items: center;
-                    background: var(--tint2);
-                    border-radius: 14px;
-                    padding: 10px 14px;
-                    font-size: 13.5px;
-                  "
-                >
+                <div class="appear">
                   You appear to them as
                   <span class="pill"
-                    ><span class="dot">🖥</span>Kiwi · Windows</span
+                    ><span class="dot"
+                      ><svg class="ico" width="12" height="12">
+                        <use href="#i-laptop" /></svg></span
+                    >Mango · macOS</span
                   >
                 </div>
                 <div style="margin-top: 18px">
@@ -2082,265 +2105,459 @@
               </div>
             </div>
 
-            <div class="paper r-on hide">
-              <div class="sec-head">
+            <!-- SIGNED IN: joined on its own from another of my devices -->
+            <details class="paper clip" data-show="multi" open>
+              <summary class="sec-head">
                 <div class="connected">
                   <span class="dic"
-                    ><svg
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect x="3" y="4" width="18" height="12" rx="1" />
-                      <path d="M2 20h20" /></svg
+                    ><svg class="ico" width="24" height="24">
+                      <use href="#i-phone" /></svg
                   ></span>
                   <div>
                     <p class="sub" style="margin: 0">
-                      Session <span class="sid">7Q4-KX9</span> · connected to
+                      Clipboard <span class="sid">R8F-2ZD</span> · joined on its
+                      own
                     </p>
-                    <h2 class="sec" style="font-size: 1.25rem">
-                      Mango · macOS · Chrome
-                    </h2>
+                    <h2 class="sec">From Sam's iPhone · iOS · app</h2>
                   </div>
                 </div>
-                <span class="chip">Open</span>
-              </div>
-
-              <div class="drop compact">
-                <span class="ic"
-                  ><svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    style="stroke: var(--brand)"
+                <span class="sum-end">
+                  <span class="chip">Open</span>
+                  <svg
+                    class="ico chev"
+                    width="16"
+                    height="16"
                     stroke-width="2.2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
                   >
-                    <path d="M7 9l5-5 5 5M12 4v12" />
-                    <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg
-                ></span>
+                    <use href="#i-chev" />
+                  </svg>
+                </span>
+              </summary>
+              <div class="cbody">
                 <div>
-                  <h3>Send something back to Mango</h3>
-                  <p>Only Mango will see it</p>
+                  <div class="sec-head">
+                    <div>
+                      <h3 class="sec" style="font-size: 15px">
+                        From Sam's iPhone
+                      </h3>
+                      <p class="sub">
+                        Decrypted on this device. Nothing opens automatically.
+                      </p>
+                    </div>
+                    <span class="chip">2 items</span>
+                  </div>
+                  <ul class="items">
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-image" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">IMG_2038.HEIC</div>
+                        <div class="info">2.9 MB</div>
+                      </div>
+                      <button class="btn btn-primary btn-sm">Download</button>
+                    </li>
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-text" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">"https://example.com/tickets"</div>
+                        <div class="info">Text · 28 characters</div>
+                      </div>
+                      <button class="btn btn-outline btn-sm">Copy</button>
+                    </li>
+                  </ul>
+                  <div class="timer">
+                    <svg class="ico" width="18" height="18" stroke="#4B5563">
+                      <use href="#i-clock" />
+                    </svg>
+                    <div class="t">
+                      Closes in <b>7:40</b> if idle · Sam's iPhone can extend it
+                    </div>
+                  </div>
                 </div>
-                <div class="quick">
-                  <button class="iconbtn" title="Files">
-                    <svg
-                      width="17"
-                      height="17"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-                      <path
-                        d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"
-                      />
-                    </svg>
-                  </button>
-                  <button class="iconbtn" title="Paste clipboard">
-                    <svg
-                      width="17"
-                      height="17"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path
-                        d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"
-                      />
-                      <rect x="9" y="3" width="6" height="4" rx="2" />
-                    </svg>
-                  </button>
-                  <button class="iconbtn" title="Text">
-                    <svg
-                      width="17"
-                      height="17"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                    >
-                      <path d="M4 7V5h16v2M9 19h6M12 5v14" />
-                    </svg>
-                  </button>
-                  <button class="iconbtn" title="Secret">
-                    <svg
-                      width="17"
-                      height="17"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <circle cx="8" cy="15" r="4" />
-                      <path d="M10.85 12.15L19 4M18 5l2 2M15 8l2 2" />
-                    </svg>
-                  </button>
+                <div>
+                  <div class="sec-head">
+                    <div>
+                      <h3 class="sec" style="font-size: 15px">
+                        Sent to Sam's iPhone
+                      </h3>
+                      <p class="sub">
+                        Only Sam's iPhone sees what you send. Nobody else in
+                        this clipboard does.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="drop compact">
+                    <span class="ic"
+                      ><svg
+                        class="ico"
+                        width="20"
+                        height="20"
+                        style="stroke: var(--brand)"
+                        stroke-width="2.2"
+                      >
+                        <use href="#i-upload" /></svg
+                    ></span>
+                    <div>
+                      <h3>Send something back</h3>
+                      <p>Drop here, paste or choose</p>
+                    </div>
+                    <div class="quick">
+                      <button class="iconbtn" title="Files">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-file" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Paste clipboard">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-clip" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Text">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-text" />
+                        </svg>
+                      </button>
+                      <button class="iconbtn" title="Secret">
+                        <svg class="ico" width="17" height="17">
+                          <use href="#i-secret" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                  <ul class="items">
+                    <li class="item">
+                      <span class="ki"
+                        ><svg class="ico" width="18" height="18">
+                          <use href="#i-file" /></svg
+                      ></span>
+                      <div class="meta">
+                        <div class="name">boarding-pass.pdf</div>
+                        <div class="info">220 KB · 10:52</div>
+                      </div>
+                      <span class="from me">You</span
+                      ><span class="ok"
+                        ><svg
+                          class="ico"
+                          width="18"
+                          height="18"
+                          stroke-width="2.4"
+                        >
+                          <use href="#i-check" /></svg
+                      ></span>
+                    </li>
+                  </ul>
+                  <details class="activity">
+                    <summary class="sec-head">
+                      <div>
+                        <h3 class="sec" style="font-size: 15px">Activity</h3>
+                        <p class="sub">
+                          Only what involves you. Kept on this device, cleared
+                          when the clipboard closes.
+                        </p>
+                      </div>
+                      <svg
+                        class="ico chev"
+                        width="16"
+                        height="16"
+                        stroke-width="2.2"
+                      >
+                        <use href="#i-chev" />
+                      </svg>
+                    </summary>
+                    <ul class="log">
+                      <li>
+                        <time>10:52</time
+                        ><span>You sent boarding-pass.pdf to Sam's iPhone</span>
+                      </li>
+                      <li>
+                        <time>10:50</time><span>You joined on your own</span>
+                      </li>
+                    </ul>
+                  </details>
+                  <div class="session-actions">
+                    <button class="btn btn-text btn-sm">Leave</button
+                    ><button class="btn btn-danger btn-sm">
+                      Close clipboard
+                    </button>
+                  </div>
                 </div>
               </div>
+            </details>
 
+            <!-- SIGNED IN: started before login, stays on this device only -->
+            <details class="paper clip folded" data-show="multi">
+              <summary class="sec-head">
+                <div>
+                  <h2 class="sec">
+                    Clipboard <span class="sid">H3T-9QE</span>
+                  </h2>
+                  <p class="sub">
+                    Started here before you logged in · 1 file · your other
+                    devices don't see it
+                  </p>
+                </div>
+                <span class="sum-end">
+                  <span class="chip grey">This device only</span>
+                  <svg
+                    class="ico chev"
+                    width="16"
+                    height="16"
+                    stroke-width="2.2"
+                  >
+                    <use href="#i-chev" />
+                  </svg>
+                </span>
+              </summary>
               <ul class="items">
                 <li class="item">
                   <span class="ki"
-                    ><svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-                      <path
-                        d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"
-                      /></svg
+                    ><svg class="ico" width="18" height="18">
+                      <use href="#i-file" /></svg
                   ></span>
                   <div class="meta">
-                    <div class="name">quarterly-report.pdf</div>
-                    <div class="info">2.1 MB · from Mango</div>
+                    <div class="name">invoice-0921.pdf</div>
+                    <div class="info">640 KB · uploaded</div>
                   </div>
-                  <button class="btn btn-primary btn-sm">Download</button>
+                  <span class="from me">You</span>
                 </li>
-                <li class="item">
-                  <span class="ki"
-                    ><svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <circle cx="8" cy="15" r="4" />
-                      <path d="M10.85 12.15L19 4M18 5l2 2M15 8l2 2" /></svg
-                  ></span>
-                  <div class="meta">
-                    <div class="name">Secret</div>
-                    <div class="info">Hidden · copy it without showing it</div>
-                  </div>
-                  <span style="display: flex; gap: 6px"
-                    ><button class="btn btn-outline btn-sm">Reveal</button
-                    ><button class="btn btn-primary btn-sm">Copy</button></span
-                  >
-                </li>
-                <li class="item">
-                  <span class="ki"
-                    ><svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect x="3" y="5" width="18" height="14" rx="2" />
-                      <circle cx="9" cy="10" r="2" />
-                      <path d="M21 15l-5-5L5 19" /></svg
-                  ></span>
-                  <div class="meta">
-                    <div class="name">holiday-photos.zip</div>
-                    <div class="info">
-                      148 MB · Mango is still uploading (64%)
-                    </div>
-                    <div class="bar"><i style="width: 64%"></i></div>
-                  </div>
-                </li>
-                <li class="item">
-                  <span class="ki"
-                    ><svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                    >
-                      <path d="M4 7V5h16v2M9 19h6M12 5v14" /></svg
-                  ></span>
-                  <div class="meta">
-                    <div class="name">"Here's the wifi password for…"</div>
-                    <div class="info">Text · sent by you</div>
-                  </div>
-                  <span class="from me">You</span
-                  ><span class="ok"
-                    ><svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.4"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M5 12l5 5L20 7" /></svg
-                  ></span>
-                </li>
-              </ul>
-
-              <div class="timer">
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#4B5563"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                >
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 7v5l3 2" />
-                </svg>
-                <div class="t">
-                  Ends in <b>9:12</b> if idle · Mango can extend it
-                </div>
-              </div>
-              <div class="divider"></div>
-              <h3 style="font-size: 14px; margin: 0 0 2px">Activity</h3>
-              <p class="sub" style="margin: 0 0 8px">
-                Only what involves you. Kept on this device, cleared when the
-                session ends.
-              </p>
-              <ul class="log">
-                <li><time>10:43</time><span>You sent text to Mango</span></li>
-                <li>
-                  <time>10:42</time
-                  ><span>You downloaded quarterly-report.pdf</span>
-                </li>
-                <li><time>10:40</time><span>Mango let you in</span></li>
-                <li><time>10:40</time><span>You asked to join</span></li>
               </ul>
               <div class="session-actions">
-                <button class="btn btn-danger btn-sm">Leave session</button>
+                <button class="btn btn-danger btn-sm">Close clipboard</button>
+              </div>
+            </details>
+
+            <!-- SIGNED IN: owner device inactive, can't join yet -->
+            <details class="paper clip folded" data-show="multi">
+              <summary class="sec-head">
+                <div class="connected">
+                  <span class="dic"
+                    ><svg class="ico" width="24" height="24">
+                      <use href="#i-laptop" /></svg
+                  ></span>
+                  <div>
+                    <p class="sub" style="margin: 0">
+                      Clipboard <span class="sid">M2P-8RT</span> · 1 file
+                    </p>
+                    <h2 class="sec">From Work MacBook · macOS · Safari</h2>
+                  </div>
+                </div>
+                <span class="sum-end">
+                  <span class="chip warn">Waiting</span>
+                  <svg
+                    class="ico chev"
+                    width="16"
+                    height="16"
+                    stroke-width="2.2"
+                  >
+                    <use href="#i-chev" />
+                  </svg>
+                </span>
+              </summary>
+              <div class="timer warn">
+                <svg class="ico" width="18" height="18" stroke="#B45309">
+                  <use href="#i-clock" />
+                </svg>
+                <div class="t">
+                  Open clipboard.now on <b>Work MacBook</b> so this device can
+                  join. Closes in <b>6:05</b> if nothing happens.
+                </div>
+              </div>
+              <div class="session-actions">
+                <button class="btn btn-danger btn-sm">Close clipboard</button>
+              </div>
+            </details>
+          </div>
+
+          <!-- devices: outside any clipboard -->
+          <div class="devgrid">
+            <div class="paper">
+              <div class="sec-head">
+                <div>
+                  <h2 class="sec">On this network</h2>
+                  <p class="sub">
+                    Devices on the same Wi-Fi or office network. Data still
+                    travels encrypted.
+                  </p>
+                </div>
+              </div>
+              <div class="devices">
+                <div class="device self">
+                  <div class="top">
+                    <span class="dic"
+                      ><svg class="ico" width="22" height="22">
+                        <use href="#i-laptop" /></svg
+                    ></span>
+                    <div>
+                      <div class="dn">Mango</div>
+                      <div class="dm">macOS · Chrome</div>
+                    </div>
+                  </div>
+                  <div class="act">
+                    <span class="status">This device</span
+                    ><button class="btn btn-text btn-sm">Rename</button>
+                  </div>
+                </div>
+                <div class="device">
+                  <div class="top">
+                    <span class="dic"
+                      ><svg class="ico" width="22" height="22">
+                        <use href="#i-desktop" /></svg
+                    ></span>
+                    <div>
+                      <div class="dn">Kiwi</div>
+                      <div class="dm">Windows · Edge</div>
+                    </div>
+                  </div>
+                  <div class="act">
+                    <span class="status"
+                      ><span class="online"></span>Online</span
+                    >
+                    <button class="btn btn-outline btn-sm invite">
+                      Invite
+                    </button>
+                  </div>
+                  <div class="paper menu hide">
+                    <div class="label">Invite Kiwi to</div>
+                    <button
+                      class="btn btn-text btn-sm"
+                      data-show="open warn hard multi"
+                    >
+                      Clipboard <span class="sid">7Q4-KX9</span>
+                    </button>
+                    <button class="btn btn-text btn-sm">+ New clipboard</button>
+                  </div>
+                </div>
+                <div class="device">
+                  <div class="top">
+                    <span class="dic"
+                      ><svg class="ico" width="22" height="22">
+                        <use href="#i-phone" /></svg
+                    ></span>
+                    <div>
+                      <div class="dn">Plum</div>
+                      <div class="dm">Android · Chrome</div>
+                    </div>
+                  </div>
+                  <div class="act">
+                    <span class="status"
+                      ><span class="online"></span>Online</span
+                    >
+                    <button class="btn btn-outline btn-sm invite">
+                      Invite
+                    </button>
+                  </div>
+                  <div class="paper menu hide">
+                    <div class="label">Invite Plum to</div>
+                    <button
+                      class="btn btn-text btn-sm"
+                      data-show="open warn hard multi"
+                    >
+                      Clipboard <span class="sid">7Q4-KX9</span>
+                    </button>
+                    <button class="btn btn-text btn-sm">+ New clipboard</button>
+                  </div>
+                </div>
               </div>
             </div>
-            <p class="note">
-              Files are decrypted on this device. Nothing opens automatically.
-            </p>
+
+            <div class="paper">
+              <div class="sec-head">
+                <div>
+                  <h2 class="sec">My devices</h2>
+                  <p class="sub">
+                    Your devices, wherever they are. They join your clipboards
+                    on their own.
+                  </p>
+                </div>
+                <button class="btn btn-text btn-sm auth-in hide">Manage</button>
+              </div>
+              <div class="login-card auth-out">
+                <span
+                  class="dic"
+                  style="
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 14px;
+                    background: #fff;
+                    color: var(--deep);
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    box-shadow: inset 0 0 0 1px var(--line);
+                  "
+                  ><svg class="ico" width="22" height="22">
+                    <use href="#i-laptop" /></svg
+                ></span>
+                <div class="txt">
+                  <b>See all your devices here</b
+                  ><span
+                    >Log in to send to your phone, laptop or work computer from
+                    anywhere.</span
+                  >
+                </div>
+                <button class="btn btn-primary">Log in</button>
+              </div>
+              <div class="devices auth-in hide">
+                <div class="device">
+                  <div class="top">
+                    <span class="dic"
+                      ><svg class="ico" width="22" height="22">
+                        <use href="#i-phone" /></svg
+                    ></span>
+                    <div>
+                      <div class="dn">Sam's iPhone</div>
+                      <div class="dm">iOS · app</div>
+                    </div>
+                  </div>
+                  <div class="act">
+                    <span class="status"
+                      ><span class="online"></span>Online</span
+                    ><button class="btn btn-text btn-sm">Rename</button>
+                  </div>
+                </div>
+                <div class="device">
+                  <div class="top">
+                    <span class="dic"
+                      ><svg class="ico" width="22" height="22">
+                        <use href="#i-laptop" /></svg
+                    ></span>
+                    <div>
+                      <div class="dn">Work MacBook</div>
+                      <div class="dm">macOS · Safari</div>
+                    </div>
+                  </div>
+                  <div class="act">
+                    <span class="status"
+                      ><span class="offline"></span>Last seen 2 h ago</span
+                    ><button class="btn btn-text btn-sm">Rename</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- anonymous: already in a clipboard -->
+          <div class="overlay hide" id="limit">
+            <div class="paper">
+              <h2 class="sec">You're already in a clipboard</h2>
+              <p class="sub" style="margin-top: 8px">
+                Without an account you can be in one clipboard at a time. Log in
+                to keep <span class="sid">C6N-5TB</span> and start another, or
+                leave it to continue.
+              </p>
+              <div class="overlay-actions">
+                <button class="btn btn-primary">Log in</button>
+                <button class="btn btn-outline">
+                  Leave C6N-5TB and continue
+                </button>
+                <button class="btn btn-text" id="limit-cancel">Cancel</button>
+              </div>
+            </div>
           </div>
         </div>
       </main>
@@ -2351,10 +2568,11 @@
           <div class="overline">About</div>
           <h2>What is clipboard.now?</h2>
           <p class="lead">
-            A quick way to move files, text, passwords and your clipboard
-            between devices: yours, a colleague's on the same network, or anyone
-            with a link. Everything is encrypted on your device before it
-            leaves, so only the people you let in can read it.
+            clipboard.now is an online clipboard: a quick way to move files,
+            text, passwords and your clipboard between devices: yours, a
+            colleague's on the same network, or anyone with a link. Everything
+            is encrypted on your device before it leaves, so only the people you
+            let in can read it.
           </p>
           <div class="steps">
             <div class="step">
@@ -2364,8 +2582,8 @@
             <div class="step">
               <span class="n">2</span>
               <div>
-                <b>Choose who gets it</b>A nearby device, one of yours, or a
-                link.
+                <b>Choose who gets it</b>A nearby device, one of yours, or
+                anyone with the code or link.
               </div>
             </div>
             <div class="step">
@@ -2460,26 +2678,26 @@
             <p>
               Anyone online from the same internet connection, such as people on
               the same office or café Wi-Fi. They only see a random fruit name
-              and the device type. Nobody can join your session unless you
+              and the device type. Nobody can join your clipboard unless you
               invite them or approve them.
             </p>
           </details>
           <details>
-            <summary>How many devices can join a session?</summary>
+            <summary>How many devices can join a clipboard?</summary>
             <p>
               Up to 3 without an account and up to 10 when you're logged in.
-              Each device sees only you, never the others in the session.
+              Each device sees only you, never the others in the clipboard.
             </p>
           </details>
           <details>
-            <summary>How long does a session last?</summary>
+            <summary>How long does a clipboard last?</summary>
             <p>
-              A session lives only in this browser tab: reloading or closing it
-              ends the session, and a second tab starts its own. It also ends
-              after 10 minutes with no activity. Anyone joining or anything
-              being added resets the clock, and you can extend it back to 10
-              minutes. Every session closes after 24 hours at most. When it
-              ends, everything left in it is deleted.
+              A clipboard lives only in the browser tab that started it:
+              reloading or closing that tab closes it, and a second tab starts
+              its own. It also closes after 10 minutes with no activity. Anyone
+              joining or anything being added resets the clock, and you can
+              extend it back to 10 minutes. Every clipboard closes after 24
+              hours at most. When it closes, everything left in it is deleted.
             </p>
           </details>
           <details>
@@ -2487,9 +2705,10 @@
               What's the difference between "My devices" and a link?
             </summary>
             <p>
-              Your own devices are linked to your account, so they join right
-              away. A link or QR code works for anyone, anywhere, but you
-              approve each person before they get anything.
+              Your own devices are linked to your account, so they join your
+              clipboards on their own while the device that started them is
+              online. A code, link or QR code works for anyone, anywhere, but
+              you approve each person before they get anything.
             </p>
           </details>
           <details>
@@ -2527,53 +2746,36 @@
     </div>
 
     <script>
-      const SESSION_STATES = ['open', 'warn', 'hard'];
+      let current = 'empty';
+      let authed = false;
+      const IN_CLIPBOARD = ['open', 'warn', 'hard', 'recv', 'popup'];
       function setState(s) {
+        current = s;
         document
           .querySelectorAll('.demo [data-s]')
           .forEach((b) => b.classList.toggle('on', b.dataset.s === s));
-        const recv = s === 'rwait' || s === 'recv';
-        document.getElementById('sender').classList.toggle('hide', recv);
-        document.getElementById('receiver').classList.toggle('hide', !recv);
         document
-          .querySelector('.r-wait')
-          .classList.toggle('hide', s !== 'rwait');
-        document.querySelector('.r-on').classList.toggle('hide', s !== 'recv');
-        document.getElementById('about').classList.toggle('hide', false);
-        const inSession = SESSION_STATES.includes(s);
+          .querySelectorAll('[data-show]')
+          .forEach((e) =>
+            e.classList.toggle('hide', !e.dataset.show.split(' ').includes(s)),
+          );
+        // live clipboards unfold on their own; waiting ones stay folded
         document
-          .querySelectorAll(
-            '#sender .st-empty, #sender .st-session, #sender .st-open, #sender .st-warn, #sender .st-hard',
-          )
-          .forEach((e) => {
-            const c = e.classList;
-            let show;
-            if (
-              c.contains('st-open') ||
-              c.contains('st-warn') ||
-              c.contains('st-hard')
-            )
-              show = c.contains('st-' + s);
-            else if (c.contains('st-session')) show = inSession;
-            else show = s === 'empty';
-            c.toggle('hide', !show);
-          });
-        // device cards: joined only in "open"
+          .querySelectorAll('details.clip')
+          .forEach((d) => (d.open = !d.classList.contains('folded')));
         document
-          .querySelectorAll('.st-off')
-          .forEach((e) => e.classList.toggle('hide', s === 'open'));
+          .querySelectorAll('.menu')
+          .forEach((m) => m.classList.add('hide'));
         document
-          .querySelectorAll('.st-on')
-          .forEach((e) => e.classList.toggle('hide', s !== 'open'));
+          .getElementById('limit')
+          .classList.toggle('hide', s !== 'popup');
+        if (s === 'multi' && !authed) setAuth(true);
       }
-      document
-        .querySelectorAll('.demo [data-s]')
-        .forEach((b) => (b.onclick = () => setState(b.dataset.s)));
-      let authed = false;
-      document.getElementById('auth').onclick = (e) => {
-        authed = !authed;
-        e.target.textContent = authed ? 'Logged in' : 'Logged out';
-        e.target.classList.toggle('on', authed);
+      function setAuth(v) {
+        authed = v;
+        const b = document.getElementById('auth');
+        b.textContent = authed ? 'Logged in' : 'Logged out';
+        b.classList.toggle('on', authed);
         document
           .querySelectorAll('.auth-in')
           .forEach((x) => x.classList.toggle('hide', !authed));
@@ -2582,23 +2784,65 @@
           .forEach((x) => x.classList.toggle('hide', authed));
         document.querySelector('.login-btn').classList.toggle('hide', authed);
         document.querySelector('.user-chip').classList.toggle('hide', !authed);
-      };
+        if (!authed && current === 'multi') setState('empty');
+      }
+      document
+        .querySelectorAll('.demo [data-s]')
+        .forEach((b) => (b.onclick = () => setState(b.dataset.s)));
+      document.getElementById('auth').onclick = () => setAuth(!authed);
       document.getElementById('mob').onclick = (e) => {
         const m = document.getElementById('vp').classList.toggle('mobile');
         e.target.textContent = m ? 'Mobile' : 'Desktop';
         e.target.classList.toggle('on', m);
       };
-      // drag highlight on the whole page
+      // anonymous users are in one clipboard at a time
+      const blockedAnon = () => !authed && ['recv', 'popup'].includes(current);
+      // invite: signed-in users pick which of their clipboards
+      document.querySelectorAll('.invite').forEach(
+        (b) =>
+          (b.onclick = (ev) => {
+            ev.stopPropagation();
+            if (blockedAnon()) return setState('popup');
+            if (!authed)
+              return setState(current === 'empty' ? 'open' : current);
+            b.closest('.device')
+              .querySelector('.menu')
+              .classList.toggle('hide');
+          }),
+      );
+      document.addEventListener('click', (ev) => {
+        if (!ev.target.closest('.menu'))
+          document
+            .querySelectorAll('.menu')
+            .forEach((m) => m.classList.add('hide'));
+      });
+      document.getElementById('join').onclick = () =>
+        setState(blockedAnon() ? 'popup' : 'rwait');
+      document.getElementById('limit-cancel').onclick = () => setState('recv');
+      // drag: light up the clipboard under the cursor, else the start area
       const dz = document.getElementById('dz');
+      const target = (ev) => {
+        const clip =
+          ev.target.closest && ev.target.closest('details.clip[open]');
+        return (clip && clip.querySelector('.drop')) || dz;
+      };
+      const unhover = () =>
+        document
+          .querySelectorAll('.drop.hover')
+          .forEach((d) => d.classList.remove('hover'));
       window.addEventListener('dragover', (ev) => {
         ev.preventDefault();
-        dz.classList.add('hover');
+        unhover();
+        target(ev).classList.add('hover');
       });
-      window.addEventListener('dragleave', () => dz.classList.remove('hover'));
+      window.addEventListener('dragleave', unhover);
       window.addEventListener('drop', (ev) => {
         ev.preventDefault();
-        dz.classList.remove('hover');
-        setState('open');
+        const t = target(ev);
+        unhover();
+        if (t !== dz) return;
+        if (blockedAnon()) setState('popup');
+        else if (current === 'empty') setState('open');
       });
       setState('empty');
     </script>
