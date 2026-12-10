@@ -13,8 +13,8 @@ it.
 ## The invariants (never break these)
 
 1. Plaintext content, file names and content keys never leave the devices that add or read an item.
-2. The server never learns a key (content, clipboard or device), the link secret, the second half of a
-   clipboard code or anything that lets it derive one.
+2. The server never learns a private or content key (content, clipboard or device), or anything that lets it
+   derive one.
 3. Every item has a fresh content key, wrapped only to the devices meant to read it: the owner's items to each
    member, a member's items to the owner alone.
 4. E2E must be **convenient**: users never copy, paste or manage keys by hand.
@@ -27,11 +27,13 @@ it.
 - **Clipboard key pairs** — every member of a clipboard (see [transfer protocol](../../docs/transfer-protocol.md))
   creates its own key pair in memory when it joins, deleted when the clipboard closes or the tab reloads. Content
   keys are wrapped to the public keys of the devices meant to read them.
-- **Key authenticity** — the link-secret proofs for link and QR joins (the secret travels in the URL fragment),
-  the PAKE for code joins (keyed with the code's second half; an audited implementation only), and signing a
-  clipboard public key with the device's long-term key for "My devices".
+- **Key authenticity** — the 4-character confirmation code (a hash of the clipboard code and both public keys;
+  see [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code)), and signing and checking a
+  clipboard public key with a device's long-term key for "My devices".
 - **Device keys** — each device creates a long-term key pair at registration, used only to sign its clipboard
   keys. Its public key is stored with the device.
+- **Trusted devices** — the per-device list of the account's other devices' long-term public keys this device has
+  trusted, kept next to its own device key. A key is added only through _Trust & accept_.
 - **Key storage helpers** — interfaces for keeping a device's private key on the device (IndexedDB +
   non-extractable WebCrypto keys on web, secure storage on mobile). Platform adapters are injected.
 

@@ -15,9 +15,10 @@ target) only when there's a concrete reason, such as scaling clipboard events on
   API into public and authenticated handlers. See [Authentication](#authentication) below.
 - **Devices**: register and remove devices, store device info and public keys, list "My devices".
 - **Presence**: track online devices per public IP for "On this network".
-- **Clipboards**: create clipboards and assign the first half of their code; relay invites, join requests,
-  approvals, public keys and the code's PAKE messages (without being able to complete the PAKE); count failed code
-  attempts; enforce the owner's `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included) and
+- **Clipboards**: create clipboards and assign them a random, public code that is neither in use nor cooling
+  down; keep a tombstone of every closed or replaced code for `CLIPBOARD_CODE_COOLDOWN` and answer "closed" for
+  it; give a joining device the owner's public key before taking its own; relay invites, join requests, approvals,
+  public keys and signatures; rate-limit join requests per IP and per code; enforce the owner's `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included) and
   each user's `LIMIT_<TIER>_MAX_CLIPBOARDS`. Track whether each owner is active. List a signed-in account's open
   clipboards (those owned by its devices) and let any of its devices close one. Keep each clipboard alive while
   it's used: reset its idle TTL when a device joins, an item is added or the owner extends it; close it at
@@ -29,11 +30,11 @@ target) only when there's a concrete reason, such as scaling clipboard events on
 
 ## Data
 
-| Store          | Holds                                                                                                                  |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Redis          | Ephemeral: presence (TTL), clipboards, members and item metadata (clipboard TTL), clipboard event pub/sub, rate limits |
-| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                  |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`              |
+| Store          | Holds                                                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Redis          | Ephemeral: presence (TTL), clipboards, members and item metadata (clipboard TTL), code tombstones (`CLIPBOARD_CODE_COOLDOWN`), clipboard event pub/sub, rate limits |
+| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                                                               |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`                                                           |
 
 Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`.
 
