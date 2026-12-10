@@ -47,16 +47,30 @@ devices to invite.
 - A clipboard and all its keys exist **only in the memory of the tab that started it**. Nothing about its keys is
   written to local storage or IndexedDB.
 - Two tabs in the same browser are two separate owners, with different clipboards.
-- Reloading or closing the owner's tab closes the clipboard. Reloading a member's tab makes that member leave; it
-  can join again with the code or link, or, for the account's own devices, automatically.
+- **Closing or reloading the owner's tab** (or the whole browser) ends the owner's part in the clipboard, because
+  its keys are gone. What happens to the clipboard depends on whether anyone has joined:
+  - **No members yet:** the clipboard closes at once.
+  - **With members:** the clipboard stays open for them, with the owner **gone**. Members keep downloading the
+    owner's items they already have keys for, until the clipboard closes by the usual rules (idle, maximum
+    lifetime, or _Close clipboard_ from another device on the owner's account). Nothing new can happen: nobody
+    can join, members can't send anything back (there's no owner key to wrap to), and pending invites and join
+    requests expire. Members see "<owner> has left. You can still download what they shared until it closes."
+- Reloading a member's tab makes that member leave; it can join again with the code or link, or, for the
+  account's own devices, automatically.
 - There's no offline delivery. A device receives items only while it's a live member of an open clipboard.
 - The owner is **active** while its tab is open and connected to the API, and **inactive** while the tab is
   asleep or offline. An inactive owner's clipboard stays open until it goes idle or reaches its maximum lifetime;
   the idle timer keeps running. Members can still send items for the owner (they're wrapped to its public key and
   wait in storage), but nobody can join until the owner is active again, because joining needs the owner to
   exchange keys.
-- When the owner's tab closes or reloads, it tells the API (best effort). If that message is lost, the idle
-  timeout closes the clipboard.
+- **An inactive owner doesn't stop downloads.** The ciphertext and the wrapped keys are already with the API, so
+  members keep downloading and decrypting every item they have a key for, for as long as the clipboard is open.
+- **Closing revokes every member's access.** When the clipboard closes (for any of the reasons in
+  [when a clipboard closes](#when-a-clipboard-closes)), the API stops issuing download URLs and deletes the blobs,
+  so members can't start downloading anything more. A download already in progress may still finish normally.
+- When the owner's tab closes or reloads, it tells the API (best effort), and the API closes the clipboard or
+  marks the owner gone. If that message is lost, the owner looks inactive until the idle timeout closes the
+  clipboard.
 
 ## Starting a clipboard
 
@@ -357,14 +371,22 @@ A clipboard closes when the first of these happens:
    `CLIPBOARD_IDLE_TTL`. Extending never adds more than that, and never goes past the maximum lifetime.
 3. **Maximum lifetime:** `CLIPBOARD_MAX_LIFETIME` (default 24 hours) passes since it opened, regardless of
    activity or extensions.
-4. **Closed by the owner:** the owner presses _Close clipboard_, or closes or reloads their tab.
+4. **Closed by the owner:** the owner presses _Close clipboard_, or closes or reloads their tab while **nobody has
+   joined yet**. With members, closing the tab doesn't close the clipboard: the owner is gone and the members keep
+   downloading until one of the other rules closes it (see
+   [clipboards live in one browser tab](#clipboards-live-in-one-browser-tab)).
 5. **Closed from another device on the account:** any device signed in to the owner's account can press _Close
    clipboard_. The API needs no key for this.
 
 A member can **leave** at any time, and the owner can **remove** a member. Neither closes the clipboard. A removed
-or departed member gets no keys for later items.
+or departed member gets no keys for later items, and the API stops issuing it download URLs.
 
-When a clipboard closes, every device deletes its keys and its activity log, and the API deletes every blob in the
+**Access ends with the clipboard.** From the moment a clipboard closes, the API refuses every request to download
+from it, whoever asks, and no new download URL is issued. A download that had already started may finish normally:
+its URL was issued while the clipboard was open, and the member keeps the key it needs until that download ends.
+Then it deletes its keys like everyone else.
+
+When a clipboard closes, every device deletes its keys (after any download in progress) and its activity log, and the API deletes every blob in the
 clipboard. As a safety net, each blob is also stored with an expiry of its upload time + `CLIPBOARD_MAX_LIFETIME` +
 `ITEM_STORAGE_GRACE` (default 20 minutes), so a missed clean-up can't keep it longer than that.
 
@@ -376,10 +398,11 @@ that a clipboard exists, its members, its account (if any) and when it's used. I
 Clipboard:
 
 ```
-open ──► closed (idle | max lifetime | by owner | owner's tab closed | from another device on the account)
+open ──► closed (idle | max lifetime | by owner | owner's tab closed with no members | from another device on the account)
 ```
 
-Owner presence, while open: `active ⇄ inactive`.
+Owner presence, while open: `active ⇄ inactive ──► gone` (tab closed or reloaded with members; final). While the
+owner is gone, members can only download.
 
 Clipboard code: `in use ──► cooling down (CLIPBOARD_CODE_COOLDOWN) ──► free`. A code goes to cooling down when its
 clipboard closes or the owner presses _New code_.

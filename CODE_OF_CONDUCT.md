@@ -7,6 +7,6 @@ project space: issues, pull requests, discussions or any other channel.
 
 ## Reporting
 
-Report unacceptable behavior to **hello@nweb.xyz**. Every report is reviewed and handled in confidence. The
+Report unacceptable behavior to **support@clipboard.now**. Every report is reviewed and handled in confidence. The
 maintainers may remove, edit or reject contributions, and temporarily or permanently ban anyone whose behavior
 breaks this code.

@@ -88,8 +88,10 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
 - **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard
   started before login stays on this device only.
-- A clipboard lives only in its owner tab's memory: warn before a reload or close ends it, and tell the API when
-  the tab goes away. Two tabs are two separate owners.
+- A clipboard lives only in its owner tab's memory: warn before a reload or close ends the owner's part, and tell
+  the API when the tab goes away. An empty clipboard closes; one with members stays open for them to download, and
+  their cards say "<owner> has left. You can still download what they shared until it closes." with _Send
+  something back_ hidden. Two tabs are two separate owners.
 - Only existing design tokens, styles and icons from the mockup. Text buttons show a border on hover.
 - Code that touches the OS clipboard is named `systemClipboard`, never `clipboard`.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random

@@ -96,8 +96,9 @@ each other's devices. We reduce the impact:
 
 ## Key handling
 
-- Clipboard key pairs and content keys are created in tab memory and never stored. Reloading the tab loses them,
-  which closes the clipboard for the owner and makes a member leave.
+- Clipboard key pairs and content keys are created in tab memory and never stored. Reloading the tab loses them:
+  the owner is gone (the clipboard closes if nobody has joined, otherwise members can only download until it
+  closes), and a member leaves.
 - Logging in happens in a pop-up window, so it never reloads the tab and never loses a clipboard's keys.
 - Inside a clipboard, items arrive without a new approval: joining means trusting the clipboard until it closes.
   Received files are never opened automatically, and secrets are shown only when tapped.

@@ -46,8 +46,9 @@ Shared packages: `@clipboard/proto-gen` (contracts), `@clipboard/protocol` (clip
   keys, and stores ciphertext until the clipboard closes. All encryption and decryption happens on devices.
 - **Everything goes through the cloud.** Every item is uploaded as ciphertext; there's no device-to-device
   transfer.
-- **Clipboards live in the owner's tab.** Keys exist only in tab memory, so a reload closes the clipboard and two
-  tabs are two owners. A signed-in user's other devices see the clipboard and join it while that tab is active.
+- **Clipboards live in the owner's tab.** Keys exist only in tab memory, so two tabs are two owners, and closing or
+  reloading the owner's tab ends its part: an empty clipboard closes, and one with members stays open for them
+  to download until it times out. A signed-in user's other devices see the clipboard and join it while that tab is active.
   There's no offline delivery.
 - **Stateless API.** Any instance can serve any request. Shared state is in Redis, and real-time events fan out
   across instances through Redis pub/sub. That's what lets it run on Cloud Run or any container platform.

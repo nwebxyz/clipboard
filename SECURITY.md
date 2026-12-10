@@ -5,7 +5,7 @@ send. We take any report that challenges that promise seriously.
 
 ## Reporting a vulnerability
 
-Email **hello@nweb.xyz** with:
+Email **bug@clipboard.now** with:
 
 - what you found and its impact,
 - steps to reproduce (a proof of concept helps),

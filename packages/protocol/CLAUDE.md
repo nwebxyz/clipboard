@@ -26,8 +26,9 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
   becomes a _Trust & accept_ request (either one doesn't), and when to warn (a known device's key changed).
 - **State machines** — the states and allowed transitions of a clipboard, of each member and of each item (see
   [transfer protocol](../../docs/transfer-protocol.md#states)):
-  - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed, from another device on the
-    account); owner presence `active ⇄ inactive` while open.
+  - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed with no members, from another device on the
+    account); owner presence `active ⇄ inactive → gone` while open (gone: tab closed with members; members can
+    only download).
   - member: `invited | requested → joined | declined | rejected | expired`, then `joined → left | removed`; an
     own device whose owner is inactive is `waiting → joined`, or `waiting → requested` when not trusted yet.
   - clipboard code: `in use → cooling down → free`.

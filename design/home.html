@@ -2804,12 +2804,14 @@
           <details>
             <summary>How long does a clipboard last?</summary>
             <p>
-              A clipboard lives only in the browser tab that started it:
-              reloading or closing that tab closes it, and a second tab starts
-              its own. It also closes after 10 minutes with no activity. Anyone
-              joining or anything being added resets the clock, and you can
-              extend it back to 10 minutes. Every clipboard closes after 24
-              hours at most. When it closes, everything left in it is deleted.
+              A clipboard lives only in the browser tab that started it, and a
+              second tab starts its own. Closing or reloading that tab closes it
+              if nobody has joined yet. If someone has, they can still download
+              what you shared until it closes. It also closes after 10 minutes
+              with no activity. Anyone joining or anything being added resets
+              the clock, and you can extend it back to 10 minutes. Every
+              clipboard closes after 24 hours at most. When it closes,
+              everything left in it is deleted.
             </p>
           </details>
           <details>
