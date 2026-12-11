@@ -16,7 +16,8 @@ message DeviceError {
     // resource_exhausted: the account has too many devices (LIMIT_<TIER>_MAX_DEVICES).
     // The client stays unregistered and says why.
     REASON_DEVICE_LIMIT = 2;
-    // permission_denied: this device ID is registered to another account. The client makes a new identity.
+    // permission_denied: this device ID is registered to another account. Any authenticated call can return it.
+    // The client makes a new identity.
     REASON_REGISTERED_TO_ANOTHER_USER = 3;
     // failed_precondition: this device ID is registered with another signing key. The client makes a new identity.
     REASON_SIGNING_KEY_CHANGED = 4;

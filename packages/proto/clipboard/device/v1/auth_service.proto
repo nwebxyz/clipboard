@@ -2,6 +2,9 @@
 //
 // The caller's device comes from the `x-device-secret` header and the user from the login token, never from a
 // request field. An `id` field names a target device, which may be the caller's own.
+//
+// Any RPC here returns permission_denied with DeviceError REASON_REGISTERED_TO_ANOTHER_USER when the caller's
+// device ID is registered to another account.
 syntax = "proto3";
 
 package clipboard.device.v1;

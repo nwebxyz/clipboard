@@ -14,8 +14,9 @@ service PublicDeviceService {
   // Errors: resource_exhausted with DeviceError REASON_PRESENCE_LIMIT when this public IP has too many devices
   // online.
   rpc SubscribePresence(SubscribePresenceRequest) returns (stream PresenceEvent);
-  // Changes what an anonymous device shows (e.g. after a rename) without closing its stream. A logged-in device
-  // renames itself with AuthDeviceService.UpdateDevice instead.
+  // Changes what an unregistered device shows (e.g. after a rename) without closing its stream. That covers an
+  // anonymous device and a logged-in one that CreateDevice refused (REASON_DEVICE_LIMIT). A registered device
+  // renames itself with AuthDeviceService.UpdateDevice instead; for it this call changes nothing.
   rpc UpdatePresence(UpdatePresenceRequest) returns (UpdatePresenceResponse);
 }
 

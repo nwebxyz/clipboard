@@ -33,14 +33,14 @@ packages/proto/
 
 Domains (create the rest when their feature is built, not before):
 
-| Domain      | Owns                                                                         |
-| ----------- | ---------------------------------------------------------------------------- |
-| `account`   | Logged-in user, tier                                                         |
-| `device`    | Registered devices, device info (type, OS, public IP, name), long-term keys  |
-| `clipboard` | Clipboards, members, invites, code and link join requests, approval, events  |
-| `transfer`  | Items (file / text / image / secret), wrapped keys, upload and download URLs |
+| Domain      | Owns                                                                             |
+| ----------- | -------------------------------------------------------------------------------- |
+| `account`   | Logged-in user, tier                                                             |
+| `device`    | Registered devices, device info (type, OS, client, name), signing keys, presence |
+| `clipboard` | Clipboards, members, invites, code and link join requests, approval, events      |
+| `transfer`  | Items (file / text / image / secret), wrapped keys, upload and download URLs     |
 
-A domain's DB documents live in that domain (e.g. the Mongo `Device` document is in `device/v1/device.proto`).
+A domain's DB documents live in that domain (e.g. the Mongo `DeviceRecord` document is in `device/v1/device.proto`).
 
 ## Rules
 
@@ -54,9 +54,9 @@ Use `optional` whenever "not set" must be distinguishable from the zero value (`
 encouraged by default for scalar fields that can be absent.
 
 ```protobuf
-message Device {
+message UpdateDeviceRequest {
   string id = 1;
-  optional string display_name = 2;   // correct: absent ≠ empty string
+  optional string name = 2;   // correct: absent (keep the name) ≠ empty string
 }
 ```
 
@@ -115,8 +115,8 @@ enum Type {
 Don't repeat the parent's name, and nest a type in the message that directly uses it.
 
 ```protobuf
-message Device {
-  enum Type { TYPE_UNKNOWN = 0; TYPE_DESKTOP = 1; }   // correct: Device.Type
+message DeviceInfo {
+  enum Type { TYPE_UNKNOWN = 0; TYPE_DESKTOP = 1; }   // correct: DeviceInfo.Type
   enum DeviceType { ... }                             // wrong: repeats parent name
 }
 ```
@@ -132,7 +132,7 @@ message Device {
 
 - Never prefix message names with `Get` — the verb belongs to the RPC.
 - There is no shared `Id` message: single-item RPCs take a small request message of their own domain.
-- Filter fields are `repeated` wherever multi-select makes sense (`repeated Device.Type types`).
+- Filter fields are `repeated` wherever multi-select makes sense (`repeated DeviceInfo.Type types`).
 
 ### 8. Stored entities
 

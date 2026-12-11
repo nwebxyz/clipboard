@@ -177,11 +177,11 @@ sequenceDiagram
   participant A as API
   participant R as Redis
   participant M as MongoDB
-  alt Anonymous: rename this device
+  alt Not registered: rename this device
     Note over C: Saves the new name locally
     C->>A: UpdatePresence(info)
     A->>R: Update PresenceRecord, publish "presence changed"
-  else Logged in: rename any of my devices
+  else Registered: rename any of my devices
     C->>A: UpdateDevice(id, name)
     A->>M: Update DeviceRecord
     A->>R: Update its PresenceRecord if online, publish
@@ -276,7 +276,7 @@ or by account, never by device.
 The abuse limits (the first three) have real defaults even when self-hosted, unlike the tier limits: a
 self-hosted server open to the internet needs them just as much.
 
-## Contracts in this PR
+## Contracts
 
 ```
 packages/proto/clipboard/
@@ -293,7 +293,7 @@ packages/proto/clipboard/
 | Service               | RPC                 | Request → response                                  | Notes                               |
 | --------------------- | ------------------- | --------------------------------------------------- | ----------------------------------- |
 | `PublicDeviceService` | `SubscribePresence` | `SubscribePresenceRequest` → stream `PresenceEvent` | Open = online. Carries `DeviceInfo` |
-| `PublicDeviceService` | `UpdatePresence`    | `UpdatePresenceRequest` → `UpdatePresenceResponse`  | Rename an anonymous device          |
+| `PublicDeviceService` | `UpdatePresence`    | `UpdatePresenceRequest` → `UpdatePresenceResponse`  | Rename an unregistered device       |
 | `AuthDeviceService`   | `CreateDevice`      | `CreateDeviceRequest` → `Device`                    | After login. Idempotent             |
 | `AuthDeviceService`   | `GetDevices`        | `DevicesRequest` → `DevicesResponse`                | The account's devices               |
 | `AuthDeviceService`   | `UpdateDevice`      | `UpdateDeviceRequest` → `Device`                    | Rename any of the account's devices |
@@ -306,13 +306,13 @@ packages/proto/clipboard/
 - `Device.KeyAlgorithm`: `KEY_ALGORITHM_UNKNOWN`, `KEY_ALGORITHM_ED25519`.
 - There's no account service yet: nothing calls one.
 
-## Documents to update in the same PR
+## Related documents
 
 - [architecture.md](architecture.md): "Device identity" points here.
-- [security.md](security.md): the device secret is a credential, never logged; the threat model gains "someone
+- [security.md](security.md): the device secret is a credential, never logged; the threat model covers "someone
   flooding the API with anonymous devices" and "someone who knows another device's ID".
 - [services/api/CLAUDE.md](../services/api/CLAUDE.md): the `x-device-secret` header, `caller.device`, CORS
   allowing the header, anonymous calls never reading MongoDB.
-- [packages/proto/CLAUDE.md](../packages/proto/CLAUDE.md): requests never carry a device or user ID; the layout
-  now has contracts.
-- [configuration.md](configuration.md) and `.env.sample`: the new variables, when the API code lands.
+- [packages/proto/CLAUDE.md](../packages/proto/CLAUDE.md): requests never carry the caller's device or user ID;
+  errors the client acts on carry a typed reason.
+- [configuration.md](configuration.md) and `.env.sample` gain the variables above when the API code lands.

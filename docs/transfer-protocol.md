@@ -288,14 +288,15 @@ sequenceDiagram
   The device joins as soon as the owner is active again, if the clipboard hasn't closed.
 - **A changed key:** if a device on the trusted list shows up with a different long-term key, the device that
   notices shows a warning ("Work MacBook's key has changed") and doesn't join automatically. It can be trusted
-  again only the way a new device is.
+  again only the way a new device is. The API never changes a registered device's key (a device with a new key
+  registers under a new ID), so a known device showing a different key means the server isn't honest.
 
 A clipboard started **before** its owner logged in stays on that device only: it isn't linked to the account, and
 the account's other devices don't see it.
 
 ### My devices: trusting a new device
 
-A device that isn't on the other's trusted list (just logged in, or its key changed) still gets to the clipboard
+A device that isn't on the other's trusted list (just logged in, or it made a new identity) still gets to the clipboard
 on its own, but as a **request**: the owner confirms it once.
 
 ```mermaid
