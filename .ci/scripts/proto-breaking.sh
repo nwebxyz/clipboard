@@ -2,6 +2,8 @@
 # Checks packages/proto for breaking changes against main.
 # Uses origin/main when available (CI, fresh clones), else a local main.
 # Skips with a message when neither has packages/proto yet.
+# PROTO_BREAKING_ALLOWED=true skips the comparison: CI sets it from the PR label
+# proto-breaking-allowed, only for breaking changes before the first release.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -23,6 +25,11 @@ fi
 proto_count=$(git ls-tree -r --name-only "$ref" -- packages/proto | grep -c '\.proto$' || true)
 if [ "$proto_count" -eq 0 ]; then
   echo "proto-breaking: ${ref} has no .proto files yet; nothing to compare against. Skipping."
+  exit 0
+fi
+
+if [ "${PROTO_BREAKING_ALLOWED:-}" = "true" ]; then
+  echo "proto-breaking: breaking changes allowed for this PR (label proto-breaking-allowed). Skipping."
   exit 0
 fi
 

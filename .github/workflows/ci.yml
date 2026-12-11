@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+    # labeled/unlabeled: the proto-breaking-allowed label changes the breaking check.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
 
@@ -30,6 +32,8 @@ jobs:
 
       - name: Protobuf breaking changes
         if: github.event_name == 'pull_request'
+        env:
+          PROTO_BREAKING_ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'proto-breaking-allowed') }}
         run: .ci/scripts/proto-breaking.sh
 
   docker:

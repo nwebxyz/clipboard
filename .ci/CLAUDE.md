@@ -12,7 +12,8 @@ only call these scripts, so CI behavior never lives only in YAML.
   scripts/
     check.sh        all PR checks, in order, fail-fast (install, buf lint, codegen, typecheck,
                     lint, format, test)
-    proto-breaking.sh  buf breaking against origin/main (or main); skips until main has .proto files
+    proto-breaking.sh  buf breaking against origin/main (or main); skips until main has .proto files,
+                       or when PROTO_BREAKING_ALLOWED=true (set by the proto-breaking-allowed label)
   docker/           support files for the root Dockerfile (entrypoints, all-in-one supervisor config) — planned
 ```
 
@@ -30,6 +31,9 @@ Workflows:
   skipped silently.
 - The Docker job in `ci.yml` is off until the Dockerfile targets are real. Turn it on with the repository
   variable `ENABLE_DOCKER_BUILD=true`.
+- **The `proto-breaking-allowed` label** skips the Protobuf breaking check on a PR. Use it only for breaking
+  contract changes before the first release, and say why in the PR body. After the first release, a breaking
+  change needs a new `v2` package instead.
 - No secrets in this folder or the workflows. Use GitHub secrets, and only `GITHUB_TOKEN` for GHCR.
 - Hosted deployment (Cloud Run, Cloudflare Pages) is configured outside this repo. Don't add deploy steps for it.
 
