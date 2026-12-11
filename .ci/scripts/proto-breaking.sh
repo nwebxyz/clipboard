@@ -18,5 +18,10 @@ if [ -z "$ref" ]; then
   exit 0
 fi
 
+if ! git ls-tree -r --name-only "$ref" -- packages/proto | grep -q '\.proto$'; then
+  echo "proto-breaking: ${ref} has no .proto files yet; nothing to compare against. Skipping."
+  exit 0
+fi
+
 echo "proto-breaking: comparing against ${ref}"
 packages/proto/scripts/buf.sh breaking --against "../../.git#branch=${ref},subdir=packages/proto"

@@ -24,12 +24,14 @@ packages/proto/
   scripts/buf.sh         runs buf, or skips while there are no .proto files
   clipboard/
     <domain>/v1/*.proto  package clipboard.<domain>.v1
+    account/v1/account.proto
+    device/v1/device.proto, errors.proto, presence.proto, public_service.proto, auth_service.proto
 ```
 
-There are no contracts yet. Until the first `.proto` file exists, `lint`, `codegen` and `breaking` skip with a
-message (`scripts/buf.sh`).
+`lint` and `codegen` skip only while the package has no `.proto` files (`scripts/buf.sh`); `breaking` skips while
+`main` has none.
 
-Planned domains (create them when their feature is built, not before):
+Domains (create the rest when their feature is built, not before):
 
 | Domain      | Owns                                                                         |
 | ----------- | ---------------------------------------------------------------------------- |
