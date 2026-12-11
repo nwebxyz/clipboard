@@ -8,3 +8,4 @@ export * from './gen/clipboard/device/v1/public_service_pb.js';
 export * from './gen/clipboard/device/v1/auth_service_pb.js';
 export * from './gen/clipboard/clipboard/v1/clipboard_pb.js';
 export * from './gen/clipboard/clipboard/v1/errors_pb.js';
+export * from './gen/clipboard/clipboard/v1/public_service_pb.js';

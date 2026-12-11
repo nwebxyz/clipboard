@@ -1,0 +1,63 @@
+// Clipboard RPCs anyone can call, logged in or not: anonymous owners use every one of them. See
+// docs/clipboards.md.
+//
+// The caller's device comes from the `x-device-secret` header, and its user from the login token when there is
+// one, never from a request field. A `stream_id` names one of the caller's own open streams (one browser tab), not
+// the caller: the API checks that it's an open stream of the caller's device, else not_found.
+//
+// Errors on every RPC: bare permission_denied when the caller may not do this; bare not_found for an unknown
+// clipboard or stream; failed_precondition with ClipboardError REASON_CLOSED on a closed clipboard; bare
+// resource_exhausted when rate limited.
+syntax = "proto3";
+
+package clipboard.clipboard.v1;
+
+import "clipboard/clipboard/v1/clipboard.proto";
+
+service PublicClipboardService {
+  // Starts a clipboard owned by the tab holding stream_id; the owner is active while that stream is open. The API
+  // picks a random code that's neither in use nor cooling down.
+  // Errors: resource_exhausted with ClipboardError REASON_CLIPBOARD_LIMIT; bare resource_exhausted past
+  // RATE_LIMIT_CODES_PER_IP.
+  rpc CreateClipboard(CreateClipboardRequest) returns (Clipboard);
+  // Extend: moves idle_expires_at to now + CLIPBOARD_IDLE_TTL, never past max_expires_at (at the cap it succeeds
+  // and changes nothing). Owner device only.
+  rpc ExtendClipboard(ExtendClipboardRequest) returns (Clipboard);
+  // New code: gives the clipboard a new random code; the old one stops working at once and cools down for
+  // CLIPBOARD_CODE_COOLDOWN. Owner device only. Bare resource_exhausted past RATE_LIMIT_CODES_PER_IP.
+  rpc CreateClipboardCode(CreateClipboardCodeRequest) returns (Clipboard);
+  // Close clipboard: the owner device (CLOSE_REASON_BY_OWNER), or any device logged in to the owner's account
+  // (CLOSE_REASON_FROM_ACCOUNT; the API needs no key for this). Returns it closed.
+  rpc CloseClipboard(CloseClipboardRequest) returns (Clipboard);
+  // Sent best effort when a tab closes or reloads (fetch with keepalive, which can carry the device header). For
+  // each clipboard the stream owns: with no members it closes (CLOSE_REASON_OWNER_LEFT); with members its owner
+  // is gone and members can only download until it closes. If this call is lost, the owner just looks inactive.
+  rpc LeaveClipboards(LeaveClipboardsRequest) returns (LeaveClipboardsResponse);
+}
+
+message CreateClipboardRequest {
+  // The tab's stream, from stream.v1.Event.connected.
+  string stream_id = 1;
+  // The clipboard key pair's public key, made in the tab's memory for this clipboard.
+  bytes owner_public_key = 2;
+  Clipboard.KeyAlgorithm owner_key_algorithm = 3;
+}
+
+message ExtendClipboardRequest {
+  string id = 1;
+}
+
+message CreateClipboardCodeRequest {
+  string id = 1;
+}
+
+message CloseClipboardRequest {
+  string id = 1;
+}
+
+message LeaveClipboardsRequest {
+  // The closing tab's stream.
+  string stream_id = 1;
+}
+
+message LeaveClipboardsResponse {}
