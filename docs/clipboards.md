@@ -73,18 +73,25 @@ sequenceDiagram
       A->>R: Refresh the PresenceRecord TTL every PRESENCE_TTL / 3
       R-->>A: Pub/sub: presence changed, clipboard changed
       A-->>T: Event: presence snapshot, or one clipboard's new state
+      A-->>T: Event: heartbeat, when nothing else was sent for PRESENCE_TTL / 3
     end
   end
 ```
 
 - **What's on it.** `Event` is one of: `connected` (the tab's `stream_id`, always first), `presence` (the same
-  `PresenceEvent` snapshot as before), or `clipboard` (one clipboard's full state). Joining adds invites and join
-  requests; items add item events. Each one names its clipboard, so the tab routes it by ID.
-- **Which clipboards a tab sees:** the ones it owns, and, when signed in, every open clipboard owned by one of the
-  account's devices (so it can show, join or close them). Joining adds the ones it's a member of.
-- **Snapshots, not changes.** A clipboard event carries the whole `Clipboard`. A reconnecting tab needs nothing
-  special: the first events are the whole picture. The API sends at most one event per clipboard per second per
-  stream, merging changes that arrive faster.
+  `PresenceEvent` snapshot as before), `clipboard` (one clipboard's full state) or `heartbeat`. Joining adds
+  invites and join requests; items add item events. Each one names its clipboard, so the tab routes it by ID.
+- **Which clipboards a tab sees:** the ones it owns, and, when signed in, every open clipboard **on its account**:
+  `on_account`, started by this user while logged in, on any of its devices (so it can show, join or close them).
+  A clipboard started before login stays on its own tab, even though its device is now on the account. Joining
+  adds the ones it's a member of.
+- **Snapshots, not changes.** A clipboard event carries the whole `Clipboard`. On `connected`, the tab drops every
+  clipboard it doesn't hold keys for, and the events that follow send again every one that's still open: a
+  reconnect needs nothing else, and an account clipboard that closed while the tab was away doesn't linger. The
+  API sends at most one event per clipboard per second per stream, merging changes that arrive faster.
+- **Heartbeats.** Proxies and load balancers cut responses that stay idle for about a minute, and a dead
+  connection can look open to one side. So the API sends a `heartbeat` whenever nothing else was sent for
+  `PRESENCE_TTL / 3`, and a tab that receives nothing at all for `PRESENCE_TTL` reconnects.
 - **The activity log** is the client's: it writes lines from what changes between two states of a clipboard and
   from its own actions. The API sends nothing just for the log.
 - **Why one stream.** Browsers allow only 6 connections to a host over HTTP/1.1, and a self-hosted server behind
@@ -96,8 +103,8 @@ sequenceDiagram
 
 ### Reconnecting
 
-A stream lasts as long as the platform allows (for example up to 60 minutes on Cloud Run), and networks drop. The
-tab reconnects at once, naming its previous stream and the clipboards it still holds:
+A stream lasts as long as the platform allows (some hosts end streams after an hour), and networks drop. The tab
+reconnects at once, naming its previous stream and the clipboards it still holds keys for:
 
 ```mermaid
 sequenceDiagram
@@ -109,18 +116,20 @@ sequenceDiagram
   T->>A: Subscribe(info, previous_stream_id, clipboard_ids: [c1, c2])
   A->>R: Write the new PresenceRecord
   loop For each listed clipboard
-    Note over A: Owner device = caller's device, and its owner stream<br/>is previous_stream_id or no longer open?
+    Note over A: Is its owner stream previous_stream_id?
     A->>R: Point owner_stream_id at the new stream
     A->>R: Publish "clipboard changed" (owner active)
   end
   A-->>T: connected(new stream_id), presence, clipboards
 ```
 
-- The API moves a clipboard to the new stream only if the caller's device owns it and its owner stream is the
-  tab's `previous_stream_id` or is gone. Only the tab knows its stream ID (the API never sends it to anyone
-  else), so naming it proves it's the same tab, and the takeover is immediate even while the old record hasn't
-  expired yet (a dropped network, or reopening the stream after login). The API then deletes the old record.
-  Another tab of the same browser can't take over a clipboard whose tab is still connected.
+- The API moves a clipboard to the new stream only if its owner stream is the tab's `previous_stream_id`. Only the
+  tab knows its stream ID (the API never sends it to anyone else), so naming it proves it's the same tab, and the
+  takeover is immediate even while the old record hasn't expired yet (a dropped network, or reopening the stream
+  after login). The API then deletes the old record, if it's one of the caller's device's streams. No other tab,
+  not even one of the same browser, can take a clipboard over: it doesn't know the stream ID.
+- `clipboard_ids` holds at most the caller's clipboard limit (`LIMIT_<TIER>_MAX_CLIPBOARDS`); a longer list is
+  `invalid_argument`, so one call can't make the API look up and answer for any number of IDs.
 - A listed clipboard that has closed comes back in its closed state, with the reason, and the tab drops it. If
   its record is already gone (the tab slept for hours), it comes back with only its ID, closed, reason unknown:
   the tab still deletes its keys and log.
@@ -137,7 +146,7 @@ sequenceDiagram
   T->>A: CreateClipboard(stream_id, owner public key, X25519)
   Note over A: stream_id is an open stream of the caller's device?
   Note over A: Under the clipboard limit? (per stream anonymous, per account signed in)
-  A->>R: Count against RATE_LIMIT_CODES_PER_IP
+  A->>R: Count against the code limit (per user signed in, per IP anonymous)
   A->>R: Pick a random code that's neither in use nor cooling down
   A->>R: Write ClipboardRecord, ClipboardCodeRecord, close-time index (+ account index)
   A-->>T: Clipboard (code 7Q4-KX9, timers, limit)
@@ -154,6 +163,9 @@ sequenceDiagram
   (`LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`), shown as "2 of 10 devices".
 - **The code** is 6 random characters from the 32-character alphabet, retried until it's neither in use nor
   cooling down (see [the clipboard code](transfer-protocol.md#the-clipboard-code)).
+- **A lost response.** If `CreateClipboard` succeeded but its response never arrived, the clipboard still comes on
+  the stream. The tab recognises it by its `owner_public_key` instead of creating another (which the anonymous
+  limit of one would refuse anyway).
 
 ## The owner: active, inactive, gone
 
@@ -171,10 +183,12 @@ stateDiagram-v2
 
 - **Active:** the owner's stream is open. **Inactive:** its `PresenceRecord` is gone (the tab is asleep, offline,
   or its stream dropped). The idle timer keeps running either way.
-- **Gone** is final. When a tab closes or reloads, it calls `LeaveClipboards(stream_id)` best effort (a `fetch`
-  with `keepalive`, which survives the page closing and can send the device header). For each clipboard the tab
-  owns: with no members it closes at once; with members its owner becomes gone and members can only download
-  until it closes. If that call is lost, the owner just looks inactive until the clipboard closes on time.
+- **Gone** is final. When a tab closes or reloads, it calls `LeaveClipboards(stream_id, clipboard_ids)` best
+  effort (a `fetch` with `keepalive`, which survives the page closing and can send the device header). It works
+  whether the stream is still open or not, so an inactive tab can leave too. For each listed clipboard whose owner
+  stream is that `stream_id`: with no members it closes at once; with members its owner becomes gone and members
+  can only download until it closes. If that call is lost, the owner just looks inactive until the clipboard
+  closes on time.
 - Joining adds members; until then every clipboard has none, so `LeaveClipboards` closes them.
 - How others notice an inactive owner without any message: each stream holding a clipboard checks the owner's
   `PresenceRecord` at least once per `PRESENCE_TTL`, the same way presence lists drop expired devices.
@@ -186,15 +200,15 @@ sequenceDiagram
   participant T as Owner tab (or a device on the account)
   participant A as API
   participant R as Redis
-  alt Extend (owner device)
-    T->>A: ExtendClipboard(id)
-    A->>R: idle close = min(now + CLIPBOARD_IDLE_TTL, opened + CLIPBOARD_MAX_LIFETIME)
-  else New code (owner device)
-    T->>A: CreateClipboardCode(id)
-    A->>R: Count against RATE_LIMIT_CODES_PER_IP
+  alt Extend (owner tab)
+    T->>A: ExtendClipboard(id, stream_id)
+    A->>R: idle close = min(now + CLIPBOARD_IDLE_TTL, created_at + CLIPBOARD_MAX_LIFETIME)
+  else New code (owner tab)
+    T->>A: CreateClipboardCode(id, stream_id)
+    A->>R: Count against the code limit
     A->>R: New ClipboardCodeRecord; the old one becomes a tombstone
-  else Close clipboard (owner device, or any device on the owner's account)
-    T->>A: CloseClipboard(id)
+  else Close clipboard (owner tab, or any device logged in as its owner user)
+    T->>A: CloseClipboard(id, stream_id)
     A->>R: Close it (see below)
   end
   A-->>T: Clipboard
@@ -204,7 +218,11 @@ sequenceDiagram
 - `ExtendClipboard` never goes past the maximum lifetime. Extending a clipboard that's about to hit it changes
   nothing, and the UI shows "Clipboards last up to 24 hours".
 - After _New code_, the old code stops working at once and the link changes with it.
-- `CloseClipboard` from another device of the owner's account needs no key: the API only marks it closed.
+- **The owner is a tab, not a device.** Every owner call names the calling tab's `stream_id`, and the API checks
+  it's the clipboard's owner stream (and a stream of the caller's device). Another tab of the same browser is not
+  the owner: it can't extend, change the code or close as owner.
+- `CloseClipboard` from another tab or device needs a login as the clipboard's owner user, and only works for a
+  clipboard on the account. It needs no key: the API only marks it closed.
 - A call on a clipboard that has already closed gets `failed_precondition` with `ClipboardError` `REASON_CLOSED`.
   A clipboard the caller may not act on gets `permission_denied`, and an unknown ID `not_found`.
 
@@ -233,8 +251,8 @@ sequenceDiagram
 - **Activity** (a device joining, an item added, an upload in progress) moves the idle close time to now +
   `CLIPBOARD_IDLE_TTL`, never past the maximum lifetime. **Downloads don't count**, and there's no grace period
   after the owner is gone: members download until the clipboard closes by the usual rules.
-- Close reasons: `IDLE`, `MAX_LIFETIME`, `BY_OWNER` (_Close clipboard_ on the owner device), `OWNER_LEFT` (the tab
-  closed with no members), `FROM_ACCOUNT` (_Close clipboard_ on another device of the account).
+- Close reasons: `IDLE`, `MAX_LIFETIME`, `BY_OWNER` (_Close clipboard_ in the owner tab), `OWNER_LEFT` (the tab
+  closed with no members), `FROM_ACCOUNT` (_Close clipboard_ from another tab or device logged in to the account).
 
 ## Keeping anonymous tabs from flooding the API
 
@@ -246,14 +264,18 @@ creates is capped by that stream or its public IP, and expires.
 | Opening the stream                        | One `PresenceRecord`                               | `STREAM_MAX_PER_IP`; gone `PRESENCE_TTL` after close                    |
 | Starting a clipboard                      | `ClipboardRecord`, `ClipboardCodeRecord`, an index | `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` per stream; closes on time             |
 | Starting or closing in a loop, _New code_ | One tombstone per code (~60 bytes)                 | `RATE_LIMIT_CODES_PER_IP`; each expires after `CLIPBOARD_CODE_COOLDOWN` |
+| Reconnecting with clipboard IDs           | Nothing (lookups only)                             | At most `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` IDs per call                   |
 | Anything in MongoDB                       | **Nothing.** Never                                 | Clipboards live in Redis only                                           |
 
 - **No new per-tab connection.** Presence and clipboards share the stream, so the per-IP stream cap covers both.
 - **Open clipboards are bounded without a new limit:** at most `STREAM_MAX_PER_IP` × `LIMIT_ANONYMOUS_MAX_CLIPBOARDS`
   per public IP, because each needs an open stream to be created.
-- **Codes are the one thing that outlives a clipboard**, so they get their own per-IP limit. Without it, creating
-  and closing clipboards in a loop at the general rate limit could leave millions of 7-day tombstones per IP.
-  With `30/1h`, one IP can leave at most about 5,000 a week (around 300 KB).
+- **Codes are the one thing that outlives a clipboard**, so they get their own limit. Without it, creating and
+  closing clipboards in a loop at the general rate limit could leave millions of 7-day tombstones per IP.
+  Anonymous callers are counted per public IP (`RATE_LIMIT_CODES_PER_IP`, `100/1h`: at most about 17,000
+  tombstones a week per IP, around 1 MB). Signed-in users are counted per account instead
+  (`RATE_LIMIT_CODES_PER_USER`, `30/1h`), so people sharing a carrier or office IP don't use up each other's
+  codes, and flooding with codes needs accounts, which the login provider limits.
 - **One cap now covers everything live.** Over `STREAM_MAX_PER_IP`, a new tab gets no stream at all, so no
   clipboards either, not just no "On this network". Many people behind one carrier IP (mobile networks share
   them) could hit it, so the default goes up to `1000`, and the nearby list is cut to `PRESENCE_MAX_NEARBY` so
@@ -261,25 +283,26 @@ creates is capped by that stream or its public IP, and expires.
 
 ### Configuration (lands with the API code, not with the contracts)
 
-| Variable                  | Open-source default | Suggested hosted value | What it does                                                         |
-| ------------------------- | ------------------- | ---------------------- | -------------------------------------------------------------------- |
-| `STREAM_MAX_PER_IP`       | `1000`              | `1000`                 | Open streams per public IP (IPv6: per `/64`)                         |
-| `PRESENCE_MAX_NEARBY`     | `50`                | `50`                   | Most devices listed under "On this network" in one snapshot          |
-| `RATE_LIMIT_CODES_PER_IP` | `30/1h`             | `30/1h`                | Clipboard codes issued per public IP (new clipboards and _New code_) |
+| Variable                    | Open-source default | Suggested hosted value | What it does                                                                    |
+| --------------------------- | ------------------- | ---------------------- | ------------------------------------------------------------------------------- |
+| `STREAM_MAX_PER_IP`         | `1000`              | `1000`                 | Open streams per public IP (IPv6: per `/64`)                                    |
+| `PRESENCE_MAX_NEARBY`       | `50`                | `50`                   | Most devices listed under "On this network" in one snapshot                     |
+| `RATE_LIMIT_CODES_PER_IP`   | `100/1h`            | `100/1h`               | Codes issued to anonymous callers per public IP (new clipboards and _New code_) |
+| `RATE_LIMIT_CODES_PER_USER` | `30/1h`             | `30/1h`                | Codes issued per signed-in user (new clipboards and _New code_)                 |
 
 The existing `LIMIT_<TIER>_MAX_CLIPBOARDS`, `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`, `CLIPBOARD_IDLE_TTL`,
 `CLIPBOARD_MAX_LIFETIME` and `CLIPBOARD_CODE_COOLDOWN` are used as they are.
 
 ## Errors the client acts on
 
-| Case                                            | Code                  | Reason                                    | The client                                                       |
-| ----------------------------------------------- | --------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
-| Too many calls, or too many codes, from this IP | `resource_exhausted`  | none                                      | Backs off and retries                                            |
-| Too many streams on this IP                     | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT`       | Says the network is busy, retries later                          |
-| At the clipboard limit                          | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT` | "You're already in a clipboard" (anonymous) or the limit message |
-| The clipboard has closed                        | `failed_precondition` | `ClipboardError` `REASON_CLOSED`          | Drops it                                                         |
-| Not the owner (or not on its account)           | `permission_denied`   | none                                      | Hides the action                                                 |
-| Unknown clipboard or stream                     | `not_found`           | none                                      | Drops it                                                         |
+| Case                                      | Code                  | Reason                                    | The client                                                       |
+| ----------------------------------------- | --------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| Too many calls, or too many codes         | `resource_exhausted`  | none                                      | Backs off and retries                                            |
+| Too many streams on this IP               | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT`       | Says the network is busy, retries later                          |
+| At the clipboard limit                    | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT` | "You're already in a clipboard" (anonymous) or the limit message |
+| The clipboard has closed                  | `failed_precondition` | `ClipboardError` `REASON_CLOSED`          | Drops it                                                         |
+| Not the owner tab (or not its owner user) | `permission_denied`   | none                                      | Hides the action                                                 |
+| Unknown clipboard or stream               | `not_found`           | none                                      | Drops it                                                         |
 
 ## Contracts
 
@@ -291,7 +314,7 @@ packages/proto/clipboard/
     errors.proto          ClipboardError
     public_service.proto  PublicClipboardService
   stream/v1/
-    stream.proto          Event (connected | presence | clipboard)
+    stream.proto          Event (connected | presence | clipboard | heartbeat)
     errors.proto          StreamError (REASON_STREAM_LIMIT)
     public_service.proto  PublicStreamService
   device/v1/
@@ -323,8 +346,10 @@ packages/proto/clipboard/
   `Device` and `DeviceRecord`.
 - `ClipboardCodeRecord` (Redis): `code`, `optional string clipboard_id` (absent: cooling down), `created_at`,
   `expires_at`.
-- `stream_id` in `CreateClipboard` and `LeaveClipboards` names one of the caller's own tabs, not the caller: the
-  API checks it's an open stream of the caller's device.
+- `stream_id` in every clipboard call names one of the caller's own tabs, not the caller: the API checks it's a
+  stream of the caller's device, and owner calls check it's the clipboard's owner stream. `LeaveClipboards` also
+  lists the tab's clipboards, because its stream may already be gone.
+- `Event.heartbeat` keeps the stream alive through proxies; `Event.connected` resets the tab's list.
 - **`PRESENCE_MAX_PER_IP` becomes `STREAM_MAX_PER_IP`** (default `1000`, was `100`): it caps every tab's stream,
   not just presence. Its error moves with it, from `DeviceError` `REASON_PRESENCE_LIMIT` to `StreamError`
   `REASON_STREAM_LIMIT`.

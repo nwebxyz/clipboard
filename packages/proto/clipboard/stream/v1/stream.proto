@@ -10,23 +10,31 @@ import "clipboard/clipboard/v1/clipboard.proto";
 import "clipboard/device/v1/presence.proto";
 
 // What Subscribe sends. In order: connected, a presence snapshot, then one clipboard event for each clipboard the
-// tab can see. After that, a new presence snapshot or a clipboard's new full state whenever one changes: at most
-// one presence event per second, and at most one event per clipboard per second.
+// tab can see. After that, a new presence snapshot or a clipboard's new full state whenever one changes (at most
+// one presence event per second, and at most one event per clipboard per second), and a heartbeat whenever nothing
+// else was sent for PRESENCE_TTL / 3.
 message Event {
   oneof event {
     Connected connected = 1;
     // "On this network" and "My devices", always both lists in full.
     .clipboard.device.v1.PresenceEvent presence = 2;
-    // One clipboard's full state, replacing what the tab had. The clipboards a tab sees are the ones it owns and,
-    // logged in, every open clipboard owned by one of the account's devices. A closed one is sent once, closed, and
-    // the tab then deletes its keys and log for it.
+    // One clipboard's full state, replacing what the tab had. A tab sees the clipboards it owns and, logged in,
+    // every open clipboard on its account (on_account, started by this user on any of its devices). A clipboard
+    // started before login stays on its own tab. A closed one is sent once, closed, and the tab then deletes its
+    // keys and log for it.
     .clipboard.clipboard.v1.Clipboard clipboard = 3;
+    Heartbeat heartbeat = 4;
   }
 
-  // Always the first event.
+  // Always the first event. On it, the tab drops every clipboard it doesn't hold keys for: the events that follow
+  // send again every one that's still open, so one that closed while the tab was away doesn't linger.
   message Connected {
-    // This tab's stream. CreateClipboard and LeaveClipboards name it, and a reconnect passes it back as
-    // previous_stream_id. Only this tab and the API know it.
+    // This tab's stream. Clipboard calls name it, and a reconnect passes it back as previous_stream_id. Only this
+    // tab and the API know it.
     string stream_id = 1;
   }
+
+  // Keeps the connection busy through proxies that cut idle responses. When nothing at all arrives for
+  // PRESENCE_TTL, the tab treats the stream as dead and reconnects.
+  message Heartbeat {}
 }

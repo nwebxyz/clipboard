@@ -26,8 +26,8 @@ message Clipboard {
   State state = 7;
   // Why it closed. CLOSE_REASON_UNKNOWN while it's open, or when the API no longer remembers it.
   CloseReason close_reason = 8;
-  // True when the owner was logged in when it started: the account's other devices see it. False shows
-  // "This device only"; logging in later doesn't change it.
+  // True when the owner was logged in when it started: every device logged in to that account sees it. False
+  // shows "This device only": it stays on its tab, and logging in later doesn't change it.
   bool on_account = 9;
   // How many devices can join (LIMIT_<owner tier>_CLIPBOARD_MAX_DEVICES), for "2 of 10 devices". Absent means
   // unlimited.
@@ -119,7 +119,8 @@ message ClipboardRecord {
 // In use: clipboard_id is set, and the record lives until its clipboard closes or gets a new code.
 // Cooling down (a tombstone): clipboard_id is absent, and the record expires after CLIPBOARD_CODE_COOLDOWN. The
 // code is never given to another clipboard meanwhile, and anyone using it is told the clipboard has closed.
-// Codes are issued at most RATE_LIMIT_CODES_PER_IP per public IP, because tombstones outlive their clipboards.
+// Codes are rate limited (RATE_LIMIT_CODES_PER_USER logged in, RATE_LIMIT_CODES_PER_IP anonymous), because
+// tombstones outlive their clipboards.
 message ClipboardCodeRecord {
   string code = 1;
   optional string clipboard_id = 2;

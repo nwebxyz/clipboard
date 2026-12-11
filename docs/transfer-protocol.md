@@ -90,7 +90,8 @@ shown as a QR code. The code, the link and the QR are the same way in (see
 ### How many clipboards
 
 `LIMIT_<TIER>_MAX_CLIPBOARDS` caps how many clipboards one user is in at once, as owner or member. A clipboard
-several of the user's devices are in counts once. Anonymous users have one (the default), enforced by the tab:
+several of the user's devices are in counts once. Anonymous users have one (the default), enforced by the tab, and by the API per stream (see
+[clipboards.md](clipboards.md#starting-a-clipboard)):
 a second drop, paste, code or invite while they're in a clipboard asks them to log in, or to leave (or close) the
 current one first. Clipboards started before login stay on that device and don't count toward the account. At
 the limit, starting or joining shows a clear message; the account's own clipboards are always joined. Signed-in users start a new clipboard each time they use the start

@@ -2,7 +2,7 @@
 # Checks packages/proto for breaking changes against main.
 # Uses origin/main when available (CI, fresh clones), else a local main.
 # Skips with a message when neither has packages/proto yet.
-# PROTO_BREAKING_ALLOWED=true skips the comparison: CI sets it from the PR label
+# PROTO_BREAKING_ALLOWED=true still lists breaking changes but doesn't fail: CI sets it from the PR label
 # proto-breaking-allowed, only for breaking changes before the first release.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -28,10 +28,11 @@ if [ "$proto_count" -eq 0 ]; then
   exit 0
 fi
 
+echo "proto-breaking: comparing against ${ref}"
 if [ "${PROTO_BREAKING_ALLOWED:-}" = "true" ]; then
-  echo "proto-breaking: breaking changes allowed for this PR (label proto-breaking-allowed). Skipping."
+  # Still list what breaks, so reviewers see exactly what the label lets through.
+  packages/proto/scripts/buf.sh breaking --against "../../.git#branch=${ref},subdir=packages/proto" || true
+  echo "proto-breaking: breaking changes allowed for this PR (label proto-breaking-allowed). Not failing."
   exit 0
 fi
-
-echo "proto-breaking: comparing against ${ref}"
 packages/proto/scripts/buf.sh breaking --against "../../.git#branch=${ref},subdir=packages/proto"

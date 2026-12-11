@@ -89,7 +89,8 @@ must allow the header.
 
 - Anonymous calls never read or write MongoDB. Only authenticated calls do.
 - Public RPCs are rate-limited per public IP (IPv6 grouped by `/64`), streams are capped per IP
-  (`STREAM_MAX_PER_IP`), and clipboard codes are issued at most `RATE_LIMIT_CODES_PER_IP`. The proposed variables
+  (`STREAM_MAX_PER_IP`), and clipboard codes are rate limited (`RATE_LIMIT_CODES_PER_USER` signed in, `RATE_LIMIT_CODES_PER_IP`
+  anonymous). The proposed variables
   are listed in [docs/devices.md](../../docs/devices.md) and [docs/clipboards.md](../../docs/clipboards.md); they're added to
   `docs/configuration.md` with the code that reads them.
 - Errors the client must tell apart carry a `<Domain>Error` detail

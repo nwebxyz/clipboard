@@ -158,7 +158,7 @@ message DeviceInfo {
 - Never reuse or renumber a field number; `reserved` removed numbers and names.
 - `buf breaking` runs in CI against `main`. A breaking change needs a new `v2` package, not an edit.
 - **Until the first release only**, a breaking change may be made in place when the PR says why and carries the
-  `proto-breaking-allowed` label, which skips the check for that PR (see [.ci/CLAUDE.md](../../.ci/CLAUDE.md)).
+  `proto-breaking-allowed` label, which lets the check pass while still listing what breaks (see [.ci/CLAUDE.md](../../.ci/CLAUDE.md)).
 
 ### 11. Errors the client acts on
 
@@ -172,7 +172,7 @@ message DeviceError {
   Reason reason = 1;
   enum Reason {
     REASON_UNKNOWN = 0;
-    REASON_DEVICE_LIMIT = 2;   // resource_exhausted: the account has too many devices
+    REASON_DEVICE_LIMIT = 1;   // resource_exhausted: the account has too many devices
   }
 }
 ```

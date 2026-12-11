@@ -60,7 +60,7 @@ message Device {
   // a new key means a new device.
   bytes signing_public_key = 3;
   KeyAlgorithm signing_algorithm = 4;
-  // Computed from presence, never stored on the device: true while any of its tabs holds a presence stream.
+  // Computed from presence, never stored on the device: true while any of its tabs holds an open Subscribe stream.
   bool online = 5;
   // When the device was last online ("Last seen 2 h ago"). Unset if it has never been seen.
   google.protobuf.Timestamp last_seen_at = 6;
@@ -73,8 +73,8 @@ message Device {
 }
 
 // A logged-in device. MongoDB collection `devices`. Never returned by the API: it returns Device.
-// The name here wins over the name a presence stream sends. Type, OS and client are refreshed from each
-// CreateDevice and each presence stream open when they've changed.
+// The name here wins over the name a Subscribe stream sends. Type, OS and client are refreshed from each
+// CreateDevice and each Subscribe stream open when they've changed.
 message DeviceRecord {
   string id = 1;
   // The account the device belongs to.
@@ -82,7 +82,7 @@ message DeviceRecord {
   DeviceInfo info = 3;
   bytes signing_public_key = 4;
   Device.KeyAlgorithm signing_algorithm = 5;
-  // Written when a presence stream opens and closes.
+  // Written when a Subscribe stream opens and closes.
   google.protobuf.Timestamp last_seen_at = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;

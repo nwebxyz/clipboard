@@ -168,7 +168,7 @@ sequenceDiagram
   opens and when it closes. That's what "Last seen 2 h ago" shows.
 - **Expired records.** Every stream re-reads its IP's index at least once per `PRESENCE_TTL`, so a device whose
   API instance died disappears from the lists within one TTL.
-- A stream lasts as long as the platform allows (for example up to 60 minutes on Cloud Run). The client
+- A stream lasts as long as the platform allows (some hosts end streams after an hour). The client
   reconnects at once, and others see no change if it's back within `PRESENCE_TTL`.
 
 ### Renaming
@@ -259,7 +259,8 @@ or by account, never by device.
    `resource_exhausted` and no stream at all (so no clipboards either), and the app says the network is busy.
    Many people can share one carrier IP, so the default is high (`1000`).
 4. **Bounded presence lists.** A snapshot never lists more than `PRESENCE_MAX_NEARBY` nearby devices, so a busy IP
-   can't make snapshots huge, and one person can't fill a café's list with fake devices.
+   can't make snapshots huge. Someone with many tabs on the same IP can still crowd the list; that only hides
+   devices, it can't join or invite anything.
 5. **MongoDB is for logged-in devices only,** behind a verified login token, and capped per account by
    `LIMIT_<TIER>_MAX_DEVICES`. Flooding MongoDB means making accounts, which the login provider limits.
 6. **Redis memory has a ceiling you can work out:** about `STREAM_MAX_PER_IP` × 300 bytes per active IP, plus

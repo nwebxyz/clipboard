@@ -12,19 +12,21 @@ import "clipboard/stream/v1/stream.proto";
 service PublicStreamService {
   // One per browser tab. Puts the device online and keeps the tab's clipboards' owner active for as long as it's
   // open, and sends every live change the tab shows. Logged in, presence also lists the account's devices, and the
-  // account's open clipboards are sent too.
-  // Errors: resource_exhausted with StreamError REASON_STREAM_LIMIT.
+  // account's open clipboards (on_account) are sent too.
+  // Errors: resource_exhausted with StreamError REASON_STREAM_LIMIT; invalid_argument when clipboard_ids is longer
+  // than the caller's LIMIT_<TIER>_MAX_CLIPBOARDS (anonymous: LIMIT_ANONYMOUS_MAX_CLIPBOARDS).
   rpc Subscribe(SubscribeRequest) returns (stream Event);
 }
 
 message SubscribeRequest {
   // For a registered device, the API uses the name stored with the device instead of this one.
   .clipboard.device.v1.DeviceInfo info = 1;
-  // On a reconnect: the stream this tab had (Event.Connected.stream_id). It proves this is the same tab, so the
-  // tab's clipboards move to the new stream at once, and the API deletes the old stream's record.
+  // On a reconnect: the stream this tab had (Event.Connected.stream_id). Only the tab knows it, so it proves this
+  // is the same tab. If it's a stream of the caller's device, the API deletes its record.
   optional string previous_stream_id = 2;
-  // On a reconnect: the clipboards this tab still holds. Each moves to the new stream when the caller's device owns
-  // it and its owner stream is previous_stream_id or no longer open. A closed one comes back closed, with its
-  // reason; one the API no longer knows comes back with only its ID, STATE_CLOSED and CLOSE_REASON_UNKNOWN.
+  // On a reconnect: the clipboards this tab still holds keys for, at most the caller's clipboard limit. Each one
+  // whose owner stream is previous_stream_id moves to the new stream at once; no other tab can take a clipboard
+  // over. A closed one comes back closed, with its reason; one the API no longer knows comes back with only its
+  // ID, STATE_CLOSED and CLOSE_REASON_UNKNOWN.
   repeated string clipboard_ids = 3;
 }
