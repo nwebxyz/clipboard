@@ -97,7 +97,9 @@ sequenceDiagram
   A-->>C: Result
 ```
 
-- A missing or malformed header → `unauthenticated`, before any Redis or MongoDB call.
+- A missing or malformed header → `unauthenticated` with `REASON_DEVICE_SECRET_INVALID`, before any Redis or
+  MongoDB call. A bare `unauthenticated`, without that reason, is about the login token: the client refreshes its
+  login and keeps its identity.
 - An authenticated call whose device ID is registered to **another** user → `permission_denied`. The client then
   makes a new device secret, a new signing key pair and a new ID (it keeps its fruit name), and registers it.
   This happens when someone logs in to a different account on a browser that was never logged out.
@@ -114,7 +116,8 @@ with no detail, always means "rate limited: back off and retry".
 | The account has too many devices        | `resource_exhausted`  | `REASON_DEVICE_LIMIT`               | Stays unregistered, says why |
 | Device ID registered to another account | `permission_denied`   | `REASON_REGISTERED_TO_ANOTHER_USER` | Makes a new identity         |
 | Same device ID, different signing key   | `failed_precondition` | `REASON_SIGNING_KEY_CHANGED`        | Makes a new identity         |
-| Missing or malformed device secret      | `unauthenticated`     | none                                | Bug: makes a new identity    |
+| Missing or malformed device secret      | `unauthenticated`     | `REASON_DEVICE_SECRET_INVALID`      | Makes a new identity         |
+| Login token missing, invalid or expired | `unauthenticated`     | none                                | Refreshes its login          |
 
 ## Presence: "On this network" and "My devices"
 
@@ -202,13 +205,14 @@ sequenceDiagram
   Note over C: Logs in (pop-up), gets a login token
   C->>A: CreateDevice(info, signing public key, ED25519)<br/>+ x-device-secret + Authorization
   A->>M: User for this login (create with DEFAULT_TIER if new)
-  A->>M: Devices of this account < LIMIT_<TIER>_MAX_DEVICES?
   alt Same ID, same user, same signing key
     A-->>C: Device (already registered: nothing changes)
   else Same ID, different signing key
     A-->>C: failed_precondition → client makes a new identity
   else Same ID, another user
     A-->>C: permission_denied → client makes a new identity
+  else New, and the account is at LIMIT_<TIER>_MAX_DEVICES
+    A-->>C: resource_exhausted (REASON_DEVICE_LIMIT) → stays unregistered
   else New
     A->>M: Insert DeviceRecord
     A-->>C: Device

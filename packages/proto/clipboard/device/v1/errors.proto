@@ -20,5 +20,8 @@ message DeviceError {
     REASON_REGISTERED_TO_ANOTHER_USER = 3;
     // failed_precondition: this device ID is registered with another signing key. The client makes a new identity.
     REASON_SIGNING_KEY_CHANGED = 4;
+    // unauthenticated: the x-device-secret header is missing or malformed. The client makes a new identity.
+    // A bare unauthenticated without this detail is about the login token: the client refreshes its login.
+    REASON_DEVICE_SECRET_INVALID = 5;
   }
 }

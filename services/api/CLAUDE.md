@@ -84,7 +84,7 @@ is anonymous.
 
 Every call sends the device secret in the `x-device-secret` header; the device ID is a hash of it (see
 [docs/devices.md](../../docs/devices.md)). Both base classes derive `caller.device` from it, with no I/O: a missing
-or malformed header is rejected with `unauthenticated` before any Redis or MongoDB call. `CORS_ORIGINS` handling
+or malformed header is rejected with `unauthenticated` and `DeviceError` `REASON_DEVICE_SECRET_INVALID` before any Redis or MongoDB call. `CORS_ORIGINS` handling
 must allow the header.
 
 - Anonymous calls never read or write MongoDB. Only authenticated calls do.
