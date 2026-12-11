@@ -151,6 +151,29 @@ message Device {
 - Never reuse or renumber a field number; `reserved` removed numbers and names.
 - `buf breaking` runs in CI against `main`. A breaking change needs a new `v2` package, not an edit.
 
+### 11. Errors the client acts on
+
+When a client must react differently to errors with the same code, the domain defines `<Domain>Error` with a
+nested `Reason` enum in `<domain>/v1/errors.proto`. The API attaches it as a ConnectRPC error detail, and clients
+switch on the reason, never on the message text. A bare `resource_exhausted` without a detail always means "rate
+limited: back off and retry", in every domain.
+
+```protobuf
+message DeviceError {
+  Reason reason = 1;
+  enum Reason {
+    REASON_UNKNOWN = 0;
+    REASON_PRESENCE_LIMIT = 1;   // resource_exhausted: too many devices online on this IP
+  }
+}
+```
+
+### 12. The caller is never a field
+
+No request carries the caller's own user ID or device ID. The API gets the user from the login token and the
+device from the `x-device-secret` header (see [docs/devices.md](../../docs/devices.md)). The ID of a **target**
+device (one to rename, remove or invite) is a normal field, even when it's the caller's own.
+
 ## Not adopted from NWEB `api-contracts`
 
 For people coming from NWEB's internal contracts: no shared `common.v1.Id` / `Nrn`, no `google.api.http`

@@ -1,0 +1,314 @@
+# Devices, accounts and presence
+
+> **Status:** the contracts exist (`clipboard.account.v1` and `clipboard.device.v1` in
+> [packages/proto](../packages/proto/CLAUDE.md)); the API and clients aren't built yet. Clipboards, joining and
+> items are described in [transfer-protocol.md](transfer-protocol.md).
+
+How a device gets an identity, proves it on every call, shows up under "On this network" and "My devices", and
+how the API keeps anonymous devices from flooding it.
+
+## Summary
+
+- Every device makes a random **device secret** on first run. Its **device ID** is a hash of that secret.
+- Every call sends the secret in a header. The API recomputes the ID from it. Nothing is stored to check it, so
+  an anonymous device costs the API **no storage at all** until it does something.
+- Anonymous devices are never written to MongoDB. They exist only as presence entries in Redis, with a short TTL.
+- A logged-in device is registered in MongoDB once, after login. Only authenticated calls ever touch MongoDB.
+- "On this network" is the devices with an open presence stream from the same public IP (the same `/64` for
+  IPv6). "My devices" is the account's registered devices, with online or last seen.
+
+## What each store holds
+
+```mermaid
+flowchart LR
+  subgraph Device["On the device"]
+    S["device secret<br/>(local storage / secure storage)"]
+    K["long-term signing key pair<br/>(non-extractable, IndexedDB)"]
+    T["trusted devices list"]
+    N["fruit name"]
+  end
+  subgraph Redis["Redis (ephemeral)"]
+    P["PresenceRecord<br/>one per open stream, TTL"]
+    I["presence index per public IP<br/>(capped)"]
+    L["rate-limit counters"]
+  end
+  subgraph Mongo["MongoDB (durable, logged-in only)"]
+    U["User<br/>id, tier"]
+    D["DeviceRecord<br/>id, user_id, info, signing key, last seen"]
+  end
+  S -. "hash = device ID" .-> P
+  S -. "hash = device ID" .-> D
+  K -. "public key only" .-> D
+```
+
+| Where                  | What                                                    | Who writes it                          | How long                                 |
+| ---------------------- | ------------------------------------------------------- | -------------------------------------- | ---------------------------------------- |
+| Device                 | Device secret, signing key pair, trusted list, name     | The client                             | Until logout or the user clears it       |
+| Redis `PresenceRecord` | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a presence stream is on | `PRESENCE_TTL` after the last heartbeat  |
+| Redis presence index   | Device IDs online from one public IP                    | The API                                | Entries expire with their record         |
+| MongoDB `User`         | ID (from the login token), tier                         | The API, on the first logged-in call   | Durable                                  |
+| MongoDB `DeviceRecord` | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`       | Until `DeleteDevice` (logout or removed) |
+
+The API stores no email, name or picture for a user. The web app reads those from the login provider.
+
+## Device identity
+
+### The device secret and ID
+
+```
+device secret = 32 random bytes, made once on the device
+device ID     = first 16 bytes of SHA-256("clipboard.now device v1" ‖ device secret), base32
+```
+
+- The client sends the secret on every call, in the `x-device-secret` header (base64url). It never sends the ID:
+  the API works it out.
+- Because the ID is a hash of the secret, **knowing a device ID gives nothing**. Other people do see IDs ("On
+  this network" lists them so they can be invited, and an owner sees its members), but none of them can act as
+  that device. The ID of a **target** device (renaming or removing one of the account's devices, inviting one)
+  is a normal request field.
+- There's nothing to register and nothing to look up. A new device is simply a new secret, and checking a call
+  is one hash. The API keeps no credential table, so random secrets can't fill one.
+- The secret is a credential, not an encryption key: it opens nothing and encrypts nothing. Like keys, it's
+  never logged, put in an error or sent to analytics.
+- A request never carries the **caller's own** device ID or user ID. Handlers get both from the verification base
+  classes:
+  `this.caller(ctx).device` and `this.caller(ctx).user`.
+
+### Every call
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant A as API
+  participant R as Redis
+  participant M as MongoDB
+  Note over C: First run: makes the device secret,<br/>a signing key pair and a fruit name
+  C->>A: Any call + x-device-secret (+ Authorization when logged in)
+  Note over A: Checks the header's shape (no I/O)
+  Note over A: device ID = hash(secret)
+  A->>R: Rate limit for this public IP
+  alt Logged in
+    Note over A: Verifies the login token
+    A->>M: DeviceRecord for this ID (cached)
+    Note over A: Registered to another user → permission_denied
+  else Anonymous
+    Note over A: Nothing else. Never reads MongoDB
+  end
+  A-->>C: Result
+```
+
+- A missing or malformed header → `unauthenticated`, before any Redis or MongoDB call.
+- An authenticated call whose device ID is registered to **another** user → `permission_denied`. The client then
+  makes a new device secret, a new signing key pair and a new ID (it keeps its fruit name), and registers it.
+  This happens when someone logs in to a different account on a browser that was never logged out.
+
+### Errors the client acts on
+
+Errors that need a different reaction carry a `DeviceError` detail with a reason. A bare `resource_exhausted`,
+with no detail, always means "rate limited: back off and retry".
+
+| Case                                    | Code                  | Reason                              | The client                   |
+| --------------------------------------- | --------------------- | ----------------------------------- | ---------------------------- |
+| Too many calls from this IP             | `resource_exhausted`  | none                                | Backs off and retries        |
+| Too many devices online on this IP      | `resource_exhausted`  | `REASON_PRESENCE_LIMIT`             | Hides "On this network"      |
+| The account has too many devices        | `resource_exhausted`  | `REASON_DEVICE_LIMIT`               | Stays unregistered, says why |
+| Device ID registered to another account | `permission_denied`   | `REASON_REGISTERED_TO_ANOTHER_USER` | Makes a new identity         |
+| Same device ID, different signing key   | `failed_precondition` | `REASON_SIGNING_KEY_CHANGED`        | Makes a new identity         |
+| Missing or malformed device secret      | `unauthenticated`     | none                                | Bug: makes a new identity    |
+
+## Presence: "On this network" and "My devices"
+
+A device is **online** while it holds an open `SubscribePresence` stream. There's no separate "go online" call.
+
+```mermaid
+sequenceDiagram
+  participant C as Client (Mango)
+  participant A as API instance holding the stream
+  participant R as Redis
+  participant O as Other devices on the same IP
+  C->>A: SubscribePresence(info: Mango, desktop, macOS, Chrome)
+  A->>R: Is this public IP under PRESENCE_MAX_PER_IP?
+  alt Over the cap
+    A-->>C: resource_exhausted ("On this network" isn't available here)
+  else Under the cap
+    A->>R: Write PresenceRecord (TTL PRESENCE_TTL), add to the IP index
+    A->>R: Publish "presence changed" for this IP (and this account)
+    A-->>C: PresenceEvent snapshot (nearby + my devices)
+    R-->>O: "presence changed"
+    O-->>O: Each stream sends its own fresh snapshot
+    loop Every PRESENCE_TTL / 3 while the stream is open
+      A->>R: Refresh the TTL
+    end
+  end
+  Note over C: Tab closes or the network drops
+  A->>R: Delete the record, publish "presence changed"
+  Note over R: If the instance died instead, the record<br/>expires after PRESENCE_TTL
+```
+
+- **A device is a browser, not a tab.** Every tab of a browser shares one device secret, so one device ID. Each
+  tab opens its own stream and the API keeps one `PresenceRecord` per stream: the device is online while any of
+  its tabs is, and lists show it once. (Clipboards are still per tab: see
+  [transfer-protocol.md](transfer-protocol.md#clipboards-live-in-one-browser-tab).)
+- **One snapshot per change.** Every `PresenceEvent` carries both full lists: `nearby` (devices on this IP) and,
+  when logged in, `my_devices` (every registered device of the account, with online and last seen). A
+  reconnecting client needs nothing special: the first event is the whole picture. The API sends at most one
+  snapshot per second per stream, merging changes that arrive faster.
+- **Nearby** lists every online device on the same IP except this device and the account's own devices (those
+  are under "My devices"). Each one shows the same fields for everyone: name, type, OS, client and "Online". No
+  account name, email or picture, ever.
+- **Same network** means the same public IPv4 address, or the same IPv6 `/64` (devices on one home or office
+  network get different IPv6 addresses inside one `/64`). A device on IPv4 and another on IPv6 don't see each
+  other; that's a known limit of server-side discovery.
+- **Last seen:** for a registered device, the API writes `last_seen_at` to its `DeviceRecord` when its stream
+  opens and when it closes. That's what "Last seen 2 h ago" shows.
+- **Expired records.** Every stream re-reads its IP's index at least once per `PRESENCE_TTL`, so a device whose
+  API instance died disappears from the lists within one TTL.
+- A stream lasts as long as the platform allows (for example up to 60 minutes on Cloud Run). The client
+  reconnects at once, and others see no change if it's back within `PRESENCE_TTL`.
+
+### Renaming
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant A as API
+  participant R as Redis
+  participant M as MongoDB
+  alt Anonymous: rename this device
+    Note over C: Saves the new name locally
+    C->>A: UpdatePresence(info)
+    A->>R: Update PresenceRecord, publish "presence changed"
+  else Logged in: rename any of my devices
+    C->>A: UpdateDevice(id, name)
+    A->>M: Update DeviceRecord
+    A->>R: Update its PresenceRecord if online, publish
+    A-->>C: Device
+  end
+```
+
+For a registered device, the name in MongoDB wins: the API uses it in presence, whatever the stream request
+says. Type, OS and client are different: the API refreshes them in MongoDB from each `CreateDevice` and each
+presence stream open when they've changed (after a browser update, say). So `UpdateDevice` only renames.
+
+## Logging in and out
+
+Login happens in a pop-up, so the tab keeps its device secret, its clipboards and their keys.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant A as API
+  participant M as MongoDB
+  Note over C: Logs in (pop-up), gets a login token
+  C->>A: CreateDevice(info, signing public key, ED25519)<br/>+ x-device-secret + Authorization
+  A->>M: User for this login (create with DEFAULT_TIER if new)
+  A->>M: Devices of this account < LIMIT_<TIER>_MAX_DEVICES?
+  alt Same ID, same user, same signing key
+    A-->>C: Device (already registered: nothing changes)
+  else Same ID, different signing key
+    A-->>C: failed_precondition → client makes a new identity
+  else Same ID, another user
+    A-->>C: permission_denied → client makes a new identity
+  else New
+    A->>M: Insert DeviceRecord
+    A-->>C: Device
+  end
+  Note over C: Reopens SubscribePresence with the token:<br/>now it also gets "My devices"
+```
+
+- `CreateDevice` is called after every login and is idempotent.
+- A signing key never changes for a device ID. A new key means a new device, so other devices see it as a new
+  device to trust (see [my devices](transfer-protocol.md#my-devices-trusting-a-new-device)), never as a silent
+  key change.
+- **Logging out** calls `DeleteDevice` for this device, then the client deletes its device secret, its signing
+  key pair and its trusted list, and makes new ones. The next person on that browser is a new anonymous device.
+  This keeps "My devices" from filling up with old browsers.
+- `DeleteDevice` also works for any other device of the account (a lost phone). The other devices drop it from
+  their trusted lists the next time they see the account's device list without it.
+
+## Keeping anonymous devices from flooding the API
+
+Anyone can make as many device secrets as they like, for free. So **a device secret is not a resource**: the API
+never stores anything just because it saw a new one. Everything that does cost something is capped by public IP
+or by account, never by device.
+
+### What an anonymous device can make the API store
+
+| Action                         | What it stores                    | Bounded by                                             |
+| ------------------------------ | --------------------------------- | ------------------------------------------------------ |
+| Any call with a new secret     | Nothing                           | The per-IP request rate limit                          |
+| Opening a presence stream      | One `PresenceRecord` (~300 bytes) | `PRESENCE_MAX_PER_IP`; gone `PRESENCE_TTL` after close |
+| Starting or joining clipboards | Covered in the clipboard PR       | Per-IP rate limits, `LIMIT_ANONYMOUS_MAX_CLIPBOARDS`   |
+| Uploading items                | Covered in the item PR            | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`, clipboard lifetime    |
+| Anything in MongoDB            | **Nothing.** Never                | Only authenticated calls write MongoDB                 |
+
+### The limits
+
+1. **Cheap rejects first.** The header's shape is checked before any I/O. A request that fails it never reaches
+   Redis.
+2. **Per-IP request rate limit** on every public RPC (a Redis counter per IPv4 address or IPv6 `/64`):
+   `RATE_LIMIT_PUBLIC_PER_IP`. Hosted deployments can add an edge limit in front (outside this repo); the
+   built-in one is what a self-hosted server gets.
+3. **Presence cap per IP:** `PRESENCE_MAX_PER_IP` open presence streams from one public IP. Past it, new streams
+   get `resource_exhausted` and the app hides "On this network" (codes, links and "My devices" still work). This
+   also keeps one person from filling a café's list with fake devices.
+4. **Bounded presence lists.** A snapshot never lists more than `PRESENCE_MAX_PER_IP` nearby devices, so a busy IP
+   can't make snapshots huge.
+5. **MongoDB is for logged-in devices only,** behind a verified login token, and capped per account by
+   `LIMIT_<TIER>_MAX_DEVICES`. Flooding MongoDB means making accounts, which the login provider limits.
+6. **Redis memory has a ceiling you can work out:** about `PRESENCE_MAX_PER_IP` × 300 bytes per active IP, plus
+   small counters. Nothing anonymous lives longer than its TTL.
+
+### New configuration (lands with the API code, not with the contracts)
+
+| Variable                   | Open-source default | Suggested hosted value | What it does                                            |
+| -------------------------- | ------------------- | ---------------------- | ------------------------------------------------------- |
+| `PRESENCE_TTL`             | `1m`                | `1m`                   | How long a device stays online after its last heartbeat |
+| `PRESENCE_MAX_PER_IP`      | `100`               | `100`                  | Open presence streams per public IP (IPv6: per `/64`)   |
+| `RATE_LIMIT_PUBLIC_PER_IP` | `600/1m`            | `600/1m`               | Public RPC calls per public IP                          |
+| `LIMIT_FREE_MAX_DEVICES`   | `unlimited`         | `20`                   | Registered devices per account, free tier               |
+| `LIMIT_PAID_MAX_DEVICES`   | `unlimited`         | `100`                  | Registered devices per account, paid tier               |
+
+The abuse limits (the first three) have real defaults even when self-hosted, unlike the tier limits: a
+self-hosted server open to the internet needs them just as much.
+
+## Contracts in this PR
+
+```
+packages/proto/clipboard/
+  account/v1/
+    account.proto         Tier, User (MongoDB)
+  device/v1/
+    errors.proto          DeviceError (error detail with a reason)
+    device.proto          DeviceInfo (Type, Os, Client), Device, DeviceRecord (MongoDB)
+    presence.proto        PresenceRecord (Redis), NearbyDevice, PresenceEvent
+    public_service.proto  PublicDeviceService
+    auth_service.proto    AuthDeviceService
+```
+
+| Service               | RPC                 | Request → response                                  | Notes                               |
+| --------------------- | ------------------- | --------------------------------------------------- | ----------------------------------- |
+| `PublicDeviceService` | `SubscribePresence` | `SubscribePresenceRequest` → stream `PresenceEvent` | Open = online. Carries `DeviceInfo` |
+| `PublicDeviceService` | `UpdatePresence`    | `UpdatePresenceRequest` → `UpdatePresenceResponse`  | Rename an anonymous device          |
+| `AuthDeviceService`   | `CreateDevice`      | `CreateDeviceRequest` → `Device`                    | After login. Idempotent             |
+| `AuthDeviceService`   | `GetDevices`        | `DevicesRequest` → `DevicesResponse`                | The account's devices               |
+| `AuthDeviceService`   | `UpdateDevice`      | `UpdateDeviceRequest` → `Device`                    | Rename any of the account's devices |
+| `AuthDeviceService`   | `DeleteDevice`      | `DeleteDeviceRequest` → `DeleteDeviceResponse`      | Logout, or remove a lost device     |
+
+- `Tier`: `TIER_UNKNOWN`, `TIER_ANONYMOUS` (never stored on a `User`; the clipboard PR reuses it for the owner's
+  tier), `TIER_FREE`, `TIER_PAID`.
+- `Device` (what the API returns) and `DeviceRecord` (what MongoDB stores) are separate messages, so a stored
+  field such as `user_id` can't end up in a response by mistake.
+- `Device.KeyAlgorithm`: `KEY_ALGORITHM_UNKNOWN`, `KEY_ALGORITHM_ED25519`.
+- There's no account service yet: nothing calls one.
+
+## Documents to update in the same PR
+
+- [architecture.md](architecture.md): "Device identity" points here.
+- [security.md](security.md): the device secret is a credential, never logged; the threat model gains "someone
+  flooding the API with anonymous devices" and "someone who knows another device's ID".
+- [services/api/CLAUDE.md](../services/api/CLAUDE.md): the `x-device-secret` header, `caller.device`, CORS
+  allowing the header, anonymous calls never reading MongoDB.
+- [packages/proto/CLAUDE.md](../packages/proto/CLAUDE.md): requests never carry a device or user ID; the layout
+  now has contracts.
+- [configuration.md](configuration.md) and `.env.sample`: the new variables, when the API code lands.

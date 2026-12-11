@@ -72,10 +72,12 @@ join requests, clipboard events, wrapped keys) is a server-streaming `Subscribeâ
 
 ## Device identity
 
-- Each client creates a device ID and a long-term key pair on first run, and keeps both on the device.
+- Each client creates a device secret and a long-term signing key pair on first run, and keeps both on the device.
+  Its device ID is a hash of the secret. The secret goes with every call, so the API knows the device without
+  storing anything for it. Only logged-in devices are stored.
 - Device info: type and OS from User-Agent and Client Hints (web) or Expo APIs (mobile). The public IP comes
   from the connection or from a trusted proxy header.
 - Name: the real device name on mobile, a persistent random fruit name in browsers.
 
-See [transfer-protocol.md](transfer-protocol.md) for the flows and [security.md](security.md) for the threat
-model.
+See [devices.md](devices.md) for device identity and presence, [transfer-protocol.md](transfer-protocol.md) for
+the flows and [security.md](security.md) for the threat model.
