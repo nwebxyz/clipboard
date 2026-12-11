@@ -3,3 +3,4 @@
 export * from './gen/clipboard/account/v1/account_pb.js';
 export * from './gen/clipboard/device/v1/device_pb.js';
 export * from './gen/clipboard/device/v1/errors_pb.js';
+export * from './gen/clipboard/device/v1/presence_pb.js';

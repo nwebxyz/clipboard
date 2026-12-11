@@ -1,0 +1,42 @@
+// Presence: which devices are online, for "On this network" and "My devices". See docs/devices.md.
+//
+// A device is online while it holds an open SubscribePresence stream. Every tab of a browser is the same device
+// (one device secret), but each tab holds its own stream.
+syntax = "proto3";
+
+package clipboard.device.v1;
+
+import "clipboard/device/v1/device.proto";
+import "google/protobuf/timestamp.proto";
+
+// One open presence stream. Redis, with a TTL of PRESENCE_TTL, refreshed while the stream is open.
+// A device is online while at least one of its records exists.
+message PresenceRecord {
+  // Random, made by the API instance holding the stream.
+  string stream_id = 1;
+  string device_id = 2;
+  DeviceInfo info = 3;
+  // The public IP the API sees: the IPv4 address, or the IPv6 /64 prefix. Devices with the same value are
+  // "On this network" for each other.
+  string public_ip = 4;
+  // Set when the stream was opened logged in.
+  optional string user_id = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+// A device online from the same public IP. The same fields for everyone: never account data.
+message NearbyDevice {
+  string id = 1;
+  DeviceInfo info = 2;
+}
+
+// What SubscribePresence sends. Always a full snapshot of both lists, at most one per second per stream.
+message PresenceEvent {
+  // Devices online on this public IP, except this device and the account's own devices. At most
+  // PRESENCE_MAX_PER_IP.
+  repeated NearbyDevice nearby = 1;
+  // Every device of the account, online or not. Empty when the stream was opened anonymously.
+  repeated Device my_devices = 2;
+}
