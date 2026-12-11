@@ -12,7 +12,7 @@ only call these scripts, so CI behavior never lives only in YAML.
   scripts/
     check.sh        all PR checks, in order, fail-fast (install, buf lint, codegen, typecheck,
                     lint, format, test)
-    proto-breaking.sh  buf breaking against origin/main (or main); skips until main has packages/proto
+    proto-breaking.sh  buf breaking against origin/main (or main); skips until main has .proto files
   docker/           support files for the root Dockerfile (entrypoints, all-in-one supervisor config) — planned
 ```
 

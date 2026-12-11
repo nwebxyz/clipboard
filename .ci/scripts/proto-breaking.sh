@@ -18,5 +18,13 @@ if [ -z "$ref" ]; then
   exit 0
 fi
 
+# grep -c reads the whole listing (grep -q could exit early, and under pipefail
+# git's SIGPIPE would then look like "no .proto files" and skip silently).
+proto_count=$(git ls-tree -r --name-only "$ref" -- packages/proto | grep -c '\.proto$' || true)
+if [ "$proto_count" -eq 0 ]; then
+  echo "proto-breaking: ${ref} has no .proto files yet; nothing to compare against. Skipping."
+  exit 0
+fi
+
 echo "proto-breaking: comparing against ${ref}"
 packages/proto/scripts/buf.sh breaking --against "../../.git#branch=${ref},subdir=packages/proto"

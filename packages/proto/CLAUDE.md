@@ -24,21 +24,23 @@ packages/proto/
   scripts/buf.sh         runs buf, or skips while there are no .proto files
   clipboard/
     <domain>/v1/*.proto  package clipboard.<domain>.v1
+    account/v1/account.proto
+    device/v1/device.proto, errors.proto, presence.proto, public_service.proto, auth_service.proto
 ```
 
-There are no contracts yet. Until the first `.proto` file exists, `lint`, `codegen` and `breaking` skip with a
-message (`scripts/buf.sh`).
+`lint` and `codegen` skip only while the package has no `.proto` files (`scripts/buf.sh`); `breaking` skips while
+`main` has none.
 
-Planned domains (create them when their feature is built, not before):
+Domains (create the rest when their feature is built, not before):
 
-| Domain      | Owns                                                                         |
-| ----------- | ---------------------------------------------------------------------------- |
-| `account`   | Logged-in user, tier                                                         |
-| `device`    | Registered devices, device info (type, OS, public IP, name), long-term keys  |
-| `clipboard` | Clipboards, members, invites, code and link join requests, approval, events  |
-| `transfer`  | Items (file / text / image / secret), wrapped keys, upload and download URLs |
+| Domain      | Owns                                                                             |
+| ----------- | -------------------------------------------------------------------------------- |
+| `account`   | Logged-in user, tier                                                             |
+| `device`    | Registered devices, device info (type, OS, client, name), signing keys, presence |
+| `clipboard` | Clipboards, members, invites, code and link join requests, approval, events      |
+| `transfer`  | Items (file / text / image / secret), wrapped keys, upload and download URLs     |
 
-A domain's DB documents live in that domain (e.g. the Mongo `Device` document is in `device/v1/device.proto`).
+A domain's DB documents live in that domain (e.g. the Mongo `DeviceRecord` document is in `device/v1/device.proto`).
 
 ## Rules
 
@@ -52,9 +54,9 @@ Use `optional` whenever "not set" must be distinguishable from the zero value (`
 encouraged by default for scalar fields that can be absent.
 
 ```protobuf
-message Device {
+message UpdateDeviceRequest {
   string id = 1;
-  optional string display_name = 2;   // correct: absent ≠ empty string
+  optional string name = 2;   // correct: absent (keep the name) ≠ empty string
 }
 ```
 
@@ -113,8 +115,8 @@ enum Type {
 Don't repeat the parent's name, and nest a type in the message that directly uses it.
 
 ```protobuf
-message Device {
-  enum Type { TYPE_UNKNOWN = 0; TYPE_DESKTOP = 1; }   // correct: Device.Type
+message DeviceInfo {
+  enum Type { TYPE_UNKNOWN = 0; TYPE_DESKTOP = 1; }   // correct: DeviceInfo.Type
   enum DeviceType { ... }                             // wrong: repeats parent name
 }
 ```
@@ -130,7 +132,7 @@ message Device {
 
 - Never prefix message names with `Get` — the verb belongs to the RPC.
 - There is no shared `Id` message: single-item RPCs take a small request message of their own domain.
-- Filter fields are `repeated` wherever multi-select makes sense (`repeated Device.Type types`).
+- Filter fields are `repeated` wherever multi-select makes sense (`repeated DeviceInfo.Type types`).
 
 ### 8. Stored entities
 
@@ -148,6 +150,29 @@ message Device {
 
 - Never reuse or renumber a field number; `reserved` removed numbers and names.
 - `buf breaking` runs in CI against `main`. A breaking change needs a new `v2` package, not an edit.
+
+### 11. Errors the client acts on
+
+When a client must react differently to errors with the same code, the domain defines `<Domain>Error` with a
+nested `Reason` enum in `<domain>/v1/errors.proto`. The API attaches it as a ConnectRPC error detail, and clients
+switch on the reason, never on the message text. A bare `resource_exhausted` without a detail always means "rate
+limited: back off and retry", in every domain.
+
+```protobuf
+message DeviceError {
+  Reason reason = 1;
+  enum Reason {
+    REASON_UNKNOWN = 0;
+    REASON_PRESENCE_LIMIT = 1;   // resource_exhausted: too many devices online on this IP
+  }
+}
+```
+
+### 12. The caller is never a field
+
+No request carries the caller's own user ID or device ID. The API gets the user from the login token and the
+device from the `x-device-secret` header (see [docs/devices.md](../../docs/devices.md)). The ID of a **target**
+device (one to rename, remove or invite) is a normal field, even when it's the caller's own.
 
 ## Not adopted from NWEB `api-contracts`
 

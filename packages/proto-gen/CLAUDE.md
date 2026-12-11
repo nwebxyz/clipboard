@@ -8,7 +8,7 @@ TypeScript messages and service descriptors generated from [`@clipboard/proto`](
 ## Owns
 
 - `src/gen/**` — generated, **gitignored**, never hand-edited.
-- `src/index.ts` — the public entry point. It re-exports each generated `*_pb.js` module (none yet).
+- `src/index.ts` — the public entry point. It re-exports each generated `*_pb.js` module.
 
 ## Must not
 

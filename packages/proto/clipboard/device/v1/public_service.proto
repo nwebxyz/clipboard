@@ -1,0 +1,32 @@
+// Device RPCs anyone can call, logged in or not. See docs/devices.md.
+//
+// The caller's device comes from the `x-device-secret` header, never from a request field.
+syntax = "proto3";
+
+package clipboard.device.v1;
+
+import "clipboard/device/v1/device.proto";
+import "clipboard/device/v1/presence.proto";
+
+service PublicDeviceService {
+  // Puts this device online for as long as the stream is open, and sends a PresenceEvent snapshot on every
+  // change. Logged in, the snapshots also list the account's devices.
+  // Errors: resource_exhausted with DeviceError REASON_PRESENCE_LIMIT when this public IP has too many devices
+  // online.
+  rpc SubscribePresence(SubscribePresenceRequest) returns (stream PresenceEvent);
+  // Changes what an unregistered device shows (e.g. after a rename) without closing its stream. That covers an
+  // anonymous device and a logged-in one that CreateDevice refused (REASON_DEVICE_LIMIT). A registered device
+  // renames itself with AuthDeviceService.UpdateDevice instead; for it this call changes nothing.
+  rpc UpdatePresence(UpdatePresenceRequest) returns (UpdatePresenceResponse);
+}
+
+message SubscribePresenceRequest {
+  // For a registered device, the API uses the name stored with the device instead of this one.
+  DeviceInfo info = 1;
+}
+
+message UpdatePresenceRequest {
+  DeviceInfo info = 1;
+}
+
+message UpdatePresenceResponse {}

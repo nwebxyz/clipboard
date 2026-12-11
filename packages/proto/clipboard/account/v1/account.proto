@@ -1,0 +1,29 @@
+// Accounts: the logged-in user and their tier.
+//
+// The API stores no email, name or picture for a user. The web app reads those from the login provider.
+// Anonymous callers have no User; they exist only as devices (see clipboard/device/v1).
+syntax = "proto3";
+
+package clipboard.account.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Which limits apply to a caller (LIMIT_<TIER>_* in docs/configuration.md).
+enum Tier {
+  TIER_UNKNOWN = 0;
+  // A caller without a login. Never stored on a User; other domains use it, e.g. for a clipboard owner's tier.
+  TIER_ANONYMOUS = 1;
+  TIER_FREE = 2;
+  TIER_PAID = 3;
+}
+
+// A logged-in user. MongoDB collection `users`.
+// Created by the API on the user's first logged-in call, with tier DEFAULT_TIER.
+message User {
+  // The login provider's user ID, taken from the verified login token.
+  string id = 1;
+  // Written by an external payments system that isn't part of this repo.
+  Tier tier = 2;
+  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp updated_at = 4;
+}

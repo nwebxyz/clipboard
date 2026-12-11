@@ -17,7 +17,7 @@ server, not the storage provider, not the network, and not other members of the 
 5. Every item has a fresh content key, wrapped only to the devices meant to read it. A member's items are wrapped
    to the owner alone, so members can't read each other's items.
 6. Clipboard keys and activity logs live in tab memory only and are deleted when the clipboard closes.
-7. Plaintext, keys and secrets are never logged, put in error messages, or sent to analytics.
+7. Plaintext, keys, device secrets and secrets are never logged, put in error messages, or sent to analytics.
 8. Every blob is deleted when its clipboard closes, and in any case by its upload time + `CLIPBOARD_MAX_LIFETIME` +
    `ITEM_STORAGE_GRACE`.
 9. Encryption uses audited primitives only (WebCrypto, `@noble/*`, `@scure/*`). No home-made crypto.
@@ -36,6 +36,8 @@ server, not the storage provider, not the network, and not other members of the 
 | Someone with an old code                | Try it after the clipboard closed                                                              | Land in another clipboard: the code isn't reused for `CLIPBOARD_CODE_COOLDOWN`     |
 | Another member of the clipboard         | Read the owner's items                                                                         | See other members or read what they sent                                           |
 | A stranger on the same public IP        | See that a fruit-named device is online                                                        | Join without the owner inviting them and them accepting                            |
+| Someone who knows another device's ID   | Invite it, see it listed                                                                       | Act as it: the ID is a hash of a secret only that device has                       |
+| Someone flooding with anonymous devices | Make device secrets for free                                                                   | Make the API store anything per secret, get past per-IP limits, or reach MongoDB   |
 | A trusted device on the same account    | Join every clipboard the account owns automatically, close any of them                         | Join someone else's clipboard that one of my devices joined                        |
 
 Out of scope: a compromised owner or member device, or a compromised account (anyone logged in to the account is
@@ -88,6 +90,9 @@ each other's devices. We reduce the impact:
 - Every API is either public or authenticated, and the contracts say which (`Public<Domain>Service`,
   `Auth<Domain>Service`). Handlers learn the caller (user + tier) only through the verification base classes.
 - An invalid or expired token is rejected, never downgraded to anonymous.
+- Every call carries the device secret in the `x-device-secret` header, and the API works out the device ID from
+  it. The secret is a credential, not a key: it decrypts nothing. A request never carries the caller's own device
+  or user ID. See [devices.md](devices.md).
 - Listing an account's clipboards and closing one from another device are authenticated calls. The API checks
   that the clipboard belongs to the caller's account.
 - With `AUTH_VERIFIER=gateway`, the API trusts identity claims forwarded by an API gateway in a header, without

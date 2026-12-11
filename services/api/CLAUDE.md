@@ -68,7 +68,8 @@ account). The split is visible everywhere:
 | `PublicHandler` | `this.caller(ctx)` | `PublicCaller`: `{ user?, tier }` | `{ tier: 'anonymous' }`             |
 | `AuthHandler`   | `this.caller(ctx)` | `AuthCaller`: `{ user, tier }`    | throws ConnectRPC `unauthenticated` |
 
-Both callers also carry `clientIp` (from `TRUSTED_IP_HEADER`). `user` is `{ id, email?, name?, picture? }`.
+Both callers also carry `clientIp` (from `TRUSTED_IP_HEADER`) and `device: { id }`. `user` is
+`{ id, email?, name?, picture? }`.
 `tier` comes from the user's MongoDB document (`DEFAULT_TIER` for a new user), or is `anonymous`. Handlers make
 their decisions (limits, lifetimes, what to list) from this result only, never from raw headers.
 
@@ -78,6 +79,20 @@ anonymous limits.
 
 With `AUTH_PROVIDER=none`, no `Auth*Service` is mounted (calls get `unimplemented`), and every public caller
 is anonymous.
+
+### Device identity
+
+Every call sends the device secret in the `x-device-secret` header; the device ID is a hash of it (see
+[docs/devices.md](../../docs/devices.md)). Both base classes derive `caller.device` from it, with no I/O: a missing
+or malformed header is rejected with `unauthenticated` and `DeviceError` `REASON_DEVICE_SECRET_INVALID` before any Redis or MongoDB call. `CORS_ORIGINS` handling
+must allow the header.
+
+- Anonymous calls never read or write MongoDB. Only authenticated calls do.
+- Public RPCs are rate-limited per public IP (IPv6 grouped by `/64`), and presence streams are capped per IP. The
+  proposed variables are listed in [docs/devices.md](../../docs/devices.md); they're added to
+  `docs/configuration.md` with the code that reads them.
+- Errors the client must tell apart carry a `<Domain>Error` detail
+  ([proto rule 11](../../packages/proto/CLAUDE.md)). A bare `resource_exhausted` means "rate limited".
 
 ### Verifying identity
 
