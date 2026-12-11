@@ -1,0 +1,24 @@
+// Errors from the device domain that the client acts on.
+syntax = "proto3";
+
+package clipboard.device.v1;
+
+// Attached as a ConnectRPC error detail. The client switches on the reason, never on the message text.
+// A bare resource_exhausted without this detail always means "rate limited: back off and retry".
+message DeviceError {
+  Reason reason = 1;
+
+  enum Reason {
+    REASON_UNKNOWN = 0;
+    // resource_exhausted: too many devices online from this public IP (PRESENCE_MAX_PER_IP).
+    // The client hides "On this network".
+    REASON_PRESENCE_LIMIT = 1;
+    // resource_exhausted: the account has too many devices (LIMIT_<TIER>_MAX_DEVICES).
+    // The client stays unregistered and says why.
+    REASON_DEVICE_LIMIT = 2;
+    // permission_denied: this device ID is registered to another account. The client makes a new identity.
+    REASON_REGISTERED_TO_ANOTHER_USER = 3;
+    // failed_precondition: this device ID is registered with another signing key. The client makes a new identity.
+    REASON_SIGNING_KEY_CHANGED = 4;
+  }
+}

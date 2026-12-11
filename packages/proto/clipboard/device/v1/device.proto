@@ -1,0 +1,91 @@
+// Devices: what a device says about itself, and the account's registered devices.
+//
+// Device identity (see docs/devices.md): on first run a device makes a random 32-byte device secret. Its device
+// ID is the first 16 bytes of SHA-256("clipboard.now device v1" ‖ device secret), in lowercase base32 without
+// padding. The client sends the secret in the `x-device-secret` header on every call and never sends its own ID:
+// the API works it out. Knowing a device's ID doesn't let anyone act as it.
+//
+// Only logged-in devices are stored (DeviceRecord). Anonymous devices exist only in presence
+// (clipboard/device/v1/presence.proto).
+syntax = "proto3";
+
+package clipboard.device.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// What a device says about itself. Self-declared by the client and used for display only.
+message DeviceInfo {
+  // How the device is shown, e.g. "Mango" or "Sam's iPhone". Browsers start with a random fruit name.
+  string name = 1;
+  Type type = 2;
+  Os os = 3;
+  // The browser, or the app.
+  Client client = 4;
+
+  enum Type {
+    TYPE_UNKNOWN = 0;
+    TYPE_DESKTOP = 1;
+    TYPE_MOBILE = 2;
+    TYPE_TABLET = 3;
+    TYPE_WATCH = 4;
+  }
+
+  enum Os {
+    OS_UNKNOWN = 0;
+    OS_MACOS = 1;
+    OS_WINDOWS = 2;
+    OS_LINUX = 3;
+    OS_CHROMEOS = 4;
+    OS_ANDROID = 5;
+    OS_IOS = 6;
+    OS_IPADOS = 7;
+  }
+
+  enum Client {
+    CLIENT_UNKNOWN = 0;
+    // The clipboard.now mobile app.
+    CLIENT_APP = 1;
+    CLIENT_CHROME = 2;
+    CLIENT_SAFARI = 3;
+    CLIENT_FIREFOX = 4;
+    CLIENT_EDGE = 5;
+    CLIENT_OPERA = 6;
+    CLIENT_SAMSUNG_INTERNET = 7;
+  }
+}
+
+// One of the account's devices, as the API returns it ("My devices").
+message Device {
+  string id = 1;
+  DeviceInfo info = 2;
+  // The device's long-term public key, raw. Used only to sign its clipboard keys. Never changes for a device ID:
+  // a new key means a new device.
+  bytes signing_public_key = 3;
+  KeyAlgorithm signing_algorithm = 4;
+  // Computed from presence, never stored on the device: true while any of its tabs holds a presence stream.
+  bool online = 5;
+  // When the device was last online ("Last seen 2 h ago"). Unset if it has never been seen.
+  google.protobuf.Timestamp last_seen_at = 6;
+  google.protobuf.Timestamp created_at = 7;
+
+  enum KeyAlgorithm {
+    KEY_ALGORITHM_UNKNOWN = 0;
+    KEY_ALGORITHM_ED25519 = 1;
+  }
+}
+
+// A logged-in device. MongoDB collection `devices`. Never returned by the API: it returns Device.
+// The name here wins over the name a presence stream sends. Type, OS and client are refreshed from each
+// CreateDevice and each presence stream open when they've changed.
+message DeviceRecord {
+  string id = 1;
+  // The account the device belongs to.
+  string user_id = 2;
+  DeviceInfo info = 3;
+  bytes signing_public_key = 4;
+  Device.KeyAlgorithm signing_algorithm = 5;
+  // Written when a presence stream opens and closes.
+  google.protobuf.Timestamp last_seen_at = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
