@@ -30,11 +30,11 @@ target) only when there's a concrete reason, such as scaling clipboard events on
 
 ## Data
 
-| Store          | Holds                                                                                                                                                               |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Redis          | Ephemeral: presence (TTL), clipboards, members and item metadata (clipboard TTL), code tombstones (`CLIPBOARD_CODE_COOLDOWN`), clipboard event pub/sub, rate limits |
-| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                                                               |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`                                                           |
+| Store          | Holds                                                                                                                                                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, event pub/sub, rate limits |
+| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                                                                                                            |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`                                                                                                        |
 
 Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`.
 
@@ -88,8 +88,9 @@ or malformed header is rejected with `unauthenticated` and `DeviceError` `REASON
 must allow the header.
 
 - Anonymous calls never read or write MongoDB. Only authenticated calls do.
-- Public RPCs are rate-limited per public IP (IPv6 grouped by `/64`), and presence streams are capped per IP. The
-  proposed variables are listed in [docs/devices.md](../../docs/devices.md); they're added to
+- Public RPCs are rate-limited per public IP (IPv6 grouped by `/64`), streams are capped per IP
+  (`STREAM_MAX_PER_IP`), and clipboard codes are issued at most `RATE_LIMIT_CODES_PER_IP`. The proposed variables
+  are listed in [docs/devices.md](../../docs/devices.md) and [docs/clipboards.md](../../docs/clipboards.md); they're added to
   `docs/configuration.md` with the code that reads them.
 - Errors the client must tell apart carry a `<Domain>Error` detail
   ([proto rule 11](../../packages/proto/CLAUDE.md)). A bare `resource_exhausted` means "rate limited".
@@ -116,9 +117,13 @@ when a token is sent. Clients don't change: they always send the Firebase ID tok
 
 ## Real-time flows
 
-Browsers support only unary and server-streaming ConnectRPC calls. Presence, invites, join requests, clipboard
-events ("device joined", "item ready", "clipboard closed", "owner active") and wrapped keys are a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs, fanned
-out across instances through Redis pub/sub.
+Browsers support only unary and server-streaming ConnectRPC calls. Each tab opens **one** `Subscribe` stream
+(`clipboard.stream.v1`) that carries everything live: presence, clipboard state, and later invites, join requests,
+item events and wrapped keys. Everything else is a unary call. Events fan out across instances through Redis
+pub/sub. The stream is the tab's presence: while it's open the device is online and the tab's clipboards have an
+active owner. A close sweep on every instance closes clipboards that are due (idle or maximum lifetime), from a
+Redis sorted set by close time, so they close on time even with no stream watching. See
+[docs/clipboards.md](../../docs/clipboards.md).
 
 ## May depend on
 

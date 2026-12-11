@@ -44,6 +44,8 @@ devices to invite.
 
 ## Clipboards live in one browser tab
 
+How the API and clients carry this out (the live stream, owner state, closing) is in [clipboards.md](clipboards.md).
+
 - A clipboard and all its keys exist **only in the memory of the tab that started it**. Nothing about its keys is
   written to local storage or IndexedDB.
 - Two tabs in the same browser are two separate owners, with different clipboards.
@@ -178,8 +180,8 @@ sequenceDiagram
   participant O as Owner
   participant A as API
   participant M as Member
-  O->>A: SubscribePresence (same public IP)
-  M->>A: SubscribePresence
+  O->>A: Subscribe (same public IP)
+  M->>A: Subscribe
   A-->>O: Member is on this network
   O->>A: Invite Member
   A-->>M: Invite (owner name, type, OS, number and kinds of items) + owner public key
@@ -269,7 +271,7 @@ sequenceDiagram
   participant D as My device (member)
   participant A as API
   participant O as Owner (my other device)
-  D->>A: SubscribeAccountClipboards (signed in)
+  D->>A: Subscribe (signed in)
   A-->>D: Clipboard 7Q4-KX9: owner device, owner public key, owner's signature
   Note over D: Checks the owner's signature with the owner device's trusted key
   Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
@@ -304,7 +306,7 @@ sequenceDiagram
   participant D as New device (member)
   participant A as API
   participant O as Owner (my other device)
-  D->>A: SubscribeAccountClipboards (signed in)
+  D->>A: Subscribe (signed in)
   A-->>D: Clipboard 7Q4-KX9: owner device, owner public key, owner's signature
   Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
   D->>A: Join request + member public key + signature

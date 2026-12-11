@@ -67,8 +67,10 @@ The mobile app can also discover peers with mDNS/Bonjour without the server, and
 
 ## Real-time communication
 
-ConnectRPC in browsers supports unary and server-streaming calls only. Every real-time flow (presence updates,
-join requests, clipboard events, wrapped keys) is a server-streaming `Subscribe…` RPC plus unary `Send…` RPCs.
+ConnectRPC in browsers supports unary and server-streaming calls only. Each tab opens one server-streaming
+`Subscribe` call that carries every real-time flow (presence, clipboard state, and later join requests and item
+events); everything else is a unary call. One stream per tab keeps connections, heartbeats and Redis records to
+one per tab. See [clipboards.md](clipboards.md).
 
 ## Device identity
 
@@ -79,5 +81,6 @@ join requests, clipboard events, wrapped keys) is a server-streaming `Subscribe�
   from the connection or from a trusted proxy header.
 - Name: the real device name on mobile, a persistent random fruit name in browsers.
 
-See [devices.md](devices.md) for device identity and presence, [transfer-protocol.md](transfer-protocol.md) for
+See [devices.md](devices.md) for device identity and presence, [clipboards.md](clipboards.md) for clipboards and
+the live stream, [transfer-protocol.md](transfer-protocol.md) for
 the flows and [security.md](security.md) for the threat model.
