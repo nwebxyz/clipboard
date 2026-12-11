@@ -49,8 +49,6 @@ message DeviceInfo {
     CLIENT_SAFARI = 3;
     CLIENT_FIREFOX = 4;
     CLIENT_EDGE = 5;
-    CLIENT_OPERA = 6;
-    CLIENT_SAMSUNG_INTERNET = 7;
   }
 }
 
