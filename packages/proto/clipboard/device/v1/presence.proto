@@ -1,7 +1,7 @@
 // Presence: which devices are online, for "On this network" and "My devices". See docs/devices.md.
 //
-// A device is online while it holds an open SubscribePresence stream. Every tab of a browser is the same device
-// (one device secret), but each tab holds its own stream.
+// A device is online while it holds an open clipboard.stream.v1 Subscribe stream. Every tab of a browser is the
+// same device (one device secret), but each tab holds its own stream. See also docs/clipboards.md.
 syntax = "proto3";
 
 package clipboard.device.v1;
@@ -9,7 +9,8 @@ package clipboard.device.v1;
 import "clipboard/device/v1/device.proto";
 import "google/protobuf/timestamp.proto";
 
-// One open presence stream. Redis, with a TTL of PRESENCE_TTL, refreshed while the stream is open.
+// One open Subscribe stream (one browser tab). Redis, with a TTL of PRESENCE_TTL, refreshed while the stream is
+// open.
 // A device is online while at least one of its records exists.
 message PresenceRecord {
   // Random, made by the API instance holding the stream.
@@ -24,6 +25,9 @@ message PresenceRecord {
   google.protobuf.Timestamp expires_at = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;
+  // The clipboards this stream owns. Read for the anonymous clipboard limit (LIMIT_ANONYMOUS_MAX_CLIPBOARDS per
+  // stream) and by LeaveClipboards, so a stream needs no other record.
+  repeated string clipboard_ids = 9;
 }
 
 // A device online from the same public IP. The same fields for everyone: never account data.
@@ -32,10 +36,11 @@ message NearbyDevice {
   DeviceInfo info = 2;
 }
 
-// What SubscribePresence sends. Always a full snapshot of both lists, at most one per second per stream.
+// The presence part of the live stream (clipboard.stream.v1.Event.presence). Always a full snapshot of both lists,
+// at most one per second per stream.
 message PresenceEvent {
   // Devices online on this public IP, except this device and the account's own devices. At most
-  // PRESENCE_MAX_PER_IP.
+  // PRESENCE_MAX_NEARBY.
   repeated NearbyDevice nearby = 1;
   // Every device of the account, online or not. Empty when the stream was opened anonymously.
   repeated Device my_devices = 2;

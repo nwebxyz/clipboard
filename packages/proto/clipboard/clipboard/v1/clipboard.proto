@@ -2,9 +2,6 @@
 //
 // The API keeps clipboards in Redis only, never in MongoDB, and never has a private or content key: it stores
 // the owner's clipboard public key so joining devices can get it.
-//
-// Types from other packages start with a dot (.clipboard.device.v1.DeviceInfo): inside clipboard.clipboard.v1, a
-// bare "clipboard." would mean this package.
 syntax = "proto3";
 
 package clipboard.clipboard.v1;

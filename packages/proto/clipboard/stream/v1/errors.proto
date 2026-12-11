@@ -1,0 +1,17 @@
+// Errors from the live stream that the client acts on. See docs/clipboards.md.
+syntax = "proto3";
+
+package clipboard.stream.v1;
+
+// Attached as a ConnectRPC error detail. The client switches on the reason, never on the message text.
+// A bare resource_exhausted without this detail always means "rate limited: back off and retry".
+message StreamError {
+  Reason reason = 1;
+
+  enum Reason {
+    REASON_UNKNOWN = 0;
+    // resource_exhausted: this public IP (IPv6: its /64) already has STREAM_MAX_PER_IP open streams. The client says
+    // the network is busy and retries later.
+    REASON_STREAM_LIMIT = 1;
+  }
+}

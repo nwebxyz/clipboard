@@ -10,9 +10,9 @@ message DeviceError {
 
   enum Reason {
     REASON_UNKNOWN = 0;
-    // resource_exhausted: too many devices online from this public IP (PRESENCE_MAX_PER_IP).
-    // The client hides "On this network".
-    REASON_PRESENCE_LIMIT = 1;
+    // Was REASON_PRESENCE_LIMIT: replaced by clipboard.stream.v1.StreamError.REASON_STREAM_LIMIT.
+    reserved 1;
+    reserved "REASON_PRESENCE_LIMIT";
     // resource_exhausted: the account has too many devices (LIMIT_<TIER>_MAX_DEVICES).
     // The client stays unregistered and says why.
     REASON_DEVICE_LIMIT = 2;
