@@ -60,10 +60,16 @@ mkdir -p .claude/pr-screenshots
    - **The web app:** start it on a port other than the default, so it doesn't clash with a dev server that's
      already running, and wait until it answers: `yarn workspace @clipboard/web dev --port 5174`.
    - **A mockup:** open the file directly, `file://<repo>/design/home.html`.
-2. Capture it with headless Playwright at 1280×800, plus 390×844 when the mobile layout changed.
-3. Capture the key states: the default view, and the view after each interaction the PR adds.
-4. Name each file after what it shows: `receive-waiting.png`, `trust-device-dialog.png`.
-5. **Look at every image** before you use it. Retake any that's blank, still loading, or shows something private.
+2. List the key states: the default view, and the view after each interaction the PR adds.
+3. Capture **every state twice** with headless Playwright, even when only one layout changed:
+   - desktop, 1280×800;
+   - mobile, 390×844.
+
+   Make sure the change is in the picture: scroll to it, or capture the full page.
+
+4. Name each file after what it shows and its view: `receive-waiting-desktop.png`, `receive-waiting-mobile.png`.
+5. **Look at every image** before you use it. Retake any that's blank, still loading, or shows something private. If
+   one view looks broken, fix the UI before you open the PR.
 6. Stop the dev server you started.
 
 ### 5. Create the PR
@@ -79,9 +85,11 @@ screenshot by its file name: `gh` uploads the file and rewrites the reference to
 
 ## Screenshots
 
-### <What the screenshot shows>
+### <What the screenshots show>
 
-![<alt text>](./receive-waiting.png)
+| Desktop                                               | Mobile                                              |
+| ----------------------------------------------------- | --------------------------------------------------- |
+| ![<alt text>, desktop](./receive-waiting-desktop.png) | ![<alt text>, mobile](./receive-waiting-mobile.png) |
 
 ## Test plan
 
@@ -102,8 +110,8 @@ git push -u origin HEAD
 gh pr create --title "<title>" \
   --head "$(git branch --show-current)" \
   --body-file .claude/pr-screenshots/body.md \
-  --attach .claude/pr-screenshots/receive-waiting.png \
-  --attach .claude/pr-screenshots/trust-device-dialog.png
+  --attach .claude/pr-screenshots/receive-waiting-desktop.png \
+  --attach .claude/pr-screenshots/receive-waiting-mobile.png
 ```
 
 Keep `--head`: in a shallow clone (`--depth=1`), `gh` can't see that the branch is pushed and stops without it.
@@ -122,8 +130,8 @@ failed (`gh` also exits with an error, though the PR exists). Upload it again wi
 
 ```bash
 gh pr edit <number> --body-file .claude/pr-screenshots/body.md \
-  --attach .claude/pr-screenshots/receive-waiting.png \
-  --attach .claude/pr-screenshots/trust-device-dialog.png
+  --attach .claude/pr-screenshots/receive-waiting-desktop.png \
+  --attach .claude/pr-screenshots/receive-waiting-mobile.png
 ```
 
 Use the same command to change screenshots later. `--body-file` replaces the whole body, so attach every image it
@@ -138,7 +146,7 @@ rm -rf .claude/pr-screenshots
 ## What goes in the body
 
 - **Summary**: short bullets with the main changes. No file lists: the diff shows those.
-- **Screenshots**: only for UI changes, each under a heading that says what it shows.
+- **Screenshots**: only for UI changes. One heading for each state, with its desktop and mobile views side by side.
 - **Test plan**: checkboxes for what someone should check by hand.
 - **Ticket link**: after the `---` at the end, if there is one.
 - This repository will be public: no secrets, internal hostnames or internal service names, in the text or the images.
