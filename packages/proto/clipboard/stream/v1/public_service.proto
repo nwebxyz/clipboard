@@ -25,8 +25,8 @@ message SubscribeRequest {
   // is the same tab. If it's a stream of the caller's device, the API deletes its record.
   optional string previous_stream_id = 2;
   // On a reconnect: the clipboards this tab still holds keys for, at most the caller's clipboard limit. Each one
-  // whose owner stream is previous_stream_id moves to the new stream at once; no other tab can take a clipboard
-  // over. A closed one comes back closed, with its reason; one the API no longer knows comes back with only its
+  // whose owner stream is previous_stream_id moves to the new stream at once, and so does each member entry
+  // previous_stream_id holds; no other tab can take a clipboard or an entry over. A closed one comes back closed, with its reason; one the API no longer knows comes back with only its
   // ID, STATE_CLOSED and CLOSE_REASON_UNKNOWN.
   repeated string clipboard_ids = 3;
 }
