@@ -15,9 +15,13 @@ own devices. It builds on [clipboards.md](clipboards.md) (the stream, the owner 
   the key.
 - **One membership per device.** A device is in a clipboard at most once, through one tab. Its other tabs see
   "Open in another tab". The API refuses a second join from the same device.
-- **The order of the key exchange is fixed:** the joining tab gets the owner's public key first, then sends a
-  fresh key of its own. The check code is computed on both devices from the **clipboard ID** and both keys; the API
-  never sends it.
+- **The order of the key exchange is fixed:** the joining tab gets the owner's public key first, then commits to a
+  fresh key of its own (`RequestJoin`), the owner tab answers with a random value (`AnswerJoin`), and only then does
+  the joining tab reveal the key (`RevealJoin`). The check code is computed on both devices from the **clipboard
+  ID**, both keys and that random value; the API never sends it. A dishonest server has to fix its fake keys before
+  it can see the codes ([why](transfer-protocol.md#what-a-dishonest-server-can-try)).
+- **The tabs count unfinished attempts.** Without a click, an owner tab leaves at most 3 answered requests undecided
+  per clipboard, and a joining tab makes one attempt per clipboard that ends without a decision.
 - **Each tab gets its own view.** The owner tab sees every member and every waiting join. A member sees only the
   owner and itself: not the other members, nor how many there are.
 - **The API doesn't know about trust.** Trusted own devices join without a click because the owner tab's own code
@@ -64,7 +68,7 @@ nothing about joining to MongoDB.
 ```mermaid
 stateDiagram-v2
   [*] --> invited: InviteDevice (owner)
-  invited --> pending: RequestJoin (the invited tab sends its key)
+  invited --> pending: RequestJoin (the invited tab commits to its key)
   [*] --> pending: RequestJoin (code, or own device)
   pending --> joined: AcceptJoin (the approving side)
   invited --> declined: DeclineJoin (invited device)
@@ -81,12 +85,16 @@ stateDiagram-v2
   removed --> [*]: after PRESENCE_TTL
 ```
 
-| `Via`     | Starts with                       | Who calls `AcceptJoin`                                                      | Check code shown    |
-| --------- | --------------------------------- | --------------------------------------------------------------------------- | ------------------- |
-| `INVITE`  | `InviteDevice` from the owner tab | The **invited** tab (_Accept_)                                              | Yes                 |
-| `CODE`    | `RequestJoin` after a lookup      | The **owner** tab (_Approve_)                                               | Yes                 |
-| `ACCOUNT` | `RequestJoin` with a signature    | The **owner** tab: by itself if it trusts the device, else _Trust & accept_ | Only if not trusted |
+| `Via`     | Starts with                       | Who calls `AcceptJoin`                                                            | Check code shown    |
+| --------- | --------------------------------- | --------------------------------------------------------------------------------- | ------------------- |
+| `INVITE`  | `InviteDevice` from the owner tab | The **invited** tab (_Accept_); the owner tab then sends keys only after _Let in_ | Yes                 |
+| `CODE`    | `RequestJoin` after a lookup      | The **owner** tab (_Approve_)                                                     | Yes                 |
+| `ACCOUNT` | `RequestJoin` with a signature    | The **owner** tab: by itself if it trusts the device, else _Trust & accept_       | Only if not trusted |
 
+- **A pending entry goes through three steps** before anyone can approve it, shown by the fields that are set:
+  `key_commitment` (the joining tab committed, `RequestJoin`), `owner_nonce` (the owner tab answered, `AnswerJoin`)
+  and `public_key` (the joining tab revealed, `RevealJoin`). The check code exists only after the reveal, and
+  `AcceptJoin` before it is refused. Both tabs take these steps by themselves.
 - **The API works out `Via`**, the client never states it: an open invite for the caller's device makes it
   `INVITE`; a clipboard on the caller's own account makes it `ACCOUNT`; anything else is `CODE`.
 - **Ended entries stay for `PRESENCE_TTL`**, so every tab that should see it gets at least one snapshot with
@@ -140,20 +148,26 @@ sequenceDiagram
   A-->>O: Clipboard (Kiwi: invited)
   A-->>M: Event: clipboard (viewer MEMBER, its entry invited) to every tab of the device
   Note over M: The first tab the user sees it in:<br/>creates a fresh clipboard key pair
-  M->>A: RequestJoin(stream_id, clipboard_id, public key)
+  M->>A: RequestJoin(stream_id, clipboard_id, key_commitment)
   Note over A: The invite turns pending, held by this tab
   A-->>M: Other tabs of the device: viewer OTHER_TAB
+  A-->>O: Clipboard (Kiwi: pending, commitment)
+  O->>A: AnswerJoin(stream_id, clipboard_id, member_id, owner_nonce)
+  A-->>M: Clipboard (owner_nonce)
+  M->>A: RevealJoin(stream_id, clipboard_id, member_id, public key)
   A-->>O: Clipboard (Kiwi: pending, public key)
+  Note over O: Checks the key against the commitment it answered
   Note over O,M: Both show the check code (K7Q2)
   M->>A: AcceptJoin(stream_id, clipboard_id, member_id)
   A-->>O: Clipboard (Kiwi: joined)
   A-->>M: Clipboard (joined)
-  Note over O: Wraps every item's content key to Kiwi (items PR)
+  Note over O: "Kiwi accepted · check code K7Q2" · Let in
+  Note over O: Wraps every item's content key to Kiwi (items)
 ```
 
 - **The invite goes to the device, the membership to one tab.** Every open tab of the invited device gets it; the
-  first one to send its key holds it, and the others switch to "Open in another tab". A tab sends its key when the
-  invite is first on screen in it, not while hidden in the background.
+  first one to send its commitment holds it, and the others switch to "Open in another tab". A tab sends its commitment when
+  the invite is first on screen in it, not while hidden in the background.
 - **A tab that opens later still gets the invite:** every stream of the invited device gets the clipboards with an
   invited entry for it, including streams opened or reconnected after `InviteDevice`. An invite ends (cancelled)
   when the invited device has had no open stream for `PRESENCE_TTL`, so it doesn't hold a waiting slot forever.
@@ -161,6 +175,10 @@ sequenceDiagram
   invited again and again.
 - `InviteDevice` checks the target is online from the owner tab's public IP (the same `/64` for IPv6), using the
   presence records. It never accepts a device the owner couldn't see under "On this network".
+- **The owner lets an accepted device in.** Only the invited device calls `AcceptJoin`, so the API alone decides that
+  it accepted. The owner tab wraps no key to it until its user presses _Let in_ on "Kiwi accepted · check code K7Q2".
+  That's the owner's side of the check; without it, a dishonest server could report a fake acceptance. _Let in_ is
+  not an API call.
 - An invite doesn't show the number or kinds of items: the mockup doesn't use it (see [items.md](items.md)).
 
 ## Joining with the code, link or QR
@@ -174,10 +192,14 @@ sequenceDiagram
   A-->>M: Clipboard (owner, owner public key, viewer NONE), or REASON_CLOSED / not_found
   Note over M: Shows who it would ask: "Mango · macOS · Chrome"
   Note over M: Creates a fresh clipboard key pair
-  M->>A: RequestJoin(stream_id, clipboard_id, public key, code)
+  M->>A: RequestJoin(stream_id, clipboard_id, key_commitment, code)
   Note over A: Still the current code? Owner active? One entry per device? Under CLIPBOARD_MAX_PENDING?<br/>Under the joining tab's clipboard limit?
   A-->>M: Clipboard (viewer MEMBER, pending)
-  A-->>O: Clipboard (Lychee: pending, public key, IP)
+  A-->>O: Clipboard (Lychee: pending, commitment, IP)
+  O->>A: AnswerJoin(stream_id, clipboard_id, member_id, owner_nonce)
+  A-->>M: Clipboard (owner_nonce)
+  M->>A: RevealJoin(stream_id, clipboard_id, member_id, public key)
+  A-->>O: Clipboard (Lychee: pending, public key)
   Note over O,M: Both show the check code (9HXW)
   O->>A: AcceptJoin(stream_id, clipboard_id, member_id)
   A-->>M: Clipboard (joined)
@@ -203,16 +225,21 @@ sequenceDiagram
   A-->>D: Event: clipboard (viewer NONE, owner key + owner_key_signature)
   Note over D: Owner device on my trusted list? Check its signature
   Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
-  D->>A: RequestJoin(stream_id, clipboard_id, public key, key_signature)
+  D->>A: RequestJoin(stream_id, clipboard_id, key_commitment)
   Note over A: Same account → Via ACCOUNT
-  A-->>O: Clipboard (Work MacBook: pending, signature)
+  A-->>O: Clipboard (Work MacBook: pending, commitment)
+  O->>A: AnswerJoin(stream_id, clipboard_id, member_id, owner_nonce)
+  A-->>D: Clipboard (owner_nonce)
+  D->>A: RevealJoin(stream_id, clipboard_id, member_id, public key, key_signature)
+  A-->>O: Clipboard (Work MacBook: pending, public key, signature)
   alt the owner device trusts it and the signature checks out
     O->>A: AcceptJoin (no click)
   else not trusted yet
-    Note over O,D: Both show the check code
+    Note over O,D: Both show the check code, made with both long-term signing keys too
     Note over O: "New device: Work MacBook" · Trust & accept / Reject
+    Note over D: "Waiting for Mango to trust this device" · Trust Mango
     O->>A: AcceptJoin (after "Trust this device?")
-    Note over O,D: Each adds the other's long-term key to its trusted list
+    Note over O,D: Each adds the other's long-term key to its trusted list<br/>when its own user presses Trust
   end
   A-->>D: Clipboard (joined)
 ```
@@ -221,8 +248,10 @@ sequenceDiagram
   others are refused with `REASON_JOINED_ON_ANOTHER_TAB` and show "Open in another tab".
 - **Owner inactive:** `RequestJoin` is refused with `REASON_OWNER_INACTIVE`. The tab shows "Open clipboard.now on
   <owner device> so this device can join" and tries again when the owner is active.
-- **A device that doesn't trust the owner device** still requests, with its signature; the owner tab's _Trust &
-  accept_ and the check code cover both directions.
+- **A device that doesn't trust the owner device** still requests, with its signature. The check code then also
+  covers both devices' long-term signing keys, taken from the account's device list, so a key the server swapped
+  there shows as two different codes. Each device trusts the other's key only when its own user presses: _Trust &
+  accept_ on the owner, _Trust <owner device>_ on the new device.
 - **A changed key** (the trusted list has another long-term key for that device ID) shows the warning from
   [transfer-protocol.md][trusted] on the device that notices, and that device doesn't join or accept by itself.
 
@@ -234,7 +263,7 @@ sequenceDiagram
   It can't cover the clipboard ID, which the API makes only after `CreateClipboard`. It doesn't need to: the
   clipboard key pair is fresh for each clipboard, and a replayed old key is useless to the API, which never has
   its private key.
-- **A member's**, sent with `RequestJoin` for an own-device join:
+- **A member's**, sent with `RevealJoin` for an own-device join:
   `Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ member clipboard public key)`.
 - The algorithm is the device's `signing_algorithm` from its `Device`; the public key to check against comes
   from the trusted list, never from the API. The exact byte layout and test vectors go in
@@ -243,9 +272,35 @@ sequenceDiagram
   uses the ID the same way:
 
 ```
-check code = first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key),
+check code = first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key ‖
+             owner nonce [‖ owner device signing key ‖ member device signing key]),
              shown as 4 characters in the clipboard code's alphabet
+commitment = SHA-256("clipboard.now commit v1" ‖ clipboard ID ‖ member public key)
 ```
+
+The signing keys in brackets are added only for an own-device join whose devices don't trust each other yet.
+
+## What each tab checks itself
+
+The API can't be trusted with any of this, so the tabs do it, whatever the snapshots say:
+
+- **The owner tab answers each entry once**, with 32 fresh random bytes, and keeps the commitment it answered and
+  the value it sent. It computes the check code from those, never from what a later snapshot shows.
+- **It checks the revealed key** against the commitment it kept. A mismatch is never approved: the row shows a warning
+  and the owner tab rejects it.
+- **It wraps keys only to a key it approved:** the revealed key of an entry its user approved (code), let in
+  (invite) or trusted (_Trust & accept_), or whose signature it checked against its trusted list (a trusted own
+  device). A member the API shows as joined with any other key, or that it never approved, gets nothing.
+- **It answers by itself only while fewer than 3 answered entries in the clipboard are undecided:** still waiting, or
+  ended without anyone approving or rejecting them. Past that, each new request shows _Show check code_ and is
+  answered on that click.
+- **A joining tab uses the owner key it received** and the random value it received, and never changes them during an
+  attempt. Once an attempt for a clipboard has ended without a decision, it starts another only when its user asks
+  (_Join_, _Accept_ or _Ask again_).
+
+Why these limits: a dishonest server could otherwise start attempts, see whether the codes would match, and drop
+them, until one does. With them it gets about 3 tries in a million per clipboard and joining device before a person
+has to click ([the walk-through](transfer-protocol.md#what-a-dishonest-server-can-try)).
 
 ## Leaving and removing
 
@@ -278,8 +333,9 @@ per stream or per public IP, and expires.
 | Action                             | What it stores                  | Bounded by                                                                                  |
 | ---------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------- |
 | `LookupClipboard`                  | Nothing                         | `RATE_LIMIT_LOOKUPS_PER_IP`; needs an open stream                                           |
-| `RequestJoin`                      | One `MemberRecord` (~500 bytes) | `RATE_LIMIT_JOINS_PER_IP`; `CLIPBOARD_MAX_PENDING` per clipboard; the tab's clipboard limit |
+| `RequestJoin`                      | One `MemberRecord` (~600 bytes) | `RATE_LIMIT_JOINS_PER_IP`; `CLIPBOARD_MAX_PENDING` per clipboard; the tab's clipboard limit |
 | Requesting and giving up in a loop | Ended entries                   | They count toward `CLIPBOARD_MAX_PENDING` until deleted after `PRESENCE_TTL`                |
+| `AnswerJoin`, `RevealJoin`         | Fields on an existing entry     | The entry's own bounds; each is set once                                                    |
 | `InviteDevice`                     | One `MemberRecord`              | Owner tab only, a device on the same network; `CLIPBOARD_MAX_PENDING`                       |
 | Anything in MongoDB                | **Nothing.** Never              |                                                                                             |
 
@@ -310,18 +366,20 @@ per stream or per public IP, and expires.
 
 ## Errors the client acts on
 
-| Case                                         | Code                  | Reason                                          | The client                                                       |
-| -------------------------------------------- | --------------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
-| Too many lookups or requests                 | `resource_exhausted`  | none                                            | Backs off and retries                                            |
-| The code is unknown                          | `not_found`           | none                                            | "No clipboard with this code"                                    |
-| The code or clipboard has closed             | `failed_precondition` | `ClipboardError` `REASON_CLOSED`                | "This clipboard has closed. Ask for a new code."                 |
-| The clipboard is full                        | `resource_exhausted`  | `ClipboardError` `REASON_FULL`                  | "This clipboard is full"                                         |
-| The owner is inactive (or gone)              | `failed_precondition` | `ClipboardError` `REASON_OWNER_INACTIVE`        | "Open clipboard.now on <owner device> so this device can join"   |
-| Another tab of this device is in it          | `already_exists`      | `ClipboardError` `REASON_JOINED_ON_ANOTHER_TAB` | "Open in another tab"                                            |
-| Too many waiting joins on this clipboard     | `resource_exhausted`  | `ClipboardError` `REASON_TOO_MANY_REQUESTS`     | "Too many requests to join. Try again later."                    |
-| The invited device isn't on this network now | `failed_precondition` | `ClipboardError` `REASON_NOT_ON_NETWORK`        | Removes it from "On this network"                                |
-| At the joining tab's clipboard limit         | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT`       | "You're already in a clipboard" (anonymous) or the limit message |
-| Not the side that may do this                | `permission_denied`   | none                                            | Hides the action                                                 |
+| Case                                          | Code                  | Reason                                          | The client                                                       |
+| --------------------------------------------- | --------------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
+| Too many lookups or requests                  | `resource_exhausted`  | none                                            | Backs off and retries                                            |
+| The code is unknown                           | `not_found`           | none                                            | "No clipboard with this code"                                    |
+| The code or clipboard has closed              | `failed_precondition` | `ClipboardError` `REASON_CLOSED`                | "This clipboard has closed. Ask for a new code."                 |
+| The clipboard is full                         | `resource_exhausted`  | `ClipboardError` `REASON_FULL`                  | "This clipboard is full"                                         |
+| The owner is inactive (or gone)               | `failed_precondition` | `ClipboardError` `REASON_OWNER_INACTIVE`        | "Open clipboard.now on <owner device> so this device can join"   |
+| Another tab of this device is in it           | `already_exists`      | `ClipboardError` `REASON_JOINED_ON_ANOTHER_TAB` | "Open in another tab"                                            |
+| Too many waiting joins on this clipboard      | `resource_exhausted`  | `ClipboardError` `REASON_TOO_MANY_REQUESTS`     | "Too many requests to join. Try again later."                    |
+| The invited device isn't on this network now  | `failed_precondition` | `ClipboardError` `REASON_NOT_ON_NETWORK`        | Removes it from "On this network"                                |
+| At the joining tab's clipboard limit          | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT`       | "You're already in a clipboard" (anonymous) or the limit message |
+| A step out of order (answer, reveal, accept)  | `failed_precondition` | none                                            | Refreshes the clipboard                                          |
+| The revealed key doesn't match the commitment | `invalid_argument`    | none                                            | Starts again only when the user asks                             |
+| Not the side that may do this                 | `permission_denied`   | none                                            | Hides the action                                                 |
 
 ## Contracts
 
@@ -339,6 +397,8 @@ packages/proto/clipboard/clipboard/v1/
 | ------------------------ | ----------------- | -------------------------------------- | -------------------------------------------------- |
 | `PublicClipboardService` | `LookupClipboard` | `LookupClipboardRequest` → `Clipboard` | Any tab with an open stream                        |
 | `PublicClipboardService` | `RequestJoin`     | `RequestJoinRequest` → `Clipboard`     | Any tab; refused for the owner device              |
+| `PublicClipboardService` | `AnswerJoin`      | `AnswerJoinRequest` → `Clipboard`      | The owner tab, once per entry                      |
+| `PublicClipboardService` | `RevealJoin`      | `RevealJoinRequest` → `Clipboard`      | The tab holding the entry, after the answer        |
 | `PublicClipboardService` | `InviteDevice`    | `InviteDeviceRequest` → `Clipboard`    | The owner tab                                      |
 | `PublicClipboardService` | `AcceptJoin`      | `AcceptJoinRequest` → `Clipboard`      | The approving side (table above)                   |
 | `PublicClipboardService` | `DeclineJoin`     | `DeclineJoinRequest` → `Clipboard`     | Either side, while the entry is invited or pending |
@@ -346,13 +406,15 @@ packages/proto/clipboard/clipboard/v1/
 
 - Every request carries the caller's `stream_id` (one of its own tabs, as in [clipboards.md](clipboards.md)) and,
   except `LookupClipboard`, the `clipboard_id`. `LookupClipboardRequest` has the `code`; `RequestJoinRequest` has
-  `public_key`, `key_algorithm`, `optional bytes key_signature` and `optional string code` (the current code, for a
-  code join); `InviteDeviceRequest` has the target
-  `device_id`; the rest have a `member_id`.
+  `key_commitment`, `key_algorithm` and `optional string code` (the current code, for a code join);
+  `AnswerJoinRequest` has a `member_id` and the `owner_nonce`; `RevealJoinRequest` has a `member_id`, the
+  `public_key` and `optional bytes key_signature`; `InviteDeviceRequest` has the target `device_id`; the rest have a
+  `member_id`.
 - `Member`: `id`, `device_id`, `DeviceInfo info`, `public_key`, `key_algorithm`, `optional bytes key_signature`,
   `Via via` (invite, code, account), `Status status` (invited, pending, joined, declined, rejected, cancelled, left,
   removed), `MemberState state` (active, inactive, gone), `optional string public_ip` (owner's view only),
-  `created_at`, `joined_at` (unset until joined), `ended_at` (unset until it ends).
+  `created_at`, `joined_at` (unset until joined), `ended_at` (unset until it ends), `key_commitment` and
+  `owner_nonce`.
 - `MemberRecord` (Redis, never returned): the `Member` fields with `public_ip` always set, plus `clipboard_id`,
   `stream_id` (the tab holding it, empty while only invited), `optional string user_id` and `updated_at`.
 - `Clipboard` gains `repeated Member members`, `optional bytes owner_key_signature` and

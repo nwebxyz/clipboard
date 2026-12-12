@@ -18,12 +18,18 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
   - Never sequential.
 - **Clipboard link** — `https://<host>/#<code>` (`clipboard.now/#7Q4-KX9`), also encoded as a QR code. Opening
   it is the same as typing the code. Build and parse helpers live here.
-- **Join order** — the joining device takes the owner's public key **before** it creates and sends its own fresh
-  key pair. That order is what keeps the 4-character confirmation code safe (see
-  [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code)); the code itself comes from
-  `@clipboard/crypto`.
+- **Join order** — the joining device takes the owner's public key **before** it creates its own fresh key pair,
+  sends a commitment to the key, takes the owner's random value, and only then reveals the key. The owner tab answers
+  each entry once and checks the reveal against the commitment. That order is what keeps the 4-character
+  confirmation code safe (see
+  [what a dishonest server can try](../../docs/transfer-protocol.md#what-a-dishonest-server-can-try)); the code
+  itself comes from `@clipboard/crypto`.
+- **Unfinished attempts** — without a click, an owner tab leaves at most 3 answered entries undecided per clipboard,
+  and a joining tab makes one attempt per clipboard that ends without a decision (see
+  [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself)).
 - **Trusted devices** — when a join between the account's devices is automatic (both trust each other), when it
-  becomes a _Trust & accept_ request (either one doesn't), and when to warn (a known device's key changed).
+  becomes a _Trust & accept_ request (either one doesn't, and the check code then covers both long-term keys), and
+  when to warn (a known device's key changed). Each device trusts the other only on its own user's click.
 - **State machines** — the states and allowed transitions of a clipboard, of each member and of each item (see
   [transfer protocol](../../docs/transfer-protocol.md#states)):
   - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed with no members, from another device on the

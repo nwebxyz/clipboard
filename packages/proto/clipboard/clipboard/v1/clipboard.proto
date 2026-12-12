@@ -129,13 +129,17 @@ message Member {
   string id = 1;
   string device_id = 2;
   .clipboard.device.v1.DeviceInfo info = 3;
-  // The joining tab's fresh clipboard public key, made after it received owner_public_key. Empty while invited.
-  // Both devices compute the check code from it, and the API never sends that code:
-  //   first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key),
-  //   shown as 4 characters in the clipboard code alphabet.
+  // The joining tab's fresh clipboard public key, made after it received owner_public_key. Empty until the joining
+  // tab reveals it (RevealJoin), which it does only after owner_nonce is set; it must match key_commitment. Both
+  // devices compute the check code once it's here, and the API never sends that code:
+  //   first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key ‖
+  //   owner_nonce [‖ owner device signing key ‖ member device signing key]),
+  //   shown as 4 characters in the clipboard code alphabet. The two signing keys are added for a via ACCOUNT join
+  //   whose devices don't trust each other yet. Each device uses the values it made or checked itself, never the
+  //   ones a later snapshot shows. See docs/transfer-protocol.md#what-a-dishonest-server-can-try.
   bytes public_key = 4;
   Clipboard.KeyAlgorithm key_algorithm = 5;
-  // Own-device joins:
+  // Own-device joins, sent with public_key (RevealJoin):
   //   Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ public_key)
   // with the device's signing_algorithm. The clipboard ID, not the code, so New code doesn't break it.
   optional bytes key_signature = 6;
@@ -152,6 +156,13 @@ message Member {
   google.protobuf.Timestamp joined_at = 12;
   // Unset until it ended (declined, rejected, cancelled, left, removed).
   google.protobuf.Timestamp ended_at = 13;
+  // The joining tab's commitment to its fresh public key, sent before the key itself (RequestJoin):
+  //   SHA-256("clipboard.now commit v1" ‖ clipboard ID ‖ public key)
+  // Empty while invited. The owner tab answers it with owner_nonce, and only then is the key revealed.
+  bytes key_commitment = 14;
+  // 32 random bytes from the owner tab, its answer to key_commitment (AnswerJoin). Set once, never changed. Empty
+  // until the owner tab answers.
+  bytes owner_nonce = 15;
 
   // How the entry started. The API works it out, the client never says: an open invite for the device is INVITE, a
   // clipboard on the caller's own account is ACCOUNT, anything else CODE.
@@ -161,7 +172,7 @@ message Member {
     VIA_INVITE = 1;
     // RequestJoin after LookupClipboard. The owner tab approves.
     VIA_CODE = 2;
-    // RequestJoin from one of the owner account's devices (on_account, same user), with key_signature. The owner tab
+    // RequestJoin from one of the owner account's devices (on_account, same user), with key_signature at RevealJoin. The owner tab
     // accepts it by itself if it trusts the device and the signature checks out, else (or with no signature) only
     // after Trust & accept. The API doesn't know which. A device whose request was REJECTED never asks again by
     // itself for that clipboard: only when the user asks.
@@ -180,7 +191,9 @@ message Member {
     STATUS_UNKNOWN = 0;
     // Invited by the owner tab; no key yet. Shown on every open tab of the invited device.
     STATUS_INVITED = 1;
-    // Its key has arrived; waiting for the approving side. Both screens show the check code.
+    // Asking to join, in three steps shown by the fields set: key_commitment (the joining tab committed), owner_nonce
+    // (the owner tab answered), public_key (the joining tab revealed). Both screens show the check code once the key
+    // is revealed; only then can the approving side approve.
     STATUS_PENDING = 2;
     // A member. The owner wraps item keys to it.
     STATUS_JOINED = 3;
@@ -222,6 +235,8 @@ message MemberRecord {
   // The member's user when it was logged in.
   optional string user_id = 15;
   google.protobuf.Timestamp updated_at = 16;
+  bytes key_commitment = 17;
+  bytes owner_nonce = 18;
 }
 
 // A clipboard as the API stores it. Redis, with a TTL a little past its close time (a safety net: the close sweep

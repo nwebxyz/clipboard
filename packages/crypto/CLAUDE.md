@@ -27,9 +27,10 @@ it.
 - **Clipboard key pairs** — every member of a clipboard (see [transfer protocol](../../docs/transfer-protocol.md))
   creates its own key pair in memory when it joins, deleted when the clipboard closes or the tab reloads. Content
   keys are wrapped to the public keys of the devices meant to read them.
-- **Key authenticity** — the 4-character confirmation code (a hash of the clipboard code and both public keys;
-  see [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code)), and signing and checking a
-  clipboard public key with a device's long-term key for "My devices".
+- **Key authenticity** — the commitment to a joining device's key, the 4-character confirmation code (a hash of the
+  clipboard ID, both public keys and the owner's random value, plus both long-term signing keys for a new own
+  device; see [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code)), and signing and
+  checking a clipboard public key with a device's long-term key for "My devices".
 - **Device keys** — each device creates a long-term key pair at registration, used only to sign its clipboard
   keys. Its public key is stored with the device.
 - **Trusted devices** — the per-device list of the account's other devices' long-term public keys this device has
