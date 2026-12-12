@@ -30,7 +30,9 @@ export async function hkdfAesKey(
   secret: Uint8Array,
   info: Uint8Array,
 ): Promise<CryptoKey> {
-  // Copies, so the inputs can be any view and can't change during the awaits.
+  // Copies, taken before the first await so the inputs can be any view and
+  // can't change while this waits.
+  const infoCopy = new Uint8Array(info);
   const material = await crypto.subtle.importKey(
     'raw',
     new Uint8Array(secret),
@@ -43,7 +45,7 @@ export async function hkdfAesKey(
       name: 'HKDF',
       hash: 'SHA-256',
       salt: new Uint8Array(0),
-      info: new Uint8Array(info),
+      info: infoCopy,
     },
     material,
     { name: 'AES-GCM', length: 256 },

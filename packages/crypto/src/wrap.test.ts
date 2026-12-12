@@ -291,6 +291,57 @@ test('wrapContentKey refuses a nonce that is not 12 bytes and public keys that a
   ).rejects.toThrow(RangeError);
 });
 
+test('wrapContentKey refuses a context that names another reader, and unwrapContentKey another uploader', async () => {
+  const { up, rd, ctx } = await setup();
+  const outsider = await generateClipboardKeyPair();
+  const ck = generateContentKey();
+
+  // The key goes to `rd`, but the context says the reader is someone else.
+  for (const wrap of [
+    () =>
+      wrapContentKey(ck, up.privateKey, rd.publicKey, {
+        ...ctx,
+        readerPublicKey: outsider.publicKey,
+      }),
+    () =>
+      wrapContentKeyWithNonce(
+        ck,
+        up.privateKey,
+        rd.publicKey,
+        { ...ctx, readerPublicKey: outsider.publicKey },
+        new Uint8Array(12),
+      ),
+    // The uploader's own key named as the reader is no better.
+    () =>
+      wrapContentKey(ck, up.privateKey, rd.publicKey, {
+        ...ctx,
+        readerPublicKey: up.publicKey,
+      }),
+  ]) {
+    const failure = await failureOf(wrap());
+    expect(failure).toBeInstanceOf(RangeError);
+    expect((failure as RangeError).message).toBe('Invalid wrap context');
+  }
+
+  // The same, the other way round: the key opens under `up`, but the context
+  // names `outsider` as the uploader.
+  const wrapped = await wrapContentKey(ck, up.privateKey, rd.publicKey, ctx);
+  for (const uploaderPublicKey of [outsider.publicKey, rd.publicKey]) {
+    const failure = await failureOf(
+      unwrapContentKey(wrapped, rd.privateKey, up.publicKey, {
+        ...ctx,
+        uploaderPublicKey,
+      }),
+    );
+    expect(failure).toBeInstanceOf(DecryptError);
+    expect((failure as DecryptError).message).toBe("Couldn't decrypt");
+  }
+  // And the matching context still opens it.
+  expect(
+    await unwrapContentKey(wrapped, rd.privateKey, up.publicKey, ctx),
+  ).toEqual(ck);
+});
+
 // The two X25519 public keys with no real shared secret: u = 0 and u = 1 are
 // points of small order, so the Diffie-Hellman result is all zeros whatever the
 // private key, and a key wrapped under it could be opened by anyone.

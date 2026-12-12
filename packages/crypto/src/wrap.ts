@@ -33,9 +33,9 @@ export interface WrapContext {
  *
  * A public key of small order (u = 0 or u = 1, for instance) gives an all-zero
  * shared secret whatever the private key, and a key wrapped under it could be
- * opened by anyone. WebCrypto refuses that, but this doesn't rely on it: an
- * all-zero secret throws a `RangeError` with a fixed message, which `unwrap`
- * turns into a `DecryptError` like every other failure.
+ * opened by anyone. WebCrypto may refuse that with its own error, but this
+ * doesn't rely on it: an all-zero secret throws `RangeError('Invalid public
+ * key')`, which `unwrap` turns into a `DecryptError` like every other failure.
  */
 async function deriveWrapKey(
   ownPrivateKey: CryptoKey,
@@ -75,8 +75,16 @@ async function deriveWrapKey(
  * and is bound to `ctx` (see `deriveWrapKey`). The uploader wraps with its own
  * private key and the reader's public key.
  *
+ * `otherPublicKey` must be `ctx.readerPublicKey`: a key wrapped with one public
+ * key under a context that names another could never be opened, so it is
+ * refused up front.
+ *
  * Throws a `RangeError` for a content key that isn't 32 bytes, a public key
- * that isn't 32 bytes, or a public key that gives an all-zero shared secret.
+ * that isn't 32 bytes, a context whose reader isn't `otherPublicKey` (`Invalid
+ * wrap context`), or a public key that gives an all-zero shared secret. A
+ * low-order public key (u = 0 or u = 1) fails with an error that isn't a
+ * `DecryptError`: the platform's own when WebCrypto refuses the key, otherwise
+ * `RangeError('Invalid public key')`.
  */
 export async function wrapContentKey(
   contentKey: Uint8Array,
@@ -109,6 +117,9 @@ export async function wrapContentKeyWithNonce(
   if (nonce.length !== NONCE_BYTES) {
     throw new RangeError('Invalid nonce length');
   }
+  if (!bytesEqual(otherPublicKey, ctx.readerPublicKey)) {
+    throw new RangeError('Invalid wrap context');
+  }
   // Copies, so the inputs can't change during the awaits.
   const key = new Uint8Array(contentKey);
   const iv = new Uint8Array(nonce);
@@ -124,8 +135,9 @@ export async function wrapContentKeyWithNonce(
 /**
  * Opens a wrapped content key: the reader unwraps with its own private key and
  * the uploader's public key, under the same `ctx` the uploader used. Every
- * failure (wrong length or version, another reader, clipboard or direction,
- * tampering, a bad public key) throws the same `DecryptError`.
+ * failure (wrong length or version, another reader, clipboard or direction, an
+ * `otherPublicKey` that isn't `ctx.uploaderPublicKey`, tampering, a bad public
+ * key) throws the same `DecryptError`.
  */
 export async function unwrapContentKey(
   wrapped: Uint8Array,
@@ -137,6 +149,9 @@ export async function unwrapContentKey(
     // A copy, so the input can be any view and can't change during the awaits.
     const bytes = new Uint8Array(wrapped);
     if (bytes.length !== WRAPPED_BYTES || bytes[0] !== VERSION) {
+      throw new DecryptError();
+    }
+    if (!bytesEqual(otherPublicKey, ctx.uploaderPublicKey)) {
       throw new DecryptError();
     }
     const wrapKey = await deriveWrapKey(ownPrivateKey, otherPublicKey, ctx);

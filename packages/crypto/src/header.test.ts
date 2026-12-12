@@ -182,3 +182,74 @@ test('an unusable nonce or kind is refused', async () => {
     RangeError,
   );
 });
+
+test.each([
+  ['UNKNOWN (0)', Item_Kind.UNKNOWN],
+  ['a number that is not a kind', 5 as Item_Kind],
+  ['a negative number', -1 as Item_Kind],
+  ['a fraction', 1.5 as Item_Kind],
+])('nothing is sealed under kind %s', async (_, kind) => {
+  const key = generateContentKey();
+  const nonce = new Uint8Array(12);
+  for (const attempt of [
+    encryptHeader(key, kind, header),
+    encryptHeaderWithNonce(key, kind, header, nonce),
+  ]) {
+    const failure = await attempt.then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(failure).toBeInstanceOf(RangeError);
+    expect((failure as RangeError).message).toBe('Invalid item kind');
+  }
+});
+
+test('every item kind can still be sealed and opened', async () => {
+  const key = generateContentKey();
+  for (const kind of [
+    Item_Kind.FILE,
+    Item_Kind.TEXT,
+    Item_Kind.IMAGE,
+    Item_Kind.SECRET,
+  ]) {
+    expect(
+      await decryptHeader(key, kind, await encryptHeader(key, kind, header)),
+    ).toEqual(header);
+  }
+});
+
+test('the header and nonce are copied before the first await', async () => {
+  const key = generateContentKey();
+  const original = create(ItemHeaderSchema, {
+    fileName: 'report.pdf',
+    mimeType: 'application/pdf',
+    contentSize: 1234n,
+    imagePreview: new Uint8Array([1, 2, 3]),
+  });
+  const changing = create(ItemHeaderSchema, {
+    fileName: 'report.pdf',
+    mimeType: 'application/pdf',
+    contentSize: 1234n,
+    imagePreview: new Uint8Array([1, 2, 3]),
+  });
+
+  const pending = encryptHeader(key, Item_Kind.FILE, changing);
+  // Right after the call, before anything is awaited.
+  changing.fileName = 'changed.txt';
+  changing.mimeType = 'text/plain';
+  changing.contentSize = 1n;
+  changing.imagePreview!.fill(9);
+  const sealed = await pending;
+  expect(await decryptHeader(key, Item_Kind.FILE, sealed)).toEqual(original);
+
+  const nonce = new Uint8Array(12).fill(5);
+  const pendingWithNonce = encryptHeaderWithNonce(
+    key,
+    Item_Kind.FILE,
+    original,
+    nonce,
+  );
+  nonce.fill(0);
+  const sealedWithNonce = await pendingWithNonce;
+  expect(sealedWithNonce.subarray(1, 13)).toEqual(new Uint8Array(12).fill(5));
+});

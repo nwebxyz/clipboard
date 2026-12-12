@@ -1,6 +1,6 @@
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import {
-  type Item_Kind,
+  Item_Kind,
   type ItemHeader,
   ItemHeaderSchema,
 } from '@clipboard/proto-gen';
@@ -23,11 +23,23 @@ function kindBytes(kind: Item_Kind): Uint8Array<ArrayBuffer> {
 }
 
 /**
+ * Throws a `RangeError` unless `kind` is one an item can have. `UNKNOWN` (0) is
+ * what an unset field reads as, so nothing is ever sealed under it, and neither
+ * is a number that isn't in the enum. Opening a header is not checked this way.
+ */
+function assertSealableKind(kind: Item_Kind): void {
+  if (kind === Item_Kind.UNKNOWN || typeof Item_Kind[kind] !== 'string') {
+    throw new RangeError('Invalid item kind');
+  }
+}
+
+/**
  * Seals an item's header under its content key:
  * 0x01 ‖ nonce(12) ‖ AES-256-GCM(headerKey, ItemHeader, additionalData = [kind]),
  * where headerKey = HKDF-SHA256(contentKey, salt = empty, info = "clipboard.now
  * header v1"). The kind is authenticated, so a header can't be moved onto an
- * item of another kind.
+ * item of another kind. Throws a `RangeError` for kind `UNKNOWN` or a value
+ * that isn't an item kind.
  */
 export async function encryptHeader(
   contentKey: Uint8Array,
@@ -55,13 +67,17 @@ export async function encryptHeaderWithNonce(
   if (nonce.length !== NONCE_BYTES) {
     throw new RangeError('Invalid nonce length');
   }
-  const key = await deriveAesKey(contentKey, utf8(LABELS.header));
-  // Copies, so a caller's nonce can't change during the awaits.
+  assertSealableKind(kind);
+  // Everything the caller can change is copied or encoded before the first
+  // await, so nothing they do after the call reaches the sealed bytes.
   const iv = new Uint8Array(nonce);
+  const additionalData = kindBytes(kind);
+  const plaintext = toBinary(ItemHeaderSchema, header);
+  const key = await deriveAesKey(contentKey, utf8(LABELS.header));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: kindBytes(kind) },
+    { name: 'AES-GCM', iv, additionalData },
     key,
-    new Uint8Array(toBinary(ItemHeaderSchema, header)),
+    plaintext,
   );
   return concatBytes(new Uint8Array([VERSION]), iv, new Uint8Array(ciphertext));
 }

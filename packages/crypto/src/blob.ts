@@ -186,8 +186,13 @@ function createOpener(contentKey: Uint8Array) {
  * bodyKey = HKDF-SHA256(contentKey, salt = empty, info = "clipboard.now body
  * v1"). The output doesn't depend on how the input is cut into pieces.
  *
- * The IVs are positions, not random, so a content key must seal exactly one
- * body. Every item gets a fresh content key, which is why that holds.
+ * WARNING: a content key encrypts exactly one header and exactly one body. The
+ * chunk IVs are positions (chunk number ‖ last), not random, so a second body
+ * under the same key repeats them, and AES-GCM then gives up the XOR of the two
+ * plaintexts and lets an attacker forge chunks. Never reuse a content key, not
+ * even for a retry: a retry resends the same ciphertext bytes (or makes the same
+ * bytes again from the same plaintext), and anything new gets a fresh key
+ * (`generateContentKey`).
  */
 export function createEncryptStream(
   contentKey: Uint8Array,
@@ -238,7 +243,15 @@ export function createDecryptStream(
   });
 }
 
-/** Seals a whole body in memory. Same bytes as `createEncryptStream` makes. */
+/**
+ * Seals a whole body in memory. Same bytes as `createEncryptStream` makes.
+ *
+ * WARNING: a content key encrypts exactly one header and exactly one body.
+ * The chunk IVs are positions, not random, so a second body under the same key
+ * repeats them and breaks AES-GCM (see `createEncryptStream`). Never reuse a
+ * content key: a retry resends the same ciphertext bytes, and anything new gets
+ * a fresh key.
+ */
 export async function encryptBytes(
   contentKey: Uint8Array,
   plain: Uint8Array,

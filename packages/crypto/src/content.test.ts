@@ -25,3 +25,21 @@ test('deriveAesKey gives a non-extractable AES-256-GCM key for a 32 byte content
   expect(key.extractable).toBe(false);
   expect(key.algorithm).toEqual({ name: 'AES-GCM', length: 256 });
 });
+
+test('the info is copied before the first await', async () => {
+  const contentKey = generateContentKey();
+  const info = utf8('some info');
+  const pending = deriveAesKey(contentKey, info);
+  // Right after the call, before anything is awaited.
+  info.fill(0);
+  const key = await pending;
+  const expected = await deriveAesKey(contentKey, utf8('some info'));
+
+  const iv = new Uint8Array(12);
+  const plain = new Uint8Array([1, 2, 3]);
+  const seal = async (k: CryptoKey) =>
+    new Uint8Array(
+      await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, plain),
+    );
+  expect(await seal(key)).toEqual(await seal(expected));
+});
