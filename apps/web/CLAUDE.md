@@ -49,7 +49,7 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   term the page is built around.
 - **Start area**: a drop zone (drop, ⌘V / Ctrl+V, _Choose files_, _Paste clipboard_, _Text_, _Secret_) that
   always **starts a new clipboard** (see [transfer protocol](../../docs/transfer-protocol.md)) and starts
-  encrypting and uploading; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
+  encrypting and uploading. Several files chosen or dropped at once become one item each; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
   start area is how you start or join one.
 - **Clipboards**: every clipboard this device is in, on a full-width grey band, each a folding card. Live ones
   open on their own; waiting ones and those started before login ("This device only") are folded.

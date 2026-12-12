@@ -23,31 +23,30 @@ message Item {
   // The encrypted size in bytes, declared at CreateItem and checked against the uploader's tier
   // (LIMIT_<TIER>_MAX_ITEM_SIZE). Exact: the stored blob has this many bytes once the item is ready.
   uint64 size = 5;
-  // How many files a file item holds. 1 for text, image and secret.
-  uint32 file_count = 6;
-  // File names, MIME types and a small preview, encrypted with the item's content key, so a reader reads them as
+  // The file name, MIME type and a small preview, encrypted with the item's content key, so a reader reads them as
   // soon as it has the key, before the upload finishes. At most ITEM_HEADER_MAX_SIZE bytes. A secret's header
   // holds no preview.
-  bytes encrypted_header = 7;
-  State state = 8;
+  bytes encrypted_header = 6;
+  State state = 7;
   // How many bytes the uploader last reported as stored, for the progress bar only. Equal to size once ready.
-  uint64 uploaded_size = 9;
+  uint64 uploaded_size = 8;
   // This tab's own copy of the content key, wrapped to its clipboard public key. Absent for the uploader, which
   // already has the content key, and for a tab that holds no key.
-  optional bytes wrapped_key = 10;
-  WrapAlgorithm wrap_algorithm = 11;
+  optional bytes wrapped_key = 9;
+  WrapAlgorithm wrap_algorithm = 10;
   // The owner tab's view of its own items only (empty for everyone else): each member that holds a key for it.
   // The owner tab compares it with the joined members to find who still needs a key (AddItemKeys), and logs
   // downloads from downloaded_at.
-  repeated Reader readers = 12;
-  google.protobuf.Timestamp created_at = 13;
+  repeated Reader readers = 11;
+  google.protobuf.Timestamp created_at = 12;
   // Unset until the item is ready.
-  google.protobuf.Timestamp ready_at = 14;
+  google.protobuf.Timestamp ready_at = 13;
   // Unset until the item is cancelled, failed or deleted.
-  google.protobuf.Timestamp ended_at = 15;
+  google.protobuf.Timestamp ended_at = 14;
 
   enum Kind {
     KIND_UNKNOWN = 0;
+    // One file. Choosing or dropping several files adds one item for each.
     KIND_FILE = 1;
     KIND_TEXT = 2;
     // Shown with an inline preview once decrypted.
@@ -103,35 +102,34 @@ message ItemRecord {
   optional string member_id = 3;
   Item.Kind kind = 4;
   uint64 size = 5;
-  uint32 file_count = 6;
-  bytes encrypted_header = 7;
-  Item.State state = 8;
-  uint64 uploaded_size = 9;
-  WrapAlgorithm wrap_algorithm = 10;
+  bytes encrypted_header = 6;
+  Item.State state = 7;
+  uint64 uploaded_size = 8;
+  WrapAlgorithm wrap_algorithm = 9;
   // Every reader's wrapped key: the joined members for an owner's item, the owner alone for a member's item.
-  repeated Reader readers = 11;
-  google.protobuf.Timestamp created_at = 12;
-  google.protobuf.Timestamp ready_at = 13;
-  google.protobuf.Timestamp ended_at = 14;
+  repeated Reader readers = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp ready_at = 12;
+  google.protobuf.Timestamp ended_at = 13;
   // The uploader's tab (device.v1.PresenceRecord.stream_id). When that stream closes while uploading, the item
   // fails.
-  string stream_id = 15;
+  string stream_id = 14;
   // The uploader's user when it was logged in, for RATE_LIMIT_UPLOAD_BYTES_PER_USER.
-  optional string user_id = 16;
+  optional string user_id = 15;
   // The uploader's public IP, for RATE_LIMIT_UPLOAD_BYTES_PER_IP when anonymous.
-  string public_ip = 17;
+  string public_ip = 16;
   // Where the blob lives: clipboards/<clipboard id>/<item id>, so closing a clipboard deletes one prefix.
-  string storage_key = 18;
+  string storage_key = 17;
   // The storage driver's multipart upload ID. Empty once the item is ready.
-  string upload_id = 19;
+  string upload_id = 18;
   // The larger of ITEM_PART_SIZE and size / 10000 rounded up (S3 allows at most 10,000 parts).
-  uint64 part_size = 20;
-  uint32 part_count = 21;
+  uint64 part_size = 19;
+  uint32 part_count = 20;
   // created_at + CLIPBOARD_MAX_LIFETIME + ITEM_STORAGE_GRACE. The same deadline is also kept outside this record,
   // in the blob expiry index (a Redis sorted set of storage keys that doesn't expire with the clipboard), so the
   // sweep finds the blob even after this record is gone. The gcs driver also sets it as the object's Custom-Time.
-  google.protobuf.Timestamp blob_expires_at = 22;
-  google.protobuf.Timestamp updated_at = 23;
+  google.protobuf.Timestamp blob_expires_at = 21;
+  google.protobuf.Timestamp updated_at = 22;
 
   // One reader's wrapped content key.
   message Reader {
