@@ -1,4 +1,5 @@
 import type { ClipboardKeyPair } from '@clipboard/crypto';
+import type { Member_Via } from '@clipboard/proto-gen';
 import type { Attempt } from '@clipboard/protocol';
 
 /*
@@ -12,9 +13,18 @@ export interface OwnerEntryRecord {
   readonly memberId: string;
   /** The commitment it answered, copied from the snapshot it answered. */
   readonly commitment: Uint8Array;
+  /**
+   * How the entry came in (code, invite, account), as the snapshot it
+   * answered showed it. Approve or Let in is chosen by this, never by what a
+   * later snapshot shows.
+   */
+  readonly via: Member_Via;
   /** The 32 random bytes it sent. The check code is made from these. */
   readonly nonce: Uint8Array;
-  /** The key its user approved, checked against `commitment`. */
+  /**
+   * The key its user approved or let in, checked against `commitment`. The
+   * only key content keys are ever wrapped to for this entry (items/keys.ts).
+   */
   approvedKey?: Uint8Array;
   /** Its user approved, rejected or let it in. An end the API reports isn't. */
   decidedByUser: boolean;

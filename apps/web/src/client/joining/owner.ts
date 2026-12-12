@@ -22,7 +22,7 @@ import { ownerRow } from './rows.js';
  * Approve takes only a waiting entry (PENDING, not an invite) whose revealed
  * key matches the commitment the tab kept, and never one its user or the tab
  * turned down, whatever the snapshot shows. The key counts as approved
- * (`approvedKey`, which Task 7 wraps keys to) only once AcceptJoin went
+ * (`approvedKey`, the only key items/keys.ts wraps to) only once AcceptJoin went
  * through. Let in is the same check for an invite the invited tab accepted
  * (docs/joining.md: the owner tab sends it no key before that click); it
  * makes no call, since the API alone can't be trusted with the acceptance.
@@ -39,6 +39,8 @@ export interface OwnerJoiningDeps {
   ready: StreamReady;
   records: Records;
   view: ClipboardsView;
+  /** Its user approved or let in `memberId`: its key is `approvedKey` now. */
+  onApproved?(id: string, memberId: string): void;
 }
 
 export interface OwnerJoining {
@@ -133,8 +135,12 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       if (!(await commitmentMatches(record.commitment, id, key))) {
         throw new ApproveError('key-mismatch');
       }
-      // Only a waiting request: an invite is the invited tab's to accept.
-      if (m.status !== Member_Status.PENDING || m.via === Member_Via.INVITE) {
+      // Only a waiting request: an invite is the invited tab's to accept. An
+      // invite by what the tab kept when it answered, whatever it shows now.
+      if (
+        m.status !== Member_Status.PENDING ||
+        record.via === Member_Via.INVITE
+      ) {
         throw new ApproveError('not-waiting');
       }
       // Turned down by its user or the tab: never approved, whatever it shows.
@@ -154,6 +160,7 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       record.decidedByUser = true;
       t.approving.delete(memberId);
       decided(id);
+      deps.onApproved?.(id, memberId);
     },
 
     async reject(id, memberId) {
@@ -203,6 +210,7 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       record.approvedKey = key;
       record.decidedByUser = true;
       decided(id);
+      deps.onApproved?.(id, memberId);
     },
 
     async invite(id, deviceId) {

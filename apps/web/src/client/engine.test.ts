@@ -201,9 +201,6 @@ describe('a clipboard and its owner', () => {
 
   test('actions of later tasks are not implemented yet', async () => {
     const { mango } = await twoDevices();
-    await expect(
-      mango.startClipboard([{ kind: 'text', text: 'hello' }]),
-    ).rejects.toThrow('not implemented');
     await expect(mango.trustOwner('x')).rejects.toThrow('not implemented');
   });
 });

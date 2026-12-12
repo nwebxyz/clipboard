@@ -5,16 +5,19 @@ import type {
   ClipboardRecord,
   DeviceInfo,
   Item,
+  ItemRecord,
   MemberRecord,
 } from '@clipboard/proto-gen';
 import type { LoginUser } from '../../client/login.js';
+import { createMockStorage, type MockStorage } from '../storage.js';
 import type { MockServerOptions } from './index.js';
 import type { StreamQueue } from './stream.js';
 
 /*
  * Everything the mock server knows, in plain in-memory maps. The records are
- * the contracts' Redis messages (ClipboardRecord, MemberRecord), as the real
- * API keeps them; what a caller sees is built from them in views.ts.
+ * the contracts' Redis messages (ClipboardRecord, MemberRecord, ItemRecord),
+ * as the real API keeps them; what a caller sees is built from them in
+ * views.ts and itemViews.ts. The blobs are in the mock storage.
  */
 
 /** One open Subscribe stream (one tab): the mock's PresenceRecord, with its event queue. */
@@ -66,6 +69,17 @@ export interface ServerState {
   readonly offlineSince: Map<string, number>;
   /** Login tokens → users. */
   readonly users: Map<string, LoginUser>;
+  /**
+   * Items that aren't over: UPLOADING or READY. A final one is sent once and
+   * goes, and every item goes with its clipboard.
+   */
+  readonly items: Map<string, ItemRecord>;
+  /**
+   * Items each uploader ever created in a clipboard, ended ones included
+   * (CLIPBOARD_MAX_UPLOADED_ITEMS), by `uploaderKey`.
+   */
+  readonly uploaded: Map<string, number>;
+  readonly storage: MockStorage;
   /** Calls per proto method name, refused ones included. */
   readonly calls: Map<string, number>;
   heartbeatsPaused: boolean;
@@ -77,6 +91,8 @@ export interface ServerState {
 }
 
 export function createState(opts: MockServerOptions): ServerState {
+  const calls = new Map<string, number>();
+  const count = (name: string) => calls.set(name, (calls.get(name) ?? 0) + 1);
   return {
     opts,
     streams: new Map(),
@@ -86,11 +102,23 @@ export function createState(opts: MockServerOptions): ServerState {
     ownerKeyPatches: new Map(),
     offlineSince: new Map(),
     users: new Map(),
-    calls: new Map(),
+    items: new Map(),
+    uploaded: new Map(),
+    storage: createMockStorage({
+      clock: opts.clock,
+      delayMs: opts.storageDelayMs,
+      count,
+    }),
+    calls,
     heartbeatsPaused: false,
     eventsHeld: false,
     listeners: { clipboard: new Set(), item: new Set() },
   };
+}
+
+/** Who uploaded, for the item limits: the owner, or one member entry. */
+export function uploaderKey(clipboardId: string, memberId?: string): string {
+  return `${clipboardId}/${memberId ?? 'owner'}`;
 }
 
 export function ownerKeyPatchId(clipboardId: string, deviceId: string): string {

@@ -88,9 +88,12 @@ export const isWaiting = (m: Member) =>
   m.status === Member_Status.PENDING &&
   m.keyCommitment.length === COMMITMENT_BYTES;
 
-/** An invite its tab accepted, which the owner tab hasn't let in yet. */
+/**
+ * An invite its tab accepted, which the owner tab hasn't let in yet. An
+ * invite by what the tab kept when it answered, whatever the snapshot shows.
+ */
 export const awaitsLetIn = (m: Member, record: OwnerEntryRecord) =>
-  m.via === Member_Via.INVITE &&
+  record.via === Member_Via.INVITE &&
   m.status === Member_Status.JOINED &&
   record.approvedKey === undefined;
 
@@ -138,6 +141,7 @@ export function createAnswers(deps: AnswersDeps): Answers {
     const record: OwnerEntryRecord = {
       memberId: m.id,
       commitment: new Uint8Array(m.keyCommitment),
+      via: m.via,
       nonce: generateOwnerNonce(),
       decidedByUser: false,
       checkedBySignature: false,

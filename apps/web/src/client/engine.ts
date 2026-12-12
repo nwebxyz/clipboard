@@ -4,6 +4,7 @@ import {
   ClipboardErrorSchema,
   type Event,
   PublicClipboardService,
+  PublicItemService,
   PublicStreamService,
 } from '@clipboard/proto-gen';
 import { createAccessGate } from './access.js';
@@ -11,6 +12,7 @@ import { type ClipboardActions, createClipboardActions } from './actions.js';
 import { type Clipboards, createClipboards } from './clipboards.js';
 import type { JoiningHooks } from './clipboardsView.js';
 import { type Identity, loadIdentity } from './identity.js';
+import { createItems, type Items } from './items/items.js';
 import { createJoiner, type Joiner } from './joining/joiner.js';
 import { createOwnerJoining, type OwnerJoining } from './joining/owner.js';
 import { createRecords } from './joining/records.js';
@@ -61,6 +63,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let actions: ClipboardActions | undefined;
   let owner: OwnerJoining | undefined;
   let joiner: Joiner | undefined;
+  let items: Items | undefined;
   // The page is visible until the UI says otherwise.
   let visible = true;
   // Calls that name the stream wait here while it reconnects.
@@ -82,6 +85,7 @@ export function createEngine(deps: EngineDeps): Engine {
     switch (event.case) {
       case 'connected':
         clipboards?.onConnected();
+        items?.onConnected();
         break;
       case 'limits':
         store.update((s) => ({
@@ -100,7 +104,10 @@ export function createEngine(deps: EngineDeps): Engine {
       case 'clipboard':
         clipboards?.apply(event.value);
         break;
-      // Heartbeats only keep the stream alive. Items come with Task 7.
+      case 'item':
+        items?.onItem(event.value);
+        break;
+      // Heartbeats only keep the stream alive.
       default:
         break;
     }
@@ -133,16 +140,18 @@ export function createEngine(deps: EngineDeps): Engine {
     const streamClient = createClient(PublicStreamService, transport);
 
     const client = createClient(PublicClipboardService, transport);
-    // Joining sees every snapshot; owner and joiner are made just below.
+    // Joining, then items, see every snapshot; they're made just below.
     const joining: JoiningHooks = {
       decorate: (s) => joiner?.decorate(owner?.decorate(s) ?? s) ?? s,
       onSnapshot(s) {
         owner?.onSnapshot(s);
         joiner?.onSnapshot(s);
+        items?.onSnapshot(s);
       },
       forget(id) {
         owner?.forget(id);
         joiner?.forget(id);
+        items?.forget(id);
       },
       reopens: (c) => joiner?.reopens(c) ?? false,
     };
@@ -154,8 +163,22 @@ export function createEngine(deps: EngineDeps): Engine {
       joining,
     });
     const records = createRecords();
+    items = createItems({
+      client: createClient(PublicItemService, transport),
+      ready,
+      clock: deps.clock,
+      fetch: deps.fetch,
+      records,
+      view: clipboards,
+      limits: () => store.get().limits,
+    });
+    const heldItems = items;
     const joiningDeps = { client, ready, records, view: clipboards };
-    owner = createOwnerJoining(joiningDeps);
+    owner = createOwnerJoining({
+      ...joiningDeps,
+      // Keys go to a member once its user approved it, by itself.
+      onApproved: (id, memberId) => heldItems.onApproved(id, memberId),
+    });
     joiner = createJoiner({ ...joiningDeps, visible: () => visible });
     actions = createClipboardActions({
       client,
@@ -199,6 +222,7 @@ export function createEngine(deps: EngineDeps): Engine {
       stopped = true;
       ready.stop();
       clipboards?.stop();
+      items?.stop();
       runner?.stop();
       setConnection('stopped');
     },
@@ -207,7 +231,16 @@ export function createEngine(deps: EngineDeps): Engine {
       joiner?.setVisible(next);
     },
 
-    startClipboard: async (items) => started(clipboards).start(items),
+    async startClipboard(list) {
+      const id = await started(clipboards).start();
+      if (list.length > 0) await started(items).add(id, list);
+      return id;
+    },
+    addItems: async (id, list) => started(items).add(id, list),
+    cancelItem: async (itemId) => started(items).cancel(itemId),
+    deleteItem: async (itemId) => started(items).delete(itemId),
+    download: async (itemId, sink) => started(items).download(itemId, sink),
+    revealSecret: async (itemId) => started(items).revealSecret(itemId),
     extend: async (id) => started(actions).extend(id),
     newCode: async (id) => started(actions).newCode(id),
     close: async (id) => started(actions).close(id),
@@ -229,9 +262,7 @@ export function createEngine(deps: EngineDeps): Engine {
     // Invites on this network.
     async invite(deviceId, clipboardId) {
       const id =
-        clipboardId === 'new'
-          ? await started(clipboards).start([])
-          : clipboardId;
+        clipboardId === 'new' ? await started(clipboards).start() : clipboardId;
       try {
         await started(owner).invite(id, deviceId);
       } catch (err) {
@@ -250,12 +281,6 @@ export function createEngine(deps: EngineDeps): Engine {
       started(owner).cancelInvite(id, memberId),
     acceptInvite: async (id) => started(joiner).acceptInvite(id),
     declineInvite: async (id) => started(joiner).declineInvite(id),
-    // Task 7: items.
-    addItems: notImplemented,
-    cancelItem: notImplemented,
-    deleteItem: notImplemented,
-    download: notImplemented,
-    revealSecret: notImplemented,
     // Task 8: own devices and login.
     trustAndAccept: notImplemented,
     trustOwner: notImplemented,

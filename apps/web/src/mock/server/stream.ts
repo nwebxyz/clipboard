@@ -10,6 +10,7 @@ import {
 } from '@clipboard/proto-gen';
 import { type Caller, callerOf } from './callers.js';
 import { deviceOffline, deviceOnline } from './invites.js';
+import { expireUploads, itemEventsFor, moveUploads } from './itemLife.js';
 import { clipboardEvent, publishClipboard } from './lifecycle.js';
 import { limitsFor } from './limits.js';
 import { presenceFor, publishPresence } from './presence.js';
@@ -123,6 +124,8 @@ export function closeStream(
   if (state.streams.get(stream.id) !== stream) return;
   state.streams.delete(stream.id);
   stream.queue.close(err);
+  // Its uploads fail unless a reconnect takes them over in time.
+  expireUploads(state, stream.id);
   // Its clipboards' owner or member now looks inactive.
   for (const entry of state.clipboards.values()) {
     if (entry.record.state !== Clipboard_State.OPEN) continue;
@@ -177,6 +180,12 @@ function takeOver(
     if (counts && r.state === Clipboard_State.OPEN) stream.clipboardIds.add(id);
     moved.push(entry);
   }
+  moveUploads(
+    state,
+    previousStreamId,
+    stream.id,
+    new Set(moved.map((e) => e.record.id)),
+  );
   return moved;
 }
 
@@ -205,7 +214,10 @@ function firstEvents(
     const open = entry.record.state === Clipboard_State.OPEN;
     if (!open && !listed.includes(entry.record.id)) continue;
     const view = viewFor(state, entry, stream);
-    if (view !== undefined) send(view);
+    if (view === undefined) continue;
+    send(view);
+    // Each clipboard is followed by its items.
+    for (const e of itemEventsFor(state, entry, stream)) queue.push(e);
   }
   for (const id of listed) {
     if (!state.clipboards.has(id)) send(closedStub(id));

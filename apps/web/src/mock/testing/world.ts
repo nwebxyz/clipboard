@@ -26,6 +26,8 @@ import {
   type MockServerOptions,
 } from '../server/index.js';
 
+export type { MockServerOptions };
+
 /*
  * A mock server, a test clock, and as many devices as a test needs: each a
  * real engine with its own identity, talking to the server through Connect's

@@ -1,10 +1,11 @@
 import type { ClipboardKeyPair } from '@clipboard/crypto';
-import type { Clipboard } from '@clipboard/proto-gen';
-import type { ClipboardState } from './types.js';
+import type { Clipboard, Item } from '@clipboard/proto-gen';
+import type { ActivityEntry } from '@clipboard/protocol';
+import type { ClipboardState, ItemState } from './types.js';
 
 /*
- * Where clipboards.ts and joining (joining/) meet: the hooks joining gives
- * clipboards.ts, and what joining may read and change there.
+ * Where clipboards.ts meets joining (joining/) and items (items/): the hooks
+ * joining gives clipboards.ts, and what each may read and change there.
  */
 
 /** What joining adds to each clipboard's state, and does on each snapshot. */
@@ -43,4 +44,18 @@ export interface ClipboardsView {
    * one `reopens` it.
    */
   dismiss(id: string): void;
+}
+
+/** What items read and change here. */
+export interface ItemsView {
+  find(id: string): ClipboardState | undefined;
+  /** The owner key pair of a clipboard this tab owns and is open. Memory only. */
+  ownerKeyPairOf(id: string): ClipboardKeyPair | undefined;
+  /**
+   * Shows the clipboard's items. `seen` are the server's views of them, which
+   * the log is built from: the lines are what changed since the last ones.
+   */
+  setItems(id: string, items: ItemState[], seen: readonly Item[]): void;
+  /** Lines only this tab knows of: a member's own download. */
+  appendLog(id: string, entries: ActivityEntry[]): void;
 }

@@ -17,7 +17,7 @@ import { countsTowardLimit } from './views.js';
 /*
  * The mock's configuration defaults: the "Suggested hosted value" columns of
  * docs/configuration.md (tiers, CLIPBOARD_IDLE_TTL, CLIPBOARD_MAX_LIFETIME) and
- * docs/items.md (CLIPBOARD_MAX_ITEMS, CLIPBOARD_MAX_UPLOADED_ITEMS) and
+ * docs/items.md (CLIPBOARD_MAX_ITEMS, CLIPBOARD_MAX_UPLOADED_ITEMS, ITEM_*) and
  * docs/joining.md (CLIPBOARD_MAX_PENDING). Sizes are in
  * powers of 1024, as docs/items.md says. They are the mock's options, not the
  * app's: the app reads limits only from the stream's Limits event.
@@ -34,8 +34,13 @@ const MINUTE = 60_000;
 export const CLIPBOARD_MAX_PENDING = 20;
 
 /** Items per uploader in one clipboard at once, and ever (docs/items.md). */
-const CLIPBOARD_MAX_ITEMS = 100;
+export const CLIPBOARD_MAX_ITEMS = 100;
 const CLIPBOARD_MAX_UPLOADED_ITEMS = 300;
+
+/** An item's encrypted header, at most, and how long its URLs are valid. */
+export const ITEM_HEADER_MAX_SIZE = 8 * 1024;
+export const ITEM_UPLOAD_URL_TTL_MS = 15 * MINUTE;
+export const ITEM_DOWNLOAD_URL_TTL_MS = 5 * MINUTE;
 
 function limits(
   maxItemSize: bigint,
@@ -55,8 +60,10 @@ export function defaultOptions(): Omit<MockServerOptions, 'clock'> {
   return {
     idleTtlMs: 10 * MINUTE,
     lifetimeMs: 24 * 60 * MINUTE,
-    // The spec's mock storage: 256 KB parts, so progress bars move.
+    // The spec's mock storage: 256 KB parts, each taking a moment, so
+    // progress bars move.
     partSize: 256 * 1024,
+    storageDelayMs: 200,
     limits: {
       anonymous: limits(10n * MiB, 3, 1),
       free: limits(100n * MiB, 10, 10),

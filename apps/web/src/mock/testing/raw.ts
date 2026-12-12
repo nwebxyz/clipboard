@@ -15,6 +15,7 @@ import {
   type Event,
   PublicClipboardService,
   PublicDeviceService,
+  PublicItemService,
   PublicStreamService,
 } from '@clipboard/proto-gen';
 import { expect, vi } from 'vitest';
@@ -63,6 +64,7 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
     const clipboards = createClient(PublicClipboardService, transport);
     const devices = createClient(PublicDeviceService, transport);
     const streams = createClient(PublicStreamService, transport);
+    const items = createClient(PublicItemService, transport);
 
     /** Opens a stream and keeps its events. */
     async function tab(previousStreamId?: string, clipboardIds: string[] = []) {
@@ -83,7 +85,9 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
         events.flatMap((e) =>
           e.event.case === 'clipboard' ? [e.event.value] : [],
         );
-      return { streamId, events, clipboardEvents, abort, done };
+      const itemEvents = () =>
+        events.flatMap((e) => (e.event.case === 'item' ? [e.event.value] : []));
+      return { streamId, events, clipboardEvents, itemEvents, abort, done };
     }
 
     async function start(streamId: string): Promise<Clipboard> {
@@ -98,7 +102,7 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
     const deviceId = () =>
       secret ? deviceIdFromSecret(secret) : Promise.resolve('');
 
-    return { clipboards, devices, streams, tab, start, deviceId };
+    return { clipboards, devices, streams, items, tab, start, deviceId };
   }
 
   return { clock, server, device };

@@ -16,6 +16,7 @@ import type { LoginUser } from '../../client/login.js';
 import { guard } from './callers.js';
 import { clipboardService } from './clipboards.js';
 import { inviteService } from './invites.js';
+import { itemService } from './items.js';
 import { joiningService } from './joining.js';
 import { publishClipboard } from './lifecycle.js';
 import { defaultOptions } from './limits.js';
@@ -30,9 +31,9 @@ import { closeStream, streamService } from './stream.js';
 
 /*
  * The mock API: the ConnectRPC services, run inside the tab through Connect's
- * in-memory router (`createRouterTransport(server.register)`). Only tests
- * and the mock entry reach it. RPCs that later tasks build answer
- * `unimplemented` until then.
+ * in-memory router (`createRouterTransport(server.register)`), and its object
+ * storage, reached through `storageFetch`. Only tests and the mock entry
+ * reach it. RPCs that later tasks build answer `unimplemented` until then.
  */
 
 export interface MockServerOptions {
@@ -40,6 +41,8 @@ export interface MockServerOptions {
   idleTtlMs: number;
   lifetimeMs: number;
   partSize: number;
+  /** The mock storage's delay per 256 KB transferred, on `clock`. */
+  storageDelayMs: number;
   // defaults: the suggested hosted values in docs/configuration.md
   limits: Record<'anonymous' | 'free' | 'paid', Event_Limits>;
   blocked?: boolean;
@@ -58,7 +61,8 @@ export interface MockStreamInfo {
 
 export interface MockServer {
   register(router: ConnectRouter): void;
-  storageFetch: typeof fetch; // Task 7
+  /** The engine's `fetch`: the mock storage, which never goes to the network. */
+  storageFetch: typeof fetch;
   users: { add(u: LoginUser): string /* token */ };
   on(
     event: 'clipboard',
@@ -84,7 +88,8 @@ export interface MockServer {
       key: Uint8Array,
     ): void; // dishonest server
     patchDevice(deviceId: string, patch: Partial<Device>): void;
-    failNextPartUploads(n: number): void; // Task 7
+    /** The next `n` part uploads fail (only those of `part`, when given). */
+    failNextPartUploads(n: number, part?: number): void;
   };
 }
 
@@ -143,11 +148,10 @@ export function createMockServer(
         },
         options,
       );
-      router.service(PublicItemService, {}, options);
+      router.service(PublicItemService, itemService(state), options);
       router.service(AuthDeviceService, {}, options);
     },
-    storageFetch: () =>
-      Promise.reject(new ConnectError('not implemented', Code.Unimplemented)),
+    storageFetch: (input, init) => state.storage.fetch(input, init),
     users: {
       add(u) {
         const token = newId();
@@ -204,7 +208,8 @@ export function createMockServer(
         if (entry !== undefined) publishClipboard(state, entry);
       },
       patchDevice: notImplemented, // Task 8
-      failNextPartUploads: notImplemented, // Task 7
+      failNextPartUploads: (n, part) =>
+        state.storage.failNextPartUploads(n, part),
     },
   };
 }

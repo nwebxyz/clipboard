@@ -18,18 +18,23 @@ import {
   idleTtlOfNewClipboard,
 } from '@clipboard/protocol';
 import type { Clock } from './clock.js';
-import type { ClipboardsView, JoiningHooks } from './clipboardsView.js';
+import type {
+  ClipboardsView,
+  ItemsView,
+  JoiningHooks,
+} from './clipboardsView.js';
 import { createKeyring } from './keyring.js';
 import { createPendingCreates } from './pending.js';
 import type { StreamReady } from './ready.js';
 import { logViewer, memberView } from './snapshot.js';
 import type { Store } from './store.js';
-import type { ClipboardState, EngineState, NewItem } from './types.js';
+import type { ClipboardState, EngineState } from './types.js';
 
 /*
  * The clipboards this tab sees, as docs/clipboards.md says: each snapshot
  * replaces what the tab had, the log is built from what changed between two
- * snapshots, and the tab keeps its clipboards' key pairs in memory only.
+ * views (snapshot and items), and the tab keeps its clipboards' key pairs in
+ * memory only. Items (items/) set each clipboard's items here.
  *
  * A clipboard is CLOSED only when a server snapshot says so: never from the
  * engine's own countdown (Review Focus 4). A closed one stays in the state,
@@ -53,7 +58,7 @@ export interface ClipboardsDeps {
   joining: JoiningHooks;
 }
 
-export interface Clipboards extends ClipboardsView {
+export interface Clipboards extends ClipboardsView, ItemsView {
   /**
    * Before a reconnect: waits, for a while, for CreateClipboard calls still
    * on their way, so `heldIds` names what they made.
@@ -65,7 +70,8 @@ export interface Clipboards extends ClipboardsView {
   onConnected(): void;
   /** A snapshot from the stream. */
   apply(c: Clipboard): void;
-  start(items: NewItem[]): Promise<string>;
+  /** Starts an empty clipboard; items (items/) adds what it starts with. */
+  start(): Promise<string>;
   /** The engine stops: gives up creates on their way and their timers. */
   stop(): void;
 }
@@ -74,7 +80,11 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   const { store, clock, client, ready, joining } = deps;
   /** Key pairs, in memory only, and which clipboards the tab owns. */
   const keyring = createKeyring();
-  /** The last snapshot of each clipboard, kept across reconnects for the log. */
+  /**
+   * The last view of each clipboard, kept across reconnects for the log: its
+   * snapshot, and every server item the tab has seen in it (each one's latest
+   * version), so items sent again after a reconnect log nothing twice.
+   */
   const views = new Map<string, ClipboardView>();
   /** Owner only: the idle TTL, read once from the clipboard's first state. */
   const idleTtls = new Map<string, number>();
@@ -186,7 +196,10 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     // Owner only for a clipboard this tab owns, whatever the viewer says.
     const role = keyring.roleIn(c, existing);
     if (role === undefined) return;
-    const view: ClipboardView = { clipboard: c, items: [] };
+    const view: ClipboardView = {
+      clipboard: c,
+      items: views.get(c.id)?.items ?? [],
+    };
     const viewer = logViewer(role, c);
     const added = viewer
       ? activityEntries(views.get(c.id), view, viewer, clock.now())
@@ -250,8 +263,32 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
     dismiss,
 
-    async start(items) {
-      if (items.length > 0) throw new Error('not implemented'); // Task 7
+    setItems(id, items, seen) {
+      const e = find(id);
+      if (e === undefined) return;
+      const prev = views.get(id);
+      let log = e.log;
+      if (prev !== undefined) {
+        const merged = new Map(prev.items.map((i) => [i.id, i]));
+        for (const i of seen) merged.set(i.id, i);
+        const next = { clipboard: prev.clipboard, items: [...merged.values()] };
+        const viewer = logViewer(e.role, e.clipboard);
+        if (viewer) {
+          log = [...log, ...activityEntries(prev, next, viewer, clock.now())];
+        }
+        views.set(id, next);
+      }
+      put({ ...e, items, log });
+    },
+
+    appendLog(id, entries) {
+      const e = find(id);
+      // A closed clipboard's log is gone.
+      if (e === undefined || !views.has(id)) return;
+      put({ ...e, log: [...e.log, ...entries] });
+    },
+
+    async start() {
       const keyPair = await generateClipboardKeyPair();
       // A create goes out only on an open stream: a reconnect waits for it.
       const streamId = await ready.streamId();

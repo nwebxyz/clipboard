@@ -15,6 +15,7 @@ import {
   closeEntry,
   publishClipboard,
 } from './lifecycle.js';
+import { memberGone } from './itemLife.js';
 import { CLIPBOARD_MAX_PENDING } from './limits.js';
 import {
   type ClipboardEntry,
@@ -151,11 +152,14 @@ export function moveMember(
   if (!canMemberMove(m.status, to)) {
     throw new ConnectError('Not in this step.', Code.FailedPrecondition);
   }
+  const wasJoined = m.status === Member_Status.JOINED;
   m.status = to;
   m.updatedAt = now(state);
   if (to === Member_Status.JOINED) m.joinedAt = m.updatedAt;
   if (!ENDED.has(to)) return;
   m.endedAt = m.updatedAt;
+  // Its uploads fail and its keys go (docs/items.md, "Cancelling and deleting").
+  if (wasJoined) memberGone(state, entry, m);
   // It no longer counts toward its tab's clipboard limit.
   state.streams.get(m.streamId)?.clipboardIds.delete(entry.record.id);
   scheduleExpiry(state, entry, m);

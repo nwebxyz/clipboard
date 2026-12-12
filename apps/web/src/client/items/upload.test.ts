@@ -1,0 +1,158 @@
+import { concatBytes } from '@clipboard/crypto';
+import { describe, expect, test } from 'vitest';
+import { uploadParts } from './upload.js';
+
+/*
+ * uploadParts cuts a stream into parts and puts each one, a few at a time,
+ * sending a failed part again with the very bytes it sent first.
+ */
+
+/** A stream of `bytes` in pieces of `piece` bytes, counting how often it's read. */
+function source(bytes: Uint8Array, piece: number) {
+  const reads = { count: 0, cancelled: false };
+  let offset = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      reads.count++;
+      if (offset >= bytes.length) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(bytes.slice(offset, offset + piece));
+      offset += piece;
+    },
+    cancel() {
+      reads.cancelled = true;
+    },
+  });
+  return { stream, reads };
+}
+
+function bytesOf(n: number): Uint8Array {
+  return Uint8Array.from({ length: n }, (_, i) => (i * 7 + 3) & 0xff);
+}
+
+const opts = (onProgress: (sent: number) => void = () => {}) => ({
+  concurrency: 4,
+  retries: 3,
+  onProgress,
+});
+
+describe('uploadParts', () => {
+  test('cuts the stream into numbered parts of partSize, the last one ragged', async () => {
+    const bytes = bytesOf(1000);
+    const parts = new Map<number, Uint8Array>();
+    const progress: number[] = [];
+    await uploadParts(
+      source(bytes, 77).stream,
+      256,
+      async (part, body) => void parts.set(part, new Uint8Array(body)),
+      opts((sent) => progress.push(sent)),
+    );
+    expect([...parts.keys()].sort()).toEqual([1, 2, 3, 4]);
+    expect([1, 2, 3, 4].map((p) => parts.get(p)!.length)).toEqual([
+      256, 256, 256, 232,
+    ]);
+    expect(concatBytes(...[1, 2, 3, 4].map((p) => parts.get(p)!))).toEqual(
+      bytes,
+    );
+    expect(progress.at(-1)).toBe(1000);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+  });
+
+  test('an exact multiple of partSize has no empty last part', async () => {
+    const seen: number[] = [];
+    await uploadParts(
+      source(bytesOf(512), 100).stream,
+      256,
+      async (_part, body) => void seen.push(body.length),
+      opts(),
+    );
+    expect(seen).toEqual([256, 256]);
+  });
+
+  test('keeps at most `concurrency` parts in flight, and reads no further meanwhile', async () => {
+    let inFlight = 0;
+    let most = 0;
+    const releases: (() => void)[] = [];
+    const src = source(bytesOf(10 * 64), 64);
+    const done = uploadParts(
+      src.stream,
+      64,
+      async () => {
+        inFlight++;
+        most = Math.max(most, inFlight);
+        await new Promise<void>((resolve) => releases.push(resolve));
+        inFlight--;
+      },
+      { concurrency: 3, retries: 0, onProgress: () => {} },
+    );
+    let settled = false;
+    void done.finally(() => (settled = true));
+    await expect.poll(() => releases.length).toBe(3);
+    // Three parts held, and the source not read past them (plus one look ahead).
+    expect(src.reads.count).toBeLessThanOrEqual(5);
+    for (;;) {
+      await expect.poll(() => settled || releases.length > 0).toBe(true);
+      if (settled) break;
+      releases.shift()?.();
+    }
+    await done;
+    expect(most).toBe(3);
+  });
+
+  test('a part that fails twice is sent again with the same bytes, and the source is read once', async () => {
+    const bytes = bytesOf(600);
+    const attempts = new Map<number, Uint8Array[]>();
+    const src = source(bytes, 50);
+    await uploadParts(
+      src.stream,
+      256,
+      async (part, body) => {
+        const list = attempts.get(part) ?? [];
+        list.push(new Uint8Array(body));
+        attempts.set(part, list);
+        if (part === 3 && list.length <= 2) throw new Error('dropped');
+      },
+      opts(),
+    );
+    const third = attempts.get(3)!;
+    expect(third).toHaveLength(3);
+    expect(third[1]).toEqual(third[0]);
+    expect(third[2]).toEqual(third[0]);
+    expect(third[0]).toEqual(bytes.slice(512));
+    expect(attempts.get(1)).toHaveLength(1);
+    // One pass over the source: 600 / 50 pieces and the end.
+    expect(src.reads.count).toBe(13);
+  });
+
+  test('gives up after `retries` more attempts: rejects and stops reading', async () => {
+    const src = source(bytesOf(4096), 64);
+    let calls = 0;
+    const err = await uploadParts(
+      src.stream,
+      256,
+      async (part) => {
+        calls++;
+        if (part === 1) throw new Error('storage refused');
+      },
+      { concurrency: 1, retries: 3, onProgress: () => {} },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('storage refused');
+    // Part 1, four times, and nothing after it.
+    expect(calls).toBe(4);
+    expect(src.reads.cancelled).toBe(true);
+  });
+
+  test('a source that fails rejects the upload', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new Error('read failed'));
+      },
+    });
+    await expect(
+      uploadParts(stream, 256, async () => {}, opts()),
+    ).rejects.toThrow('read failed');
+  });
+});

@@ -13,6 +13,7 @@ import {
 } from '@clipboard/proto-gen';
 import { generateCode, nextIdleExpiryMs } from '@clipboard/protocol';
 import { callerOf } from './callers.js';
+import { ownerGone } from './itemLife.js';
 import {
   assertOpen,
   callerStream,
@@ -57,6 +58,7 @@ function ownerLeaves(state: ServerState, entry: ClipboardEntry): void {
   }
   const { id } = entry.record;
   entry.record.ownerLeftAt = now(state);
+  ownerGone(state, entry);
   state.streams.get(entry.record.ownerStreamId)?.clipboardIds.delete(id);
   // Nobody can approve or wrap keys any more: waiting entries end, and no
   // longer count toward their tab's clipboard limit.

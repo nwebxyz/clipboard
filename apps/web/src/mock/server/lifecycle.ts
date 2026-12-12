@@ -12,6 +12,7 @@ import {
 } from '@clipboard/proto-gen';
 import { nextIdleExpiryMs } from '@clipboard/protocol';
 import type { Caller } from './callers.js';
+import { dropItems } from './itemLife.js';
 import {
   type ClipboardEntry,
   now,
@@ -128,6 +129,8 @@ export function closeEntry(
     entry.closeTimer = undefined;
   }
   for (const stream of state.streams.values()) stream.clipboardIds.delete(r.id);
+  // Every item and blob goes with it; the closed event covers them.
+  dropItems(state, r.id);
   publishClipboard(state, entry);
 }
 
