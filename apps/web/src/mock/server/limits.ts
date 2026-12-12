@@ -88,35 +88,44 @@ export function limitsFor(
   return l;
 }
 
-/** Open clipboards the caller is in, for LIMIT_<TIER>_MAX_CLIPBOARDS. */
+/** The open clipboards the caller is in, for LIMIT_<TIER>_MAX_CLIPBOARDS. */
 export function clipboardsOf(
   state: ServerState,
   caller: Caller,
   stream: OpenStream,
-): number {
+): ReadonlySet<string> {
   // Anonymous: what this stream owns or holds an entry in.
-  if (caller.user === null) return stream.clipboardIds.size;
+  if (caller.user === null) return stream.clipboardIds;
   // Signed in: distinct clipboards on the account, owned, joined or waiting.
   const userId = caller.user.id;
-  let n = 0;
+  const ids = new Set<string>();
   for (const { record, members } of state.clipboards.values()) {
     if (record.state !== Clipboard_State.OPEN) continue;
     const joined = members.some(
       (m) =>
         m.userId === userId && isLive(m) && m.status !== Member_Status.INVITED,
     );
-    if (record.ownerUserId === userId || joined) n++;
+    if (record.ownerUserId === userId || joined) ids.add(record.id);
   }
-  return n;
+  return ids;
 }
 
+/**
+ * Refuses a caller already in as many clipboards as its tier allows. Joining
+ * `clipboardId` doesn't count again when the caller is in it already (a
+ * clipboard several of a user's devices are in counts once).
+ */
 export function assertUnderClipboardLimit(
   state: ServerState,
   caller: Caller,
   stream: OpenStream,
+  clipboardId?: string,
 ): void {
   const max = state.opts.limits[caller.tier].maxClipboards;
-  if (max !== undefined && clipboardsOf(state, caller, stream) >= max) {
+  if (max === undefined) return;
+  const ids = clipboardsOf(state, caller, stream);
+  if (clipboardId !== undefined && ids.has(clipboardId)) return;
+  if (ids.size >= max) {
     throw clipboardError(
       Code.ResourceExhausted,
       ClipboardError_Reason.CLIPBOARD_LIMIT,

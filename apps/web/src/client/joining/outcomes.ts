@@ -51,13 +51,20 @@ export function isFinal(err: unknown): boolean {
 }
 
 export type ApproveErrorReason =
-  'not-owner' | 'not-answered' | 'not-revealed' | 'key-mismatch';
+  | 'not-owner'
+  | 'not-answered'
+  | 'not-waiting'
+  | 'not-revealed'
+  | 'key-mismatch'
+  | 'rejected';
 
 const APPROVE_MESSAGES: Record<ApproveErrorReason, string> = {
   'not-owner': 'Only the owner tab can do this.',
   'not-answered': "This tab didn't answer this request.",
+  'not-waiting': "This device isn't waiting for approval.",
   'not-revealed': "The device hasn't sent its key yet.",
   'key-mismatch': "The device's key doesn't match the one it committed to.",
+  rejected: 'This request was rejected.',
 };
 
 /** Why the owner tab won't approve: no AcceptJoin goes out. */

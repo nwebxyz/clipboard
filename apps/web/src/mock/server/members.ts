@@ -6,6 +6,7 @@ import {
   ClipboardError_Reason,
   Member_Status,
   type MemberRecord,
+  MemberState,
 } from '@clipboard/proto-gen';
 import { canMemberMove } from '@clipboard/protocol';
 import {
@@ -14,6 +15,7 @@ import {
   closeEntry,
   publishClipboard,
 } from './lifecycle.js';
+import { CLIPBOARD_MAX_PENDING } from './limits.js';
 import {
   type ClipboardEntry,
   now,
@@ -21,7 +23,7 @@ import {
   type ServerState,
 } from './state.js';
 import { PRESENCE_TTL_MS } from './stream.js';
-import { isLive } from './views.js';
+import { isLive, ownerStateOf } from './views.js';
 
 /*
  * A member entry's life on the server (docs/joining.md, "A member entry"):
@@ -48,14 +50,65 @@ export function joinedCount(entry: ClipboardEntry): number {
   return entry.members.filter((m) => m.status === Member_Status.JOINED).length;
 }
 
-export function isFull(entry: ClipboardEntry): boolean {
+/** Full of joined members, not counting those in `leaving`, which are about to end. */
+export function isFull(
+  entry: ClipboardEntry,
+  leaving: readonly MemberRecord[] = [],
+): boolean {
   const max = entry.record.maxDevices;
-  return max !== undefined && joinedCount(entry) >= max;
+  const left = leaving.filter((m) => m.status === Member_Status.JOINED).length;
+  return max !== undefined && joinedCount(entry) - left >= max;
 }
 
 /** Waiting or recently ended: what CLIPBOARD_MAX_PENDING bounds. */
 export function holdsPendingSlot(m: MemberRecord): boolean {
   return m.status !== Member_Status.JOINED;
+}
+
+/**
+ * A device may join or be invited only while the owner is active
+ * (REASON_OWNER_INACTIVE, also when gone) and the clipboard isn't full
+ * (REASON_FULL), not counting the joined entries in `leaving`.
+ */
+export function assertRoomToJoin(
+  state: ServerState,
+  entry: ClipboardEntry,
+  leaving: readonly MemberRecord[] = [],
+): void {
+  if (ownerStateOf(state, entry) !== MemberState.ACTIVE) {
+    throw clipboardError(
+      Code.FailedPrecondition,
+      ClipboardError_Reason.OWNER_INACTIVE,
+      'The owner is not here now.',
+    );
+  }
+  if (isFull(entry, leaving)) {
+    throw clipboardError(
+      Code.ResourceExhausted,
+      ClipboardError_Reason.FULL,
+      'This clipboard is full.',
+    );
+  }
+}
+
+/**
+ * A new waiting entry needs a free place under CLIPBOARD_MAX_PENDING
+ * (REASON_TOO_MANY_REQUESTS). Joined entries in `leaving` are about to end,
+ * and an ended entry holds a place until it goes.
+ */
+export function assertPendingSlot(
+  entry: ClipboardEntry,
+  leaving: readonly MemberRecord[] = [],
+): void {
+  const ending = leaving.filter((m) => m.status === Member_Status.JOINED);
+  const slots = entry.members.filter(holdsPendingSlot).length + ending.length;
+  if (slots >= CLIPBOARD_MAX_PENDING) {
+    throw clipboardError(
+      Code.ResourceExhausted,
+      ClipboardError_Reason.TOO_MANY_REQUESTS,
+      'Too many requests to join.',
+    );
+  }
 }
 
 /** Deletes an ended entry PRESENCE_TTL after it ended. */
@@ -72,6 +125,17 @@ function scheduleExpiry(
     entry.members.splice(i, 1);
     publishClipboard(state, entry);
   }, PRESENCE_TTL_MS);
+}
+
+/**
+ * Adds a new entry, which may start only where the diagram starts (INVITED or
+ * PENDING), or refuses with bare failed_precondition. The caller publishes.
+ */
+export function addMember(entry: ClipboardEntry, m: MemberRecord): void {
+  if (!canMemberMove(null, m.status)) {
+    throw new ConnectError('Not in this step.', Code.FailedPrecondition);
+  }
+  entry.members.push(m);
 }
 
 /**
@@ -135,16 +199,25 @@ export function closeIfAbandoned(
   return true;
 }
 
+/** What RequestJoin's checks 1 to 3 found. */
+export interface RequesterCheck {
+  /** The caller's own entry, when this is a repeat (a lost response). */
+  repeat?: MemberRecord;
+  /** Entries of the device's dead tabs, which end if the request goes on. */
+  dead: MemberRecord[];
+}
+
 /**
  * RequestJoin's checks 1 to 3: the clipboard, a repeat, and another tab of the
- * device. Returns the caller's entry when this is a repeat.
+ * device. Changes nothing, so a request a later check refuses leaves every
+ * entry as it was; `endDeadEntries` ends what it found once the request goes on.
  */
 export function checkRequester(
   state: ServerState,
   entry: ClipboardEntry,
   stream: OpenStream,
   commitment: Uint8Array,
-): MemberRecord | undefined {
+): RequesterCheck {
   assertOpen(entry);
   if (entry.record.owner?.deviceId === stream.deviceId) {
     throw new ConnectError('This is the owner device.', Code.PermissionDenied);
@@ -155,15 +228,17 @@ export function checkRequester(
   const held = live.find((m) => m.streamId === stream.id);
   if (held !== undefined) {
     // A lost response: the same commitment gets the same entry.
-    if (bytesEqual(held.keyCommitment, commitment)) return held;
+    if (bytesEqual(held.keyCommitment, commitment)) {
+      return { repeat: held, dead: [] };
+    }
     throw new ConnectError(
       'This tab has asked to join already.',
       Code.FailedPrecondition,
     );
   }
-  let ended = false;
+  const dead: MemberRecord[] = [];
   for (const m of live) {
-    if (m.streamId === '') continue; // An invite nobody holds: Task 6.
+    if (m.streamId === '') continue; // An invite nobody holds yet.
     if (state.streams.has(m.streamId)) {
       throw clipboardError(
         Code.AlreadyExists,
@@ -171,14 +246,25 @@ export function checkRequester(
         'Open in another tab.',
       );
     }
-    // That tab died without leaving: its entry ends, and this one goes on.
+    dead.push(m);
+  }
+  return { dead };
+}
+
+/**
+ * Ends the entries of tabs that died without leaving (JOINED becomes LEFT,
+ * the rest CANCELLED). The caller publishes.
+ */
+export function endDeadEntries(
+  state: ServerState,
+  entry: ClipboardEntry,
+  dead: readonly MemberRecord[],
+): void {
+  for (const m of dead) {
     const to =
       m.status === Member_Status.JOINED
         ? Member_Status.LEFT
         : Member_Status.CANCELLED;
     moveMember(state, entry, m, to);
-    ended = true;
   }
-  if (ended) publishClipboard(state, entry);
-  return undefined;
 }

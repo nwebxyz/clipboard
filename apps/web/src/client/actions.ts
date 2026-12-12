@@ -4,7 +4,7 @@ import {
   ClipboardErrorSchema,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import type { ClipboardsView } from './clipboards.js';
+import type { ClipboardsView } from './clipboardsView.js';
 import type { StreamReady } from './ready.js';
 
 /*

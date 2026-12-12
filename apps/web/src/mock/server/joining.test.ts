@@ -293,6 +293,45 @@ describe('RequestJoin', () => {
     );
   });
 
+  test("a refused request changes nothing: a dead tab's entry ends only when the request goes on", async () => {
+    const { owner, ownerTab, c, joiner } = await scene();
+    const j = await joiner();
+    const firstId = idOf(await j.request());
+    j.tab.abort.abort();
+    const second = await joiner(j.device);
+    const statusOfFirst = async () =>
+      (
+        await owner.clipboards.extendClipboard({
+          id: c.id,
+          streamId: ownerTab.streamId,
+        })
+      ).members.find((m) => m.id === firstId)?.status;
+    await vi.waitFor(async () => {
+      const wrong = await rejection(second.request('ABCDEF'));
+      expect(reason(wrong)).toBe(ClipboardError_Reason.CLOSED);
+    });
+    expect(await statusOfFirst()).toBe(Member_Status.PENDING);
+
+    await second.request();
+    expect(await statusOfFirst()).toBe(Member_Status.CANCELLED);
+  });
+
+  test('a joined entry of a dead tab frees its place for the same device', async () => {
+    const s = await scene();
+    for (let i = 0; i < 2; i++) await s.accept((await s.revealed()).memberId);
+    const m = await s.revealed();
+    await s.accept(m.memberId);
+    m.tab.abort.abort();
+    const again = await s.joiner(m.device);
+    await vi.waitFor(async () => {
+      const view = await again.request();
+      expect(view.members.map((x) => x.status)).toEqual([
+        Member_Status.LEFT,
+        Member_Status.PENDING,
+      ]);
+    });
+  });
+
   test('refuses while the owner is inactive, and when the clipboard is full', async () => {
     const s = await scene();
     for (let i = 0; i < 3; i++) {

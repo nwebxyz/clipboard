@@ -4,11 +4,9 @@ import { bytesEqual, commitmentMatches } from '@clipboard/crypto';
 import {
   type Clipboard,
   Clipboard_KeyAlgorithm,
-  ClipboardError_Reason,
   Member_Status,
   Member_Via,
   MemberRecordSchema,
-  MemberState,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import { normalizeCode } from '@clipboard/protocol';
@@ -16,18 +14,19 @@ import { callerOf } from './callers.js';
 import {
   assertOpen,
   callerStream,
-  clipboardError,
   closedError,
   entryOf,
   ownedByCaller,
   publishClipboard,
   touchClipboard,
 } from './lifecycle.js';
-import { assertUnderClipboardLimit, CLIPBOARD_MAX_PENDING } from './limits.js';
+import { assertUnderClipboardLimit } from './limits.js';
 import {
+  addMember,
+  assertPendingSlot,
+  assertRoomToJoin,
   checkRequester,
-  holdsPendingSlot,
-  isFull,
+  endDeadEntries,
   memberIn,
   moveMember,
 } from './members.js';
@@ -38,13 +37,7 @@ import {
   type OpenStream,
   type ServerState,
 } from './state.js';
-import {
-  closedStub,
-  lookupView,
-  ownerStateOf,
-  ownerView,
-  viewFor,
-} from './views.js';
+import { closedStub, lookupView, ownerView, viewFor } from './views.js';
 
 /*
  * Joining with the code (docs/joining.md, "Joining with the code, link or
@@ -107,35 +100,24 @@ export function joiningService(
       }
       const entry = entryOf(state, req.clipboardId);
       const r = entry.record;
-      const repeat = checkRequester(state, entry, stream, req.keyCommitment);
+      // Every check first, in the order docs/joining.md gives; then changes.
+      const { repeat, dead } = checkRequester(
+        state,
+        entry,
+        stream,
+        req.keyCommitment,
+      );
       if (repeat !== undefined) return callerView(state, entry, stream);
       // A code join must carry the current code: New code stops the old one.
       if (normalizeCode(req.code ?? '') !== r.code) throw closedError();
-      if (ownerStateOf(state, entry) !== MemberState.ACTIVE) {
-        throw clipboardError(
-          Code.FailedPrecondition,
-          ClipboardError_Reason.OWNER_INACTIVE,
-          'The owner is not here now.',
-        );
-      }
-      if (isFull(entry)) {
-        throw clipboardError(
-          Code.ResourceExhausted,
-          ClipboardError_Reason.FULL,
-          'This clipboard is full.',
-        );
-      }
-      const slots = entry.members.filter(holdsPendingSlot).length;
-      if (slots >= CLIPBOARD_MAX_PENDING) {
-        throw clipboardError(
-          Code.ResourceExhausted,
-          ClipboardError_Reason.TOO_MANY_REQUESTS,
-          'Too many requests to join.',
-        );
-      }
-      assertUnderClipboardLimit(state, caller, stream);
+      assertRoomToJoin(state, entry, dead);
+      assertPendingSlot(entry, dead);
+      assertUnderClipboardLimit(state, caller, stream, r.id);
+
+      endDeadEntries(state, entry, dead);
       const at = now(state);
-      entry.members.push(
+      addMember(
+        entry,
         create(MemberRecordSchema, {
           id: newId(),
           deviceId: caller.deviceId,
@@ -229,20 +211,7 @@ export function joiningService(
       if (m.status !== Member_Status.PENDING || m.publicKey.length === 0) {
         throw outOfTurn('Not revealed yet.');
       }
-      if (ownerStateOf(state, entry) !== MemberState.ACTIVE) {
-        throw clipboardError(
-          Code.FailedPrecondition,
-          ClipboardError_Reason.OWNER_INACTIVE,
-          'The owner is not here now.',
-        );
-      }
-      if (isFull(entry)) {
-        throw clipboardError(
-          Code.ResourceExhausted,
-          ClipboardError_Reason.FULL,
-          'This clipboard is full.',
-        );
-      }
+      assertRoomToJoin(state, entry);
       moveMember(state, entry, m, Member_Status.JOINED);
       // A device joining is activity.
       touchClipboard(state, entry);

@@ -32,6 +32,8 @@ export interface Keyring {
   /** Every clipboard it holds a key pair for. */
   heldIds(): string[];
   isClosed(id: string): boolean;
+  /** Whether a card of its own may go up: not owned now, never closed. */
+  mayShow(id: string): boolean;
   /** A snapshot closed it: its key pairs go, and it never opens again here. */
   close(id: string): void;
   /** Drops its key pairs. An owned clipboard can't be owned again. */
@@ -76,6 +78,7 @@ export function createKeyring(): Keyring {
     holds: (id) => ownerKeys.has(id) || memberKeys.has(id),
     heldIds: () => [...new Set([...ownerKeys.keys(), ...memberKeys.keys()])],
     isClosed: (id) => closed.has(id),
+    mayShow: (id) => !ownerKeys.has(id) && !closed.has(id),
 
     close(id) {
       closed.add(id);

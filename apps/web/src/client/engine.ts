@@ -6,11 +6,8 @@ import {
 } from '@clipboard/proto-gen';
 import { createAccessGate } from './access.js';
 import { type ClipboardActions, createClipboardActions } from './actions.js';
-import {
-  type Clipboards,
-  createClipboards,
-  type JoiningHooks,
-} from './clipboards.js';
+import { type Clipboards, createClipboards } from './clipboards.js';
+import type { JoiningHooks } from './clipboardsView.js';
 import { type Identity, loadIdentity } from './identity.js';
 import { createJoiner, type Joiner } from './joining/joiner.js';
 import { createOwnerJoining, type OwnerJoining } from './joining/owner.js';

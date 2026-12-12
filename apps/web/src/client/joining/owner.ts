@@ -1,42 +1,36 @@
 import type { Client } from '@connectrpc/connect';
-import {
-  bytesEqual,
-  checkCode,
-  commitmentMatches,
-  generateOwnerNonce,
-} from '@clipboard/crypto';
+import { commitmentMatches } from '@clipboard/crypto';
 import {
   Clipboard_State,
-  type Member,
   Member_Status,
+  Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import { ownerMayAutoAnswer } from '@clipboard/protocol';
-import type { ClipboardsView } from '../clipboards.js';
+import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
-import type { ClipboardState, MemberView } from '../types.js';
-import { ApproveError, isFinal } from './outcomes.js';
-import type { OwnerEntryRecord, Records } from './records.js';
+import type { ClipboardState } from '../types.js';
+import { createAnswers, isWaiting } from './answers.js';
+import { ApproveError } from './outcomes.js';
+import type { Records } from './records.js';
+import { ownerRow } from './rows.js';
 
 /*
  * The owner tab's side of joining (docs/joining.md, "What each tab checks
- * itself"):
+ * itself"). answers.ts answers and checks by itself; rows.ts shows what the
+ * tab knows on each row; here are its user's actions.
  *
- * - It answers each entry once, with 32 fresh random bytes, and keeps the
- *   commitment it answered and the value it sent (OwnerEntryRecord). The check
- *   code comes from those and its own key pair, never from a later snapshot.
- * - It checks each revealed key against the kept commitment. A mismatch shows
- *   `key-mismatch`, is never approved, and is rejected by the tab itself.
- * - It answers by itself only while `ownerMayAutoAnswer` allows, over every
- *   entry it answered in the clipboard. Past that a request shows
- *   `needsClick` and is answered on Show check code.
- * - A member the API shows as joined with a key this tab didn't approve shows
- *   `not-approved` (Task 7 wraps keys only to `approvedKey`).
+ * Approve takes only a waiting entry (PENDING, not an invite) whose revealed
+ * key matches the commitment the tab kept, and never one its user or the tab
+ * turned down, whatever the snapshot shows. The key counts as approved
+ * (`approvedKey`, which Task 7 wraps keys to) only once AcceptJoin went
+ * through.
+ *
+ * The tab owns a clipboard only while it holds the owner key pair, which
+ * only a clipboard it made or adopted has (keyring.ts); never the snapshot's
+ * viewer.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
-
-const COMMITMENT_BYTES = 32;
 
 export interface OwnerJoiningDeps {
   client: ClipboardClient;
@@ -55,140 +49,11 @@ export interface OwnerJoining {
   removeMember(id: string, memberId: string): Promise<void>;
 }
 
-/** A revealed key, checked against the kept commitment. */
-interface Check {
-  key: Uint8Array;
-  /** Unset while it's being worked out. */
-  result?: { code: string } | 'mismatch';
-}
-
-/** What the tab is doing about one clipboard's entries. */
-interface Tracking {
-  checks: Map<string, Check>;
-  /** AnswerJoin calls: a failed one is sent again, with the same nonce. */
-  answers: Map<string, 'sending' | 'sent' | 'failed' | 'refused'>;
-  /** Entries this tab rejected by itself for a key mismatch. */
-  declined: Set<string>;
-}
-
-const isWaiting = (m: Member) =>
-  m.status === Member_Status.PENDING &&
-  m.keyCommitment.length === COMMITMENT_BYTES;
-
 export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
   const { client, ready, records, view } = deps;
-  const tracking = new Map<string, Tracking>();
+  const answers = createAnswers(deps);
 
-  function trackingOf(id: string): Tracking {
-    let t = tracking.get(id);
-    if (t === undefined) {
-      t = { checks: new Map(), answers: new Map(), declined: new Set() };
-      tracking.set(id, t);
-    }
-    return t;
-  }
-
-  const answeredIn = (id: string) => [...records.answered(id).values()];
-  /**
-   * Whether this tab owns the open clipboard: it holds the owner key pair,
-   * which only a clipboard it made or adopted has (keyring.ts). Never the
-   * snapshot's viewer.
-   */
   const owns = (id: string) => view.ownerKeyPairOf(id) !== undefined;
-
-  /** Sends the record's answer. Resolves once the call is done. */
-  async function send(id: string, record: OwnerEntryRecord): Promise<void> {
-    const { answers } = trackingOf(id);
-    answers.set(record.memberId, 'sending');
-    try {
-      await client.answerJoin({
-        clipboardId: id,
-        streamId: await ready.streamId(),
-        memberId: record.memberId,
-        ownerNonce: record.nonce,
-      });
-      answers.set(record.memberId, 'sent');
-    } catch (err) {
-      answers.set(record.memberId, isFinal(err) ? 'refused' : 'failed');
-      throw err;
-    }
-  }
-
-  /** Answers an entry: the record first, so it is answered once. */
-  function answer(id: string, m: Member): Promise<void> {
-    const record: OwnerEntryRecord = {
-      memberId: m.id,
-      commitment: new Uint8Array(m.keyCommitment),
-      nonce: generateOwnerNonce(),
-      decidedByUser: false,
-      checkedBySignature: false,
-    };
-    records.addAnswer(id, record);
-    return send(id, record);
-  }
-
-  /** Works out the check for the key this snapshot shows, once per key. */
-  function check(id: string, record: OwnerEntryRecord, key: Uint8Array) {
-    const { checks } = trackingOf(id);
-    const known = checks.get(record.memberId);
-    if (known && bytesEqual(known.key, key)) return;
-    const c: Check = { key: new Uint8Array(key) };
-    checks.set(record.memberId, c);
-    void (async () => {
-      const own = view.ownerKeyPairOf(id);
-      if (own === undefined) return;
-      const matches = await commitmentMatches(record.commitment, id, c.key);
-      c.result = matches
-        ? {
-            code: await checkCode({
-              clipboardId: id,
-              ownerPublicKey: own.publicKey,
-              memberPublicKey: c.key,
-              ownerNonce: record.nonce,
-            }),
-          }
-        : 'mismatch';
-      view.refresh(id);
-      if (c.result === 'mismatch') rejectMismatch(id, record.memberId);
-    })().catch(() => undefined);
-  }
-
-  /** A key that doesn't match its commitment is never approved: reject it. */
-  function rejectMismatch(id: string, memberId: string) {
-    const { declined } = trackingOf(id);
-    const m = view.find(id)?.clipboard.members.find((x) => x.id === memberId);
-    if (m?.status !== Member_Status.PENDING || declined.has(memberId)) return;
-    declined.add(memberId);
-    void (async () => {
-      const streamId = await ready.streamId();
-      await client.declineJoin({ clipboardId: id, streamId, memberId });
-    })().catch(() => declined.delete(memberId));
-  }
-
-  function rowOf(id: string, m: Member): MemberView {
-    const row: MemberView = {
-      member: m,
-      needsClick: false,
-      awaitingLetIn: false,
-      newDevice: false,
-    };
-    const record = records.answered(id).get(m.id);
-    const c = tracking.get(id)?.checks.get(m.id);
-    const result = c && bytesEqual(c.key, m.publicKey) ? c.result : undefined;
-    if (m.status === Member_Status.JOINED) {
-      const approved = record?.approvedKey;
-      if (!approved || !bytesEqual(approved, m.publicKey)) {
-        row.warning = 'not-approved';
-      }
-    } else if (result === 'mismatch') {
-      row.warning = 'key-mismatch';
-    } else if (isWaiting(m) && record === undefined) {
-      row.needsClick = !ownerMayAutoAnswer(answeredIn(id));
-    } else if (m.status === Member_Status.PENDING && result) {
-      row.checkCode = result.code;
-    }
-    return row;
-  }
 
   function ownerOf(id: string): ClipboardState {
     const s = view.find(id);
@@ -196,45 +61,56 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
     return s;
   }
 
+  function onSnapshot(s: ClipboardState) {
+    const id = s.clipboard.id;
+    if (s.clipboard.state === Clipboard_State.CLOSED) {
+      // Closed for good: keyring.ts never lets it open or be owned again,
+      // so nothing answers these entries a second time.
+      answers.forget(id);
+      records.forgetAnswers(id);
+      return;
+    }
+    if (s.role !== 'owner' || !owns(id)) return;
+    answers.onSnapshot(id, s.clipboard);
+  }
+
+  /** Its user decided an entry: the rows change, and a waiting one may be answered. */
+  function decided(id: string) {
+    view.refresh(id);
+    const s = view.find(id);
+    if (s) onSnapshot(s);
+  }
+
+  /** The user's decision, kept even when the API later shows it otherwise. */
+  function refuse(id: string, memberId: string) {
+    answers.trackingOf(id).refused.add(memberId);
+    const record = records.answered(id).get(memberId);
+    if (record) record.decidedByUser = true;
+    decided(id);
+  }
+
+  async function streamCall(id: string, memberId: string) {
+    return { clipboardId: id, streamId: await ready.streamId(), memberId };
+  }
+
   return {
     decorate(s) {
       const id = s.clipboard.id;
       if (s.role !== 'owner' || !owns(id)) return s;
-      return { ...s, members: s.clipboard.members.map((m) => rowOf(id, m)) };
+      const ctx = {
+        answered: records.answered(id),
+        tracking: answers.peek(id),
+      };
+      return {
+        ...s,
+        members: s.clipboard.members.map((m) => ownerRow(m, ctx)),
+      };
     },
 
-    onSnapshot(s) {
-      const id = s.clipboard.id;
-      if (s.clipboard.state === Clipboard_State.CLOSED) {
-        // Closed for good: keyring.ts never lets it open or be owned again,
-        // so nothing answers these entries a second time.
-        tracking.delete(id);
-        records.forgetAnswers(id);
-        return;
-      }
-      if (s.role !== 'owner' || !owns(id)) return;
-      let answered = false;
-      for (const m of s.clipboard.members) {
-        if (!isWaiting(m)) continue;
-        const record = records.answered(id).get(m.id);
-        if (record === undefined) {
-          if (!ownerMayAutoAnswer(answeredIn(id))) continue;
-          answer(id, m).catch(() => undefined);
-          answered = true;
-          continue;
-        }
-        const sent = trackingOf(id).answers.get(m.id);
-        if (m.ownerNonce.length === 0 && sent === 'failed') {
-          send(id, record).catch(() => undefined);
-        }
-        if (m.publicKey.length > 0) check(id, record, m.publicKey);
-      }
-      // Rows past the limit now show Show check code.
-      if (answered) view.refresh(id);
-    },
+    onSnapshot,
 
     forget(id) {
-      tracking.delete(id);
+      answers.forget(id);
       records.forgetAnswers(id);
     },
 
@@ -251,24 +127,33 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       if (!(await commitmentMatches(record.commitment, id, key))) {
         throw new ApproveError('key-mismatch');
       }
+      // Only a waiting request: an invite is the invited tab's to accept.
+      if (m.status !== Member_Status.PENDING || m.via === Member_Via.INVITE) {
+        throw new ApproveError('not-waiting');
+      }
+      // Turned down by its user or the tab: never approved, whatever it shows.
+      const t = answers.trackingOf(id);
+      if (t.refused.has(memberId)) throw new ApproveError('rejected');
+      // Shown as approved while AcceptJoin is on its way, approved once it
+      // went through.
+      t.approving.set(memberId, key);
+      try {
+        await client.acceptJoin(await streamCall(id, memberId));
+      } catch (err) {
+        t.approving.delete(memberId);
+        view.refresh(id);
+        throw err;
+      }
       record.approvedKey = key;
       record.decidedByUser = true;
-      await client.acceptJoin({
-        clipboardId: id,
-        streamId: await ready.streamId(),
-        memberId,
-      });
+      t.approving.delete(memberId);
+      decided(id);
     },
 
     async reject(id, memberId) {
       ownerOf(id);
-      const record = records.answered(id).get(memberId);
-      if (record) record.decidedByUser = true;
-      await client.declineJoin({
-        clipboardId: id,
-        streamId: await ready.streamId(),
-        memberId,
-      });
+      refuse(id, memberId);
+      await client.declineJoin(await streamCall(id, memberId));
     },
 
     async showCheckCode(id, memberId) {
@@ -278,18 +163,14 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
         throw new Error('Nothing to answer for this request.');
       }
       if (records.answered(id).has(memberId)) return;
-      const sent = answer(id, m);
+      const sent = answers.answer(id, m);
       view.refresh(id);
       await sent;
     },
 
     async removeMember(id, memberId) {
       ownerOf(id);
-      await client.removeMember({
-        clipboardId: id,
-        streamId: await ready.streamId(),
-        memberId,
-      });
+      await client.removeMember(await streamCall(id, memberId));
     },
   };
 }

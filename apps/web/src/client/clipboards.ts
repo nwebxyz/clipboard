@@ -18,6 +18,7 @@ import {
   idleTtlOfNewClipboard,
 } from '@clipboard/protocol';
 import type { Clock } from './clock.js';
+import type { ClipboardsView, JoiningHooks } from './clipboardsView.js';
 import { createKeyring } from './keyring.js';
 import { createPendingCreates } from './pending.js';
 import type { StreamReady } from './ready.js';
@@ -50,33 +51,6 @@ export interface ClipboardsDeps {
   /** The open stream a create names (waits for a reconnect). */
   ready: StreamReady;
   joining: JoiningHooks;
-}
-
-/** What joining adds to each clipboard's state, and does on each snapshot. */
-export interface JoiningHooks {
-  /** Adds this tab's own knowledge: check codes, warnings, its join. */
-  decorate(s: ClipboardState): ClipboardState;
-  /** After each snapshot is in the state (and after a closed one). */
-  onSnapshot(s: ClipboardState): void;
-  /** The clipboard left the state. */
-  forget(id: string): void;
-}
-
-/** What joining reads and changes here. */
-export interface ClipboardsView {
-  find(id: string): ClipboardState | undefined;
-  /** The owner key pair of a clipboard this tab owns and is open. Memory only. */
-  ownerKeyPairOf(id: string): ClipboardKeyPair | undefined;
-  /** This tab's member key pair for a clipboard it joins. Memory only. */
-  memberKeyPairOf(id: string): ClipboardKeyPair | undefined;
-  setMemberKeyPair(id: string, keyPair: ClipboardKeyPair): void;
-  dropMemberKeyPair(id: string): void;
-  /** Builds a clipboard's state again from its last snapshot. */
-  refresh(id: string): void;
-  /** A card the tab puts up itself (a lookup's answer), not from the stream. */
-  show(c: Clipboard): void;
-  /** Drops a card for good: later snapshots of it are ignored until `show`. */
-  dismiss(id: string): void;
 }
 
 export interface Clipboards extends ClipboardsView {
@@ -262,12 +236,13 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
     show(c) {
       // Never over a clipboard this tab owns, nor one that closed.
-      if (keyring.ownerKeyPairOf(c.id) || keyring.isClosed(c.id)) return;
+      if (!keyring.mayShow(c.id)) return false;
       left.delete(c.id);
       // A new start for its log: what it logs comes from the stream.
       views.delete(c.id);
       // A lookup answer is a stranger's view, whatever its viewer says.
       put(stateOf(c, 'none', [], find(c.id)));
+      return true;
     },
 
     dismiss,
