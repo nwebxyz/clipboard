@@ -41,10 +41,15 @@ function setup(
     failWith?: () => unknown;
     streamFailWith?: () => unknown;
     streamFirst?: boolean;
+    /** Keeps the stream open, after any first event, until the call is cancelled. */
+    streamHold?: boolean;
   } = {},
 ) {
   const requestHeaders: Headers[] = [];
   const subscribeHeaders: Headers[] = [];
+  // What the Subscribe handler saw happen to its stream: the call was
+  // cancelled (its signal aborted), it is waiting for that, it finished.
+  const server = { cancelled: false, holding: false, streamClosed: false };
   const gate = createAccessGate();
   const onBlocked = vi.fn();
   gate.onBlocked(onBlocked);
@@ -70,11 +75,22 @@ function setup(
       service(PublicStreamService, {
         async *subscribe(_req, ctx) {
           subscribeHeaders.push(ctx.requestHeader);
-          if (opts.streamFirst) {
-            yield { event: { case: 'heartbeat', value: {} } };
+          ctx.signal.addEventListener('abort', () => {
+            server.cancelled = true;
+          });
+          try {
+            if (opts.streamFirst) {
+              yield { event: { case: 'heartbeat', value: {} } };
+            }
+            if (opts.streamHold) {
+              server.holding = true;
+              await untilAborted(ctx.signal);
+            }
+            const failure = opts.streamFailWith?.();
+            if (failure !== undefined) throw failure;
+          } finally {
+            server.streamClosed = true;
           }
-          const failure = opts.streamFailWith?.();
-          if (failure !== undefined) throw failure;
         },
       });
     },
@@ -85,12 +101,22 @@ function setup(
     stream: createClient(PublicStreamService, transport),
     requestHeaders,
     subscribeHeaders,
+    server,
     gate,
     onBlocked,
     onLoginRequired,
     token,
     secret,
   };
+}
+
+// Resolves when `signal` aborts: the handler's way to wait for the client to
+// cancel without ever ending the stream by itself.
+function untilAborted(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener('abort', () => resolve(), { once: true });
+  });
 }
 
 async function failureOf(call: Promise<unknown>): Promise<ConnectError> {
@@ -314,9 +340,44 @@ describe('clientInterceptors server streaming', () => {
     expect(await drain(ending.stream.subscribe({}))).toHaveLength(1);
   });
 
-  test('a caller that stops reading early ends the stream cleanly', async () => {
-    const t = setup({ streamFirst: true });
-    for await (const _event of t.stream.subscribe({})) break;
+  // The router runs the handler as the client reads: a handler that has
+  // yielded is parked until the next read, so it only reaches `finally` when a
+  // read is pending. What it always sees is its call's signal aborting, which
+  // is what a real server sees when the client goes away.
+  test('a caller that stops reading early cancels the underlying stream', async () => {
+    const t = setup({ streamFirst: true, streamHold: true });
+    let seen = 0;
+    for await (const _event of t.stream.subscribe({})) {
+      seen++;
+      // Still open: the handler has not been told anything yet.
+      expect(t.server.cancelled).toBe(false);
+      break;
+    }
+    expect(seen).toBe(1);
+    await vi.waitFor(() => expect(t.server.cancelled).toBe(true));
+    expect(t.gate.blocked).toBe(false);
+    expect(t.onLoginRequired).not.toHaveBeenCalled();
+  });
+
+  test('aborting the call mid-stream ends it as cancelled and closes the underlying stream', async () => {
+    const t = setup({ streamFirst: true, streamHold: true });
+    const controller = new AbortController();
+    const events = t.stream
+      .subscribe({}, { signal: controller.signal })
+      [Symbol.asyncIterator]();
+    expect((await events.next()).done).toBe(false);
+
+    // A read is pending, so the handler is waiting for the call to end.
+    const pending = failureOf(events.next());
+    await vi.waitFor(() => expect(t.server.holding).toBe(true));
+    expect(t.server.cancelled).toBe(false);
+    expect(t.server.streamClosed).toBe(false);
+
+    controller.abort();
+    expect((await pending).code).toBe(Code.Canceled);
+    await vi.waitFor(() => expect(t.server.streamClosed).toBe(true));
+    expect(t.server.cancelled).toBe(true);
+    // A cancel is not an access error.
     expect(t.gate.blocked).toBe(false);
     expect(t.onLoginRequired).not.toHaveBeenCalled();
   });
