@@ -143,7 +143,9 @@ message DeviceInfo {
 
 ### 8. Stored entities
 
-- Every MongoDB document and Redis value is a message here.
+- Every MongoDB document and Redis value is a message here. The one exception is plain counters and indexes of
+  IDs: a rate-limit counter, a per-IP stream count, a set or sorted set of IDs (such as the blob expiry index).
+  Those stay plain Redis numbers and sets, and the doc that adds one says what it holds.
 - Stored entities that users create or change carry `google.protobuf.Timestamp created_at` and `updated_at`.
 - Expiring items carry `google.protobuf.Timestamp expires_at`.
 

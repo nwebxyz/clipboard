@@ -342,17 +342,17 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 
 ## Errors the client acts on
 
-| Case                                                     | Code                  | Reason                                 | The client                                               |
-| -------------------------------------------------------- | --------------------- | -------------------------------------- | -------------------------------------------------------- |
-| Too many downloads, or the bytes limit                   | `resource_exhausted`  | none                                   | Backs off and retries                                    |
-| The item is over the tier's size limit                   | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | "Files over 10 MB need an account" (or the tier's limit) |
-| The caller has added too many items                      | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "You've added as many items as this clipboard allows."   |
-| The owner is gone (a member sending)                     | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                              |
-| Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the missing parts, then completes again            |
-| Cancel a ready item, delete or download an uploading one | `failed_precondition` | none                                   | Refreshes the item                                       |
-| The clipboard has closed                                 | `failed_precondition` | `ClipboardError` `REASON_CLOSED`       | Drops the clipboard                                      |
-| The item is gone (deleted, cancelled)                    | `not_found`           | none                                   | Drops the item                                           |
-| Not the side that may do this                            | `permission_denied`   | none                                   | Hides the action                                         |
+| Case                                                     | Code                  | Reason                                 | The client                                                                                           |
+| -------------------------------------------------------- | --------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Too many downloads, or the bytes limit                   | `resource_exhausted`  | none                                   | Backs off and retries                                                                                |
+| The item is over the tier's size limit                   | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | "Files over 10 MB need an account", with `Limits.max_item_size`; the tab checks it before encrypting |
+| The caller has added too many items                      | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "You've added as many items as this clipboard allows."; `Limits` has both item limits                |
+| The owner is gone (a member sending)                     | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                                                                          |
+| Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the missing parts, then completes again                                                        |
+| Cancel a ready item, delete or download an uploading one | `failed_precondition` | none                                   | Refreshes the item                                                                                   |
+| The clipboard has closed                                 | `failed_precondition` | `ClipboardError` `REASON_CLOSED`       | Drops the clipboard                                                                                  |
+| The item is gone (deleted, cancelled)                    | `not_found`           | none                                   | Drops the item                                                                                       |
+| Not the side that may do this                            | `permission_denied`   | none                                   | Hides the action                                                                                     |
 
 `REASON_ITEM_LIMIT` covers both `CLIPBOARD_MAX_ITEMS` and `CLIPBOARD_MAX_UPLOADED_ITEMS`, counted for the caller only.
 

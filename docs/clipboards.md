@@ -67,6 +67,7 @@ sequenceDiagram
   else Under the cap
     A->>R: Write PresenceRecord (stream_id, TTL PRESENCE_TTL)
     A-->>T: Event: connected(stream_id)
+    A-->>T: Event: limits (this caller's tier limits)
     A-->>T: Event: presence snapshot (nearby + my devices)
     A-->>T: Event: clipboard, once for each clipboard this tab can see
     loop While the stream is open
@@ -78,8 +79,9 @@ sequenceDiagram
   end
 ```
 
-- **What's on it.** `Event` is one of: `connected` (the tab's `stream_id`, always first), `presence` (the same
-  `PresenceEvent` snapshot as before), `clipboard` (one clipboard's full state) or `heartbeat`. Joining shows up in
+- **What's on it.** `Event` is one of: `connected` (the tab's `stream_id`, always first), `limits` (the caller's tier
+  limits, right after `connected`), `presence` (the same `PresenceEvent` snapshot as before), `clipboard` (one
+  clipboard's full state) or `heartbeat`. Joining shows up in
   the `clipboard` snapshots (members, `viewer`), with no event of its own; items add item events. Each one names its clipboard, so the tab routes it by ID.
 - **Which clipboards a tab sees:** the ones it owns, and, when signed in, every open clipboard **on its account**:
   `on_account`, started by this user while logged in, on any of its devices (so it can show, join or close them).
@@ -314,7 +316,7 @@ packages/proto/clipboard/
     errors.proto          ClipboardError
     public_service.proto  PublicClipboardService
   stream/v1/
-    stream.proto          Event (connected | presence | clipboard | heartbeat)
+    stream.proto          Event (connected | limits | presence | clipboard | heartbeat | item)
     errors.proto          StreamError (REASON_STREAM_LIMIT)
     public_service.proto  PublicStreamService
   device/v1/
@@ -349,7 +351,8 @@ packages/proto/clipboard/
 - `stream_id` in every clipboard call names one of the caller's own tabs, not the caller: the API checks it's a
   stream of the caller's device, and owner calls check it's the clipboard's owner stream. `LeaveClipboards` also
   lists the tab's clipboards, because its stream may already be gone.
-- `Event.heartbeat` keeps the stream alive through proxies; `Event.connected` resets the tab's list.
+- `Event.heartbeat` keeps the stream alive through proxies; `Event.connected` resets the tab's list;
+  `Event.limits` tells the tab its limits, so it checks before starting and words its messages with real numbers.
 - **`PRESENCE_MAX_PER_IP` becomes `STREAM_MAX_PER_IP`** (default `1000`, was `100`): it caps every tab's stream,
   not just presence. Its error moves with it, from `DeviceError` `REASON_PRESENCE_LIMIT` to `StreamError`
   `REASON_STREAM_LIMIT`.

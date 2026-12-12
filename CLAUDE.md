@@ -54,7 +54,7 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
    storage. Every item gets its own key, wrapped only to the devices meant to read it. Clipboard keys live in tab
    memory only.
 2. **Contracts first.** Every RPC, every MongoDB document and every Redis value is a Protobuf message in
-   `packages/proto`. Follow [its rules](packages/proto/CLAUDE.md). Never hand-edit generated code.
+   `packages/proto` (plain counters and ID indexes excepted, see its rule 8). Follow [its rules](packages/proto/CLAUDE.md). Never hand-edit generated code.
 3. **Config, not constants.** Sizes, lifetimes and TTLs come from `@clipboard/config`, never literals.
 4. **Self-hostable.** Nothing may require Firebase, a specific cloud or Cloudflare to run. Every external
    dependency sits behind an interface with a self-hostable option.
