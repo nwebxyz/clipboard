@@ -40,6 +40,28 @@ export function createIndexedDbDeviceStore(
         request.onerror = () => reject(request.error);
       });
     },
+    async update(fn) {
+      const transaction = (await open()).transaction(STORE, 'readwrite');
+      const devices = transaction.objectStore(STORE);
+      const read = devices.get(KEY);
+      // One readwrite transaction: no other tab reads or writes the device
+      // between the get and the put.
+      let stored: StoredDevice | undefined;
+      let failure: unknown;
+      read.onsuccess = () => {
+        try {
+          stored = fn((read.result as StoredDevice | undefined) ?? null);
+          devices.put(stored, KEY);
+        } catch (err) {
+          failure = err;
+          transaction.abort();
+        }
+      };
+      return new Promise((resolve, reject) => {
+        transaction.oncomplete = () => resolve(stored as StoredDevice);
+        transaction.onabort = () => reject(failure ?? transaction.error);
+      });
+    },
     async save(d) {
       const transaction = (await open()).transaction(STORE, 'readwrite');
       transaction.objectStore(STORE).put(d, KEY);

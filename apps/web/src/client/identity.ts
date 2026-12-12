@@ -17,10 +17,27 @@ export interface StoredDevice {
   trusted: TrustedDevice[];
 }
 
-/** Where the one `StoredDevice` is kept. `load` gives null on the first run. */
+/**
+ * Where the one `StoredDevice` is kept. `load` gives null on the first run.
+ *
+ * Several tabs share one store, so a change must never be written back from a
+ * tab's own copy: that would undo what another tab changed since. Use `update`.
+ */
 export interface DeviceStore {
   load(): Promise<StoredDevice | null>;
+  /** Replaces the stored device outright. */
   save(d: StoredDevice): Promise<void>;
+  /**
+   * Replaces the stored device with what `fn` makes of it, as one step:
+   * nothing else, in this tab or another, reads or writes the device between
+   * `fn`'s input and its result. `fn` gets the stored device (null on the first
+   * run) and must be synchronous, so do any async work before calling. If `fn`
+   * throws, nothing is stored and this rejects with that error. Resolves with
+   * the device that was stored.
+   */
+  update(
+    fn: (current: StoredDevice | null) => StoredDevice,
+  ): Promise<StoredDevice>;
 }
 
 function copyTrusted(d: TrustedDevice): TrustedDevice {
@@ -52,14 +69,21 @@ export function createMemoryDeviceStore(initial?: StoredDevice): DeviceStore {
       stored = copyDevice(d);
       return Promise.resolve();
     },
+    // `fn` is synchronous, so nothing else runs while it works.
+    async update(fn) {
+      stored = copyDevice(fn(stored ? copyDevice(stored) : null));
+      return copyDevice(stored);
+    },
   };
 }
 
 /**
- * This device. The getters always show the latest state: each change below is
- * saved through the store first and shown only once the save succeeded, so a
- * rejected change leaves the identity as it was. Changes run one after another.
- * Don't change the bytes the getters return.
+ * This device. Each change below is applied to the device in the store, not to
+ * this tab's copy of it, so it never undoes a change another tab made. Once it
+ * is stored, the getters show the stored device, other tabs' changes included
+ * (a reset in another tab changes `deviceId` and `secret` here too). A rejected
+ * change leaves the identity as it was. Changes run one after another. Don't
+ * change the bytes the getters return.
  */
 export interface Identity {
   readonly deviceId: string;
@@ -81,9 +105,13 @@ interface State {
   device: StoredDevice;
 }
 
+async function stateOf(device: StoredDevice): Promise<State> {
+  return { deviceId: await deviceIdFromSecret(device.secret), device };
+}
+
 /**
  * Loads the stored device, or on the first run makes and saves a new one
- * named by `makeName`.
+ * named by `makeName`. If another tab made its device first, uses that one.
  */
 export async function loadIdentity(
   store: DeviceStore,
@@ -91,30 +119,35 @@ export async function loadIdentity(
 ): Promise<Identity> {
   let device = await store.load();
   if (device === null) {
-    device = {
+    const created: StoredDevice = {
       secret: generateDeviceSecret(),
       signing: await generateSigningKeyPair(),
       name: makeName(),
       trusted: [],
     };
-    await store.save(device);
+    device = await store.update((current) => current ?? created);
   }
-  let state: State = {
-    deviceId: await deviceIdFromSecret(device.secret),
-    device,
-  };
+  let state = await stateOf(device);
 
   let queue: Promise<unknown> = Promise.resolve();
-  /** Saves the state `build` returns, then makes it current. Returning the same state saves nothing. */
-  function change(build: (s: State) => State | Promise<State>): Promise<void> {
-    const run = queue.then(async () => {
-      const next = await build(state);
-      if (next === state) return;
-      await store.save(next.device);
-      state = next;
-    });
+  /** Runs `task` after the changes before it, whether they worked or not. */
+  function inTurn(task: () => Promise<void>): Promise<void> {
+    const run = queue.then(task);
     queue = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * Applies `apply` to the stored device, then shows what was stored. If the
+   * store was emptied meanwhile, starts from this tab's device again.
+   */
+  async function commit(
+    apply: (current: StoredDevice) => StoredDevice,
+  ): Promise<void> {
+    const saved = await store.update((current) =>
+      apply(current ?? state.device),
+    );
+    state = await stateOf(saved);
   }
 
   return {
@@ -133,36 +166,30 @@ export async function loadIdentity(
     get trusted() {
       return state.device.trusted;
     },
-    rename: (name) => change((s) => ({ ...s, device: { ...s.device, name } })),
+    rename: (name) => inTurn(() => commit((c) => ({ ...c, name }))),
     trust: (d) =>
-      change((s) => ({
-        ...s,
-        device: {
-          ...s.device,
+      inTurn(() =>
+        commit((c) => ({
+          ...c,
           trusted: [
-            ...s.device.trusted.filter((t) => t.deviceId !== d.deviceId),
+            ...c.trusted.filter((t) => t.deviceId !== d.deviceId),
             copyTrusted(d),
           ],
-        },
-      })),
+        })),
+      ),
     untrust: (deviceId) =>
-      change((s) => {
-        const trusted = s.device.trusted.filter((t) => t.deviceId !== deviceId);
-        if (trusted.length === s.device.trusted.length) return s;
-        return { ...s, device: { ...s.device, trusted } };
-      }),
+      inTurn(() =>
+        commit((c) => ({
+          ...c,
+          trusted: c.trusted.filter((t) => t.deviceId !== deviceId),
+        })),
+      ),
     reset: () =>
-      change(async (s) => {
+      inTurn(async () => {
+        // The new keys are made first: `update`'s function can't be async.
         const secret = generateDeviceSecret();
-        return {
-          deviceId: await deviceIdFromSecret(secret),
-          device: {
-            secret,
-            signing: await generateSigningKeyPair(),
-            name: s.device.name,
-            trusted: [],
-          },
-        };
+        const signing = await generateSigningKeyPair();
+        await commit((c) => ({ secret, signing, name: c.name, trusted: [] }));
       }),
   };
 }

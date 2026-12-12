@@ -136,18 +136,15 @@ describe('Identity', () => {
     ]);
   });
 
-  test('untrust of an unknown device ID changes nothing and saves nothing', async () => {
-    const inner = createMemoryDeviceStore();
-    const save = vi.fn((d: StoredDevice) => inner.save(d));
-    const store: DeviceStore = { load: () => inner.load(), save };
+  test('untrust of an unknown device ID changes nothing', async () => {
+    const store = createMemoryDeviceStore();
     const identity = await loadIdentity(store, () => 'Mango');
     await identity.trust(trustedDevice(1));
-    save.mockClear();
 
     await identity.untrust(trustedDevice(3).deviceId);
 
     expect(identity.trusted).toEqual([trustedDevice(1)]);
-    expect(save).not.toHaveBeenCalled();
+    expect((await store.load())?.trusted).toEqual([trustedDevice(1)]);
   });
 
   test('reset makes a new device, keeps the name and clears trusted', async () => {
@@ -184,10 +181,10 @@ describe('Identity', () => {
     const inner = createMemoryDeviceStore();
     let failing = false;
     const store: DeviceStore = {
-      load: () => inner.load(),
-      save: async (d) => {
+      ...inner,
+      update: async (fn) => {
         if (failing) throw new Error('disk full');
-        await inner.save(d);
+        return inner.update(fn);
       },
     };
     const identity = await loadIdentity(store, () => 'Mango');
@@ -223,6 +220,143 @@ describe('Identity', () => {
     const saved = await store.load();
     expect(saved?.name).toBe('Kiwi');
     expect(saved?.trusted).toEqual([trustedDevice(2), trustedDevice(3)]);
+  });
+});
+
+describe('several tabs on one store', () => {
+  // Two loadIdentity calls on one store stand in for two tabs.
+
+  test('a tab’s rename does not bring back a device another tab untrusted', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    await a.trust(trustedDevice(1));
+    const b = await loadIdentity(store, () => 'x');
+    expect(b.trusted).toEqual([trustedDevice(1)]);
+
+    await a.untrust(trustedDevice(1).deviceId);
+    await b.rename('Kiwi');
+
+    const reloaded = await loadIdentity(store, () => 'x');
+    expect(reloaded.trusted).toEqual([]);
+    expect(reloaded.name).toBe('Kiwi');
+    // The tab that renamed now shows what is stored.
+    expect(b.trusted).toEqual([]);
+  });
+
+  test('a tab’s rename does not undo another tab’s reset', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    const b = await loadIdentity(store, () => 'x');
+    const oldId = a.deviceId;
+
+    await a.reset();
+    await b.rename('Kiwi');
+
+    const reloaded = await loadIdentity(store, () => 'x');
+    expect(reloaded.deviceId).toBe(a.deviceId);
+    expect(reloaded.deviceId).not.toBe(oldId);
+    expect(bytesEqual(reloaded.secret, a.secret)).toBe(true);
+    expect(reloaded.signing.privateKey).toBe(a.signing.privateKey);
+    expect(reloaded.name).toBe('Kiwi');
+    // The tab that renamed follows the new device.
+    expect(b.deviceId).toBe(a.deviceId);
+    expect(bytesEqual(b.secret, a.secret)).toBe(true);
+  });
+
+  test('a trust added in one tab is not lost by a change in another', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    const b = await loadIdentity(store, () => 'x');
+
+    await a.trust(trustedDevice(1));
+    await b.rename('Kiwi');
+
+    const reloaded = await loadIdentity(store, () => 'x');
+    expect(reloaded.trusted).toEqual([trustedDevice(1)]);
+    expect(reloaded.name).toBe('Kiwi');
+  });
+
+  test('two tabs trusting different devices keep both', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    const b = await loadIdentity(store, () => 'x');
+
+    await a.trust(trustedDevice(1));
+    await b.trust(trustedDevice(2));
+
+    const reloaded = await loadIdentity(store, () => 'x');
+    expect(reloaded.trusted).toEqual([trustedDevice(1), trustedDevice(2)]);
+    expect(b.trusted).toEqual([trustedDevice(1), trustedDevice(2)]);
+  });
+
+  test('untrust removes a device that only another tab knows about, and keeps the rest', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    const b = await loadIdentity(store, () => 'x');
+    await a.trust(trustedDevice(1));
+    await a.trust(trustedDevice(2));
+    expect(b.trusted).toEqual([]);
+
+    await b.untrust(trustedDevice(1).deviceId);
+
+    expect((await store.load())?.trusted).toEqual([trustedDevice(2)]);
+    expect(b.trusted).toEqual([trustedDevice(2)]);
+  });
+
+  test('reset replaces the secret and key but keeps the name and drops the trusted list another tab changed', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    const b = await loadIdentity(store, () => 'x');
+    const oldId = b.deviceId;
+
+    await a.rename('Kiwi');
+    await a.trust(trustedDevice(1));
+    await b.reset();
+
+    expect(b.deviceId).not.toBe(oldId);
+    expect(b.name).toBe('Kiwi');
+    expect(b.trusted).toEqual([]);
+    const reloaded = await loadIdentity(store, () => 'x');
+    expect(reloaded.deviceId).toBe(b.deviceId);
+    expect(reloaded.name).toBe('Kiwi');
+    expect(reloaded.trusted).toEqual([]);
+  });
+
+  test('two first runs at once end with one stored device', async () => {
+    const store = createMemoryDeviceStore();
+    const [a, b] = await Promise.all([
+      loadIdentity(store, () => 'Mango'),
+      loadIdentity(store, () => 'Kiwi'),
+    ]);
+
+    expect(a.deviceId).toBe(b.deviceId);
+    expect(a.name).toBe(b.name);
+    expect(bytesEqual(a.secret, b.secret)).toBe(true);
+    expect(a.signing.privateKey).toBe(b.signing.privateKey);
+
+    const stored = (await store.load())!;
+    expect(await deviceIdFromSecret(stored.secret)).toBe(a.deviceId);
+    expect(stored.name).toBe(a.name);
+    expect(stored.signing.privateKey).toBe(a.signing.privateKey);
+  });
+
+  test('a store emptied behind a tab’s back gets that tab’s device back on its next change', async () => {
+    const inner = createMemoryDeviceStore();
+    let emptied = false;
+    const store: DeviceStore = {
+      ...inner,
+      update: (fn) => inner.update((current) => fn(emptied ? null : current)),
+    };
+    const identity = await loadIdentity(store, () => 'Mango');
+    emptied = true;
+
+    await identity.rename('Kiwi');
+
+    expect(identity.name).toBe('Kiwi');
+    expect((await inner.load())?.name).toBe('Kiwi');
+    expect(await deviceIdFromSecret((await inner.load())!.secret)).toBe(
+      identity.deviceId,
+    );
   });
 });
 
@@ -278,5 +412,75 @@ describe('createMemoryDeviceStore', () => {
     const second = (await store.load())!;
     expect(second.name).toBe('Kiwi');
     expect(bytesEqual(second.secret, seed.secret)).toBe(true);
+  });
+
+  test('update gives fn null on an empty store, then stores and returns what fn returns', async () => {
+    const seed = await loadIdentity(createMemoryDeviceStore(), () => 'Mango');
+    const device: StoredDevice = {
+      secret: new Uint8Array(seed.secret),
+      signing: seed.signing,
+      name: 'Mango',
+      trusted: [],
+    };
+    const store = createMemoryDeviceStore();
+    let seen: StoredDevice | null | undefined;
+
+    const returned = await store.update((current) => {
+      seen = current;
+      return device;
+    });
+
+    expect(seen).toBeNull();
+    expect(returned.name).toBe('Mango');
+    expect(bytesEqual(returned.secret, seed.secret)).toBe(true);
+    expect((await store.load())?.name).toBe('Mango');
+  });
+
+  test('update gives fn the stored device, and returns a copy of what it stored', async () => {
+    const seed = await loadIdentity(createMemoryDeviceStore(), () => 'Mango');
+    const store = createMemoryDeviceStore({
+      secret: seed.secret,
+      signing: seed.signing,
+      name: 'Mango',
+      trusted: [trustedDevice(1)],
+    });
+
+    const result = await store.update((current) => {
+      expect(current?.name).toBe('Mango');
+      expect(current?.trusted).toEqual([trustedDevice(1)]);
+      return { ...current!, name: 'Kiwi' };
+    });
+    // Changing what update returned must not change what is stored.
+    result.secret.fill(0);
+    result.trusted.push(trustedDevice(2));
+
+    const stored = (await store.load())!;
+    expect(stored.name).toBe('Kiwi');
+    expect(bytesEqual(stored.secret, seed.secret)).toBe(true);
+    expect(stored.trusted).toEqual([trustedDevice(1)]);
+  });
+
+  test('update that throws stores nothing, even after changing what it was given', async () => {
+    const seed = await loadIdentity(createMemoryDeviceStore(), () => 'Mango');
+    const store = createMemoryDeviceStore({
+      secret: seed.secret,
+      signing: seed.signing,
+      name: 'Mango',
+      trusted: [trustedDevice(1)],
+    });
+
+    await expect(
+      store.update((current) => {
+        current!.secret.fill(0);
+        current!.trusted.length = 0;
+        current!.name = 'Changed';
+        throw new Error('nope');
+      }),
+    ).rejects.toThrow('nope');
+
+    const stored = (await store.load())!;
+    expect(stored.name).toBe('Mango');
+    expect(bytesEqual(stored.secret, seed.secret)).toBe(true);
+    expect(stored.trusted).toEqual([trustedDevice(1)]);
   });
 });
