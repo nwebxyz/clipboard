@@ -6,10 +6,10 @@ import {
   DeviceInfoSchema,
   type Event,
   EventSchema,
-  Member_Status,
   type PublicStreamService,
 } from '@clipboard/proto-gen';
 import { type Caller, callerOf } from './callers.js';
+import { deviceOffline, deviceOnline } from './invites.js';
 import { clipboardEvent, publishClipboard } from './lifecycle.js';
 import { limitsFor } from './limits.js';
 import { presenceFor, publishPresence } from './presence.js';
@@ -19,7 +19,8 @@ import {
   type OpenStream,
   type ServerState,
 } from './state.js';
-import { closedStub, viewFor } from './views.js';
+import { HEARTBEAT_MS } from './timing.js';
+import { closedStub, countsTowardLimit, viewFor } from './views.js';
 
 /*
  * PublicStreamService.Subscribe: one stream per tab, carrying presence and
@@ -27,10 +28,7 @@ import { closedStub, viewFor } from './views.js';
  * with its heartbeat and the takeover on a reconnect.
  */
 
-/** `PRESENCE_TTL` (docs/devices.md), the open-source default. */
-export const PRESENCE_TTL_MS = 60_000;
-/** A heartbeat goes out after this long with nothing else sent. */
-export const HEARTBEAT_MS = PRESENCE_TTL_MS / 3;
+export { HEARTBEAT_MS, PRESENCE_TTL_MS } from './timing.js';
 
 /** One stream's events, in order, with its heartbeat. */
 export interface StreamQueue {
@@ -134,6 +132,10 @@ export function closeStream(
     if (holds) publishClipboard(state, entry);
   }
   if (announce) publishPresence(state, stream);
+  const online = [...state.streams.values()].some(
+    (s) => s.deviceId === stream.deviceId,
+  );
+  if (!online) deviceOffline(state, stream.deviceId);
 }
 
 /**
@@ -169,8 +171,7 @@ function takeOver(
       }
       m.streamId = stream.id;
       changed = true;
-      counts ||=
-        m.status === Member_Status.PENDING || m.status === Member_Status.JOINED;
+      counts ||= countsTowardLimit(m);
     }
     if (!changed) continue;
     if (counts && r.state === Clipboard_State.OPEN) stream.clipboardIds.add(id);
@@ -249,6 +250,7 @@ export function streamService(
       }
       // Registered only now, so nothing reaches it before Connected.
       state.streams.set(stream.id, stream);
+      deviceOnline(state, stream.deviceId);
       firstEvents(state, caller, stream, req.clipboardIds);
       // Others see the owner or member active again, and the device online.
       for (const entry of moved) publishClipboard(state, entry, stream.id);

@@ -59,6 +59,11 @@ export interface ServerState {
    * one, by `ownerKeyPatchId(clipboardId, deviceId)`.
    */
   readonly ownerKeyPatches: Map<string, Uint8Array>;
+  /**
+   * Devices with no open stream → since when (ms), for the invites that end
+   * after PRESENCE_TTL offline.
+   */
+  readonly offlineSince: Map<string, number>;
   /** Login tokens → users. */
   readonly users: Map<string, LoginUser>;
   /** Calls per proto method name, refused ones included. */
@@ -79,6 +84,7 @@ export function createState(opts: MockServerOptions): ServerState {
     codes: new Map(),
     retiredCodes: new Set(),
     ownerKeyPatches: new Map(),
+    offlineSince: new Map(),
     users: new Map(),
     calls: new Map(),
     heartbeatsPaused: false,

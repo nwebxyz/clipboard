@@ -1,5 +1,7 @@
-import { createClient } from '@connectrpc/connect';
+import { ConnectError, createClient } from '@connectrpc/connect';
 import {
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
   type Event,
   PublicClipboardService,
   PublicStreamService,
@@ -29,6 +31,10 @@ function notImplemented(): Promise<never> {
   return Promise.reject(new Error('not implemented'));
 }
 
+function reasonOf(err: unknown): ClipboardError_Reason | undefined {
+  return ConnectError.from(err).findDetails(ClipboardErrorSchema)[0]?.reason;
+}
+
 /** A part the engine makes on start; actions before that reject. */
 function started<T>(part: T | undefined): T {
   if (part === undefined) throw new Error('The engine has not started.');
@@ -55,6 +61,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let actions: ClipboardActions | undefined;
   let owner: OwnerJoining | undefined;
   let joiner: Joiner | undefined;
+  // The page is visible until the UI says otherwise.
+  let visible = true;
   // Calls that name the stream wait here while it reconnects.
   const ready = createStreamReady({
     clock: deps.clock,
@@ -136,6 +144,7 @@ export function createEngine(deps: EngineDeps): Engine {
         owner?.forget(id);
         joiner?.forget(id);
       },
+      reopens: (c) => joiner?.reopens(c) ?? false,
     };
     clipboards = createClipboards({
       store,
@@ -147,7 +156,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const records = createRecords();
     const joiningDeps = { client, ready, records, view: clipboards };
     owner = createOwnerJoining(joiningDeps);
-    joiner = createJoiner(joiningDeps);
+    joiner = createJoiner({ ...joiningDeps, visible: () => visible });
     actions = createClipboardActions({
       client,
       keepaliveClient: createClient(PublicClipboardService, keepalive),
@@ -193,8 +202,9 @@ export function createEngine(deps: EngineDeps): Engine {
       runner?.stop();
       setConnection('stopped');
     },
-    setVisible() {
-      throw new Error('not implemented'); // Task 6
+    setVisible(next) {
+      visible = next;
+      joiner?.setVisible(next);
     },
 
     startClipboard: async (items) => started(clipboards).start(items),
@@ -215,12 +225,31 @@ export function createEngine(deps: EngineDeps): Engine {
     removeMember: async (id, memberId) =>
       started(owner).removeMember(id, memberId),
     cancelJoin: async (id) => started(joiner).cancelJoin(id),
-    // Task 6: invites.
-    letIn: notImplemented,
-    invite: notImplemented,
-    cancelInvite: notImplemented,
-    acceptInvite: notImplemented,
-    declineInvite: notImplemented,
+
+    // Invites on this network.
+    async invite(deviceId, clipboardId) {
+      const id =
+        clipboardId === 'new'
+          ? await started(clipboards).start([])
+          : clipboardId;
+      try {
+        await started(owner).invite(id, deviceId);
+      } catch (err) {
+        // Not on this network now: it leaves "On this network".
+        if (reasonOf(err) === ClipboardError_Reason.NOT_ON_NETWORK) {
+          store.update((s) => ({
+            ...s,
+            nearby: s.nearby.filter((d) => d.id !== deviceId),
+          }));
+        }
+        throw err;
+      }
+    },
+    letIn: async (id, memberId) => started(owner).letIn(id, memberId),
+    cancelInvite: async (id, memberId) =>
+      started(owner).cancelInvite(id, memberId),
+    acceptInvite: async (id) => started(joiner).acceptInvite(id),
+    declineInvite: async (id) => started(joiner).declineInvite(id),
     // Task 7: items.
     addItems: notImplemented,
     cancelItem: notImplemented,

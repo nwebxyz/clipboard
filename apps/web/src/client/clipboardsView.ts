@@ -15,6 +15,11 @@ export interface JoiningHooks {
   onSnapshot(s: ClipboardState): void;
   /** The clipboard left the state. */
   forget(id: string): void;
+  /**
+   * A snapshot of a clipboard the tab left or dismissed: whether it shows
+   * again (a new invite into it).
+   */
+  reopens(c: Clipboard): boolean;
 }
 
 /** What joining reads and changes here. */
@@ -33,6 +38,9 @@ export interface ClipboardsView {
    * False when refused: a clipboard this tab owns, or one that closed on it.
    */
   show(c: Clipboard): boolean;
-  /** Drops a card for good: later snapshots of it are ignored until `show`. */
+  /**
+   * Drops a card: later snapshots of it are ignored until `show`, or until
+   * one `reopens` it.
+   */
   dismiss(id: string): void;
 }

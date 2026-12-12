@@ -169,7 +169,10 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   }
 
   function apply(c: Clipboard) {
-    if (left.has(c.id)) return;
+    if (left.has(c.id)) {
+      if (!joining.reopens(c)) return;
+      left.delete(c.id);
+    }
     // Closed is final: nothing brings a clipboard back.
     if (keyring.isClosed(c.id) && c.state !== Clipboard_State.CLOSED) return;
     const existing = find(c.id);

@@ -150,18 +150,6 @@ describe('the mock server', () => {
     expect(err.code).toBe(Code.InvalidArgument);
   });
 
-  test('invites answer unimplemented until their task', async () => {
-    const { device } = setup();
-    const err = await rejection(
-      device().clipboards.inviteDevice({
-        clipboardId: 'c',
-        streamId: 's',
-        deviceId: 'd',
-      }),
-    );
-    expect(err.code).toBe(Code.Unimplemented);
-  });
-
   test('UpdatePresence renames the device for its neighbours', async () => {
     const { device } = setup();
     const mango = device();

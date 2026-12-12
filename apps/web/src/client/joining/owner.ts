@@ -1,5 +1,5 @@
-import type { Client } from '@connectrpc/connect';
-import { commitmentMatches } from '@clipboard/crypto';
+import { type Client, Code, ConnectError } from '@connectrpc/connect';
+import { bytesEqual, commitmentMatches } from '@clipboard/crypto';
 import {
   Clipboard_State,
   Member_Status,
@@ -9,7 +9,7 @@ import {
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState } from '../types.js';
-import { createAnswers, isWaiting } from './answers.js';
+import { awaitsLetIn, createAnswers, isWaiting } from './answers.js';
 import { ApproveError } from './outcomes.js';
 import type { Records } from './records.js';
 import { ownerRow } from './rows.js';
@@ -23,7 +23,9 @@ import { ownerRow } from './rows.js';
  * key matches the commitment the tab kept, and never one its user or the tab
  * turned down, whatever the snapshot shows. The key counts as approved
  * (`approvedKey`, which Task 7 wraps keys to) only once AcceptJoin went
- * through.
+ * through. Let in is the same check for an invite the invited tab accepted
+ * (docs/joining.md: the owner tab sends it no key before that click); it
+ * makes no call, since the API alone can't be trusted with the acceptance.
  *
  * The tab owns a clipboard only while it holds the owner key pair, which
  * only a clipboard it made or adopted has (keyring.ts); never the snapshot's
@@ -47,6 +49,10 @@ export interface OwnerJoining {
   reject(id: string, memberId: string): Promise<void>;
   showCheckCode(id: string, memberId: string): Promise<void>;
   removeMember(id: string, memberId: string): Promise<void>;
+  /** Let in: the tab's own approval of an invite its tab accepted. No call. */
+  letIn(id: string, memberId: string): Promise<void>;
+  invite(id: string, deviceId: string): Promise<void>;
+  cancelInvite(id: string, memberId: string): Promise<void>;
 }
 
 export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
@@ -171,6 +177,59 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
     async removeMember(id, memberId) {
       ownerOf(id);
       await client.removeMember(await streamCall(id, memberId));
+    },
+
+    async letIn(id, memberId) {
+      const s = ownerOf(id);
+      const record = records.answered(id).get(memberId);
+      if (record === undefined) throw new ApproveError('not-answered');
+      const m = s.clipboard.members.find((x) => x.id === memberId);
+      if (m === undefined || m.publicKey.length === 0) {
+        throw new ApproveError('not-revealed');
+      }
+      const key = new Uint8Array(m.publicKey);
+      if (!(await commitmentMatches(record.commitment, id, key))) {
+        throw new ApproveError('key-mismatch');
+      }
+      // Only an invite its tab accepted, and only once, as it shows now.
+      const now = ownerOf(id).clipboard.members.find((x) => x.id === memberId);
+      const same = now !== undefined && bytesEqual(now.publicKey, key);
+      if (!same || !awaitsLetIn(now, record)) {
+        throw new ApproveError('not-waiting');
+      }
+      if (answers.trackingOf(id).refused.has(memberId)) {
+        throw new ApproveError('rejected');
+      }
+      record.approvedKey = key;
+      record.decidedByUser = true;
+      decided(id);
+    },
+
+    async invite(id, deviceId) {
+      ownerOf(id);
+      await client.inviteDevice({
+        clipboardId: id,
+        streamId: await ready.streamId(),
+        deviceId,
+      });
+    },
+
+    async cancelInvite(id, memberId) {
+      const s = ownerOf(id);
+      const m = s.clipboard.members.find((x) => x.id === memberId);
+      const waiting =
+        m?.status === Member_Status.INVITED ||
+        m?.status === Member_Status.PENDING;
+      if (m?.via !== Member_Via.INVITE || !waiting) {
+        throw new Error('No invite to cancel here.');
+      }
+      refuse(id, memberId);
+      try {
+        await client.declineJoin(await streamCall(id, memberId));
+      } catch (err) {
+        // Ended already: nothing left to withdraw.
+        if (ConnectError.from(err).code !== Code.FailedPrecondition) throw err;
+      }
     },
   };
 }

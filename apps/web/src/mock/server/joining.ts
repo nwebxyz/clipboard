@@ -20,6 +20,7 @@ import {
   publishClipboard,
   touchClipboard,
 } from './lifecycle.js';
+import { openInviteOf } from './invites.js';
 import { assertUnderClipboardLimit } from './limits.js';
 import {
   addMember,
@@ -40,12 +41,12 @@ import {
 import { closedStub, lookupView, ownerView, viewFor } from './views.js';
 
 /*
- * Joining with the code (docs/joining.md, "Joining with the code, link or
- * QR"): LookupClipboard, then the three steps (RequestJoin commits, AnswerJoin
- * answers, RevealJoin reveals), then AcceptJoin or DeclineJoin, and
- * RemoveMember. Each step is refused out of turn, and AnswerJoin and RevealJoin
- * set their field once. Invites (Task 6) and own devices (Task 8) add their
- * ways in here.
+ * Joining (docs/joining.md): LookupClipboard for a code, then the three steps
+ * (RequestJoin commits, AnswerJoin answers, RevealJoin reveals), then
+ * AcceptJoin or DeclineJoin, and RemoveMember. Each step is refused out of
+ * turn, and AnswerJoin and RevealJoin set their field once. An invite
+ * (invites.ts) comes in through RequestJoin too; own devices (Task 8) add
+ * their way in here.
  */
 
 const KEY_BYTES = 32;
@@ -108,13 +109,35 @@ export function joiningService(
         req.keyCommitment,
       );
       if (repeat !== undefined) return callerView(state, entry, stream);
-      // A code join must carry the current code: New code stops the old one.
-      if (normalizeCode(req.code ?? '') !== r.code) throw closedError();
+      // An open invite for the device makes it INVITE, else it's a code join,
+      // which must carry the current code: New code stops the old one.
+      const invite = openInviteOf(entry.members, caller.deviceId);
+      if (!invite && normalizeCode(req.code ?? '') !== r.code) {
+        throw closedError();
+      }
       assertRoomToJoin(state, entry, dead);
-      assertPendingSlot(entry, dead);
-      assertUnderClipboardLimit(state, caller, stream, r.id);
+      // An invite was counted toward the waiting places when it was made, and
+      // counts toward this tab's clipboard limit only when it accepts.
+      if (!invite) {
+        assertPendingSlot(entry, dead);
+        assertUnderClipboardLimit(state, caller, stream, r.id);
+      }
 
       endDeadEntries(state, entry, dead);
+      if (invite) {
+        moveMember(state, entry, invite, Member_Status.PENDING);
+        // This tab holds it now; the IP is the one that sent the commitment.
+        Object.assign(invite, {
+          streamId: stream.id,
+          info: stream.info,
+          keyAlgorithm: req.keyAlgorithm,
+          keyCommitment: new Uint8Array(req.keyCommitment),
+          publicIp: caller.ip,
+          userId: caller.user?.id,
+        });
+        publishClipboard(state, entry);
+        return callerView(state, entry, stream);
+      }
       const at = now(state);
       addMember(
         entry,
@@ -201,8 +224,13 @@ export function joiningService(
       const entry = entryOf(state, req.clipboardId);
       assertOpen(entry);
       const m = memberIn(entry, req.memberId);
-      // The approving side of a code join is the owner tab (invites: Task 6).
-      if (entry.record.ownerStreamId !== stream.id) {
+      // The approving side: the tab holding an invite, the owner tab for the
+      // rest.
+      const invite = m.via === Member_Via.INVITE;
+      const approving = invite
+        ? m.streamId === stream.id && m.deviceId === caller.deviceId
+        : entry.record.ownerStreamId === stream.id;
+      if (!approving) {
         throw new ConnectError(
           'Not the approving side.',
           Code.PermissionDenied,
@@ -212,7 +240,11 @@ export function joiningService(
         throw outOfTurn('Not revealed yet.');
       }
       assertRoomToJoin(state, entry);
+      // An invite counts toward the invited tab's clipboard limit from now.
+      const id = entry.record.id;
+      if (invite) assertUnderClipboardLimit(state, caller, stream, id);
       moveMember(state, entry, m, Member_Status.JOINED);
+      if (invite) stream.clipboardIds.add(id);
       // A device joining is activity.
       touchClipboard(state, entry);
       publishClipboard(state, entry);

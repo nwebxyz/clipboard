@@ -22,7 +22,7 @@ import {
   type OpenStream,
   type ServerState,
 } from './state.js';
-import { PRESENCE_TTL_MS } from './stream.js';
+import { PRESENCE_TTL_MS } from './timing.js';
 import { isLive, ownerStateOf } from './views.js';
 
 /*

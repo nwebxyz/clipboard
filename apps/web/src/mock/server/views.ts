@@ -4,6 +4,7 @@ import {
   Clipboard_CloseReason,
   Clipboard_State,
   Clipboard_Viewer,
+  type ClipboardRecord,
   ClipboardSchema,
   type Member,
   Member_Status,
@@ -36,6 +37,18 @@ export function isLive(m: MemberRecord): boolean {
   );
 }
 
+/**
+ * Whether an entry counts toward its tab's clipboard limit: joined, or a
+ * waiting code or own-device request. An invite counts only once its tab
+ * accepts (docs/joining.md, "Keeping anonymous tabs from flooding the API").
+ */
+export function countsTowardLimit(m: MemberRecord): boolean {
+  return (
+    m.status === Member_Status.JOINED ||
+    (m.status === Member_Status.PENDING && m.via !== Member_Via.INVITE)
+  );
+}
+
 /** Active while its stream is open, gone once it left with members in. */
 export function ownerStateOf(
   state: ServerState,
@@ -55,6 +68,10 @@ function memberStateOf(state: ServerState, m: MemberRecord): MemberState {
     : MemberState.INACTIVE;
 }
 
+function isOwnersUser(record: ClipboardRecord, stream: OpenStream): boolean {
+  return stream.user !== null && record.ownerUserId === stream.user.id;
+}
+
 /** Who `stream` is to the clipboard, or undefined when it doesn't see it. */
 export function viewerOf(
   entry: ClipboardEntry,
@@ -63,15 +80,19 @@ export function viewerOf(
   const { record, members } = entry;
   if (record.ownerStreamId === stream.id) return Clipboard_Viewer.OWNER;
   const own = members.filter((m) => m.deviceId === stream.deviceId);
+  const invited = own.some((m) => m.via === Member_Via.INVITE);
+  // The device's one live entry that a tab holds: other tabs only see that
+  // it's open in another tab (and only when they'd see the clipboard at all).
+  const held = own.find((m) => isLive(m) && m.streamId !== '');
+  if (held !== undefined && held.streamId !== stream.id) {
+    const sees = invited || (record.onAccount && isOwnersUser(record, stream));
+    return sees ? Clipboard_Viewer.OTHER_TAB : undefined;
+  }
   // An entry nobody holds yet (an invite) reaches every tab of the device.
   if (own.some((m) => m.streamId === stream.id || m.streamId === '')) {
     return Clipboard_Viewer.MEMBER;
   }
-  const invited = own.some((m) => m.via === Member_Via.INVITE);
-  const onAccount =
-    record.onAccount &&
-    stream.user !== null &&
-    record.ownerUserId === stream.user.id;
+  const onAccount = record.onAccount && isOwnersUser(record, stream);
   const inAnotherTab =
     record.owner?.deviceId === stream.deviceId || own.some(isLive);
   if (inAnotherTab && (invited || onAccount)) return Clipboard_Viewer.OTHER_TAB;

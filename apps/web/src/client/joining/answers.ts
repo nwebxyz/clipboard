@@ -9,6 +9,7 @@ import {
   type Clipboard,
   type Member,
   Member_Status,
+  Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import { ownerMayAutoAnswer } from '@clipboard/protocol';
@@ -27,9 +28,10 @@ import type { OwnerEntryRecord, Records } from './records.js';
  * - It answers by itself only while `ownerMayAutoAnswer` allows, over every
  *   entry it answered in the clipboard.
  * - It checks each revealed key against the kept commitment, and works out the
- *   check code from that key, the kept nonce and its own key pair. A key that
- *   doesn't match is turned down by the tab itself; a turn-down that fails goes
- *   again on a later snapshot.
+ *   check code from that key, the kept nonce and its own key pair: while the
+ *   entry waits, and for an accepted invite until Let in. A key that doesn't
+ *   match is turned down by the tab itself; a turn-down that fails goes again
+ *   on a later snapshot.
  *
  * Anything that fails here fails closed (no code, no approval) and is tried
  * again on a later snapshot.
@@ -86,6 +88,12 @@ export const isWaiting = (m: Member) =>
   m.status === Member_Status.PENDING &&
   m.keyCommitment.length === COMMITMENT_BYTES;
 
+/** An invite its tab accepted, which the owner tab hasn't let in yet. */
+export const awaitsLetIn = (m: Member, record: OwnerEntryRecord) =>
+  m.via === Member_Via.INVITE &&
+  m.status === Member_Status.JOINED &&
+  record.approvedKey === undefined;
+
 export function createAnswers(deps: AnswersDeps): Answers {
   const { client, ready, records, view } = deps;
   const tracking = new Map<string, Tracking>();
@@ -138,16 +146,26 @@ export function createAnswers(deps: AnswersDeps): Answers {
     return send(id, record);
   }
 
-  /** A key that doesn't match its commitment is never approved: turn it down. */
+  /**
+   * A key that doesn't match its commitment is never approved or let in:
+   * the tab rejects a waiting entry, and removes an invite accepted already.
+   */
   function turnDown(id: string, memberId: string) {
     const t = trackingOf(id);
     const m = view.find(id)?.clipboard.members.find((x) => x.id === memberId);
-    if (m?.status !== Member_Status.PENDING || t.declines.has(memberId)) return;
+    const record = records.answered(id).get(memberId);
+    if (m === undefined || t.declines.has(memberId)) return;
+    const waiting = m.status === Member_Status.PENDING;
+    if (!waiting && !(record && awaitsLetIn(m, record))) return;
     t.declines.add(memberId);
     t.refused.add(memberId);
     void (async () => {
-      const streamId = await ready.streamId();
-      await client.declineJoin({ clipboardId: id, streamId, memberId });
+      const req = {
+        clipboardId: id,
+        streamId: await ready.streamId(),
+        memberId,
+      };
+      await (waiting ? client.declineJoin(req) : client.removeMember(req));
     })().catch(() => t.declines.delete(memberId));
   }
 
@@ -195,8 +213,13 @@ export function createAnswers(deps: AnswersDeps): Answers {
     onSnapshot(id, c) {
       let answered = false;
       for (const m of c.members) {
-        if (!isWaiting(m)) continue;
         const record = records.answered(id).get(m.id);
+        // An accepted invite's key is checked for Let in.
+        if (record && awaitsLetIn(m, record) && m.publicKey.length > 0) {
+          check(id, record, m.publicKey);
+          continue;
+        }
+        if (!isWaiting(m)) continue;
         if (record === undefined) {
           if (!ownerMayAutoAnswer(answeredIn(id))) continue;
           answer(id, m).catch(() => undefined);

@@ -2,7 +2,7 @@ import { bytesEqual } from '@clipboard/crypto';
 import { type Member, Member_Status } from '@clipboard/proto-gen';
 import { ownerMayAutoAnswer } from '@clipboard/protocol';
 import type { MemberView } from '../types.js';
-import { isWaiting, type Tracking } from './answers.js';
+import { awaitsLetIn, isWaiting, type Tracking } from './answers.js';
 import type { OwnerEntryRecord } from './records.js';
 
 /*
@@ -28,9 +28,19 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
   const c = ctx.tracking?.checks.get(m.id);
   const result = c && bytesEqual(c.key, m.publicKey) ? c.result : undefined;
   if (m.status === Member_Status.JOINED) {
-    // Approved, or being approved right now (AcceptJoin on its way).
+    // Approved or let in, or being approved now (AcceptJoin on its way).
     const approved = record?.approvedKey ?? ctx.tracking?.approving.get(m.id);
-    if (!approved || !bytesEqual(approved, m.publicKey)) {
+    if (approved && bytesEqual(approved, m.publicKey)) return row;
+    const refused = ctx.tracking?.refused.has(m.id) ?? false;
+    if (result === 'mismatch') {
+      row.warning = 'key-mismatch';
+    } else if (record && awaitsLetIn(m, record) && !refused) {
+      // "Kiwi accepted · check code K7Q2" with Let in, once the key checks out.
+      if (result) {
+        row.awaitingLetIn = true;
+        row.checkCode = result.code;
+      }
+    } else {
       row.warning = 'not-approved';
     }
   } else if (result === 'mismatch') {

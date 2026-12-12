@@ -15,6 +15,7 @@ import type { Clock } from '../../client/clock.js';
 import type { LoginUser } from '../../client/login.js';
 import { guard } from './callers.js';
 import { clipboardService } from './clipboards.js';
+import { inviteService } from './invites.js';
 import { joiningService } from './joining.js';
 import { publishClipboard } from './lifecycle.js';
 import { defaultOptions } from './limits.js';
@@ -135,7 +136,11 @@ export function createMockServer(
       router.service(PublicDeviceService, deviceService(state), options);
       router.service(
         PublicClipboardService,
-        { ...clipboardService(state), ...joiningService(state) },
+        {
+          ...clipboardService(state),
+          ...joiningService(state),
+          ...inviteService(state),
+        },
         options,
       );
       router.service(PublicItemService, {}, options);

@@ -34,6 +34,8 @@ const NONCE_BYTES = 32;
 /** One card's join, as this tab runs it. */
 export interface Attempt {
   kind: 'code' | 'invite';
+  /** An invite's entry, known from the invite on. */
+  memberId?: string;
   /** Set while the attempt runs. */
   record?: JoinRecord;
   /** The commitment it sent: its entry is the one with it. */

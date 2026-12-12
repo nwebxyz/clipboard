@@ -1,0 +1,418 @@
+import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
+import { generateClipboardKeyPair } from '@clipboard/crypto';
+import {
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
+  Member_Status,
+  Member_Via,
+} from '@clipboard/proto-gen';
+import { describe, expect, test, vi } from 'vitest';
+import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
+import { createMemoryDeviceStore } from './identity.js';
+import { clipboardOf, rejection } from './testing/engine.js';
+import { CHECK_CODE, deviceIdOf, rowOf } from './testing/joining.js';
+import type { Engine } from './types.js';
+
+/*
+ * Inviting a device on this network (docs/joining.md): the owner invites, the
+ * invited tab commits, reveals and accepts, and the owner tab lets it in. The
+ * joining tab runs one attempt at a time without a click, across all
+ * clipboards, and commits to an invite only while it's visible.
+ */
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+async function open(
+  world: TestWorld,
+  name: string,
+  opts: { ip?: string; intercept?: Interceptor } = {},
+): Promise<Engine> {
+  const engine = await world.device({ name, ...opts });
+  await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
+  return engine;
+}
+
+function reason(err: ConnectError) {
+  return err.findDetails(ClipboardErrorSchema)[0]?.reason;
+}
+
+/** Mango owns a clipboard; Kiwi is on the same network. */
+async function scene() {
+  const world = createTestWorld();
+  const owner = await open(world, 'Mango');
+  const kiwi = await open(world, 'Kiwi');
+  const id = await owner.startClipboard([]);
+  return { world, owner, kiwi, id };
+}
+
+/** Waits until `joiner` shows its check code for `id`, and the owner the same. */
+async function revealedOn(owner: Engine, joiner: Engine, id: string) {
+  await vi.waitFor(() =>
+    expect(clipboardOf(joiner, id).join?.phase).toBe('revealed'),
+  );
+  const shown = clipboardOf(joiner, id).join?.checkCode;
+  expect(shown).toMatch(CHECK_CODE);
+  await vi.waitFor(() =>
+    expect(rowOf(owner, id, joiner).checkCode).toBe(shown),
+  );
+  return shown;
+}
+
+describe('inviting a device on this network', () => {
+  test('the codes match, the invited tab accepts, and Let in approves its key', async () => {
+    const { world, owner, kiwi, id } = await scene();
+    kiwi.setVisible(false);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member).toMatchObject({
+        status: Member_Status.INVITED,
+        via: Member_Via.INVITE,
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('committing'),
+    );
+    expect(clipboardOf(kiwi, id).role).toBe('member');
+
+    kiwi.setVisible(true);
+    const shown = await revealedOn(owner, kiwi, id);
+    await kiwi.acceptInvite(id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi)).toMatchObject({
+        member: { status: Member_Status.JOINED },
+        awaitingLetIn: true,
+        checkCode: shown,
+      }),
+    );
+    expect(rowOf(owner, id, kiwi).warning).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('joined'),
+    );
+
+    // Let in is the owner tab's own decision: no call goes out.
+    const calls = ['AcceptJoin', 'DeclineJoin', 'RemoveMember'].map((m) =>
+      world.server.debug.calls(m),
+    );
+    await owner.letIn(id, rowOf(owner, id, kiwi).member.id);
+    const row = rowOf(owner, id, kiwi);
+    expect(row.awaitingLetIn).toBe(false);
+    expect(row.warning).toBeUndefined();
+    expect(row.checkCode).toBeUndefined();
+    expect(
+      ['AcceptJoin', 'DeclineJoin', 'RemoveMember'].map((m) =>
+        world.server.debug.calls(m),
+      ),
+    ).toEqual(calls);
+    expect(world.server.debug.calls('AcceptJoin')).toBe(1);
+  });
+
+  test('a device on another network is refused with NOT_ON_NETWORK', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    const away = await open(world, 'Plum', { ip: '198.51.100.7' });
+    const id = await owner.startClipboard([]);
+    const err = await rejection(owner.invite(deviceIdOf(away), id));
+    expect(err.code).toBe(Code.FailedPrecondition);
+    expect(reason(err)).toBe(ClipboardError_Reason.NOT_ON_NETWORK);
+    expect(clipboardOf(owner, id).members).toEqual([]);
+    expect(away.getState().clipboards).toEqual([]);
+  });
+
+  test('a device that has gone is taken off "On this network"', async () => {
+    const { world, owner, kiwi, id } = await scene();
+    await vi.waitFor(() => expect(owner.getState().nearby).toHaveLength(1));
+    world.server.debug.holdEvents(true);
+    kiwi.stop();
+    await vi.waitFor(() =>
+      expect(world.server.debug.streams(deviceIdOf(kiwi))).toEqual([]),
+    );
+    const err = await rejection(owner.invite(deviceIdOf(kiwi), id));
+    expect(reason(err)).toBe(ClipboardError_Reason.NOT_ON_NETWORK);
+    expect(owner.getState().nearby).toEqual([]);
+    world.server.debug.holdEvents(false);
+  });
+
+  test('invite into a new clipboard starts one and invites into it', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    const kiwi = await open(world, 'Kiwi');
+    kiwi.setVisible(false);
+    await owner.invite(deviceIdOf(kiwi), 'new');
+    const [c] = owner.getState().clipboards;
+    expect(c?.role).toBe('owner');
+    const id = c?.clipboard.id ?? '';
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.INVITED),
+    );
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('committing'),
+    );
+  });
+
+  test('the invited tab declines: DECLINED, and its card goes', async () => {
+    const { owner, kiwi, id } = await scene();
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+    await kiwi.declineInvite(id);
+    expect(kiwi.getState().clipboards).toEqual([]);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.DECLINED),
+    );
+  });
+
+  test('the owner withdraws the invite: CANCELLED', async () => {
+    const { owner, kiwi, id } = await scene();
+    kiwi.setVisible(false);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.INVITED),
+    );
+    await owner.cancelInvite(id, rowOf(owner, id, kiwi).member.id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(
+        Member_Status.CANCELLED,
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join).toMatchObject({
+        phase: 'ended',
+        error: 'cancelled',
+      }),
+    );
+    expect(clipboardOf(kiwi, id).role).toBe('none');
+  });
+
+  test('a device invited again after declining gets the new invite', async () => {
+    const { owner, kiwi, id } = await scene();
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+    await kiwi.declineInvite(id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.DECLINED),
+    );
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+  });
+});
+
+describe('the invited tab', () => {
+  test('commits to a new invite only while it is visible', async () => {
+    const { world, owner, kiwi, id } = await scene();
+    kiwi.setVisible(false);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('committing'),
+    );
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(0);
+    kiwi.setVisible(true);
+    await revealedOn(owner, kiwi, id);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+  });
+
+  test('holds the invite; the other tabs of its device see it open in another tab', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    const store = createMemoryDeviceStore();
+    const front = await world.device({ name: 'Kiwi', store });
+    const back = await world.device({ name: 'Kiwi', store });
+    await vi.waitFor(() => expect(back.getState().connection).toBe('open'));
+    back.setVisible(false);
+    const id = await owner.startClipboard([]);
+    await owner.invite(deviceIdOf(front), id);
+    await revealedOn(owner, front, id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(back, id).role).toBe('other-tab'),
+    );
+    expect(clipboardOf(back, id).join).toBeUndefined();
+    back.setVisible(true);
+    await world.clock.advance(SECOND);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+  });
+
+  test('does not believe a JOINED before its user accepted', async () => {
+    const { world, owner, kiwi, id } = await scene();
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+    const memberId = rowOf(owner, id, kiwi).member.id;
+    world.server.debug.patchMember(id, memberId, {
+      status: Member_Status.JOINED,
+    });
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).members[0]?.member.status).toBe(
+        Member_Status.JOINED,
+      ),
+    );
+    expect(clipboardOf(kiwi, id).join?.phase).toBe('revealed');
+  });
+
+  test('uses the owner key it got with the invite: a swapped one shows two codes', async () => {
+    const { world, owner, kiwi, id } = await scene();
+    const fake = await generateClipboardKeyPair();
+    world.server.debug.patchOwnerKey(id, deviceIdOf(kiwi), fake.publicKey);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('revealed'),
+    );
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).checkCode).toMatch(CHECK_CODE),
+    );
+    expect(rowOf(owner, id, kiwi).checkCode).not.toBe(
+      clipboardOf(kiwi, id).join?.checkCode,
+    );
+  });
+
+  test('a commit that failed on its way waits for Show check code, then runs', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    let failed = false;
+    const failFirstRequest: Interceptor = (next) => async (req) => {
+      if (req.method.name === 'RequestJoin' && !failed) {
+        failed = true;
+        throw new ConnectError('The call dropped.', Code.Unavailable);
+      }
+      return next(req);
+    };
+    const kiwi = await open(world, 'Kiwi', { intercept: failFirstRequest });
+    const id = await owner.startClipboard([]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('needs-click'),
+    );
+    expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.INVITED);
+    await kiwi.showCheckCode(id);
+    await revealedOn(owner, kiwi, id);
+  });
+});
+
+describe("the owner tab's Let in", () => {
+  test('only for an accepted invite: not before, and approve never takes an invite', async () => {
+    const { owner, kiwi, id } = await scene();
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+    const memberId = rowOf(owner, id, kiwi).member.id;
+    await expect(owner.letIn(id, memberId)).rejects.toThrow(
+      "This device isn't waiting for approval.",
+    );
+    await expect(owner.approve(id, memberId)).rejects.toThrow(
+      "This device isn't waiting for approval.",
+    );
+    expect(rowOf(owner, id, kiwi).awaitingLetIn).toBe(false);
+  });
+
+  test('never for a key that does not match: the tab removes it', async () => {
+    const { world, owner, kiwi, id } = await scene();
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+    await kiwi.acceptInvite(id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).awaitingLetIn).toBe(true),
+    );
+    const memberId = rowOf(owner, id, kiwi).member.id;
+    const other = await generateClipboardKeyPair();
+    world.server.debug.patchMember(id, memberId, {
+      publicKey: other.publicKey,
+    });
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).warning).toBe('key-mismatch'),
+    );
+    expect(rowOf(owner, id, kiwi).awaitingLetIn).toBe(false);
+    await expect(owner.letIn(id, memberId)).rejects.toThrow(
+      "The device's key doesn't match the one it committed to.",
+    );
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.REMOVED),
+    );
+    await vi.waitFor(() => expect(clipboardOf(kiwi, id).role).toBe('none'));
+  });
+});
+
+describe("the joining tab's limit", () => {
+  /** Two owners on Kiwi's network, each with a clipboard. */
+  async function twoOwners() {
+    const world = createTestWorld();
+    const mango = await open(world, 'Mango');
+    const papaya = await open(world, 'Papaya');
+    const kiwi = await open(world, 'Kiwi');
+    const first = await mango.startClipboard([]);
+    const second = await papaya.startClipboard([]);
+    return { world, mango, papaya, kiwi, first, second };
+  }
+
+  test('the first invite runs by itself; the second waits for Show check code', async () => {
+    const { world, mango, papaya, kiwi, first, second } = await twoOwners();
+    await mango.invite(deviceIdOf(kiwi), first);
+    await revealedOn(mango, kiwi, first);
+    await papaya.invite(deviceIdOf(kiwi), second);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, second).join?.phase).toBe('needs-click'),
+    );
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+    expect(rowOf(papaya, second, kiwi).member.status).toBe(
+      Member_Status.INVITED,
+    );
+
+    await kiwi.showCheckCode(second);
+    await revealedOn(papaya, kiwi, second);
+  });
+
+  test('a first attempt the API ended still counts', async () => {
+    const { world, mango, papaya, kiwi, first, second } = await twoOwners();
+    await mango.invite(deviceIdOf(kiwi), first);
+    await revealedOn(mango, kiwi, first);
+    await mango.cancelInvite(first, rowOf(mango, first, kiwi).member.id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, first).join?.error).toBe('cancelled'),
+    );
+    await papaya.invite(deviceIdOf(kiwi), second);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, second).join?.phase).toBe('needs-click'),
+    );
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+  });
+
+  test('one its user declined does not count', async () => {
+    const { mango, papaya, kiwi, first, second } = await twoOwners();
+    await mango.invite(deviceIdOf(kiwi), first);
+    await revealedOn(mango, kiwi, first);
+    await kiwi.declineInvite(first);
+    await papaya.invite(deviceIdOf(kiwi), second);
+    await revealedOn(papaya, kiwi, second);
+  });
+
+  test('of two invites that came while hidden, one starts by itself', async () => {
+    const { world, mango, papaya, kiwi, first, second } = await twoOwners();
+    kiwi.setVisible(false);
+    await mango.invite(deviceIdOf(kiwi), first);
+    await papaya.invite(deviceIdOf(kiwi), second);
+    await vi.waitFor(() => {
+      expect(clipboardOf(kiwi, first).join).toBeDefined();
+      expect(clipboardOf(kiwi, second).join).toBeDefined();
+    });
+    kiwi.setVisible(true);
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('RequestJoin')).toBe(1),
+    );
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+    const phases = [first, second].map(
+      (id) => clipboardOf(kiwi, id).join?.phase,
+    );
+    expect(phases).toContain('needs-click');
+  });
+
+  test('a waiting invite starts by itself once its user decides the first', async () => {
+    const { mango, papaya, kiwi, first, second } = await twoOwners();
+    await mango.invite(deviceIdOf(kiwi), first);
+    await revealedOn(mango, kiwi, first);
+    await papaya.invite(deviceIdOf(kiwi), second);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, second).join?.phase).toBe('needs-click'),
+    );
+    await kiwi.acceptInvite(first);
+    await revealedOn(papaya, kiwi, second);
+  });
+});

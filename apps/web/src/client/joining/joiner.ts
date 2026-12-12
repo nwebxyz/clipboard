@@ -1,16 +1,18 @@
 import { type Client, Code, ConnectError } from '@connectrpc/connect';
-import type { PublicClipboardService } from '@clipboard/proto-gen';
+import type { Clipboard, PublicClipboardService } from '@clipboard/proto-gen';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState } from '../types.js';
 import { createAttempts } from './attempts.js';
 import { createCodeJoins } from './code.js';
+import { createInvites } from './invites.js';
 import type { Records } from './records.js';
 
 /*
  * The joining tab's side (docs/joining.md): attempts.ts runs each attempt
  * (commit, answer, reveal, check code); code.ts starts one from a code, link
- * or QR. Here they come together, with what the card shows and cancelling.
+ * or QR, and invites.ts from an invite. Here they come together, with what
+ * the card shows and cancelling.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -20,37 +22,60 @@ export interface JoinerDeps {
   ready: StreamReady;
   records: Records;
   view: ClipboardsView;
+  /** Whether the page is visible: only then does an invite start by itself. */
+  visible(): boolean;
 }
 
 export interface Joiner {
   decorate(s: ClipboardState): ClipboardState;
   onSnapshot(s: ClipboardState): void;
   forget(id: string): void;
+  /** A snapshot of a clipboard the tab left: whether it shows again. */
+  reopens(c: Clipboard): boolean;
+  setVisible(visible: boolean): void;
   joinByCode(input: string): Promise<string>;
   cancelJoin(id: string): Promise<void>;
   showCheckCode(id: string): Promise<void>;
+  acceptInvite(id: string): Promise<void>;
+  declineInvite(id: string): Promise<void>;
 }
 
 export function createJoiner(deps: JoinerDeps): Joiner {
   const { client, ready, records, view } = deps;
   const attempts = createAttempts(deps);
   const codes = createCodeJoins({ client, ready, view, attempts });
+  const invites = createInvites({ ...deps, attempts });
 
   return {
     decorate(s) {
-      const attempt = attempts.get(s.clipboard.id);
-      return attempt ? { ...s, join: attempt.view } : s;
+      const id = s.clipboard.id;
+      const attempt = attempts.get(id);
+      // A running attempt, else an invite not started, else how one ended.
+      const join =
+        (attempt?.record && attempt.view) ??
+        invites.viewOf(id) ??
+        attempt?.view;
+      return join ? { ...s, join } : s;
     },
 
-    onSnapshot: (s) => attempts.onSnapshot(s),
+    onSnapshot(s) {
+      attempts.onSnapshot(s);
+      invites.onSnapshot(s);
+    },
 
     forget(id) {
       const attempt = attempts.get(id);
       if (attempt) attempts.end(id, attempt);
       attempts.delete(id);
+      invites.forget(id);
     },
 
+    reopens: (c) => invites.reopens(c),
+    setVisible: (visible) => invites.onVisible(visible),
     joinByCode: (input) => codes.joinByCode(input),
+    showCheckCode: (id) => invites.showCheckCode(id),
+    acceptInvite: (id) => invites.acceptInvite(id),
+    declineInvite: (id) => invites.declineInvite(id),
 
     async cancelJoin(id) {
       const attempt = attempts.get(id);
@@ -75,11 +100,6 @@ export function createJoiner(deps: JoinerDeps): Joiner {
         }
       }
       view.dismiss(id);
-    },
-
-    showCheckCode() {
-      // Joins that wait for a click are invites and new devices (Task 6).
-      return Promise.reject(new Error('No join here waits for a click.'));
     },
   };
 }

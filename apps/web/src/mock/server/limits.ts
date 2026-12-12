@@ -5,7 +5,6 @@ import {
   ClipboardError_Reason,
   type Event_Limits,
   Event_LimitsSchema,
-  Member_Status,
   Tier,
 } from '@clipboard/proto-gen';
 import type { LoginUser } from '../../client/login.js';
@@ -13,7 +12,7 @@ import type { Caller } from './callers.js';
 import type { MockServerOptions } from './index.js';
 import { clipboardError } from './lifecycle.js';
 import type { OpenStream, ServerState } from './state.js';
-import { isLive } from './views.js';
+import { countsTowardLimit } from './views.js';
 
 /*
  * The mock's configuration defaults: the "Suggested hosted value" columns of
@@ -102,8 +101,7 @@ export function clipboardsOf(
   for (const { record, members } of state.clipboards.values()) {
     if (record.state !== Clipboard_State.OPEN) continue;
     const joined = members.some(
-      (m) =>
-        m.userId === userId && isLive(m) && m.status !== Member_Status.INVITED,
+      (m) => m.userId === userId && countsTowardLimit(m),
     );
     if (record.ownerUserId === userId || joined) ids.add(record.id);
   }
