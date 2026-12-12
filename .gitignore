@@ -24,6 +24,7 @@ packages/proto-gen/src/gen/
 # Local-only planning docs and agent scratch — never committed
 docs/superpowers/
 .superpowers/
+.claude/pr-screenshots/
 
 # Editors and OS
 .idea/
