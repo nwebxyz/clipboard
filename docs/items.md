@@ -214,7 +214,9 @@ sequenceDiagram
 - **One object, one URL.** Storage joined the parts when the upload completed, so the reader downloads a single
   stream and never joins anything by hand.
 - **Byte ranges are for resuming.** If the connection drops at 60%, the reader asks for a fresh URL and carries on
-  from the last whole chunk.
+  from the last whole chunk: chunk `i` starts at byte `1 + i × 65 552` and opens with IV `i`. The result is trusted
+  only once the last chunk opens, and a chunk that fails to decrypt discards the whole download
+  ([details](transfer-protocol.md#the-encrypted-body)).
 - **"Downloaded" means "started downloading".** The bytes go straight from storage, so the API never sees a
   download finish. It records the first time each reader asks.
 - **Downloads aren't activity.** They don't reset the idle timer. A member can download until the clipboard closes,

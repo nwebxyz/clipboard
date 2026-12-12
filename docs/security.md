@@ -27,6 +27,10 @@ flowchart LR
 - **The API** routes encrypted headers and wrapped keys it can't open, and sees metadata (devices, IPs, item kinds,
   sizes, timing). A dishonest API trying to swap keys is caught by the check code or a trusted device's signature
   (invariant 4).
+- **A dishonest API can't change an item's content, but it can repeat one.** A wrapped key binds the clipboard ID and
+  both public keys, not the item ID, so the API could show an item a second time, or under another ID, within the same
+  clipboard and the same uploader-to-reader direction. Also, AES-GCM doesn't commit to its key: someone who holds two
+  keys can craft one ciphertext that opens under both. The API holds no keys, so it can't.
 - **Storage** holds encrypted blobs and sees their sizes. It never holds a key.
 
 Each of these is a row in the [threat model](#threat-model) below, with what it can and can't do.

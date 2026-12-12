@@ -61,9 +61,10 @@ yarn workspace @clipboard/crypto vectors       # rewrites vectors/v1.json (see b
 
 `vectors` runs `scripts/make-vectors.ts`, an independent implementation of the
 [wire format](../../docs/transfer-protocol.md#wire-format-and-test-vectors) that imports nothing from `src/` and uses
-only `node:crypto`. It writes [`vectors/v1.json`](vectors/v1.json), which `src/vectors.test.ts` checks the
-package against. Run it only to add vectors, or for a protocol change that bumps a label's version. Never edit the
-JSON by hand.
+`node:crypto` (and `node:fs` to write the file). It writes [`vectors/v1.json`](vectors/v1.json), which
+`src/vectors.test.ts` checks the package against. Run it only to add vectors, or for a protocol change that bumps a
+label's version. Never edit the JSON by hand. A format change that bumps a label's version writes a new `v2.json` and
+keeps `v1.json` until old clients expire; the script as written produces `v1.json` only.
 
 ## Conventions
 

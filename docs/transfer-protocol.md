@@ -568,7 +568,10 @@ encrypted, hashed or signed.
 - **Bytes.** `‖` is plain concatenation, with no length prefixes and no separators. Strings are UTF-8. An ID (the
   clipboard ID, a device ID) is its text, never decoded into bytes.
 - **Fixed sizes.** Apart from the clipboard ID, every field in a hash input or signed message has a fixed size: a key
-  or the owner's random value is 32 bytes, a device ID is 26 characters. So each field has one reading.
+  or the owner's random value is 32 bytes, a device ID is 26 characters. So each field has one reading. This holds
+  within one form of the check code, with or without the signing keys. Those optional keys come last, so an input
+  with them could only equal one without them if a fresh random value (the owner's nonce, or the joining device's new
+  key) equalled a fixed signing key, and nobody can steer that.
 - **Primitives.** SHA-256; HKDF-SHA256 (RFC 5869) with an empty salt and a 32-byte output; AES-256-GCM with 16-byte
   tags; X25519 (RFC 7748); Ed25519 (RFC 8032). In a browser that is WebCrypto alone.
 - **Public keys travel raw.** A clipboard public key (X25519) and a device signing public key (Ed25519) are 32 bytes
@@ -652,10 +655,15 @@ chunk i     = AES-256-GCM(body key, iv = i ‖ last, piece i)          (no addit
 - **Reading:** a reader opens a chunk as non-last only while more bytes follow it, and opens what remains at the end as
   the last chunk. A body that is cut at a chunk boundary therefore fails when its input ends, because the chunk before
   the cut was sealed as non-last. A body with no version byte, or a last chunk shorter than a tag, fails too.
-- **Discard everything on any error.** A decrypt stream checks each chunk as it arrives and passes its plaintext on
-  at once, so a reader can receive authentic early chunks and only then see a later chunk fail. A reader must treat
-  everything it got from a failed stream as unusable: don't show it, save it or use it, and delete a partial
-  download.
+- **Discard everything on a decryption failure.** A decrypt stream checks each chunk as it arrives and passes its
+  plaintext on at once, so a reader can receive authentic early chunks and only then see a later chunk fail. When a
+  chunk fails to open, or the body ends wrongly, a reader must treat everything it got from that download as
+  unusable: don't show it, save it or use it, and delete the partial download.
+- **A dropped connection may resume.** A connection that drops isn't a decryption failure. The reader may ask for the
+  rest of the body with a byte range and carry on from the last chunk it opened whole. Chunk `i`'s ciphertext starts
+  at byte `1 + i × 65 552` (the version byte, then `i` chunks of 65 536 + 16 bytes) and opens with IV `i`. Keep the
+  plaintext of the chunks already opened and drop whatever was half received. The result is trusted only once the
+  last chunk has opened: until then it is a partial download, not a finished item.
 
 ### Wrapped keys
 
@@ -773,14 +781,16 @@ signing keys) and signatures.
 - **Every client must pass them:** from the inputs, produce the same bytes, open every sealed value and check every
   signature. `@clipboard/crypto` does this in `src/vectors.test.ts`, and a client in another language does the same
   with its own code.
-- **Every input is fixed,** so a run gives the same result every time. Keys, nonces and secrets are
-  SHA-256(`"vector "` + name) cut to size. A body is `pattern(size)`, where byte `i` is `i % 251`. The header and
-  wrapped key vectors include their nonce; a real client uses a random one. Every byte string is lowercase hex. A body
-  of 0 or 1 bytes lists the whole sealed body, and a longer one lists its size, the SHA-256 of the sealed body and its
-  first 64 bytes.
+- **Every input is fixed,** so a run gives the same result every time, and every input is given in hex: use the hex and
+  re-derive nothing. Keys, nonces and secrets were made as SHA-256(`"vector "` + an internal seed label) cut to size,
+  and the label is not the entry's `name` (a header's content key, for example, comes from `header content key 0`). A
+  body is `pattern(size)`, where byte `i` is `i % 251`. The header and wrapped key vectors include their nonce; a real
+  client uses a random one. Every byte string is lowercase hex. A body of 0 or 1 bytes lists the whole sealed body, and
+  a longer one lists its size, the SHA-256 of the sealed body and its first 64 bytes.
 - **They come from an independent implementation,** [`make-vectors.ts`](../packages/crypto/scripts/make-vectors.ts),
-  of this wire format. It imports nothing from the package and uses only `node:crypto`. A vector the package fails
-  points at a real difference between the two.
+  of this wire format. It uses `node:crypto` (and `node:fs` to write the file) and imports nothing from the package. A
+  vector the package fails points at a real difference between the two.
 - **To make them again:** `yarn workspace @clipboard/crypto vectors`. Do that only to add vectors, or for a protocol
   change that bumps a label's version, and never edit `v1.json` by hand. A change that alters an existing vector is a
-  format change: it gets a new version, with the old vectors kept until old clients expire.
+  format change: it gets a new version. A format change that bumps a label's version writes a new `v2.json` and keeps
+  `v1.json` until old clients expire. The script as written produces `v1.json` only.
