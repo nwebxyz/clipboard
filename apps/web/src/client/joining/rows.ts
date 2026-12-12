@@ -34,13 +34,14 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
     const refused = ctx.tracking?.refused.has(m.id) ?? false;
     if (result === 'mismatch') {
       row.warning = 'key-mismatch';
-    } else if (record && awaitsLetIn(m, record) && !refused) {
-      // "Kiwi accepted · check code K7Q2" with Let in, once the key checks out.
-      if (result) {
-        row.awaitingLetIn = true;
-        row.checkCode = result.code;
-      }
+    } else if (result && record && awaitsLetIn(m, record) && !refused) {
+      // "Kiwi accepted · check code K7Q2" with Let in: only once the tab's own
+      // check of this key passed.
+      row.awaitingLetIn = true;
+      row.checkCode = result.code;
     } else {
+      // Never approved or let in, or its key not checked (none, being
+      // checked, or the check failed): not shown as in.
       row.warning = 'not-approved';
     }
   } else if (result === 'mismatch') {

@@ -74,6 +74,11 @@ function openInvite(c: Clipboard): Member | undefined {
 export function createInvites(deps: InvitesDeps) {
   const { client, ready, records, view, attempts, visible } = deps;
   const offers = new Map<string, Offer>();
+  /**
+   * Each attempt's AcceptJoin: a second click joins the first, and once one
+   * went through nothing undoes it. A failed one may be clicked again.
+   */
+  const accepts = new WeakMap<Attempt, Promise<void>>();
   /** Invites its user declined: a dismissed card comes back for another only. */
   const declined = new Set<string>();
 
@@ -115,6 +120,13 @@ export function createInvites(deps: InvitesDeps) {
     }
     // Declined, ended or gone meanwhile: nothing starts.
     if (offers.get(id) !== offer) return;
+    // Hidden meanwhile: a start no click began sends nothing while hidden.
+    // The key pair, never sent, goes; the start begins again once visible.
+    if (!clicked && !visible()) {
+      offer.starting = false;
+      view.refresh(id);
+      return;
+    }
     offers.delete(id);
     const record: JoinRecord = {
       clipboardId: id,
@@ -219,24 +231,31 @@ export function createInvites(deps: InvitesDeps) {
       if (attempt?.kind !== 'invite' || record === undefined) {
         throw new Error('No invite to accept here.');
       }
+      const running = accepts.get(attempt);
+      if (running) return running;
       const c = view.find(id)?.clipboard;
       const m = c && attempts.ownEntry(c, attempt);
       if (m === undefined || attempt.view.phase !== 'revealed') {
         throw new Error("The check code isn't ready yet.");
       }
       attempt.accepting = true;
-      try {
-        await client.acceptJoin({
-          clipboardId: id,
-          streamId: await ready.streamId(),
-          memberId: m.id,
-        });
-      } catch (err) {
-        attempt.accepting = false;
-        throw err;
-      }
-      records.decideJoin(record);
-      reconsider();
+      const call = (async () => {
+        try {
+          await client.acceptJoin({
+            clipboardId: id,
+            streamId: await ready.streamId(),
+            memberId: m.id,
+          });
+        } catch (err) {
+          accepts.delete(attempt);
+          attempt.accepting = false;
+          throw err;
+        }
+        records.decideJoin(record);
+        reconsider();
+      })();
+      accepts.set(attempt, call);
+      return call;
     },
 
     async declineInvite(id: string): Promise<void> {
