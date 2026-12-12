@@ -1,0 +1,172 @@
+// Item RPCs anyone can call, logged in or not: anonymous tabs use every one of them. See docs/items.md.
+//
+// The caller's device comes from the `x-device-secret` header, and its user from the login token when there is
+// one, never from a request field. A `stream_id` names one of the caller's own streams (one browser tab), not the
+// caller: the API checks that it's a stream of the caller's device. The owner is the tab holding the clipboard's
+// owner stream; a member is the tab holding a JOINED member entry (clipboard.v1.Member).
+//
+// The API never carries an item's bytes: it hands out short-lived signed URLs, and the tab uploads and downloads
+// straight to and from storage (with STORAGE_DRIVER=disk the API serves those URLs itself).
+//
+// Errors on every RPC: bare permission_denied when the caller may not do this; bare not_found for an unknown
+// clipboard, stream or item, or an item already cancelled, failed or deleted; failed_precondition with
+// clipboard.v1.ClipboardError REASON_CLOSED on a closed clipboard; bare resource_exhausted when rate limited;
+// invalid_argument for a malformed field.
+syntax = "proto3";
+
+package clipboard.item.v1;
+
+import "clipboard/item/v1/item.proto";
+import "google/protobuf/timestamp.proto";
+
+service PublicItemService {
+  // Adds an item to a clipboard and starts its upload. The owner tab passes a wrapped key for each JOINED member; a
+  // member tab passes one, for the owner. The API starts a multipart upload and returns the first upload URLs, so a
+  // short text or a secret (one part) needs no GetUploadUrls. Counts as activity on the clipboard.
+  // Errors: resource_exhausted with ItemError REASON_TOO_LARGE or REASON_ITEM_LIMIT; failed_precondition with
+  // ItemError REASON_OWNER_GONE (a member, once the owner is gone); bare resource_exhausted past the upload bytes
+  // limit (RATE_LIMIT_UPLOAD_BYTES_PER_USER logged in, RATE_LIMIT_UPLOAD_BYTES_PER_IP anonymous), which counts the
+  // declared size and gives nothing back on cancel, failure or delete.
+  rpc CreateItem(CreateItemRequest) returns (CreateItemResponse);
+  // More upload URLs, for parts not yet signed or whose URL expired. The uploader only, while uploading.
+  rpc GetUploadUrls(GetUploadUrlsRequest) returns (GetUploadUrlsResponse);
+  // The uploader reports how many bytes storage holds, at most once a second. Only for the progress bar: nothing
+  // per part is stored. Counts as activity ("an upload in progress also counts").
+  rpc UpdateUploadProgress(UpdateUploadProgressRequest) returns (UpdateUploadProgressResponse);
+  // Ends the upload: the API lists the stored parts, checks they add up to exactly size, and has storage join them
+  // into one object. The item becomes READY. Repeating it on a ready item returns the item unchanged.
+  // Errors: failed_precondition with ItemError REASON_UPLOAD_INCOMPLETE.
+  rpc CompleteItem(CompleteItemRequest) returns (Item);
+  // The uploader stops its upload: the API aborts the multipart upload and the item becomes CANCELLED.
+  rpc CancelItem(CancelItemRequest) returns (Item);
+  // Deletes a READY item: the uploader its own, the owner any item in its clipboard. The blob and the wrapped keys
+  // go at once and the item becomes DELETED. It frees its place under CLIPBOARD_MAX_ITEMS, not under
+  // CLIPBOARD_MAX_UPLOADED_ITEMS. A download already under way may finish.
+  rpc DeleteItem(DeleteItemRequest) returns (Item);
+  // The owner tab wraps its existing items' content keys for a member that joined after they were added,
+  // uploads still running included. Its own code calls this, with no click, as soon as it sees the member
+  // JOINED, and again for any of its items whose readers miss a joined member. The owner tab only, for its own
+  // items and a JOINED member. A key already there is replaced.
+  rpc AddItemKeys(AddItemKeysRequest) returns (AddItemKeysResponse);
+  // A short-lived URL to download a READY item, with byte ranges allowed so a large download can resume with a
+  // fresh URL. Only for a tab holding a key for it (the owner for members' items, a JOINED member for the owner's),
+  // while the clipboard is open; the owner being gone doesn't matter. The first call sets that reader's
+  // downloaded_at. Not activity.
+  rpc GetDownloadUrl(GetDownloadUrlRequest) returns (DownloadUrl);
+}
+
+message CreateItemRequest {
+  string clipboard_id = 1;
+  // The calling tab's stream: the clipboard's owner stream, or the stream holding a JOINED member entry.
+  string stream_id = 2;
+  Item.Kind kind = 3;
+  // The exact encrypted size in bytes, worked out before the upload starts (each encryption chunk adds a fixed
+  // overhead).
+  uint64 size = 4;
+  uint32 file_count = 5;
+  // At most ITEM_HEADER_MAX_SIZE bytes.
+  bytes encrypted_header = 6;
+  WrapAlgorithm wrap_algorithm = 7;
+  // The owner: one for each JOINED member (a missing one is added later with AddItemKeys). A member: exactly one,
+  // for the owner.
+  repeated Key keys = 8;
+
+  message Key {
+    // The member entry it's wrapped for (clipboard.v1.Member.id). Absent: the owner.
+    optional string member_id = 1;
+    // At most 128 bytes.
+    bytes wrapped_key = 2;
+  }
+}
+
+message CreateItemResponse {
+  // UPLOADING.
+  Item item = 1;
+  // Every part is part_size bytes except the last.
+  uint64 part_size = 2;
+  uint32 part_count = 3;
+  // URLs for the first parts, from part 1, at most 100.
+  repeated UploadUrl upload_urls = 4;
+}
+
+// Where to PUT one part. The part's size is signed into the URL, so storage refuses a bigger one.
+message UploadUrl {
+  // From 1 to part_count.
+  uint32 part = 1;
+  string url = 2;
+  // ITEM_UPLOAD_URL_TTL after it was signed.
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message GetUploadUrlsRequest {
+  string item_id = 1;
+  // The uploader's stream.
+  string stream_id = 2;
+  // From 1 to part_count.
+  uint32 first_part = 3;
+  // At most 100; parts past part_count are left out.
+  uint32 count = 4;
+}
+
+message GetUploadUrlsResponse {
+  repeated UploadUrl upload_urls = 1;
+}
+
+message UpdateUploadProgressRequest {
+  string item_id = 1;
+  // The uploader's stream.
+  string stream_id = 2;
+  // At most size.
+  uint64 uploaded_size = 3;
+}
+
+message UpdateUploadProgressResponse {}
+
+message CompleteItemRequest {
+  string item_id = 1;
+  // The uploader's stream.
+  string stream_id = 2;
+}
+
+message CancelItemRequest {
+  string item_id = 1;
+  // The uploader's stream.
+  string stream_id = 2;
+}
+
+message DeleteItemRequest {
+  string item_id = 1;
+  // The uploader's stream, or the clipboard's owner stream.
+  string stream_id = 2;
+}
+
+message AddItemKeysRequest {
+  string clipboard_id = 1;
+  // The clipboard's owner stream.
+  string stream_id = 2;
+  // A JOINED member entry (clipboard.v1.Member.id).
+  string member_id = 3;
+  // One for each of the owner's items, at most CLIPBOARD_MAX_ITEMS.
+  repeated Key keys = 4;
+
+  message Key {
+    string item_id = 1;
+    // At most 128 bytes.
+    bytes wrapped_key = 2;
+  }
+}
+
+message AddItemKeysResponse {}
+
+message GetDownloadUrlRequest {
+  string item_id = 1;
+  // The calling tab's stream: one holding a key for the item.
+  string stream_id = 2;
+}
+
+message DownloadUrl {
+  // GET, with Range allowed.
+  string url = 1;
+  // ITEM_DOWNLOAD_URL_TTL after it was signed. A download that started before then may finish.
+  google.protobuf.Timestamp expires_at = 2;
+}

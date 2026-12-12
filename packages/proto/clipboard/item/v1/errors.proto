@@ -1,0 +1,27 @@
+// Errors from the item domain that the client acts on. See docs/items.md.
+syntax = "proto3";
+
+package clipboard.item.v1;
+
+// Attached as a ConnectRPC error detail. The client switches on the reason, never on the message text.
+// A bare resource_exhausted without this detail always means "rate limited: back off and retry".
+message ItemError {
+  Reason reason = 1;
+
+  enum Reason {
+    REASON_UNKNOWN = 0;
+    // resource_exhausted, from CreateItem: size is over the uploader's LIMIT_<TIER>_MAX_ITEM_SIZE. The client shows
+    // the tier's limit ("Files over 10 MB need an account").
+    REASON_TOO_LARGE = 1;
+    // resource_exhausted, from CreateItem: the clipboard holds CLIPBOARD_MAX_ITEMS items, or has had
+    // CLIPBOARD_MAX_UPLOADED_ITEMS created (cancelled, failed and deleted ones included). The client shows "This
+    // clipboard is full. Delete an item or start a new one."
+    REASON_ITEM_LIMIT = 2;
+    // failed_precondition, from CreateItem by a member: the owner is gone, so nobody could ever read it. The client
+    // hides Send something back.
+    REASON_OWNER_GONE = 3;
+    // failed_precondition, from CompleteItem: the stored parts don't add up to the item's size. The client sends
+    // the missing parts, then completes again.
+    REASON_UPLOAD_INCOMPLETE = 4;
+  }
+}
