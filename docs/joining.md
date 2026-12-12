@@ -101,7 +101,13 @@ stateDiagram-v2
   member then leaves or is removed, the clipboard closes at once (`CLOSE_REASON_OWNER_LEFT`): nobody is left in it.
 - **A rejection doesn't stick.** A device whose entry ended can request again at once, as a new entry; the ended
   one stays beside it until it's deleted. A member that reloaded rejoins this way. Per-IP rate limits and
-  `CLIPBOARD_MAX_PENDING` bound it, and the owner can press _New code_.
+  `CLIPBOARD_MAX_PENDING` bound it, and the owner can press _New code_: a code join must carry the **current** code,
+  so anyone who looked up the old one is stopped. An own device that was rejected **never asks again by itself** for
+  that clipboard, only when its user asks, so the owner isn't asked every minute.
+- **A tab that died without leaving** (a mobile browser discarding a background tab) doesn't lock its device out.
+  When another tab of the device asks to join and the holding stream is no longer open, the old entry ends (left, or
+  cancelled if it was waiting) and the new request goes on. While the holding stream is open, the answer is "Open
+  in another tab".
 - **The clipboard closes:** every entry goes with it. A tab that was waiting shows "expired" because the clipboard
   is closed, not from a status of its own.
 
@@ -109,12 +115,12 @@ stateDiagram-v2
 
 Each tab's stream gets its own view of each clipboard, built by the API when it sends the snapshot.
 
-| The tab is                                    | `viewer`    | `members`                                        | Also                                |
-| --------------------------------------------- | ----------- | ------------------------------------------------ | ----------------------------------- |
-| The owner tab                                 | `OWNER`     | Every entry, waiting and ended included, with IP | `joined_count`                      |
-| A member tab (invited, waiting or joined)     | `MEMBER`    | Its own entry only                               | `joined_count`, the owner           |
-| Another tab of a member's or owner's device   | `OTHER_TAB` | None                                             | Shows "Open in another tab"         |
-| A signed-in tab, account clipboard not joined | `NONE`      | None                                             | `owner_key_signature`, to join with |
+| The tab is                                                | `viewer`    | `members`                                        | Also                                |
+| --------------------------------------------------------- | ----------- | ------------------------------------------------ | ----------------------------------- |
+| The owner tab                                             | `OWNER`     | Every entry, waiting and ended included, with IP | `joined_count`                      |
+| A member tab (invited, waiting, joined or recently ended) | `MEMBER`    | Its own device's entries only                    | `joined_count`, the owner           |
+| Another tab of a member's or owner's device               | `OTHER_TAB` | None                                             | Shows "Open in another tab"         |
+| A signed-in tab, account clipboard not joined             | `NONE`      | None                                             | `owner_key_signature`, to join with |
 
 - **Members never see each other.** A member can send to the owner only (see [keys](transfer-protocol.md#keys)),
   so it has no use for another member's key or device, and doesn't get them.
@@ -148,6 +154,11 @@ sequenceDiagram
 - **The invite goes to the device, the membership to one tab.** Every open tab of the invited device gets it; the
   first one to send its key holds it, and the others switch to "Open in another tab". A tab sends its key when the
   invite is first on screen in it, not while hidden in the background.
+- **A tab that opens later still gets the invite:** every stream of the invited device gets the clipboards with an
+  invited entry for it, including streams opened or reconnected after `InviteDevice`. An invite ends (cancelled)
+  when the invited device has had no open stream for `PRESENCE_TTL`, so it doesn't hold a waiting slot forever.
+- `InviteDevice` counts toward `RATE_LIMIT_JOINS_PER_IP` of the owner tab's IP, so a device that declined can't be
+  invited again and again.
 - `InviteDevice` checks the target is online from the owner tab's public IP (the same `/64` for IPv6), using the
   presence records. It never accepts a device the owner couldn't see under "On this network".
 - The invite's "number and kinds of items" comes with the items PR.
@@ -163,8 +174,8 @@ sequenceDiagram
   A-->>M: Clipboard (owner, owner public key, viewer NONE), or REASON_CLOSED / not_found
   Note over M: Shows who it would ask: "Mango · macOS · Chrome"
   Note over M: Creates a fresh clipboard key pair
-  M->>A: RequestJoin(stream_id, clipboard_id, public key)
-  Note over A: Owner active? One entry per device? Under CLIPBOARD_MAX_PENDING?<br/>Under the joining tab's clipboard limit?
+  M->>A: RequestJoin(stream_id, clipboard_id, public key, code)
+  Note over A: Still the current code? Owner active? One entry per device? Under CLIPBOARD_MAX_PENDING?<br/>Under the joining tab's clipboard limit?
   A-->>M: Clipboard (viewer MEMBER, pending)
   A-->>O: Clipboard (Lychee: pending, public key, IP)
   Note over O,M: Both show the check code (9HXW)
@@ -219,14 +230,17 @@ sequenceDiagram
 
 - **The owner's**, sent once with `CreateClipboard` when the tab is signed in, kept on the clipboard as
   `owner_key_signature`:
-  `Sign(owner device signing key, "clipboard.now clipboard key v1" ‖ clipboard ID ‖ owner device ID ‖ owner clipboard public key)`.
-- **A member's**, sent with `RequestJoin` for an own-device join: the same, with the member's device ID and fresh
-  clipboard public key.
-- The algorithm is the device's `signing_key_algorithm` from its `Device`; the public key to check against comes
+  `Sign(owner device signing key, "clipboard.now owner key v1" ‖ owner device ID ‖ owner clipboard public key)`.
+  It can't cover the clipboard ID, which the API makes only after `CreateClipboard`. It doesn't need to: the
+  clipboard key pair is fresh for each clipboard, and a replayed old key is useless to the API, which never has
+  its private key.
+- **A member's**, sent with `RequestJoin` for an own-device join:
+  `Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ member clipboard public key)`.
+- The algorithm is the device's `signing_algorithm` from its `Device`; the public key to check against comes
   from the trusted list, never from the API. The exact byte layout and test vectors go in
   [packages/protocol](../packages/protocol/CLAUDE.md) with the code.
-- **The clipboard ID, not the code,** so _New code_ doesn't break the signature. The check code changes the same
-  way:
+- **The clipboard ID, not the code,** in the member's signature, so _New code_ doesn't break it. The check code
+  uses the ID the same way:
 
 ```
 check code = first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key),
@@ -272,16 +286,19 @@ per stream or per public IP, and expires.
 - **A waiting join counts as a clipboard for the joining tab.** An anonymous tab is in at most
   `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` clipboards, owned, joined or waiting ("You're already in a clipboard"), so it can
   hold at most one waiting join.
-- **An invite doesn't count until the invited tab answers.** Nobody else can use up a device's limit by inviting it:
-  `InviteDevice` doesn't check the target's limit, and an invited entry is in no stream's list or account index. The
-  limit is checked when the invited tab sends its key (`RequestJoin`); at the limit it gets
-  `REASON_CLIPBOARD_LIMIT`, and the invite asks it to log in or leave its clipboard first.
+- **An invite doesn't count until the invited tab accepts.** Nobody else can use up a device's limit by inviting
+  it: `InviteDevice` doesn't check the target's limit, and sending the key (which happens without a click) doesn't
+  count either. The limit is checked at `AcceptJoin`; at the limit the invited tab gets `REASON_CLIPBOARD_LIMIT`, and
+  the invite asks it to log in or leave its clipboard first.
 - **A clipboard's member hash is bounded:** at most `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` joined plus
-  `CLIPBOARD_MAX_PENDING` waiting or recently ended, and it goes with the clipboard.
+  `CLIPBOARD_MAX_PENDING` waiting or recently ended, and it goes with the clipboard. Where the device limit is
+  `unlimited` (the open-source default), joined entries are bounded by `RATE_LIMIT_JOINS_PER_IP` over the
+  clipboard's lifetime, and by the owner approving each one.
 - **Guessing codes.** About a billion codes; a lookup per IP is limited by `RATE_LIMIT_LOOKUPS_PER_IP`, and a hit
   only lets the guesser ask, which the owner sees and can reject.
 - **Spamming an owner** with requests from many IPs fills `CLIPBOARD_MAX_PENDING` and no more; further requests get
-  `REASON_TOO_MANY_REQUESTS` until the owner rejects some or they're cancelled. The owner can also press _New code_.
+  `REASON_TOO_MANY_REQUESTS` until the owner rejects some or they're cancelled. The owner can also press _New code_,
+  which stops every request that doesn't carry the new code.
 
 ### Configuration (lands with the API code, not with the contracts)
 
@@ -313,10 +330,10 @@ packages/proto/clipboard/clipboard/v1/
   clipboard.proto       Member (Via, Status) and MemberRecord (Redis), next to Clipboard, which gains members,
                         joined_count, owner_key_signature and viewer (Viewer); ClipboardRecord gains
                         owner_key_signature
-  public_service.proto  PublicClipboardService gains the six RPCs below
   errors.proto          ClipboardError gains FULL, OWNER_INACTIVE, JOINED_ON_ANOTHER_TAB, TOO_MANY_REQUESTS,
                         NOT_ON_NETWORK
-  public_service.proto  CreateClipboardRequest gains optional owner_key_signature
+  public_service.proto  PublicClipboardService gains the six RPCs below; CreateClipboardRequest gains
+                        optional owner_key_signature
 ```
 
 | Service                  | RPC               | Request → response                     | Who may call                                       |
@@ -330,15 +347,15 @@ packages/proto/clipboard/clipboard/v1/
 
 - Every request carries the caller's `stream_id` (one of its own tabs, as in [clipboards.md](clipboards.md)) and,
   except `LookupClipboard`, the `clipboard_id`. `LookupClipboardRequest` has the `code`; `RequestJoinRequest` has
-  `public_key`, `key_algorithm` and `optional bytes key_signature`; `InviteDeviceRequest` has the target
+  `public_key`, `key_algorithm`, `optional bytes key_signature` and `optional string code` (the current code, for a
+  code join); `InviteDeviceRequest` has the target
   `device_id`; the rest have a `member_id`.
 - `Member`: `id`, `device_id`, `DeviceInfo info`, `public_key`, `key_algorithm`, `optional bytes key_signature`,
   `Via via` (invite, code, account), `Status status` (invited, pending, joined, declined, rejected, cancelled, left,
   removed), `MemberState state` (active, inactive, gone), `optional string public_ip` (owner's view only),
-  `created_at`, `joined_at` (unset until joined).
+  `created_at`, `joined_at` (unset until joined), `ended_at` (unset until it ends).
 - `MemberRecord` (Redis, never returned): the `Member` fields with `public_ip` always set, plus `clipboard_id`,
-  `stream_id` (the tab holding it, empty while only invited), `optional string user_id`, `ended_at` and
-  `updated_at`.
+  `stream_id` (the tab holding it, empty while only invited), `optional string user_id` and `updated_at`.
 - `Clipboard` gains `repeated Member members`, `uint32 joined_count`, `optional bytes owner_key_signature` and
   `Viewer viewer` (owner, member, other tab, none).
 

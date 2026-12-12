@@ -70,7 +70,7 @@ instead. Every key is checked one of two ways (flows in [joining](transfer-proto
   gets one blind guess in about a million per attempt, and a miss is visible. Comparing is optional, so this
   protects people who look. Someone who approves without looking is trusting the server for that join.
 - **Trusted device signatures** ("My devices"): each device signs its clipboard key with its long-term device key,
-  over the clipboard ID and its device ID. The other device checks it against its own **trusted devices** list,
+  over its device ID (and, for a member, the clipboard ID). The other device checks it against its own **trusted devices** list,
   not against the API's device list. A device is added to that list only by _Trust & accept_ after a confirmation
   code, so the server can't add a fake device to the account and have it join on its own. A known device whose
   key changes gets a warning and has to be trusted again.

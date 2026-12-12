@@ -50,26 +50,37 @@ service PublicClipboardService {
   // Errors: bare not_found for an unknown code; failed_precondition with ClipboardError REASON_CLOSED for a code
   // that is cooling down.
   rpc LookupClipboard(LookupClipboardRequest) returns (Clipboard);
-  // Asks to join, for every way in: after a lookup (via CODE), as an account's own device (via ACCOUNT, with
-  // key_signature), or as the invited tab sending its key (via INVITE: the invite becomes PENDING and this tab holds
-  // it). The API works out the way in. Checks, in order: the clipboard is open (REASON_CLOSED); the caller isn't the
-  // owner device (permission_denied); the owner is active (REASON_OWNER_INACTIVE, also when gone); it isn't full
-  // (REASON_FULL); another tab of the device doesn't hold an entry (already_exists with
-  // REASON_JOINED_ON_ANOTHER_TAB). A repeat from the holding tab with the same public_key changes nothing (a lost
-  // response); with another key, bare failed_precondition. A new entry, or an invite this tab now holds, counts
-  // toward the caller's clipboard limit (REASON_CLIPBOARD_LIMIT) and toward CLIPBOARD_MAX_PENDING
-  // (REASON_TOO_MANY_REQUESTS). Rate limited per public IP (RATE_LIMIT_JOINS_PER_IP). Not activity: it doesn't move
-  // the idle close time.
+  // Asks to join, for every way in: after a lookup (via CODE, with the code), as an account's own device (via
+  // ACCOUNT, with key_signature), or as the invited tab sending its key (via INVITE: the invite becomes PENDING and
+  // this tab holds it). The API works out the way in. Checks, in order:
+  // 1. The clipboard is open (REASON_CLOSED). The caller isn't the owner device (permission_denied).
+  // 2. A repeat from the tab holding this device's entry with the same public_key returns it unchanged (a lost
+  //    response); with another key, bare failed_precondition.
+  // 3. Another tab of the device holds a live entry: already_exists with REASON_JOINED_ON_ANOTHER_TAB while the
+  //    holding stream is open. If it isn't (the tab died without LeaveClipboards), that entry ends (JOINED becomes
+  //    LEFT, PENDING becomes CANCELLED) and this request goes on.
+  // 4. Without an invite or the account: code must be the clipboard's current code, else REASON_CLOSED, so New code
+  //    stops anyone who looked up the old one.
+  // 5. The owner is active (REASON_OWNER_INACTIVE, also when gone). It isn't full (REASON_FULL).
+  // 6. A new entry counts toward CLIPBOARD_MAX_PENDING (REASON_TOO_MANY_REQUESTS) and the caller's clipboard limit
+  //    (REASON_CLIPBOARD_LIMIT). An invite this tab now holds was counted toward the first when it was made, and
+  //    counts toward the invited tab's limit only at AcceptJoin.
+  // Rate limited per public IP (RATE_LIMIT_JOINS_PER_IP). Not activity: it doesn't move the idle close time.
   rpc RequestJoin(RequestJoinRequest) returns (Clipboard);
   // Invites a device from "On this network". Owner tab only. The target must have a stream open from the owner
   // tab's public IP (the same /64 for IPv6), else REASON_NOT_ON_NETWORK; it can't be the owner device
   // (invalid_argument). If it already has a live entry, nothing changes. Refused with REASON_FULL, and with
-  // REASON_TOO_MANY_REQUESTS past CLIPBOARD_MAX_PENDING. It doesn't check or use the target's clipboard limit: an
-  // invite counts only once the invited tab sends its key. Every open tab of the target device gets the clipboard.
+  // REASON_TOO_MANY_REQUESTS past CLIPBOARD_MAX_PENDING. Counts toward RATE_LIMIT_JOINS_PER_IP of the owner tab's
+  // public IP, so a device that declined can't be invited again and again. It doesn't check or use the target's
+  // clipboard limit: an invite counts toward the invited tab's limit only when it accepts. Every open tab of the
+  // target device gets the clipboard, and so does any tab of it that opens its stream later. An invite ends
+  // (CANCELLED) when the invited device has had no open stream for PRESENCE_TTL.
   rpc InviteDevice(InviteDeviceRequest) returns (Clipboard);
   // Lets a PENDING entry in. The approving side calls it: the invited tab for via INVITE (Accept), the owner tab for
   // via CODE (Approve) and via ACCOUNT (by itself for a trusted device, or after Trust & accept). Refused with
-  // REASON_OWNER_INACTIVE and REASON_FULL. Sets JOINED and joined_at. Activity: moves the idle close time.
+  // REASON_OWNER_INACTIVE and REASON_FULL; for via INVITE, the invite now counts toward the invited tab's clipboard
+  // limit (REASON_CLIPBOARD_LIMIT: "You're already in a clipboard"). Sets JOINED and joined_at. Activity: moves the
+  // idle close time.
   rpc AcceptJoin(AcceptJoinRequest) returns (Clipboard);
   // Ends an INVITED or PENDING entry: the owner tab rejects or withdraws, the entry's side declines or gives up (any
   // tab of the device while only invited). The resulting status is in Member.Status.
@@ -133,6 +144,9 @@ message RequestJoinRequest {
   Clipboard.KeyAlgorithm key_algorithm = 4;
   // For an own-device join; see Member.key_signature. At most 128 bytes.
   optional bytes key_signature = 5;
+  // For a join with the code (as typed): must be the clipboard's current code. Not needed for an invite or an own
+  // device.
+  optional string code = 6;
 }
 
 message InviteDeviceRequest {

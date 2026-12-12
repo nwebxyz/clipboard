@@ -79,8 +79,8 @@ sequenceDiagram
 ```
 
 - **What's on it.** `Event` is one of: `connected` (the tab's `stream_id`, always first), `presence` (the same
-  `PresenceEvent` snapshot as before), `clipboard` (one clipboard's full state) or `heartbeat`. Joining adds
-  invites and join requests; items add item events. Each one names its clipboard, so the tab routes it by ID.
+  `PresenceEvent` snapshot as before), `clipboard` (one clipboard's full state) or `heartbeat`. Joining shows up in
+  the `clipboard` snapshots (members, `viewer`), with no event of its own; items add item events. Each one names its clipboard, so the tab routes it by ID.
 - **Which clipboards a tab sees:** the ones it owns, and, when signed in, every open clipboard **on its account**:
   `on_account`, started by this user while logged in, on any of its devices (so it can show, join or close them).
   A clipboard started before login stays on its own tab, even though its device is now on the account. Joining
@@ -189,7 +189,7 @@ stateDiagram-v2
   stream is that `stream_id`: with no members it closes at once; with members its owner becomes gone and members
   can only download until it closes. If that call is lost, the owner just looks inactive until the clipboard
   closes on time.
-- Joining adds members; until then every clipboard has none, so `LeaveClipboards` closes them.
+- With members, the owner leaving makes it gone instead of closing it; see [joining.md](joining.md).
 - How others notice an inactive owner without any message: each stream holding a clipboard checks the owner's
   `PresenceRecord` at least once per `PRESENCE_TTL`, the same way presence lists drop expired devices.
 

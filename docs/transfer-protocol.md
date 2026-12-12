@@ -205,7 +205,7 @@ sequenceDiagram
   Note over M: Unwraps, decrypts locally
 ```
 
-The invited device sends its public key as soon as the invite arrives, so the owner's row ("Invited · K7Q2")
+The invited device sends its public key as soon as the invite is on screen, so the owner's row ("Invited · K7Q2")
 shows the same code while the invite waits. Sending the key doesn't make it a member: nothing is wrapped to it
 until it accepts. A signed-in owner picks which of its clipboards to invite the device to, or starts a new one. An
 anonymous owner has only one, so _Invite_ adds to it or starts it.
@@ -241,8 +241,9 @@ sequenceDiagram
   separate receiver page.
 - The joining device shows who it's asking to join (owner name, type and OS) from the first step, so someone with a
   wrong code sees a stranger's device before anything happens.
-- Several people can use the same code; each one is approved separately. Requests are rate-limited per IP and per
-  code.
+- Several people can use the same code; each one is approved separately. Requests are rate-limited per IP, and each clipboard
+  holds a limited number of waiting requests. A request must carry the current code, so _New code_ stops anyone
+  with the old one.
 
 ### The clipboard code
 
@@ -289,8 +290,11 @@ sequenceDiagram
   A-->>D: Items ready
 ```
 
-- Each signature covers the clipboard ID, the device ID and the clipboard public key, so it can't be reused in
-  another clipboard or for another device. The ID, not the code, so _New code_ doesn't break it.
+- Each signature covers the device ID and the clipboard public key, so it can't be used for another device. The
+  member's also covers the clipboard ID (the ID, not the code, so _New code_ doesn't break it). The owner's can't,
+  since the API makes the ID after the owner's key exists; the owner's clipboard key is fresh for each clipboard,
+  so the key itself ties it to one clipboard.
+- An own device that was rejected doesn't ask again by itself for that clipboard, only when its user asks.
 - This counts as activity (see [closing](#when-a-clipboard-closes)).
 - **Owner inactive:** the clipboard is listed with "Open clipboard.now on <owner device> so this device can join".
   The device joins as soon as the owner is active again, if the clipboard hasn't closed.
