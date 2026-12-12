@@ -17,7 +17,7 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
   [the clipboard code](../../docs/transfer-protocol.md#the-clipboard-code) and the
   [wire format](../../docs/transfer-protocol.md#the-clipboard-code-and-link).
   - Alphabet: 32 symbols, Crockford base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`: the digits and capital letters
-    without `I`, `L`, `O` and `U`). Input is normalised: case-insensitive, spaces and `-` ignored, `O` read as `0`,
+    without `I`, `L`, `O` and `U`). Input is normalised: case-insensitive, whitespace and `-` ignored, `O` read as `0`,
     `I` and `L` as `1`. Anything else, `U` included, is rejected, never half-accepted. The UI shows it as `ABC-DEF`;
     the canonical form is 6 characters with no separator.
   - Never sequential.

@@ -334,7 +334,7 @@ sequenceDiagram
 ### The clipboard code
 
 - **6 characters**, shown as `7Q4-KX9`, from the 32-character Crockford base32 alphabet: the digits and the capital
-  letters except `I`, `L`, `O` and `U`. Input is forgiving: it's case-insensitive, spaces and dashes are ignored,
+  letters except `I`, `L`, `O` and `U`. Input is forgiving: it's case-insensitive, whitespace and dashes are ignored,
   `O` is read as `0`, and `I` and `L` as `1`. Anything else, `U` included, isn't a code. That's about a billion
   codes. The exact rules are in [the wire format](#the-clipboard-code-and-link).
 - **Public.** The API sees the whole code and maps it to the clipboard. It's a way to find the clipboard, not a
@@ -677,9 +677,10 @@ wrapped key   = 0x01 ‖ nonce ‖ AES-256-GCM(wrap key, nonce, content key)    
 - **Size:** 61 bytes (1 + 12 + 32 + 16).
 - **A low-order public key is refused.** If the other public key is a point of small order (such as `u = 0` or
   `u = 1`), the shared secret is all zeros whatever the private key, and anyone could open a key wrapped under it.
-  Wrapping throws (`RangeError('Invalid public key')`), and unwrapping fails like any other bad wrapped key
-  (`DecryptError`). WebCrypto may refuse such keys already, but a client must check the secret itself and not rely on
-  that.
+  Wrapping to such a key fails with an error that isn't `DecryptError`. That is the platform's own error when its
+  X25519 refuses the key (Node's WebCrypto raises `OperationError` for `u = 0` and `u = 1`), and otherwise
+  `RangeError('Invalid public key')`, when the shared secret comes out all zeros. Unwrapping fails with `DecryptError`,
+  like any other bad wrapped key. A client must check the secret itself and not rely on the platform refusing.
 
 Who wraps to whom is in [keys](#keys): the owner's items go to every member, a member's items to the owner only.
 
@@ -749,7 +750,9 @@ characters, and the last one carries 3 bits followed by 2 zero bits. The ID is u
   and it's shown with a dash after the third character (`7Q4-KX9`). A new code takes 4 random bytes as one big-endian
   32-bit number and reads its first 30 bits, 5 per character from the highest bit.
 - **Typed input is normalised, or rejected.** In this order:
-  1. Remove every space and `-`.
+  1. Remove every whitespace character and every ASCII `-` (U+002D). Whitespace is what JavaScript's `\s` matches:
+     U+0009 to U+000D (tab, line feed, vertical tab, form feed, carriage return), U+0020 (space), U+00A0, U+1680,
+     U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF.
   2. If anything left isn't an ASCII letter or digit, it isn't a code.
   3. Make letters capital, read `O` as `0` and read `I` and `L` as `1`.
   4. It must be exactly 6 characters, each in the alphabet. `U` isn't, and neither is anything else.
