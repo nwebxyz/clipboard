@@ -282,14 +282,20 @@ describe('device actions', () => {
       expect(clipboardOf(device, id).join?.phase).toBe('joined'),
     );
     const row = rowOf(owner, id, device);
-    await expect(owner.trustAndAccept(id, row.member.id)).rejects.toThrow();
-    await expect(device.trustOwner(id)).rejects.toThrow();
+    await expect(owner.trustAndAccept(id, row.member.id)).rejects.toMatchObject(
+      { reason: 'not-waiting' },
+    );
+    await expect(device.trustOwner(id)).rejects.toThrow(
+      'Nothing to trust here.',
+    );
 
     // A code join is never trusted.
     const kiwi = await world.device({ name: 'Kiwi' });
     await joinAndReveal(kiwi, id, clipboardOf(owner, id).clipboard.code);
     const asked = rowOf(owner, id, kiwi);
-    await expect(owner.trustAndAccept(id, asked.member.id)).rejects.toThrow();
+    await expect(
+      owner.trustAndAccept(id, asked.member.id),
+    ).rejects.toMatchObject({ reason: 'not-new-device' });
     expect(world.server.debug.calls('AcceptJoin')).toBe(1);
   });
 });

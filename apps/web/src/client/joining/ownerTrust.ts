@@ -34,6 +34,9 @@ import {
  *   with the trusted key, never one the API lists. A device whose listed key
  *   differs from the trusted one, or whose signature doesn't check out, gets
  *   the `key-changed` warning and is never accepted by itself.
+ * - Everything is about the device the entry named when the tab answered
+ *   (`record.deviceId`). An entry that names another device later gets the
+ *   warning, no code, and is never accepted or trusted.
  * - A device sends no signature while it doesn't trust this one. Unsigned, a
  *   trusted device is shown as a new one: the code on both screens, and Trust
  *   & accept. Otherwise the device's Trust <owner device> would have no code
@@ -42,13 +45,15 @@ import {
  * - The check code covers both long-term signing keys: this device's own and
  *   the other's, trusted or listed. The keys are kept on the record once set.
  * - A trusted device whose signature checked out is accepted with no click:
- *   `checkedBySignature`, so it doesn't count toward the limit, and its key is
- *   approved (`approvedKey`, items/keys.ts wraps only to it) only once
- *   AcceptJoin went through.
+ *   `checkedBySignature`, so it doesn't count toward the limit. Right before
+ *   AcceptJoin, with no wait in between, the device must still be trusted with
+ *   the key its signature checked out against. Its key is approved
+ *   (`approvedKey`, items/keys.ts wraps only to it) only once AcceptJoin went
+ *   through.
  * - Trust & accept is its user's action on a device a code was shown for: it
- *   trusts the member signing key the code was made with, never a later one,
- *   then accepts. A device whose key changed is trusted again only this way
- *   (docs/transfer-protocol.md, "A changed key").
+ *   trusts the kept device ID with the member signing key the code was made
+ *   with, never later ones, then accepts. A device whose key changed is
+ *   trusted again only this way (docs/transfer-protocol.md, "A changed key").
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -63,10 +68,14 @@ export interface OwnerTrustDeps {
   onApproved?(id: string, memberId: string): void;
 }
 
-/** An own device's checked key: its code, unless no signing key is known yet. */
+/**
+ * An own device's checked key: its code, unless no signing key is known yet,
+ * and for a trusted one, the trusted key its signature checked out against.
+ */
 export interface AccountCheck {
   code?: string;
   trust: Standing['state'];
+  signedBy?: Uint8Array;
 }
 
 export interface OwnerTrust {
@@ -76,7 +85,7 @@ export interface OwnerTrust {
    * What a check depends on besides the key: a check made with other inputs
    * is made again (the code stays: its keys are kept on the record).
    */
-  stamp(m: Member): string;
+  stamp(record: OwnerEntryRecord, m: Member): string;
   /** Checks an own device's key, which matched its commitment. */
   check(
     id: string,
@@ -86,7 +95,13 @@ export interface OwnerTrust {
     own: ClipboardKeyPair,
   ): Promise<AccountCheck>;
   /** Accepts a trusted device whose signature checked out, once. */
-  autoAccept(id: string, memberId: string, key: Uint8Array, t: Tracking): void;
+  autoAccept(
+    id: string,
+    memberId: string,
+    key: Uint8Array,
+    signedBy: Uint8Array,
+    t: Tracking,
+  ): void;
   /** Trust & accept, its user's action. Resolves once it's approved. */
   trustAndAccept(id: string, memberId: string, t: Tracking): Promise<void>;
 }
@@ -94,30 +109,39 @@ export interface OwnerTrust {
 export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
   const { client, ready, records, view, account } = deps;
 
-  async function accept(
+  const memberOf = (id: string, memberId: string) =>
+    view.find(id)?.clipboard.members.find((x) => x.id === memberId);
+
+  /** Still trusted, with the key its signature checked out against. */
+  function trustedWith(deviceId: string, signedBy: Uint8Array): boolean {
+    const now = standingOf(account, deviceId);
+    return now.state === 'trusted' && bytesEqual(now.key, signedBy);
+  }
+
+  /**
+   * The approval itself, shown while AcceptJoin is on its way, then the key
+   * items/keys.ts wraps to. `streamId`: one the caller already has.
+   */
+  async function approve(
     id: string,
-    memberId: string,
+    record: OwnerEntryRecord,
     key: Uint8Array,
     t: Tracking,
+    streamId?: string,
   ) {
-    const record = records.answered(id).get(memberId);
-    const m = view.find(id)?.clipboard.members.find((x) => x.id === memberId);
-    const waiting =
-      m?.status === Member_Status.PENDING && bytesEqual(m.publicKey, key);
-    if (
-      record === undefined ||
-      !waiting ||
-      record.approvedKey !== undefined ||
-      record.decidedByUser ||
-      record.revoked ||
-      t.refused.has(memberId) ||
-      t.approving.has(memberId) ||
-      view.ownerKeyPairOf(id) === undefined
-    ) {
-      return;
+    const { memberId } = record;
+    t.approving.set(memberId, key);
+    view.refresh(id);
+    try {
+      await client.acceptJoin({
+        clipboardId: id,
+        streamId: streamId ?? (await ready.streamId()),
+        memberId,
+      });
+    } finally {
+      t.approving.delete(memberId);
+      view.refresh(id);
     }
-    record.checkedBySignature = true;
-    await approve(id, record, key, t);
     // Removed or turned down meanwhile: no key goes to it.
     if (record.revoked || t.refused.has(memberId)) return;
     record.approvedKey = key;
@@ -125,33 +149,47 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
     deps.onApproved?.(id, memberId);
   }
 
-  /** The approval itself: shown while AcceptJoin is on its way. */
-  async function approve(
+  async function accept(
     id: string,
-    record: OwnerEntryRecord,
+    memberId: string,
     key: Uint8Array,
+    signedBy: Uint8Array,
     t: Tracking,
   ) {
-    t.approving.set(record.memberId, key);
-    view.refresh(id);
-    try {
-      await client.acceptJoin({
-        clipboardId: id,
-        streamId: await ready.streamId(),
-        memberId: record.memberId,
-      });
-    } finally {
-      t.approving.delete(record.memberId);
-      view.refresh(id);
-    }
+    const record = records.answered(id).get(memberId);
+    if (record === undefined) return;
+    /** Whether the tab may accept it now. Checked again right before the call. */
+    const may = () => {
+      const m = memberOf(id, memberId);
+      return (
+        m?.status === Member_Status.PENDING &&
+        bytesEqual(m.publicKey, key) &&
+        m.deviceId === record.deviceId &&
+        record.approvedKey === undefined &&
+        !record.decidedByUser &&
+        !record.revoked &&
+        !t.refused.has(memberId) &&
+        !t.approving.has(memberId) &&
+        view.ownerKeyPairOf(id) !== undefined &&
+        trustedWith(record.deviceId, signedBy)
+      );
+    };
+    if (!may()) return;
+    const streamId = await ready.streamId();
+    // No wait between this check and the call: removed or untrusted
+    // meanwhile, it isn't accepted.
+    if (!may()) return;
+    record.checkedBySignature = true;
+    await approve(id, record, key, t, streamId);
   }
 
   return {
     standing: (m) => standingOf(account, m.deviceId).state,
 
-    stamp(m) {
-      const { state, key } = standingOf(account, m.deviceId);
-      return `${state}:${key === undefined ? '' : toBase64Url(key)}`;
+    stamp(record, m) {
+      const { state, key } = standingOf(account, record.deviceId);
+      const moved = m.deviceId === record.deviceId ? '' : 'moved:';
+      return `${moved}${state}:${key === undefined ? '' : toBase64Url(key)}`;
     },
 
     async trustAndAccept(id, memberId, t) {
@@ -160,9 +198,13 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
       if (record.via !== Member_Via.ACCOUNT) {
         throw new ApproveError('not-new-device');
       }
-      const m = view.find(id)?.clipboard.members.find((x) => x.id === memberId);
+      const m = memberOf(id, memberId);
       if (m === undefined || m.publicKey.length === 0) {
         throw new ApproveError('not-revealed');
+      }
+      // Trusted under the device ID it was answered for, never a later one.
+      if (m.deviceId !== record.deviceId) {
+        throw new ApproveError('device-changed');
       }
       const key = new Uint8Array(m.publicKey);
       if (!(await commitmentMatches(record.commitment, id, key))) {
@@ -188,23 +230,21 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
       }
       // Its user's now: the tab no longer accepts it by itself.
       record.decidedByUser = true;
-      const name = listedName(account, m.deviceId, m.info?.name ?? '');
+      const name = listedName(account, record.deviceId, m.info?.name ?? '');
       await account.trust({
-        deviceId: m.deviceId,
+        deviceId: record.deviceId,
         signingPublicKey: new Uint8Array(keys.member),
         name,
       });
       await approve(id, record, key, t);
-      // Removed or turned down meanwhile: no key goes to it.
-      if (record.revoked || t.refused.has(memberId)) return;
-      record.approvedKey = key;
-      view.refresh(id);
-      deps.onApproved?.(id, memberId);
     },
 
     async check(id, record, m, key, own) {
-      const standing = standingOf(account, m.deviceId);
+      // Another device than the one it was answered for: never this one's.
+      if (m.deviceId !== record.deviceId) return { trust: 'key-changed' };
+      const standing = standingOf(account, record.deviceId);
       let trust = standing.state;
+      let signedBy: Uint8Array | undefined;
       const signature = m.keySignature ?? new Uint8Array();
       if (standing.state === 'trusted' && signature.length === 0) {
         // Unsigned: the device doesn't trust this one (or the server dropped
@@ -215,10 +255,11 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
           standing.key,
           signature,
           id,
-          m.deviceId,
+          record.deviceId,
           key,
         );
-        if (!signed) trust = 'key-changed';
+        if (signed) signedBy = standing.key;
+        else trust = 'key-changed';
       }
       if (record.signingKeys === undefined && standing.key !== undefined) {
         record.signingKeys = {
@@ -235,12 +276,12 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
         ownerNonce: record.nonce,
         signingKeys,
       });
-      return { code, trust };
+      return signedBy ? { code, trust, signedBy } : { code, trust };
     },
 
-    autoAccept(id, memberId, key, t) {
+    autoAccept(id, memberId, key, signedBy, t) {
       // A failed call is tried again on a later snapshot.
-      accept(id, memberId, key, t).catch(() => undefined);
+      accept(id, memberId, key, signedBy, t).catch(() => undefined);
     },
   };
 }

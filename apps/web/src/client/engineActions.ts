@@ -116,7 +116,14 @@ export function engineActions(
     },
     renameDevice: async (deviceId, name) =>
       devices().renameDevice(deviceId, name),
-    removeDevice: async (deviceId) => devices().removeDevice(deviceId),
+    async removeDevice(deviceId) {
+      try {
+        await devices().removeDevice(deviceId);
+      } finally {
+        // Untrusted even if the API refused: checks redone without it.
+        reconsider();
+      }
+    },
     login: async () => devices().login(),
     logout: async () => devices().logout(),
   };

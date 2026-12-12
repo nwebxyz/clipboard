@@ -96,6 +96,7 @@ export interface MockServer {
 
 /** Member fields a dishonest server may change on a stored entry. */
 const PATCHABLE = [
+  'deviceId',
   'publicKey',
   'keyCommitment',
   'ownerNonce',

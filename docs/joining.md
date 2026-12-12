@@ -85,11 +85,14 @@ stateDiagram-v2
   removed --> [*]: after PRESENCE_TTL
 ```
 
-| `Via`     | Starts with                       | Who calls `AcceptJoin`                                                            | Check code shown    |
-| --------- | --------------------------------- | --------------------------------------------------------------------------------- | ------------------- |
-| `INVITE`  | `InviteDevice` from the owner tab | The **invited** tab (_Accept_); the owner tab then sends keys only after _Let in_ | Yes                 |
-| `CODE`    | `RequestJoin` after a lookup      | The **owner** tab (_Approve_)                                                     | Yes                 |
-| `ACCOUNT` | `RequestJoin` with a signature    | The **owner** tab: by itself if it trusts the device, else _Trust & accept_       | Only if not trusted |
+| `Via`     | Starts with                                     | Who calls `AcceptJoin`                                                                                                   | Check code shown                 |
+| --------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| `INVITE`  | `InviteDevice` from the owner tab               | The **invited** tab (_Accept_); the owner tab then sends keys only after _Let in_                                        | Yes                              |
+| `CODE`    | `RequestJoin` after a lookup                    | The **owner** tab (_Approve_)                                                                                            | Yes                              |
+| `ACCOUNT` | `RequestJoin` from one of the account's devices | The **owner** tab: by itself if the device signed its key at `RevealJoin` and the owner trusts it, else _Trust & accept_ | Unless accepted by its signature |
+
+An own device signs its key only when it trusts the owner device, and the owner accepts it by itself only when that
+signature checks out against its own trusted list (see [My devices](#my-devices)).
 
 - **A pending entry goes through three steps** before anyone can approve it, shown by the fields that are set:
   `key_commitment` (the joining tab committed, `RequestJoin`), `owner_nonce` (the owner tab answered, `AnswerJoin`)
@@ -235,6 +238,8 @@ sequenceDiagram
   A-->>O: Clipboard (Work MacBook: pending, public key[, signature])
   alt signed, the owner device trusts it and the signature checks out
     O->>A: AcceptJoin (no click)
+  else signed, but the signature doesn't check out against the trusted key
+    Note over O: Treated as a changed key: a warning, no AcceptJoin by itself
   else no signature, or not trusted yet
     Note over O,D: Both show the check code, made with both long-term signing keys too
     Note over O: "New device: Work MacBook" · Trust & accept / Reject
@@ -259,10 +264,12 @@ sequenceDiagram
   device list (or the trusted list, for a device already trusted), so a key the server swapped there shows as two
   different codes. Each device trusts the other's key only when its own user presses: _Trust & accept_ on the
   owner, _Trust <owner device>_ on the new device.
-- **A server that drops the signature** only turns the join into a manual check with the code. Like any join
-  checked by code, it counts toward the limits until its user decides.
+- **A server that drops the signature** only turns the join into a manual check with the code. On the owner, like
+  any join checked by code, it counts toward the limit until its user decides. The device can't see that its
+  signature was dropped, so its own attempt still counts as checked by signature (it checked the owner's).
 - **A changed key** (the trusted list has another long-term key for that device ID) shows the warning from
-  [transfer-protocol.md][trusted] on the device that notices, and that device doesn't join or accept by itself.
+  [transfer-protocol.md][trusted] on the device that notices, and that device doesn't join or accept by itself. A
+  signature that doesn't check out against the trusted key is treated the same way.
 
 ### The signatures
 
@@ -271,7 +278,8 @@ sequenceDiagram
   `Sign(owner device signing key, "clipboard.now owner key v1" ‖ owner device ID ‖ owner clipboard public key)`.
   It can't cover the clipboard ID, which the API makes only after `CreateClipboard`. It doesn't need to: the
   clipboard key pair is fresh for each clipboard, and a replayed old key is useless to the API, which never has
-  its private key.
+  its private key. Still, a tab joins by itself only one clipboard per owner key: a clipboard that shows an owner
+  key the tab already joined under another ID (a replay) waits for a click.
 - **A member's**, sent with `RevealJoin` for an own-device join to an owner device it trusts:
   `Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ member clipboard public key)`.
 - The algorithm is the device's `signing_algorithm` from its `Device`; the public key to check against comes

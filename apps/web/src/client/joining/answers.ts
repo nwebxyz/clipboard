@@ -52,9 +52,12 @@ export interface Check {
   stamp?: string;
   /**
    * Unset while it's being worked out. `trust` is an own device's; its `code`
-   * is unset while no signing key for it is known.
+   * is unset while no signing key for it is known, and `signedBy` is the
+   * trusted key its signature checked out against.
    */
-  result?: { code?: string; trust?: Standing['state'] } | 'mismatch';
+  result?:
+    | { code?: string; trust?: Standing['state']; signedBy?: Uint8Array }
+    | 'mismatch';
 }
 
 /** What the tab is doing about one clipboard's entries. Memory only. */
@@ -152,6 +155,7 @@ export function createAnswers(deps: AnswersDeps): Answers {
       memberId: m.id,
       commitment: new Uint8Array(m.keyCommitment),
       via: m.via,
+      deviceId: m.deviceId,
       nonce: generateOwnerNonce(),
       revoked: false,
       decidedByUser: false,
@@ -187,8 +191,8 @@ export function createAnswers(deps: AnswersDeps): Answers {
   /** What a check found, acted on: a turn-down, or a trusted device let in. */
   function act(id: string, memberId: string, c: Check) {
     if (c.result === 'mismatch') turnDown(id, memberId);
-    else if (c.result?.trust === 'trusted') {
-      trust.autoAccept(id, memberId, c.key, trackingOf(id));
+    else if (c.result?.trust === 'trusted' && c.result.signedBy) {
+      trust.autoAccept(id, memberId, c.key, c.result.signedBy, trackingOf(id));
     }
   }
 
@@ -197,7 +201,7 @@ export function createAnswers(deps: AnswersDeps): Answers {
     const t = trackingOf(id);
     const known = t.checks.get(record.memberId);
     const account = record.via === Member_Via.ACCOUNT;
-    const stamp = account ? trust.stamp(m) : undefined;
+    const stamp = account ? trust.stamp(record, m) : undefined;
     if (known && bytesEqual(known.key, m.publicKey) && known.stamp === stamp) {
       // A turn-down or an acceptance that failed goes again.
       act(id, record.memberId, known);

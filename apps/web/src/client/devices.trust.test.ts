@@ -1,4 +1,3 @@
-import type { Interceptor } from '@connectrpc/connect';
 import { randomBytes } from '@clipboard/crypto';
 import { describe, expect, test, vi } from 'vitest';
 import {
@@ -8,8 +7,12 @@ import {
 } from '../mock/testing/devices.js';
 import { createTestWorld } from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
-import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+import {
+  codesShown,
+  joinAndReveal,
+  reveals,
+  rowOf,
+} from './testing/joining.js';
 
 /*
  * Ruling V15 (docs/joining.md, "My devices"): a device signs the key it
@@ -20,20 +23,6 @@ import type { Engine } from './types.js';
 
 const MINUTE = 60_000;
 
-/** The signatures a device sends with RevealJoin; `strip` drops them on the way. */
-function reveals(strip = false) {
-  const sent: (Uint8Array | undefined)[] = [];
-  const intercept: Interceptor = (next) => (req) => {
-    if (req.method.name === 'RevealJoin') {
-      const m = req.message as { keySignature?: Uint8Array };
-      sent.push(m.keySignature);
-      if (strip) delete m.keySignature;
-    }
-    return next(req);
-  };
-  return { sent, intercept };
-}
-
 /** Mango trusts Work MacBook; Work MacBook doesn't trust Mango. */
 async function halfTrust(world: ReturnType<typeof createTestWorld>) {
   const macbook = await prepareDevice('Work MacBook');
@@ -42,17 +31,6 @@ async function halfTrust(world: ReturnType<typeof createTestWorld>) {
   const { sent, intercept } = reveals();
   const device = await startDevice(world, macbook, { intercept });
   return { mango, macbook, owner, device, sent };
-}
-
-async function codesShown(owner: Engine, device: Engine, id: string) {
-  await vi.waitFor(() => {
-    expect(rowOf(owner, id, device).checkCode).toMatch(CHECK_CODE);
-    expect(clipboardOf(device, id).join?.checkCode).toMatch(CHECK_CODE);
-  });
-  return {
-    row: rowOf(owner, id, device),
-    shown: clipboardOf(device, id).join?.checkCode,
-  };
 }
 
 describe('the member signature', () => {

@@ -112,12 +112,17 @@ export function createDevices(deps: DevicesDeps): Devices {
       signingAlgorithm: Device_KeyAlgorithm.ED25519,
     });
 
-  /** A new device: new secret and signing key, nothing trusted. */
-  async function renew() {
-    await identity.reset();
+  /** Shows the new device `identity.reset()` made: nothing listed yet. */
+  function showRenewed() {
     listed.clear();
     showSelf();
     store.update((s) => ({ ...s, myDevices: [] }));
+  }
+
+  /** A new device: new secret and signing key, nothing trusted. */
+  async function renew() {
+    await identity.reset();
+    showRenewed();
   }
 
   /**
@@ -167,9 +172,12 @@ export function createDevices(deps: DevicesDeps): Devices {
       await devices
         .deleteDevice({ id: identity.deviceId })
         .catch(() => undefined);
+      // The new device first: if it can't be made, this tab stays logged in
+      // as the old one, never logged out with the old keys and trusted list.
+      await identity.reset();
       await login.logout();
       store.update((s) => ({ ...s, user: null }));
-      await renew();
+      showRenewed();
       deps.reopen(true);
     },
 
@@ -195,8 +203,10 @@ export function createDevices(deps: DevicesDeps): Devices {
         throw new Error('To remove this device, log out.');
       }
       if (!loggedIn()) throw new Error('Log in to remove your devices.');
-      await devices.deleteDevice({ id: deviceId });
+      // Untrusted first: whatever the API answers, this device accepts it by
+      // itself no more.
       await identity.untrust(deviceId);
+      await devices.deleteDevice({ id: deviceId });
       store.update((s) => ({
         ...s,
         myDevices: s.myDevices.filter((d) => d.id !== deviceId),

@@ -1,4 +1,4 @@
-import type { ClipboardKeyPair } from '@clipboard/crypto';
+import { bytesEqual, type ClipboardKeyPair } from '@clipboard/crypto';
 import type { Member_Via } from '@clipboard/proto-gen';
 import type { Attempt } from '@clipboard/protocol';
 
@@ -30,6 +30,12 @@ export interface OwnerEntryRecord {
    * later snapshot shows.
    */
   readonly via: Member_Via;
+  /**
+   * The device the entry named when the tab answered. An own device is
+   * checked and trusted under this ID only: an entry that later names
+   * another device is never accepted or trusted.
+   */
+  readonly deviceId: string;
   /** The 32 random bytes it sent. The check code is made from these. */
   readonly nonce: Uint8Array;
   /**
@@ -79,6 +85,8 @@ export interface Records {
   decideJoin(record: JoinRecord): void;
   /** The attempt ended: its key pair goes, and it keeps counting. */
   endJoin(record: JoinRecord): void;
+  /** Whether another clipboard this tab is joining or in has this owner key. */
+  ownerKeyInUse(clipboardId: string, ownerPublicKey: Uint8Array): boolean;
   /**
    * Every attempt this tab took part in, across all clipboards, ended ones
    * included, and the starts reserved but not begun yet.
@@ -144,6 +152,13 @@ export function createRecords(): Records {
         joins.delete(record.clipboardId);
       }
     },
+
+    ownerKeyInUse: (clipboardId, ownerPublicKey) =>
+      [...joins.values()].some(
+        (r) =>
+          r.clipboardId !== clipboardId &&
+          bytesEqual(r.ownerPublicKey, ownerPublicKey),
+      ),
 
     joinAttempts: () => [...attempts, ...reserved],
 

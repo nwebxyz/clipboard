@@ -102,12 +102,9 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
   }
 
   function show(id: string, next: JoinView | undefined) {
-    if (next === undefined) {
-      if (before.delete(id)) view.refresh(id);
-      return;
+    if (next === undefined ? before.delete(id) : before.set(id, next)) {
+      view.refresh(id);
     }
-    before.set(id, next);
-    view.refresh(id);
   }
 
   /** Only waiting for its owner restarts by itself. */
@@ -191,6 +188,11 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     if (attempt && !clicked && !restarts(attempt)) return;
     if (c.ownerState !== MemberState.ACTIVE) {
       return show(id, { phase: 'ended', error: 'owner-inactive' });
+    }
+    // An owner key it already joined under another ID: the owner's signature
+    // doesn't cover the ID, so it may be replayed. A click, not by itself.
+    if (!clicked && records.ownerKeyInUse(id, c.ownerPublicKey)) {
+      return show(id, { phase: 'needs-click' });
     }
     const ownerId = c.owner?.deviceId ?? '';
     const standing = standingOf(account, ownerId);

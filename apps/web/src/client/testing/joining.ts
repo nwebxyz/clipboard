@@ -1,3 +1,4 @@
+import type { Interceptor } from '@connectrpc/connect';
 import { formatCode } from '@clipboard/protocol';
 import { expect, vi } from 'vitest';
 import type { Engine, MemberView } from '../types.js';
@@ -37,4 +38,30 @@ export async function joinAndReveal(
   const shown = clipboardOf(joiner, id).join?.checkCode;
   expect(shown).toMatch(CHECK_CODE);
   return shown ?? '';
+}
+
+/** Waits for both sides of a join to show their codes; returns both. */
+export async function codesShown(owner: Engine, joiner: Engine, id: string) {
+  await vi.waitFor(() => {
+    expect(rowOf(owner, id, joiner).checkCode).toMatch(CHECK_CODE);
+    expect(clipboardOf(joiner, id).join?.checkCode).toMatch(CHECK_CODE);
+  });
+  return {
+    row: rowOf(owner, id, joiner),
+    shown: clipboardOf(joiner, id).join?.checkCode,
+  };
+}
+
+/** The signatures a device sends with RevealJoin; `strip` drops them on the way. */
+export function reveals(strip = false) {
+  const sent: (Uint8Array | undefined)[] = [];
+  const intercept: Interceptor = (next) => (req) => {
+    if (req.method.name === 'RevealJoin') {
+      const m = req.message as { keySignature?: Uint8Array };
+      sent.push(m.keySignature);
+      if (strip) delete m.keySignature;
+    }
+    return next(req);
+  };
+  return { sent, intercept };
 }
