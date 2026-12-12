@@ -3,6 +3,11 @@
 An online clipboard: send a file, a piece of text, a password or an image to another device, whether it's next to
 you or on the other side of the world. **End-to-end encrypted**: the server never sees what you send.
 
+It's made for moving things quickly, not for keeping them. Open the page, drop, send, done: no account and nothing
+to install. **Nothing is kept**: everything is deleted as soon as its clipboard closes, and a clipboard lasts 24
+hours at most. If the server ever misses a deletion, the storage deletes anything left 2 days after it was
+uploaded.
+
 clipboard.now is a product of [NWEB](https://nweb.xyz), built with [Retask](https://retask.work).
 
 > **Status:** early development. The repository is being set up and is not open source yet; a license will be
@@ -39,7 +44,8 @@ Details and limits: [Security model](docs/security.md).
 - **My devices** (logged in): every clipboard you start shows on all your devices, and they join it on their own.
   Have several clipboards open at once, and close any of them from any device.
 - **Short-lived**: a clipboard closes after 10 minutes without activity (you can extend it) or after 24 hours, and
-  everything in it is deleted. A clipboard lives only in the browser tab that started it.
+  everything in it is deleted from storage right away. Storage rules delete anything missed 2 days after upload
+  ([details](docs/items.md#deleting-blobs-on-time)). A clipboard lives only in the browser tab that started it.
 - **Works without an account**: anonymous users get one clipboard at a time, "On this network", codes and links.
   Login is optional, and self-hosters can turn it off completely.
 
