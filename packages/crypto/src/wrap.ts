@@ -1,4 +1,4 @@
-import { concatBytes, randomBytes, utf8 } from './bytes.js';
+import { bytesEqual, concatBytes, randomBytes, utf8 } from './bytes.js';
 import { CONTENT_KEY_BYTES, assertContentKey, hkdfAesKey } from './content.js';
 import { DecryptError } from './errors.js';
 import { importX25519PublicKey } from './keys.js';
@@ -30,6 +30,12 @@ export interface WrapContext {
  * wrap v1" ‖ clipboardId ‖ uploaderPublicKey ‖ readerPublicKey). Both parties
  * get the same key, and it's bound to the context. The public keys are 32 bytes
  * each, so `info` has exactly one reading.
+ *
+ * A public key of small order (u = 0 or u = 1, for instance) gives an all-zero
+ * shared secret whatever the private key, and a key wrapped under it could be
+ * opened by anyone. WebCrypto refuses that, but this doesn't rely on it: an
+ * all-zero secret throws a `RangeError` with a fixed message, which `unwrap`
+ * turns into a `DecryptError` like every other failure.
  */
 async function deriveWrapKey(
   ownPrivateKey: CryptoKey,
@@ -56,6 +62,9 @@ async function deriveWrapKey(
       256,
     ),
   );
+  if (bytesEqual(secret, new Uint8Array(secret.length))) {
+    throw new RangeError('Invalid public key');
+  }
   return hkdfAesKey(secret, info);
 }
 
@@ -66,8 +75,8 @@ async function deriveWrapKey(
  * and is bound to `ctx` (see `deriveWrapKey`). The uploader wraps with its own
  * private key and the reader's public key.
  *
- * Throws a `RangeError` for a content key that isn't 32 bytes or a public key
- * that isn't 32 bytes.
+ * Throws a `RangeError` for a content key that isn't 32 bytes, a public key
+ * that isn't 32 bytes, or a public key that gives an all-zero shared secret.
  */
 export async function wrapContentKey(
   contentKey: Uint8Array,

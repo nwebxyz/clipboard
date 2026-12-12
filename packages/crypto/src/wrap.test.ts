@@ -1,5 +1,5 @@
-import { createDecipheriv, hkdfSync } from 'node:crypto';
-import { expect, test } from 'vitest';
+import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto';
+import { afterEach, expect, test, vi } from 'vitest';
 import { concatBytes, utf8 } from './bytes.js';
 import { generateContentKey } from './content.js';
 import { DecryptError } from './errors.js';
@@ -289,6 +289,103 @@ test('wrapContentKey refuses a nonce that is not 12 bytes and public keys that a
       readerPublicKey: new Uint8Array(33),
     }),
   ).rejects.toThrow(RangeError);
+});
+
+// The two X25519 public keys with no real shared secret: u = 0 and u = 1 are
+// points of small order, so the Diffie-Hellman result is all zeros whatever the
+// private key, and a key wrapped under it could be opened by anyone.
+const LOW_ORDER_KEYS: [string, Uint8Array<ArrayBuffer>][] = [
+  ['u = 0 (all zeros)', new Uint8Array(32)],
+  ['u = 1', new Uint8Array(32).fill(0, 1).fill(1, 0, 1)],
+];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test.each(LOW_ORDER_KEYS)(
+  'wrapContentKey refuses a reader whose public key is %s',
+  async (_, lowOrder) => {
+    const { up } = await setup();
+    // The context names the low-order key as the reader, so it is the shared
+    // secret, not the 32-byte check on the context, that has to refuse it.
+    const ctx: WrapContext = {
+      clipboardId: 'clip-1',
+      uploaderPublicKey: up.publicKey,
+      readerPublicKey: lowOrder,
+    };
+    const failure = await failureOf(
+      wrapContentKey(generateContentKey(), up.privateKey, lowOrder, ctx),
+    );
+    expect(failure).toBeDefined();
+    expect(failure).not.toBeInstanceOf(DecryptError);
+  },
+);
+
+test.each(LOW_ORDER_KEYS)(
+  'unwrapContentKey refuses an uploader whose public key is %s',
+  async (_, lowOrder) => {
+    const { up, rd, ctx } = await setup();
+    const wrapped = await wrapContentKey(
+      generateContentKey(),
+      up.privateKey,
+      rd.publicKey,
+      ctx,
+    );
+    const failure = await failureOf(
+      unwrapContentKey(wrapped, rd.privateKey, lowOrder, {
+        ...ctx,
+        uploaderPublicKey: lowOrder,
+      }),
+    );
+    expect(failure).toBeInstanceOf(DecryptError);
+  },
+);
+
+test('wrapContentKey refuses an all-zero shared secret even if the platform returns one', async () => {
+  const { up, rd, ctx } = await setup();
+  vi.spyOn(crypto.subtle, 'deriveBits').mockResolvedValue(new ArrayBuffer(32));
+  // A fixed message, nothing about any key.
+  const failure = await failureOf(
+    wrapContentKey(generateContentKey(), up.privateKey, rd.publicKey, ctx),
+  );
+  expect(failure).toBeInstanceOf(RangeError);
+  expect((failure as RangeError).message).toBe('Invalid public key');
+});
+
+test('unwrapContentKey does not open a key wrapped under an all-zero shared secret', async () => {
+  const { up, rd, ctx } = await setup();
+  vi.spyOn(crypto.subtle, 'deriveBits').mockResolvedValue(new ArrayBuffer(32));
+  // Wrapped under HKDF(0^32, public info), which anyone can make.
+  const wrapKey = hkdfSync(
+    'sha256',
+    new Uint8Array(32),
+    new Uint8Array(0),
+    concatBytes(
+      utf8('clipboard.now wrap v1'),
+      utf8(ctx.clipboardId),
+      ctx.uploaderPublicKey,
+      ctx.readerPublicKey,
+    ),
+    32,
+  );
+  const nonce = new Uint8Array(12).fill(1);
+  const cipher = createCipheriv('aes-256-gcm', new Uint8Array(wrapKey), nonce);
+  const forged = new Uint8Array(
+    Buffer.concat([
+      Buffer.from([1]),
+      nonce,
+      cipher.update(new Uint8Array(32).fill(7)),
+      cipher.final(),
+      cipher.getAuthTag(),
+    ]),
+  );
+  expect(forged).toHaveLength(61);
+  const unwrapFailure = await failureOf(
+    unwrapContentKey(forged, rd.privateKey, up.publicKey, ctx),
+  );
+  expect(unwrapFailure).toBeInstanceOf(DecryptError);
+  expect((unwrapFailure as DecryptError).message).toBe("Couldn't decrypt");
 });
 
 test('bad inputs all fail with the same DecryptError', async () => {
