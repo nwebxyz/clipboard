@@ -72,13 +72,12 @@ message CreateItemRequest {
   // The exact encrypted size in bytes, worked out before the upload starts (each encryption chunk adds a fixed
   // overhead).
   uint64 size = 4;
-  uint32 file_count = 5;
   // At most ITEM_HEADER_MAX_SIZE bytes.
-  bytes encrypted_header = 6;
-  WrapAlgorithm wrap_algorithm = 7;
+  bytes encrypted_header = 5;
+  WrapAlgorithm wrap_algorithm = 6;
   // The owner: one for each JOINED member (a missing one is added later with AddItemKeys). A member: exactly one,
   // for the owner.
-  repeated Key keys = 8;
+  repeated Key keys = 7;
 
   message Key {
     // The member entry it's wrapped for (clipboard.v1.Member.id). Absent: the owner.

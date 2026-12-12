@@ -16,8 +16,10 @@ parts, its content key wrapped for each reader, downloaded and decrypted on the 
 - **Every kind is stored the same way.** A file, an image, a text and a secret are each encrypted into one blob
   and go through the same calls. A text or a secret is just a small blob, uploaded in one part. Only the encrypted
   header differs: a text's carries a short preview, a secret's carries none.
-- **An item exists from the moment its upload starts**, with its wrapped keys and its encrypted header (file names,
-  types, a small preview). Readers see "IMG_2041.HEIC · uploading 40%" before the upload finishes.
+- **One file per item.** Choosing or dropping several files adds one item for each, each with its own key, blob
+  and progress. The API never learns how many files went together.
+- **An item exists from the moment its upload starts**, with its wrapped keys and its encrypted header (file name,
+  type, a small preview). Readers see "IMG_2041.HEIC · uploading 40%" before the upload finishes.
 - **Each tab gets its own view.** A tab sees an item only if it uploaded it or holds a wrapped key for it: the
   owner sees members' items, a joined member sees the owner's items. A member never learns that another member's
   items exist.
@@ -118,7 +120,7 @@ sequenceDiagram
   participant S as Storage
   participant R as Reader tabs
   Note over U: New content key, encrypted header,<br/>key wrapped for each reader,<br/>exact encrypted size worked out
-  U->>A: CreateItem(clipboard_id, kind, size, file_count, header, keys)
+  U->>A: CreateItem(clipboard_id, kind, size, header, keys)
   Note over A: Clipboard open? Under the item size limit,<br/>CLIPBOARD_MAX_ITEMS, CLIPBOARD_MAX_UPLOADED_ITEMS<br/>and the upload bytes limit?
   A->>S: Start a multipart upload
   A-->>U: Item, part_size, part_count, first upload URLs
@@ -329,7 +331,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | `GCS_BUCKET`                       | —                   | —                      | The bucket when `gcs`. Credentials come from Google's standard environment |
 | `CLIPBOARD_MAX_ITEMS`              | `100`               | `100`                  | Items each uploader has in a clipboard at once                             |
 | `CLIPBOARD_MAX_UPLOADED_ITEMS`     | `300`               | `300`                  | Items each uploader ever creates in a clipboard, ended ones included       |
-| `ITEM_HEADER_MAX_SIZE`             | `8KB`               | `8KB`                  | The encrypted header: file names, types, a small preview                   |
+| `ITEM_HEADER_MAX_SIZE`             | `8KB`               | `8KB`                  | The encrypted header: file name, type, a small preview                     |
 | `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (at least 5MB), raised for items over 10,000 parts        |
 | `ITEM_UPLOAD_URL_TTL`              | `15m`               | `15m`                  | How long an upload URL is valid                                            |
 | `ITEM_DOWNLOAD_URL_TTL`            | `5m`                | `5m`                   | How long a download URL is valid (a download already under way may finish) |
@@ -378,14 +380,14 @@ packages/proto/clipboard/stream/v1/
 
 - Every request carries the caller's `stream_id`. `CreateItemRequest` and `AddItemKeysRequest` carry the
   `clipboard_id`; the others carry an `item_id`.
-- `CreateItemRequest`: `kind`, `size`, `file_count`, `encrypted_header`, `wrap_algorithm` and `repeated Key
+- `CreateItemRequest`: `kind`, `size`, `encrypted_header`, `wrap_algorithm` and `repeated Key
 keys`, each an `optional string member_id` (absent: the owner) and a `wrapped_key`.
 - `CreateItemResponse`: the `Item`, `part_size`, `part_count` and the first `repeated UploadUrl upload_urls`.
   `UploadUrl` is a `part` number, a `url` and `expires_at`. `UploadUrlsRequest` asks for `first_part` and
   `count` (at most 100).
 - `AddItemKeysRequest`: a `member_id` and `repeated Key keys`, each an `item_id` and a `wrapped_key`.
 - `Item`: `id`, `clipboard_id`, `optional string member_id` (absent: the owner added it), `Kind kind` (file, text,
-  image, secret), `size`, `file_count`, `encrypted_header`, `State state` (uploading, ready, cancelled, failed,
+  image, secret), `size`, `encrypted_header`, `State state` (uploading, ready, cancelled, failed,
   deleted), `uploaded_size`, `optional bytes wrapped_key` (this tab's own), `wrap_algorithm`, `repeated Reader
 readers` (owner's view only: `member_id`, `downloaded_at`), `created_at`, `ready_at` and `ended_at` (unset until
   cancelled, failed or deleted). `WrapAlgorithm` is a top-level enum (X25519 and AES-256-GCM).

@@ -28,7 +28,7 @@ In code, anything that reads or writes the operating system's clipboard (the bro
 
 | Kind   | Notes                                                                                                                                                                                                          |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| File   | One or more files. Large files are encrypted and uploaded in chunks.                                                                                                                                           |
+| File   | One file. Several chosen or dropped at once become one item each. Large files are encrypted and uploaded in chunks.                                                                                            |
 | Text   | Plain text.                                                                                                                                                                                                    |
 | Image  | An image, shown with an inline preview once decrypted.                                                                                                                                                         |
 | Secret | A password or token. Never previewed in lists. A member fetches and decrypts it once, on the first _Reveal_ or _Copy_; after that both work from memory until the clipboard closes. Never saved on the device. |
@@ -359,7 +359,7 @@ Item metadata is split into what the server needs and what only readers see.
 
 | Visible to the API                                                        | Encrypted, readable only by the item's readers |
 | ------------------------------------------------------------------------- | ---------------------------------------------- |
-| Kind (file, text, image, secret), size, number of files                   | File names, MIME types                         |
+| Kind (file, text, image, secret), size                                    | File names, MIME types                         |
 | Upload time, which device added it, which devices may read it             | Text preview, image preview                    |
 | The clipboard code, member devices (name, type, OS), join and leave times | The content itself                             |
 | The account a signed-in owner's clipboard belongs to                      |                                                |
