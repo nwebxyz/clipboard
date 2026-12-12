@@ -57,8 +57,8 @@ message Item {
     KIND_SECRET = 4;
   }
 
-  // UPLOADING → READY → DELETED, or UPLOADING → CANCELLED | FAILED. When the clipboard closes every item goes with
-  // it, with no event of its own. CANCELLED, FAILED and DELETED are final: the stream sends the item once in that
+  // UPLOADING → READY → DELETED, or UPLOADING → CANCELLED | FAILED. When the clipboard closes, every item goes with
+  // it whatever its state, with no event of its own (the closed clipboard event covers them). CANCELLED, FAILED and DELETED are final: the stream sends the item once in that
   // state, so every tab that saw it drops it and logs it, and the API then deletes it.
   enum State {
     STATE_UNKNOWN = 0;
@@ -68,8 +68,11 @@ message Item {
     STATE_READY = 2;
     // The uploader cancelled the upload (CancelItem).
     STATE_CANCELLED = 3;
-    // The uploader's stream closed while uploading: the content key was only in that tab, so the upload can't go
-    // on. A reconnect that passes previous_stream_id is the same tab and keeps it.
+    // The uploading tab is gone for good while uploading: it left (LeaveClipboards), it's a member that left or was
+    // removed, or its stream's presence record expired (PRESENCE_TTL) with no reconnect taking it over. The content
+    // key was only in that tab, so nobody can carry on. A dropped connection alone doesn't fail it: a reconnect
+    // passing previous_stream_id is the same tab and keeps its uploads. A member's items also fail (or, ready,
+    // are deleted) when the owner is gone, since nobody could read them any more.
     STATE_FAILED = 4;
     // The uploader, or the owner, deleted it (DeleteItem).
     STATE_DELETED = 5;
@@ -106,7 +109,7 @@ message ItemRecord {
   uint64 uploaded_size = 9;
   WrapAlgorithm wrap_algorithm = 10;
   // Every reader's wrapped key: the joined members for an owner's item, the owner alone for a member's item.
-  repeated ReaderRecord readers = 11;
+  repeated Reader readers = 11;
   google.protobuf.Timestamp created_at = 12;
   google.protobuf.Timestamp ready_at = 13;
   google.protobuf.Timestamp ended_at = 14;
@@ -124,17 +127,19 @@ message ItemRecord {
   // The larger of ITEM_PART_SIZE and size / 10000 rounded up (S3 allows at most 10,000 parts).
   uint64 part_size = 20;
   uint32 part_count = 21;
-  // created_at + CLIPBOARD_MAX_LIFETIME + ITEM_STORAGE_GRACE. The API's sweep deletes the blob past it, even when
-  // a close was missed; the gcs driver also sets it as the object's Custom-Time.
+  // created_at + CLIPBOARD_MAX_LIFETIME + ITEM_STORAGE_GRACE. The same deadline is also kept outside this record,
+  // in the blob expiry index (a Redis sorted set of storage keys that doesn't expire with the clipboard), so the
+  // sweep finds the blob even after this record is gone. The gcs driver also sets it as the object's Custom-Time.
   google.protobuf.Timestamp blob_expires_at = 22;
   google.protobuf.Timestamp updated_at = 23;
-}
 
-// One reader's wrapped content key.
-message ReaderRecord {
-  // The member entry it's wrapped for. Absent: the owner.
-  optional string member_id = 1;
-  // At most 128 bytes.
-  bytes wrapped_key = 2;
-  google.protobuf.Timestamp downloaded_at = 3;
+  // One reader's wrapped content key.
+  message Reader {
+    // The member entry it's wrapped for. Absent: the owner.
+    optional string member_id = 1;
+    // At most 128 bytes.
+    bytes wrapped_key = 2;
+    // Kept for the owner too, though only members' download times are shown (Item.readers).
+    google.protobuf.Timestamp downloaded_at = 3;
+  }
 }

@@ -190,7 +190,7 @@ sequenceDiagram
   M->>A: Subscribe
   A-->>O: Member is on this network
   O->>A: Invite Member
-  A-->>M: Invite (owner name, type, OS, number and kinds of items) + owner public key
+  A-->>M: Invite (owner name, type, OS) + owner public key
   Note over M: Creates a fresh clipboard key pair
   M->>A: Member public key (not yet a member)
   A-->>O: Member public key
@@ -365,8 +365,7 @@ Item metadata is split into what the server needs and what only readers see.
 | The account a signed-in owner's clipboard belongs to                      |                                                |
 
 The encrypted metadata is a small header encrypted with the item's own content key, so a reader decrypts it as
-soon as it has the key. Before joining, an invited device sees only what the API can see: who's inviting it and
-the number and kinds of items.
+soon as it has the key. Before joining, an invited device sees only who's inviting it: nothing about the items.
 
 ## Activity log
 
@@ -438,9 +437,10 @@ waiting (own device, owner inactive) ──► joined | requested (not trusted y
 Item:
 
 ```
-uploading ──► ready ──► deleted (by its uploader or the owner, or when the clipboard closes)
-    ├──► failed      (the uploading tab is gone)
+uploading ──► ready ──► deleted   (by its uploader or the owner)
+    ├──► failed      (the uploading tab is gone for good, or a member's item once the owner is gone)
     └──► cancelled   (by its uploader)
+every item, in any state, goes when the clipboard closes
 ```
 
 ## Wire format and test vectors

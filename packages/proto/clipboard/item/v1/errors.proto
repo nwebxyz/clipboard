@@ -13,15 +13,18 @@ message ItemError {
     // resource_exhausted, from CreateItem: size is over the uploader's LIMIT_<TIER>_MAX_ITEM_SIZE. The client shows
     // the tier's limit ("Files over 10 MB need an account").
     REASON_TOO_LARGE = 1;
-    // resource_exhausted, from CreateItem: the clipboard holds CLIPBOARD_MAX_ITEMS items, or has had
-    // CLIPBOARD_MAX_UPLOADED_ITEMS created (cancelled, failed and deleted ones included). The client shows "This
-    // clipboard is full. Delete an item or start a new one."
+    // resource_exhausted, from CreateItem: the caller already has CLIPBOARD_MAX_ITEMS items in this clipboard, or
+    // has created CLIPBOARD_MAX_UPLOADED_ITEMS in it (cancelled, failed and deleted ones included). Both count per
+    // uploader (the owner, and each member entry, separately), so a member can't use up the owner's room, and the
+    // error tells nobody about anyone else's items. The client shows "You've added as many items as this clipboard
+    // allows. Delete one, or start a new clipboard."
     REASON_ITEM_LIMIT = 2;
     // failed_precondition, from CreateItem by a member: the owner is gone, so nobody could ever read it. The client
     // hides Send something back.
     REASON_OWNER_GONE = 3;
-    // failed_precondition, from CompleteItem: the stored parts don't add up to the item's size. The client sends
-    // the missing parts, then completes again.
+    // failed_precondition, from CompleteItem: a part isn't stored yet. The client sends the parts it hasn't had
+    // confirmed by storage, then completes again. Parts that add up to more than size never get here: the API
+    // aborts the upload and the item fails.
     REASON_UPLOAD_INCOMPLETE = 4;
   }
 }

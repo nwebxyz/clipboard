@@ -22,14 +22,18 @@ import "google/protobuf/timestamp.proto";
 service PublicItemService {
   // Adds an item to a clipboard and starts its upload. The owner tab passes a wrapped key for each JOINED member; a
   // member tab passes one, for the owner. The API starts a multipart upload and returns the first upload URLs, so a
-  // short text or a secret (one part) needs no GetUploadUrls. Counts as activity on the clipboard.
+  // short text or a secret (one part) needs no GetUploadUrls. Counts as activity on the clipboard. If the response
+  // is lost, the tab doesn't retry: it finds its item on the stream by its encrypted_header (unique, encrypted with
+  // a fresh key) and carries on, or cancels it.
+  // Errors: invalid_argument for size 0, a key for an entry that isn't JOINED, a missing or repeated key (the
+  // owner: at most one per JOINED member; a member: exactly one, for the owner).
   // Errors: resource_exhausted with ItemError REASON_TOO_LARGE or REASON_ITEM_LIMIT; failed_precondition with
   // ItemError REASON_OWNER_GONE (a member, once the owner is gone); bare resource_exhausted past the upload bytes
   // limit (RATE_LIMIT_UPLOAD_BYTES_PER_USER logged in, RATE_LIMIT_UPLOAD_BYTES_PER_IP anonymous), which counts the
   // declared size and gives nothing back on cancel, failure or delete.
   rpc CreateItem(CreateItemRequest) returns (CreateItemResponse);
   // More upload URLs, for parts not yet signed or whose URL expired. The uploader only, while uploading.
-  rpc GetUploadUrls(GetUploadUrlsRequest) returns (GetUploadUrlsResponse);
+  rpc GetUploadUrls(UploadUrlsRequest) returns (UploadUrlsResponse);
   // The uploader reports how many bytes storage holds, at most once a second. Only for the progress bar: nothing
   // per part is stored. Counts as activity ("an upload in progress also counts").
   rpc UpdateUploadProgress(UpdateUploadProgressRequest) returns (UpdateUploadProgressResponse);
@@ -38,10 +42,12 @@ service PublicItemService {
   // Errors: failed_precondition with ItemError REASON_UPLOAD_INCOMPLETE.
   rpc CompleteItem(CompleteItemRequest) returns (Item);
   // The uploader stops its upload: the API aborts the multipart upload and the item becomes CANCELLED.
+  // Errors: failed_precondition on a READY item (use DeleteItem).
   rpc CancelItem(CancelItemRequest) returns (Item);
   // Deletes a READY item: the uploader its own, the owner any item in its clipboard. The blob and the wrapped keys
   // go at once and the item becomes DELETED. It frees its place under CLIPBOARD_MAX_ITEMS, not under
   // CLIPBOARD_MAX_UPLOADED_ITEMS. A download already under way may finish.
+  // Errors: failed_precondition on an UPLOADING item (the uploader cancels instead).
   rpc DeleteItem(DeleteItemRequest) returns (Item);
   // The owner tab wraps its existing items' content keys for a member that joined after they were added,
   // uploads still running included. Its own code calls this, with no click, as soon as it sees the member
@@ -51,8 +57,11 @@ service PublicItemService {
   // A short-lived URL to download a READY item, with byte ranges allowed so a large download can resume with a
   // fresh URL. Only for a tab holding a key for it (the owner for members' items, a JOINED member for the owner's),
   // while the clipboard is open; the owner being gone doesn't matter. The first call sets that reader's
-  // downloaded_at. Not activity.
-  rpc GetDownloadUrl(GetDownloadUrlRequest) returns (DownloadUrl);
+  // downloaded_at. Not activity. A signed URL can't be single-use: it can be fetched again until it expires, so
+  // each URL issued is charged the item's full size against RATE_LIMIT_DOWNLOAD_BYTES_PER_IP (anonymous).
+  // Errors: failed_precondition on an UPLOADING item; bare resource_exhausted past RATE_LIMIT_DOWNLOADS_PER_IP or
+  // the download bytes limit.
+  rpc GetDownloadUrl(DownloadUrlRequest) returns (DownloadUrl);
 }
 
 message CreateItemRequest {
@@ -98,7 +107,7 @@ message UploadUrl {
   google.protobuf.Timestamp expires_at = 3;
 }
 
-message GetUploadUrlsRequest {
+message UploadUrlsRequest {
   string item_id = 1;
   // The uploader's stream.
   string stream_id = 2;
@@ -108,7 +117,7 @@ message GetUploadUrlsRequest {
   uint32 count = 4;
 }
 
-message GetUploadUrlsResponse {
+message UploadUrlsResponse {
   repeated UploadUrl upload_urls = 1;
 }
 
@@ -158,7 +167,7 @@ message AddItemKeysRequest {
 
 message AddItemKeysResponse {}
 
-message GetDownloadUrlRequest {
+message DownloadUrlRequest {
   string item_id = 1;
   // The calling tab's stream: one holding a key for the item.
   string stream_id = 2;

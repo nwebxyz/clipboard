@@ -71,7 +71,6 @@ stateDiagram-v2
   CANCELLED --> [*]
   FAILED --> [*]
   DELETED --> [*]
-  READY --> [*]: the clipboard closes
 ```
 
 - **`UPLOADING`:** the item and its keys exist and the parts are going up. The uploader reports progress at most
@@ -80,11 +79,16 @@ stateDiagram-v2
 - **`CANCELLED`, `FAILED`, `DELETED`** are final. The API deletes the blob (or aborts the multipart upload) and the
   wrapped keys at once, sends the final state once so every tab that saw the item can drop it and log it, and then
   deletes the record.
-- **A failed upload can't resume in another tab.** The content key lives only in the uploading tab, so when that
-  tab's stream closes, its uploads fail. A reconnect that passes `previous_stream_id` is the same tab and keeps
-  them.
-- **When the clipboard closes,** every item goes with it. There's no per-item event: the closed `Clipboard` event
-  already tells every tab.
+- **An upload fails only when its tab is gone for good.** The content key lives only in the uploading tab. A
+  dropped connection doesn't fail anything: a reconnect that passes `previous_stream_id` is the same tab and keeps
+  its uploads. They fail when the tab leaves (`LeaveClipboards`), when a member leaves or is removed, or when the
+  stream's presence record expires (`PRESENCE_TTL`) with no reconnect taking it over.
+- **When the owner is gone,** members' items are of no use: only the owner could read them. Their uploads fail
+  and their ready items are deleted, and members can't send any more.
+- **When the clipboard closes,** every item goes with it, whatever its state. There's no per-item event: the closed
+  `Clipboard` event already tells every tab.
+- **After a reconnect,** the tab drops every item it had and rebuilds the list from what the stream sends again, so
+  an item that ended while it was away doesn't linger. Its log misses that ending, since it wasn't there.
 
 ## Who sees what
 
@@ -99,6 +103,10 @@ stateDiagram-v2
 - `readers` lists each member that holds a key for an owner's item and when it first asked to download it. It
   gives "Kiwi downloaded quarterly-report.pdf" in the owner's log, and lets the owner tab see which joined members
   still need a key.
+- **The owner tab keeps each member's name and public key** for as long as it holds that member's items, even
+  after the member's entry ends and drops out of `Clipboard.members`. A key is wrapped with a key agreement between
+  the uploader's and the reader's clipboard keys, so unwrapping a member's item takes the owner's private key and
+  that member's public key.
 - An invite doesn't show the number or kinds of items. The mockup doesn't use it, so the API doesn't send it.
 
 ## Adding an item
@@ -135,10 +143,14 @@ sequenceDiagram
   size before it starts and declares it in `CreateItem`. The API checks it against the uploader's tier and works
   out the parts.
 - **The part size grows for very large items.** S3 allows at most 10,000 parts, so `part_size` is the larger of
-  `ITEM_PART_SIZE` and `size / 10000`, rounded up. At the default 16 MB that only changes items over about 160 GB.
+  `ITEM_PART_SIZE` and `size / 10000`, rounded up. At the default 16 MiB that only changes items over about
+  160 GiB. `ITEM_PART_SIZE` can't be set below 5 MiB, the smallest part S3 and GCS accept (sizes in this document
+  are powers of 1024).
 - **Each part's size is signed into its URL,** so storage refuses a bigger one, and the API only signs URLs for
-  parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`;
-  otherwise it returns `REASON_UPLOAD_INCOMPLETE` and the uploader sends what's missing.
+  parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If a
+  part is missing, it returns `REASON_UPLOAD_INCOMPLETE` and the uploader sends the parts storage hasn't confirmed.
+  If they add up to more (a storage service that didn't enforce the signed size), the API aborts the upload and the
+  item fails.
 - **The tab keeps each part in memory until storage has it,** so a failed part is sent again. With four parts in
   flight that's about 64 MB.
 - **Progress is only for the progress bar.** The API stores the last number the uploader reported and nothing per
@@ -146,11 +158,14 @@ sequenceDiagram
 - **A short text or a secret** fits in one part: `CreateItem` already returns its URL, so it takes three calls
   (create, upload, complete).
 - **`CreateItem` counts as activity**, like every progress report.
+- **A lost response isn't retried.** If `CreateItem`'s response doesn't arrive, the tab finds its item on the
+  stream by its `encrypted_header` (unique: encrypted with a fresh key) instead of creating a second one, the same
+  way a lost `CreateClipboard` is handled.
 
 ### Whose keys go in `CreateItem`
 
-- **The owner** passes one wrapped key for each **joined** member. A member that joins later gets its key through
-  `AddItemKeys`.
+- **The owner** passes one wrapped key for each **joined** member, never for a waiting one (a device gets nothing
+  before it's a member). A member that joins later gets its key through `AddItemKeys`.
 - **A member** passes one wrapped key, for the **owner**. Other members can't read it and are never told it
   exists.
 - **A member can't send once the owner is gone** (`REASON_OWNER_GONE`): the owner's tab, and its private key, are
@@ -231,8 +246,12 @@ sequenceDiagram
 
 - **Who deletes:** the uploader, for its own items, and the owner, for any item in its clipboard, since it's the
   hub. A member can't delete the owner's items.
+- **Only a ready item is deleted;** an upload is cancelled instead.
 - **A deleted item frees its place under `CLIPBOARD_MAX_ITEMS`, but not under `CLIPBOARD_MAX_UPLOADED_ITEMS`,**
-  which counts every item ever created in the clipboard, so uploading and deleting in a loop can't go on forever.
+  which counts every item the uploader ever created in the clipboard, so uploading and deleting in a loop can't go
+  on forever.
+- **Both item limits count per uploader:** the owner, and each member, separately. A member can't use up the
+  owner's room, and hitting a limit tells a member nothing about other members' items.
 - **Leaving or being removed** deletes that member's wrapped keys, ends its downloads and fails its uploads still
   running. Its items that were already ready stay with the owner until they're deleted or the clipboard closes.
 
@@ -257,39 +276,50 @@ itself, and storage is a last resort:
 
 1. **On close:** blobs live under `clipboards/<clipboard id>/`, and closing a clipboard deletes that prefix.
 2. **On cancel, fail or delete:** the API aborts the upload or deletes the object at once.
-3. **The sweep:** each `ItemRecord` carries `blob_expires_at`, and the API's sweep deletes anything past it, even
-   when a close was missed.
-4. **The bucket's own rules (recommended, set up by the operator, outside this repo):**
+3. **The sweep:** every blob's deadline (`blob_expires_at`) is also kept in a **blob expiry index**, a Redis
+   sorted set of storage keys that doesn't expire with the clipboard. The API's sweep deletes every blob past its
+   deadline and removes the entry only once storage confirms the delete, so a missed close, a failed delete or an
+   item record that's already gone can't leave a blob behind.
+4. **A last pass by age:** the sweep also lists storage itself (objects and incomplete multipart uploads, or file
+   times on `disk`) and deletes anything older than `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE`, in case
+   Redis lost data.
+5. **The bucket's own rules (recommended, set up by the operator, outside this repo):**
    - delete objects 2 days after they're created (24h20m rounded up to whole days);
    - abort incomplete multipart uploads after 1 day;
    - on GCS, turn **soft delete off** for the bucket. It's on by default and keeps "deleted" objects, billed and
      restorable, for 7 days. Everything stored is ciphertext, but a closed clipboard's blobs should really be gone.
 
 The `gcs` driver also sets each object's `Custom-Time` to its `blob_expires_at`, so a bucket rule on
-`daysSinceCustomTime` can be used instead of the object's age. `disk` has no lifecycle rules: the sweep does all of
-it.
+`daysSinceCustomTime` can be used instead of the object's age. `disk` has no lifecycle rules: the sweep and its last
+pass do all of it.
 
 ## Keeping anonymous tabs from flooding the API
 
 Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous tab can make the API or storage hold:
 
-| Action                           | What it stores                                                            | Bounded by                                                                                                 |
-| -------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `CreateItem`                     | One `ItemRecord` (header ≤ `ITEM_HEADER_MAX_SIZE`, keys ≤ 128 bytes each) | `CLIPBOARD_MAX_ITEMS` live and `CLIPBOARD_MAX_UPLOADED_ITEMS` ever, per clipboard; the tab's one clipboard |
-| Uploading                        | Up to `size` bytes in storage                                             | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE` per item; `RATE_LIMIT_UPLOAD_BYTES_PER_IP`, counted at `CreateItem`        |
-| Uploading and deleting in a loop | Storage writes                                                            | `CLIPBOARD_MAX_UPLOADED_ITEMS`; a cancelled or deleted item still counts toward the bytes limit            |
-| Abandoned uploads                | Incomplete parts                                                          | Aborted on fail, cancel or close; the 1-day bucket rule as a backstop                                      |
-| Bigger or extra parts            | Nothing                                                                   | The signed size of each part, URLs only for parts that exist, the total checked at `CompleteItem`          |
-| `GetDownloadUrl`                 | Nothing (storage traffic)                                                 | `RATE_LIMIT_DOWNLOADS_PER_IP`; URLs last `ITEM_DOWNLOAD_URL_TTL`                                           |
-| Anything in MongoDB              | **Nothing.** Never                                                        |                                                                                                            |
+| Action                           | What it stores                                                            | Bounded by                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `CreateItem`                     | One `ItemRecord` (header ≤ `ITEM_HEADER_MAX_SIZE`, keys ≤ 128 bytes each) | `CLIPBOARD_MAX_ITEMS` live and `CLIPBOARD_MAX_UPLOADED_ITEMS` ever, per uploader per clipboard           |
+| Uploading                        | Up to `size` bytes in storage                                             | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE` per item; `RATE_LIMIT_UPLOAD_BYTES_PER_IP`, counted at `CreateItem`      |
+| Uploading and deleting in a loop | Storage writes                                                            | `CLIPBOARD_MAX_UPLOADED_ITEMS`; a cancelled or deleted item still counts toward the bytes limit          |
+| Abandoned uploads                | Incomplete parts                                                          | Aborted on fail, cancel or close; the 1-day bucket rule as a backstop                                    |
+| Bigger or extra parts            | Nothing                                                                   | The signed size of each part, URLs only for parts that exist, the total checked at `CompleteItem`        |
+| `GetDownloadUrl`                 | Nothing (storage traffic)                                                 | `RATE_LIMIT_DOWNLOADS_PER_IP`; `RATE_LIMIT_DOWNLOAD_BYTES_PER_IP`, the item's size per URL; URL lifetime |
+| Fetching one URL again and again | Nothing (storage traffic and operations)                                  | `ITEM_DOWNLOAD_URL_TTL` (download) or `ITEM_UPLOAD_URL_TTL` (re-sending a part, which overwrites it)     |
+| Anything in MongoDB              | **Nothing.** Never                                                        |                                                                                                          |
 
 - **The upload bytes limit is per public IP for anonymous tabs** and per account for signed-in users, with a
   higher default. The declared `size` counts when the item is created, and nothing is given back on cancel,
   failure or delete.
-- **At once, from one IP,** storage holds at most `RATE_LIMIT_UPLOAD_BYTES_PER_IP` per window, and everything goes
-  when its clipboard closes (24 hours at most).
-- **Redis per clipboard** holds at most `CLIPBOARD_MAX_ITEMS` records of about 10 KB at worst (100 × 10 KB = 1 MB),
-  and they go with the clipboard.
+- **At once, from one IP,** storage holds what anonymous tabs declared over the last blob lifetime: at most
+  `RATE_LIMIT_UPLOAD_BYTES_PER_IP` per hour for up to 24h20m, so about 24 × 10 GiB = 240 GiB at the defaults.
+  Everything goes when its clipboard closes.
+- **A signed URL can't be single-use** on S3 or GCS: it can be fetched again until it expires. That's why each
+  download URL is charged the item's full size, and why URLs are short-lived.
+- **Redis per clipboard** holds at most `CLIPBOARD_MAX_ITEMS` live records per uploader. Each record is the header
+  (8 KiB at most) plus one wrapped key (128 bytes at most) per reader, so an owner's item grows with the members:
+  about 8 KiB + 128 bytes × members. Members are bounded by `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`, or where that's
+  `unlimited`, by `RATE_LIMIT_JOINS_PER_IP` and the owner approving each one ([joining.md](joining.md)).
 
 ### Configuration (lands with the API code, not with the contracts)
 
@@ -297,36 +327,38 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | ---------------------------------- | ------------------- | ---------------------- | -------------------------------------------------------------------------- |
 | `STORAGE_DRIVER`                   | `disk`              | `gcs`                  | Gains `gcs`                                                                |
 | `GCS_BUCKET`                       | —                   | —                      | The bucket when `gcs`. Credentials come from Google's standard environment |
-| `CLIPBOARD_MAX_ITEMS`              | `100`               | `100`                  | Items a clipboard holds at once                                            |
-| `CLIPBOARD_MAX_UPLOADED_ITEMS`     | `300`               | `300`                  | Items ever created in a clipboard, cancelled, failed and deleted included  |
+| `CLIPBOARD_MAX_ITEMS`              | `100`               | `100`                  | Items each uploader has in a clipboard at once                             |
+| `CLIPBOARD_MAX_UPLOADED_ITEMS`     | `300`               | `300`                  | Items each uploader ever creates in a clipboard, ended ones included       |
 | `ITEM_HEADER_MAX_SIZE`             | `8KB`               | `8KB`                  | The encrypted header: file names, types, a small preview                   |
-| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size, raised for items over 10,000 parts                       |
+| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (at least 5MB), raised for items over 10,000 parts        |
 | `ITEM_UPLOAD_URL_TTL`              | `15m`               | `15m`                  | How long an upload URL is valid                                            |
 | `ITEM_DOWNLOAD_URL_TTL`            | `5m`                | `5m`                   | How long a download URL is valid (a download already under way may finish) |
 | `RATE_LIMIT_UPLOAD_BYTES_PER_IP`   | `10GB/1h`           | `10GB/1h`              | Bytes anonymous tabs may declare per public IP                             |
 | `RATE_LIMIT_UPLOAD_BYTES_PER_USER` | `100GB/1h`          | `100GB/1h`             | Bytes a signed-in user may declare, across all its devices                 |
 | `RATE_LIMIT_DOWNLOADS_PER_IP`      | `6000/1h`           | `6000/1h`              | Download URLs per public IP                                                |
+| `RATE_LIMIT_DOWNLOAD_BYTES_PER_IP` | `100GB/1h`          | `100GB/1h`             | Bytes anonymous tabs may download per public IP (item size per URL)        |
 
 ## Errors the client acts on
 
-| Case                                   | Code                  | Reason                                 | The client                                                   |
-| -------------------------------------- | --------------------- | -------------------------------------- | ------------------------------------------------------------ |
-| Too many downloads, or the bytes limit | `resource_exhausted`  | none                                   | Backs off and retries                                        |
-| The item is over the tier's size limit | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | "Files over 10 MB need an account" (or the tier's limit)     |
-| The clipboard holds too many items     | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "This clipboard is full. Delete an item or start a new one." |
-| The owner is gone (a member sending)   | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                                  |
-| Parts are missing at `CompleteItem`    | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the missing parts, then completes again                |
-| The clipboard has closed               | `failed_precondition` | `ClipboardError` `REASON_CLOSED`       | Drops the clipboard                                          |
-| The item is gone (deleted, cancelled)  | `not_found`           | none                                   | Drops the item                                               |
-| Not the side that may do this          | `permission_denied`   | none                                   | Hides the action                                             |
+| Case                                                     | Code                  | Reason                                 | The client                                               |
+| -------------------------------------------------------- | --------------------- | -------------------------------------- | -------------------------------------------------------- |
+| Too many downloads, or the bytes limit                   | `resource_exhausted`  | none                                   | Backs off and retries                                    |
+| The item is over the tier's size limit                   | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | "Files over 10 MB need an account" (or the tier's limit) |
+| The caller has added too many items                      | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "You've added as many items as this clipboard allows."   |
+| The owner is gone (a member sending)                     | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                              |
+| Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the missing parts, then completes again            |
+| Cancel a ready item, delete or download an uploading one | `failed_precondition` | none                                   | Refreshes the item                                       |
+| The clipboard has closed                                 | `failed_precondition` | `ClipboardError` `REASON_CLOSED`       | Drops the clipboard                                      |
+| The item is gone (deleted, cancelled)                    | `not_found`           | none                                   | Drops the item                                           |
+| Not the side that may do this                            | `permission_denied`   | none                                   | Hides the action                                         |
 
-`REASON_ITEM_LIMIT` covers both `CLIPBOARD_MAX_ITEMS` and `CLIPBOARD_MAX_UPLOADED_ITEMS`.
+`REASON_ITEM_LIMIT` covers both `CLIPBOARD_MAX_ITEMS` and `CLIPBOARD_MAX_UPLOADED_ITEMS`, counted for the caller only.
 
 ## Contracts
 
 ```
 packages/proto/clipboard/item/v1/
-  item.proto            Item (Kind, State, Reader), ItemRecord and ReaderRecord (Redis), WrapAlgorithm
+  item.proto            Item (Kind, State, Reader), ItemRecord (Reader) for Redis, WrapAlgorithm
   errors.proto          ItemError
   public_service.proto  PublicItemService
 packages/proto/clipboard/stream/v1/
@@ -336,20 +368,20 @@ packages/proto/clipboard/stream/v1/
 | Service             | RPC                    | Request → response                                             | Who may call                                         |
 | ------------------- | ---------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
 | `PublicItemService` | `CreateItem`           | `CreateItemRequest` → `CreateItemResponse`                     | The owner tab, or a joined member tab                |
-| `PublicItemService` | `GetUploadUrls`        | `GetUploadUrlsRequest` → `GetUploadUrlsResponse`               | The uploader, while uploading                        |
+| `PublicItemService` | `GetUploadUrls`        | `UploadUrlsRequest` → `UploadUrlsResponse`                     | The uploader, while uploading                        |
 | `PublicItemService` | `UpdateUploadProgress` | `UpdateUploadProgressRequest` → `UpdateUploadProgressResponse` | The uploader, while uploading                        |
 | `PublicItemService` | `CompleteItem`         | `CompleteItemRequest` → `Item`                                 | The uploader, while uploading                        |
 | `PublicItemService` | `CancelItem`           | `CancelItemRequest` → `Item`                                   | The uploader, while uploading                        |
 | `PublicItemService` | `DeleteItem`           | `DeleteItemRequest` → `Item`                                   | The uploader, or the owner tab, for a ready item     |
 | `PublicItemService` | `AddItemKeys`          | `AddItemKeysRequest` → `AddItemKeysResponse`                   | The owner tab, for its own items and a joined member |
-| `PublicItemService` | `GetDownloadUrl`       | `GetDownloadUrlRequest` → `DownloadUrl`                        | A tab holding a key, for a ready item                |
+| `PublicItemService` | `GetDownloadUrl`       | `DownloadUrlRequest` → `DownloadUrl`                           | A tab holding a key, for a ready item                |
 
 - Every request carries the caller's `stream_id`. `CreateItemRequest` and `AddItemKeysRequest` carry the
   `clipboard_id`; the others carry an `item_id`.
 - `CreateItemRequest`: `kind`, `size`, `file_count`, `encrypted_header`, `wrap_algorithm` and `repeated Key
 keys`, each an `optional string member_id` (absent: the owner) and a `wrapped_key`.
 - `CreateItemResponse`: the `Item`, `part_size`, `part_count` and the first `repeated UploadUrl upload_urls`.
-  `UploadUrl` is a `part` number, a `url` and `expires_at`. `GetUploadUrlsRequest` asks for `first_part` and
+  `UploadUrl` is a `part` number, a `url` and `expires_at`. `UploadUrlsRequest` asks for `first_part` and
   `count` (at most 100).
 - `AddItemKeysRequest`: a `member_id` and `repeated Key keys`, each an `item_id` and a `wrapped_key`.
 - `Item`: `id`, `clipboard_id`, `optional string member_id` (absent: the owner added it), `Kind kind` (file, text,
@@ -357,7 +389,7 @@ keys`, each an `optional string member_id` (absent: the owner) and a `wrapped_ke
   deleted), `uploaded_size`, `optional bytes wrapped_key` (this tab's own), `wrap_algorithm`, `repeated Reader
 readers` (owner's view only: `member_id`, `downloaded_at`), `created_at`, `ready_at` and `ended_at` (unset until
   cancelled, failed or deleted). `WrapAlgorithm` is a top-level enum (X25519 and AES-256-GCM).
-- `ItemRecord` (Redis, never returned): the `Item` fields without the per-tab ones, plus `repeated ReaderRecord
+- `ItemRecord` (Redis, never returned): the `Item` fields without the per-tab ones, plus `repeated Reader
 readers` (each reader's `optional member_id`, `wrapped_key`, `downloaded_at`), the uploader's `stream_id`,
   `optional user_id` and `public_ip`, `storage_key`, `upload_id`, `part_size`, `part_count` and
   `blob_expires_at`.
