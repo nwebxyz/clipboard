@@ -68,3 +68,10 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
    home page are "My devices" and "On this network".
 9. New env vars go in `.env.sample` and [`docs/configuration.md`](docs/configuration.md) in the same change.
 10. No `LICENSE` file yet. The license will be chosen when the repo opens; don't add one.
+11. **Anonymous use stays cheap and bounded.** Anyone can make unlimited anonymous devices, and the API can protect
+    itself far less against them than against logged-in users. Pick the design that stores, streams and connects
+    the least per anonymous caller: nothing stored per device secret, one stream per tab, no new record or
+    connection when an existing one can carry it. Everything an anonymous call can create is capped per stream or
+    per public IP (never per device) and expires; anonymous calls never touch MongoDB. A design doc that adds
+    something an anonymous caller can create says what bounds it (see the flood tables in
+    [docs/devices.md](docs/devices.md) and [docs/clipboards.md](docs/clipboards.md)).

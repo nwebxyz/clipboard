@@ -1,0 +1,20 @@
+// Errors from the clipboard domain that the client acts on. See docs/clipboards.md.
+syntax = "proto3";
+
+package clipboard.clipboard.v1;
+
+// Attached as a ConnectRPC error detail. The client switches on the reason, never on the message text.
+// A bare resource_exhausted without this detail always means "rate limited: back off and retry".
+message ClipboardError {
+  Reason reason = 1;
+
+  enum Reason {
+    REASON_UNKNOWN = 0;
+    // resource_exhausted, from CreateClipboard: the caller is in as many clipboards as it may be. Logged in, that's
+    // LIMIT_<TIER>_MAX_CLIPBOARDS distinct clipboards for the user; anonymous, LIMIT_ANONYMOUS_MAX_CLIPBOARDS
+    // owned through this stream. The client shows "You're already in a clipboard" or the limit message.
+    REASON_CLIPBOARD_LIMIT = 1;
+    // failed_precondition: the clipboard has closed. The client drops it.
+    REASON_CLOSED = 2;
+  }
+}

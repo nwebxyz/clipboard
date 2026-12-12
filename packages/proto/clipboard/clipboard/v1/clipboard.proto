@@ -1,0 +1,132 @@
+// Clipboards: a live, end-to-end encrypted sharing space owned by one browser tab. See docs/clipboards.md.
+//
+// The API keeps clipboards in Redis only, never in MongoDB, and never has a private or content key: it stores
+// the owner's clipboard public key so joining devices can get it.
+syntax = "proto3";
+
+package clipboard.clipboard.v1;
+
+import "clipboard/account/v1/account.proto";
+import "clipboard/device/v1/device.proto";
+import "google/protobuf/timestamp.proto";
+
+// A clipboard as the API returns it, and as the stream sends it on every change (always the full state).
+message Clipboard {
+  // Random, made by the API.
+  string id = 1;
+  // 6 characters from the clipboard code alphabet, upper case, without the dash (shown as 7Q4-KX9). Public: it
+  // finds the clipboard, it doesn't open it.
+  string code = 2;
+  Owner owner = 3;
+  // The owner tab's clipboard public key. The private key never leaves that tab's memory.
+  bytes owner_public_key = 4;
+  KeyAlgorithm owner_key_algorithm = 5;
+  // Worked out from the owner tab's stream each time the clipboard is sent; never stored. GONE is final: with
+  // members, they can only download until it closes.
+  MemberState owner_state = 6;
+  State state = 7;
+  // Why it closed. CLOSE_REASON_UNKNOWN while it's open, or when the API no longer remembers it.
+  CloseReason close_reason = 8;
+  // True when the owner was logged in when it started: every device logged in to that account sees it. False
+  // shows "This device only": it stays on its tab, and logging in later doesn't change it.
+  bool on_account = 9;
+  // How many devices can join (LIMIT_<owner tier>_CLIPBOARD_MAX_DEVICES), for "2 of 10 devices". Absent means
+  // unlimited.
+  optional uint32 max_devices = 10;
+  // When it closes if nothing happens. Activity (a device joining, an item added, an upload in progress) moves it
+  // to now + CLIPBOARD_IDLE_TTL; downloads don't count. Never after max_expires_at.
+  google.protobuf.Timestamp idle_expires_at = 11;
+  // created_at + CLIPBOARD_MAX_LIFETIME: it closes then, whatever happens.
+  google.protobuf.Timestamp max_expires_at = 12;
+  google.protobuf.Timestamp created_at = 13;
+
+  // The device whose tab started the clipboard.
+  message Owner {
+    string device_id = 1;
+    .clipboard.device.v1.DeviceInfo info = 2;
+  }
+
+  // The clipboard key pair's algorithm. An encryption key, unlike the device's signing key.
+  enum KeyAlgorithm {
+    KEY_ALGORITHM_UNKNOWN = 0;
+    KEY_ALGORITHM_X25519 = 1;
+  }
+
+  enum State {
+    STATE_UNKNOWN = 0;
+    STATE_OPEN = 1;
+    // Closed: every device deletes its keys and log for it, and the API issues no more download URLs.
+    STATE_CLOSED = 2;
+  }
+
+  enum CloseReason {
+    CLOSE_REASON_UNKNOWN = 0;
+    // CLIPBOARD_IDLE_TTL passed with no activity.
+    CLOSE_REASON_IDLE = 1;
+    // CLIPBOARD_MAX_LIFETIME passed since it started.
+    CLOSE_REASON_MAX_LIFETIME = 2;
+    // Close clipboard on the owner device.
+    CLOSE_REASON_BY_OWNER = 3;
+    // The owner tab closed or reloaded before anyone joined.
+    CLOSE_REASON_OWNER_LEFT = 4;
+    // Close clipboard on another device of the owner's account.
+    CLOSE_REASON_FROM_ACCOUNT = 5;
+  }
+}
+
+// How a tab in a clipboard is doing, the same for the owner and for members. Worked out from the tab's stream
+// whenever the clipboard is sent; never stored.
+enum MemberState {
+  MEMBER_STATE_UNKNOWN = 0;
+  // The tab's stream is open.
+  MEMBER_STATE_ACTIVE = 1;
+  // Its stream is gone without the tab leaving (asleep, offline). For the owner: nobody can join until it's
+  // back, members still download, and the idle timer keeps running.
+  MEMBER_STATE_INACTIVE = 2;
+  // The tab closed or reloaded (LeaveClipboards). Final.
+  MEMBER_STATE_GONE = 3;
+}
+
+// A clipboard as the API stores it. Redis, with a TTL a little past its close time (a safety net: the close sweep
+// closes it on time). Never returned: the owner's stream, user and tier stay here. There is no stored owner
+// state: active or inactive comes from the owner's stream, and gone from owner_left_at.
+message ClipboardRecord {
+  string id = 1;
+  string code = 2;
+  Clipboard.Owner owner = 3;
+  bytes owner_public_key = 4;
+  Clipboard.KeyAlgorithm owner_key_algorithm = 5;
+  Clipboard.State state = 6;
+  Clipboard.CloseReason close_reason = 7;
+  bool on_account = 8;
+  optional uint32 max_devices = 9;
+  google.protobuf.Timestamp idle_expires_at = 10;
+  google.protobuf.Timestamp max_expires_at = 11;
+  google.protobuf.Timestamp created_at = 12;
+  // The owner tab's stream (device.v1.PresenceRecord.stream_id). The owner is active while it's open.
+  string owner_stream_id = 13;
+  // Set when the owner tab left with members in the clipboard: the owner is gone.
+  google.protobuf.Timestamp owner_left_at = 14;
+  // The owner's user when it was logged in at the start; set exactly when on_account is true.
+  optional string owner_user_id = 15;
+  // The owner's tier at the start. Sets max_devices.
+  .clipboard.account.v1.Tier owner_tier = 16;
+  // Set when it closed.
+  google.protobuf.Timestamp closed_at = 17;
+  google.protobuf.Timestamp updated_at = 18;
+}
+
+// One clipboard code. Redis.
+//
+// In use: clipboard_id is set, and the record lives until its clipboard closes or gets a new code.
+// Cooling down (a tombstone): clipboard_id is absent, and the record expires after CLIPBOARD_CODE_COOLDOWN. The
+// code is never given to another clipboard meanwhile, and anyone using it is told the clipboard has closed.
+// Codes are rate limited (RATE_LIMIT_CODES_PER_USER logged in, RATE_LIMIT_CODES_PER_IP anonymous), because
+// tombstones outlive their clipboards.
+message ClipboardCodeRecord {
+  string code = 1;
+  optional string clipboard_id = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // Set when the code starts cooling down: then + CLIPBOARD_CODE_COOLDOWN.
+  google.protobuf.Timestamp expires_at = 4;
+}

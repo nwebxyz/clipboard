@@ -26,6 +26,8 @@ packages/proto/
     <domain>/v1/*.proto  package clipboard.<domain>.v1
     account/v1/account.proto
     device/v1/device.proto, errors.proto, presence.proto, public_service.proto, auth_service.proto
+    clipboard/v1/clipboard.proto, errors.proto, public_service.proto
+    stream/v1/stream.proto, errors.proto, public_service.proto
 ```
 
 `lint` and `codegen` skip only while the package has no `.proto` files (`scripts/buf.sh`); `breaking` skips while
@@ -38,6 +40,7 @@ Domains (create the rest when their feature is built, not before):
 | `account`   | Logged-in user, tier                                                             |
 | `device`    | Registered devices, device info (type, OS, client, name), signing keys, presence |
 | `clipboard` | Clipboards, members, invites, code and link join requests, approval, events      |
+| `stream`    | The one live stream per tab: presence and clipboard events                       |
 | `transfer`  | Items (file / text / image / secret), wrapped keys, upload and download URLs     |
 
 A domain's DB documents live in that domain (e.g. the Mongo `DeviceRecord` document is in `device/v1/device.proto`).
@@ -67,6 +70,10 @@ Message-typed fields already have presence; don't add `optional` to them.
 Each domain is self-contained. Don't create a `common` package for convenience: a little duplication between
 domains beats coupling every domain to one shared file. Importing another domain is allowed only when you
 really reuse its entity (e.g. `transfer` referencing `device.v1.Device`), not for small helpers.
+
+Write a type from another package with a leading dot (`.clipboard.device.v1.DeviceInfo`). Because one package
+is `clipboard.clipboard.v1`, a bare `clipboard.device.v1.DeviceInfo` resolves `clipboard` to that package and
+doesn't compile.
 
 Google's well-known types are standard and always allowed — prefer them:
 
@@ -150,6 +157,10 @@ message DeviceInfo {
 
 - Never reuse or renumber a field number; `reserved` removed numbers and names.
 - `buf breaking` runs in CI against `main`. A breaking change needs a new `v2` package, not an edit.
+- **Until the first release only**, a breaking change may be made in place when the PR says why and carries the
+  `proto-breaking-allowed` label, which lets the check pass while still listing what breaks (see [.ci/CLAUDE.md](../../.ci/CLAUDE.md)).
+  Nothing is built on the contracts yet, so a removed field or enum value is deleted, not `reserved`, and the
+  numbers after it may close the gap.
 
 ### 11. Errors the client acts on
 
@@ -163,7 +174,7 @@ message DeviceError {
   Reason reason = 1;
   enum Reason {
     REASON_UNKNOWN = 0;
-    REASON_PRESENCE_LIMIT = 1;   // resource_exhausted: too many devices online on this IP
+    REASON_DEVICE_LIMIT = 1;   // resource_exhausted: the account has too many devices
   }
 }
 ```

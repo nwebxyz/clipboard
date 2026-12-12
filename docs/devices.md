@@ -1,8 +1,8 @@
 # Devices, accounts and presence
 
-> **Status:** the contracts exist (`clipboard.account.v1` and `clipboard.device.v1` in
-> [packages/proto](../packages/proto/CLAUDE.md)); the API and clients aren't built yet. Clipboards, joining and
-> items are described in [transfer-protocol.md](transfer-protocol.md).
+> **Status:** the contracts exist (`clipboard.account.v1`, `clipboard.device.v1` and `clipboard.stream.v1` in
+> [packages/proto](../packages/proto/CLAUDE.md)); the API and clients aren't built yet. Clipboards and the live
+> stream are in [clipboards.md](clipboards.md); joining and items in [transfer-protocol.md](transfer-protocol.md).
 
 How a device gets an identity, proves it on every call, shows up under "On this network" and "My devices", and
 how the API keeps anonymous devices from flooding it.
@@ -14,7 +14,7 @@ how the API keeps anonymous devices from flooding it.
   an anonymous device costs the API **no storage at all** until it does something.
 - Anonymous devices are never written to MongoDB. They exist only as presence entries in Redis, with a short TTL.
 - A logged-in device is registered in MongoDB once, after login. Only authenticated calls ever touch MongoDB.
-- "On this network" is the devices with an open presence stream from the same public IP (the same `/64` for
+- "On this network" is the devices with an open stream from the same public IP (the same `/64` for
   IPv6). "My devices" is the account's registered devices, with online or last seen.
 
 ## What each store holds
@@ -41,13 +41,13 @@ flowchart LR
   K -. "public key only" .-> D
 ```
 
-| Where                  | What                                                    | Who writes it                          | How long                                 |
-| ---------------------- | ------------------------------------------------------- | -------------------------------------- | ---------------------------------------- |
-| Device                 | Device secret, signing key pair, trusted list, name     | The client                             | Until logout or the user clears it       |
-| Redis `PresenceRecord` | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a presence stream is on | `PRESENCE_TTL` after the last heartbeat  |
-| Redis presence index   | Device IDs online from one public IP                    | The API                                | Entries expire with their record         |
-| MongoDB `User`         | ID (from the login token), tier                         | The API, on the first logged-in call   | Durable                                  |
-| MongoDB `DeviceRecord` | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`       | Until `DeleteDevice` (logout or removed) |
+| Where                  | What                                                    | Who writes it                        | How long                                 |
+| ---------------------- | ------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| Device                 | Device secret, signing key pair, trusted list, name     | The client                           | Until logout or the user clears it       |
+| Redis `PresenceRecord` | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a stream is open      | `PRESENCE_TTL` after the last heartbeat  |
+| Redis presence index   | Device IDs online from one public IP                    | The API                              | Entries expire with their record         |
+| MongoDB `User`         | ID (from the login token), tier                         | The API, on the first logged-in call | Durable                                  |
+| MongoDB `DeviceRecord` | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
 
 The API stores no email, name or picture for a user. The web app reads those from the login provider.
 
@@ -112,7 +112,7 @@ with no detail, always means "rate limited: back off and retry".
 | Case                                    | Code                  | Reason                              | The client                   |
 | --------------------------------------- | --------------------- | ----------------------------------- | ---------------------------- |
 | Too many calls from this IP             | `resource_exhausted`  | none                                | Backs off and retries        |
-| Too many devices online on this IP      | `resource_exhausted`  | `REASON_PRESENCE_LIMIT`             | Hides "On this network"      |
+| Too many streams on this IP             | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT` | Says the network is busy     |
 | The account has too many devices        | `resource_exhausted`  | `REASON_DEVICE_LIMIT`               | Stays unregistered, says why |
 | Device ID registered to another account | `permission_denied`   | `REASON_REGISTERED_TO_ANOTHER_USER` | Makes a new identity         |
 | Same device ID, different signing key   | `failed_precondition` | `REASON_SIGNING_KEY_CHANGED`        | Makes a new identity         |
@@ -121,7 +121,9 @@ with no detail, always means "rate limited: back off and retry".
 
 ## Presence: "On this network" and "My devices"
 
-A device is **online** while it holds an open `SubscribePresence` stream. There's no separate "go online" call.
+A device is **online** while it holds an open `Subscribe` stream: the one live stream each tab opens, which also
+carries its clipboards (see [clipboards.md](clipboards.md#one-stream-per-tab)). There's no separate "go online"
+call.
 
 ```mermaid
 sequenceDiagram
@@ -129,14 +131,14 @@ sequenceDiagram
   participant A as API instance holding the stream
   participant R as Redis
   participant O as Other devices on the same IP
-  C->>A: SubscribePresence(info: Mango, desktop, macOS, Chrome)
-  A->>R: Is this public IP under PRESENCE_MAX_PER_IP?
+  C->>A: Subscribe(info: Mango, desktop, macOS, Chrome)
+  A->>R: Is this public IP under STREAM_MAX_PER_IP?
   alt Over the cap
-    A-->>C: resource_exhausted ("On this network" isn't available here)
+    A-->>C: resource_exhausted (StreamError REASON_STREAM_LIMIT)
   else Under the cap
     A->>R: Write PresenceRecord (TTL PRESENCE_TTL), add to the IP index
     A->>R: Publish "presence changed" for this IP (and this account)
-    A-->>C: PresenceEvent snapshot (nearby + my devices)
+    A-->>C: connected(stream_id), then a PresenceEvent snapshot (nearby + my devices)
     R-->>O: "presence changed"
     O-->>O: Each stream sends its own fresh snapshot
     loop Every PRESENCE_TTL / 3 while the stream is open
@@ -166,7 +168,7 @@ sequenceDiagram
   opens and when it closes. That's what "Last seen 2 h ago" shows.
 - **Expired records.** Every stream re-reads its IP's index at least once per `PRESENCE_TTL`, so a device whose
   API instance died disappears from the lists within one TTL.
-- A stream lasts as long as the platform allows (for example up to 60 minutes on Cloud Run). The client
+- A stream lasts as long as the platform allows (some hosts end streams after an hour). The client
   reconnects at once, and others see no change if it's back within `PRESENCE_TTL`.
 
 ### Renaming
@@ -191,7 +193,7 @@ sequenceDiagram
 
 For a registered device, the name in MongoDB wins: the API uses it in presence, whatever the stream request
 says. Type, OS and client are different: the API refreshes them in MongoDB from each `CreateDevice` and each
-presence stream open when they've changed (after a browser update, say). So `UpdateDevice` only renames.
+stream open when they've changed (after a browser update, say). So `UpdateDevice` only renames.
 
 ## Logging in and out
 
@@ -217,7 +219,7 @@ sequenceDiagram
     A->>M: Insert DeviceRecord
     A-->>C: Device
   end
-  Note over C: Reopens SubscribePresence with the token:<br/>now it also gets "My devices"
+  Note over C: Reopens Subscribe with the token and previous_stream_id:<br/>now it also gets "My devices"
 ```
 
 - `CreateDevice` is called after every login and is idempotent.
@@ -238,13 +240,13 @@ or by account, never by device.
 
 ### What an anonymous device can make the API store
 
-| Action                         | What it stores                    | Bounded by                                             |
-| ------------------------------ | --------------------------------- | ------------------------------------------------------ |
-| Any call with a new secret     | Nothing                           | The per-IP request rate limit                          |
-| Opening a presence stream      | One `PresenceRecord` (~300 bytes) | `PRESENCE_MAX_PER_IP`; gone `PRESENCE_TTL` after close |
-| Starting or joining clipboards | Covered in the clipboard PR       | Per-IP rate limits, `LIMIT_ANONYMOUS_MAX_CLIPBOARDS`   |
-| Uploading items                | Covered in the item PR            | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`, clipboard lifetime    |
-| Anything in MongoDB            | **Nothing.** Never                | Only authenticated calls write MongoDB                 |
+| Action                     | What it stores                     | Bounded by                                                             |
+| -------------------------- | ---------------------------------- | ---------------------------------------------------------------------- |
+| Any call with a new secret | Nothing                            | The per-IP request rate limit                                          |
+| Opening a stream           | One `PresenceRecord` (~300 bytes)  | `STREAM_MAX_PER_IP`; gone `PRESENCE_TTL` after close                   |
+| Starting clipboards        | See [clipboards.md](clipboards.md) | `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` per stream, `RATE_LIMIT_CODES_PER_IP` |
+| Uploading items            | Covered in the item PR             | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`, clipboard lifetime                    |
+| Anything in MongoDB        | **Nothing.** Never                 | Only authenticated calls write MongoDB                                 |
 
 ### The limits
 
@@ -253,14 +255,15 @@ or by account, never by device.
 2. **Per-IP request rate limit** on every public RPC (a Redis counter per IPv4 address or IPv6 `/64`):
    `RATE_LIMIT_PUBLIC_PER_IP`. Hosted deployments can add an edge limit in front (outside this repo); the
    built-in one is what a self-hosted server gets.
-3. **Presence cap per IP:** `PRESENCE_MAX_PER_IP` open presence streams from one public IP. Past it, new streams
-   get `resource_exhausted` and the app hides "On this network" (codes, links and "My devices" still work). This
-   also keeps one person from filling a café's list with fake devices.
-4. **Bounded presence lists.** A snapshot never lists more than `PRESENCE_MAX_PER_IP` nearby devices, so a busy IP
-   can't make snapshots huge.
+3. **Stream cap per IP:** `STREAM_MAX_PER_IP` open streams from one public IP. Past it, a new tab gets
+   `resource_exhausted` and no stream at all (so no clipboards either), and the app says the network is busy.
+   Many people can share one carrier IP, so the default is high (`1000`).
+4. **Bounded presence lists.** A snapshot never lists more than `PRESENCE_MAX_NEARBY` nearby devices, so a busy IP
+   can't make snapshots huge. Someone with many tabs on the same IP can still crowd the list; that only hides
+   devices, it can't join or invite anything.
 5. **MongoDB is for logged-in devices only,** behind a verified login token, and capped per account by
    `LIMIT_<TIER>_MAX_DEVICES`. Flooding MongoDB means making accounts, which the login provider limits.
-6. **Redis memory has a ceiling you can work out:** about `PRESENCE_MAX_PER_IP` × 300 bytes per active IP, plus
+6. **Redis memory has a ceiling you can work out:** about `STREAM_MAX_PER_IP` × 300 bytes per active IP, plus
    small counters. Nothing anonymous lives longer than its TTL.
 
 ### New configuration (lands with the API code, not with the contracts)
@@ -268,12 +271,13 @@ or by account, never by device.
 | Variable                   | Open-source default | Suggested hosted value | What it does                                            |
 | -------------------------- | ------------------- | ---------------------- | ------------------------------------------------------- |
 | `PRESENCE_TTL`             | `1m`                | `1m`                   | How long a device stays online after its last heartbeat |
-| `PRESENCE_MAX_PER_IP`      | `100`               | `100`                  | Open presence streams per public IP (IPv6: per `/64`)   |
+| `STREAM_MAX_PER_IP`        | `1000`              | `1000`                 | Open streams per public IP (IPv6: per `/64`)            |
+| `PRESENCE_MAX_NEARBY`      | `50`                | `50`                   | Most devices listed under "On this network"             |
 | `RATE_LIMIT_PUBLIC_PER_IP` | `600/1m`            | `600/1m`               | Public RPC calls per public IP                          |
 | `LIMIT_FREE_MAX_DEVICES`   | `unlimited`         | `20`                   | Registered devices per account, free tier               |
 | `LIMIT_PAID_MAX_DEVICES`   | `unlimited`         | `100`                  | Registered devices per account, paid tier               |
 
-The abuse limits (the first three) have real defaults even when self-hosted, unlike the tier limits: a
+The abuse limits (the first four) have real defaults even when self-hosted, unlike the tier limits: a
 self-hosted server open to the internet needs them just as much.
 
 ## Contracts
@@ -288,16 +292,17 @@ packages/proto/clipboard/
     presence.proto        PresenceRecord (Redis), NearbyDevice, PresenceEvent
     public_service.proto  PublicDeviceService
     auth_service.proto    AuthDeviceService
+  stream/v1/              Subscribe: the live stream (see clipboards.md)
 ```
 
-| Service               | RPC                 | Request → response                                  | Notes                               |
-| --------------------- | ------------------- | --------------------------------------------------- | ----------------------------------- |
-| `PublicDeviceService` | `SubscribePresence` | `SubscribePresenceRequest` → stream `PresenceEvent` | Open = online. Carries `DeviceInfo` |
-| `PublicDeviceService` | `UpdatePresence`    | `UpdatePresenceRequest` → `UpdatePresenceResponse`  | Rename an unregistered device       |
-| `AuthDeviceService`   | `CreateDevice`      | `CreateDeviceRequest` → `Device`                    | After login. Idempotent             |
-| `AuthDeviceService`   | `GetDevices`        | `DevicesRequest` → `DevicesResponse`                | The account's devices               |
-| `AuthDeviceService`   | `UpdateDevice`      | `UpdateDeviceRequest` → `Device`                    | Rename any of the account's devices |
-| `AuthDeviceService`   | `DeleteDevice`      | `DeleteDeviceRequest` → `DeleteDeviceResponse`      | Logout, or remove a lost device     |
+| Service               | RPC              | Request → response                                 | Notes                               |
+| --------------------- | ---------------- | -------------------------------------------------- | ----------------------------------- |
+| `PublicStreamService` | `Subscribe`      | `SubscribeRequest` → stream `Event`                | Open = online. Carries `DeviceInfo` |
+| `PublicDeviceService` | `UpdatePresence` | `UpdatePresenceRequest` → `UpdatePresenceResponse` | Rename an unregistered device       |
+| `AuthDeviceService`   | `CreateDevice`   | `CreateDeviceRequest` → `Device`                   | After login. Idempotent             |
+| `AuthDeviceService`   | `GetDevices`     | `DevicesRequest` → `DevicesResponse`               | The account's devices               |
+| `AuthDeviceService`   | `UpdateDevice`   | `UpdateDeviceRequest` → `Device`                   | Rename any of the account's devices |
+| `AuthDeviceService`   | `DeleteDevice`   | `DeleteDeviceRequest` → `DeleteDeviceResponse`     | Logout, or remove a lost device     |
 
 - `Tier`: `TIER_UNKNOWN`, `TIER_ANONYMOUS` (never stored on a `User`; the clipboard PR reuses it for the owner's
   tier), `TIER_FREE`, `TIER_PAID`.
@@ -308,6 +313,7 @@ packages/proto/clipboard/
 
 ## Related documents
 
+- [clipboards.md](clipboards.md): the live stream that carries presence, and clipboards.
 - [architecture.md](architecture.md): "Device identity" points here.
 - [security.md](security.md): the device secret is a credential, never logged; the threat model covers "someone
   flooding the API with anonymous devices" and "someone who knows another device's ID".
