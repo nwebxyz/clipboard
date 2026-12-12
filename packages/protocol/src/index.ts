@@ -1,4 +1,11 @@
 export {
+  type ActivityEntry,
+  type ActivityKind,
+  type ActivityViewer,
+  type ClipboardView,
+  activityEntries,
+} from './activity.js';
+export {
   type Attempt,
   JOINER_AUTO_ATTEMPT_LIMIT,
   OWNER_AUTO_ANSWER_LIMIT,
