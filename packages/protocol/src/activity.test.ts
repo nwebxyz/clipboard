@@ -511,19 +511,45 @@ describe('the clipboard itself', () => {
     expect(activityEntries(closed, closed, OWNER, T)).toEqual([]);
   });
 
-  test('a new code is in the owner log only, and a member sees the close', () => {
+  test('a new code on an open clipboard is in the owner log only', () => {
+    const prev = view([], [], { code: 'ABC234' });
+    const next = view([], [], { code: 'XYZ789' });
+    expect(whats(activityEntries(prev, next, OWNER, T))).toEqual([
+      { kind: 'new-code' },
+    ]);
+    expect(activityEntries(prev, next, KIWI, T)).toEqual([]);
+  });
+
+  test('a clipboard that closes with a different code is logged as closed only', () => {
     const prev = view([], [], { code: 'ABC234' });
     const next = view([], [], {
       code: 'XYZ789',
       state: Clipboard_State.CLOSED,
     });
     expect(whats(activityEntries(prev, next, OWNER, T))).toEqual([
-      { kind: 'new-code' },
       { kind: 'closed' },
     ]);
     expect(whats(activityEntries(prev, next, KIWI, T))).toEqual([
       { kind: 'closed' },
     ]);
+  });
+
+  test('a closed stub with no code is logged as closed, not as a new code', () => {
+    // What the API sends once a clipboard is gone: the ID, CLOSED and nothing else.
+    const prev = view([], [], { code: 'ABC234' });
+    const stub = view([], [], { code: '', state: Clipboard_State.CLOSED });
+    expect(whats(activityEntries(prev, stub, OWNER, T))).toEqual([
+      { kind: 'closed' },
+    ]);
+    expect(whats(activityEntries(prev, stub, KIWI, T))).toEqual([
+      { kind: 'closed' },
+    ]);
+  });
+
+  test('an open clipboard whose code goes missing is not logged as a new code', () => {
+    const prev = view([], [], { code: 'ABC234' });
+    const next = view([], [], { code: '' });
+    expect(activityEntries(prev, next, OWNER, T)).toEqual([]);
   });
 
   test('a member sees nothing when only the code changes', () => {

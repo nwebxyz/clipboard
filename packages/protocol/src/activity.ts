@@ -221,7 +221,14 @@ export function activityEntries(
   }
 
   // The code belongs to the owner, who hands it out: a member's log has only what involves it.
-  if (viewer.role === 'owner' && prev.clipboard.code !== next.clipboard.code) {
+  // A closed clipboard may arrive as a stub with no code, and a code that goes
+  // with the close is not news, so only an open clipboard with a code logs one.
+  if (
+    viewer.role === 'owner' &&
+    next.clipboard.state !== Clipboard_State.CLOSED &&
+    next.clipboard.code !== '' &&
+    prev.clipboard.code !== next.clipboard.code
+  ) {
     entries.push(entry(nowMs, 'new-code'));
   }
   if (
