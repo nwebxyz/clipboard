@@ -100,10 +100,13 @@ Push, then create the PR with one `--attach` for each screenshot:
 git push -u origin HEAD
 
 gh pr create --title "<title>" \
+  --head "$(git branch --show-current)" \
   --body-file .claude/pr-screenshots/body.md \
   --attach .claude/pr-screenshots/receive-waiting.png \
   --attach .claude/pr-screenshots/trust-device-dialog.png
 ```
+
+Keep `--head`: in a shallow clone (`--depth=1`), `gh` can't see that the branch is pushed and stops without it.
 
 If the PR makes a breaking contract change, see the `proto-breaking-allowed` label in `.ci/CLAUDE.md`.
 
