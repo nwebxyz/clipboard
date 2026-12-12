@@ -1,3 +1,11 @@
+export {
+  CHUNK_SIZE,
+  createDecryptStream,
+  createEncryptStream,
+  decryptBytes,
+  encryptBytes,
+  encryptedSize,
+} from './blob.js';
 export * from './bytes.js';
 export { generateContentKey } from './content.js';
 export * from './device.js';
