@@ -144,11 +144,13 @@ describe('AuthDeviceService', () => {
     );
 
     const stranger = await registered(alex);
+    // One at a time: a call made before the last one is awaited can reject
+    // with no handler yet.
     for (const call of [
-      stranger.auth.updateDevice({ id: phone.device.id, name: 'Mine' }),
-      stranger.auth.deleteDevice({ id: phone.device.id }),
+      () => stranger.auth.updateDevice({ id: phone.device.id, name: 'Mine' }),
+      () => stranger.auth.deleteDevice({ id: phone.device.id }),
     ]) {
-      expect((await rejection(call)).code).toBe(Code.NotFound);
+      expect((await rejection(call())).code).toBe(Code.NotFound);
     }
 
     await desk.auth.deleteDevice({ id: phone.device.id });

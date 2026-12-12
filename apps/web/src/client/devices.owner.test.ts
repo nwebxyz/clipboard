@@ -1,10 +1,5 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
-import {
-  type AddItemKeysRequest,
-  type CreateItemRequest,
-  type Event,
-  Item_State,
-} from '@clipboard/proto-gen';
+import type { Event } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import {
   prepareDevice,
@@ -13,9 +8,8 @@ import {
 } from '../mock/testing/devices.js';
 import { createTestWorld } from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
-import { itemOf, lastMine, until } from './testing/items.js';
-import { codesShown, reveals, rowOf } from './testing/joining.js';
-import type { Engine, MemberView } from './types.js';
+import { codesShown, reveals } from './testing/joining.js';
+import type { MemberView } from './types.js';
 
 /*
  * The owner tab's checks on its own devices (docs/joining.md, "What each tab
@@ -35,21 +29,6 @@ const refusing =
     req.method.name === method
       ? Promise.reject(new ConnectError('Refused.', Code.Unavailable))
       : next(req);
-
-/** Sends a text and waits until the owner's tab has it READY. */
-async function send(
-  world: ReturnType<typeof createTestWorld>,
-  owner: Engine,
-  id: string,
-  text: string,
-) {
-  await owner.addItems(id, [{ kind: 'text', text }]);
-  const sent = lastMine(owner, id).item.id;
-  await until(world.clock, () =>
-    expect(itemOf(owner, id, sent)?.item.state).toBe(Item_State.READY),
-  );
-  return sent;
-}
 
 describe("the owner's own trusted list", () => {
   test('a device it does not trust shows the code, even signed with the key the account lists', async () => {
@@ -186,42 +165,5 @@ describe('removing a device', () => {
     });
     await world.clock.advance(MINUTE);
     expect(world.server.debug.calls('AcceptJoin')).toBe(0);
-  });
-
-  test('takes it out of the clipboards this tab owns: no key for its next item', async () => {
-    const world = createTestWorld();
-    const mango = await prepareDevice('Mango');
-    const macbook = await prepareDevice('Work MacBook');
-    await trustEachOther(mango, macbook);
-    // Who each item the owner sends carries keys for.
-    const keysFor: string[] = [];
-    const intercept: Interceptor = (next) => (req) => {
-      if (req.method.name === 'CreateItem') {
-        const msg = req.message as CreateItemRequest;
-        keysFor.push(...msg.keys.map((k) => k.memberId ?? 'owner'));
-      } else if (req.method.name === 'AddItemKeys') {
-        keysFor.push((req.message as AddItemKeysRequest).memberId);
-      }
-      return next(req);
-    };
-    const owner = await startDevice(world, mango, { intercept });
-    const device = await startDevice(world, macbook);
-    const id = await owner.startClipboard([]);
-    await vi.waitFor(() =>
-      expect(clipboardOf(device, id).join?.phase).toBe('joined'),
-    );
-    const memberId = rowOf(owner, id, device).member.id;
-    await send(world, owner, id, 'before');
-    expect(keysFor).toEqual([memberId]);
-
-    keysFor.length = 0;
-    await owner.removeDevice(macbook.deviceId);
-    await vi.waitFor(() =>
-      expect(world.server.debug.calls('RemoveMember')).toBe(1),
-    );
-    const later = await send(world, owner, id, 'after');
-    await world.clock.advance(5 * SECOND);
-    expect(keysFor).toEqual([]);
-    expect(itemOf(owner, id, later)?.item.readers).toEqual([]);
   });
 });

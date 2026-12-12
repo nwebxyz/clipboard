@@ -242,20 +242,26 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
     removeMember,
 
     removeDevice(deviceId) {
-      // Each revoked before any call goes out, whatever the API answers.
-      const calls: Promise<void>[] = [];
+      // Every entry of that device revoked and turned down at once, whatever
+      // the snapshot shows: a server may hide an entry, then show it JOINED.
+      const calls: Promise<unknown>[] = [];
       for (const id of records.answeredIds()) {
-        const s = view.find(id);
-        if (s?.role !== 'owner' || !owns(id)) continue;
+        if (!owns(id)) continue;
+        const members = view.find(id)?.clipboard.members ?? [];
         for (const r of records.answered(id).values()) {
-          const m = s.clipboard.members.find((x) => x.id === r.memberId);
           if (r.deviceId !== deviceId) continue;
-          if (m?.status === Member_Status.JOINED) {
-            calls.push(removeMember(id, r.memberId));
-          } else if (m?.status === Member_Status.PENDING) {
-            r.revoked = true;
-            calls.push(reject(id, r.memberId));
-          }
+          r.revoked = true;
+          refuse(id, r.memberId);
+          // Then the API is asked to end it, by what the entry shows.
+          const status = members.find((x) => x.id === r.memberId)?.status;
+          if (status !== undefined && ENDED.has(status)) continue;
+          const end = async () => {
+            const req = await streamCall(id, r.memberId);
+            return status === Member_Status.PENDING
+              ? client.declineJoin(req)
+              : client.removeMember(req);
+          };
+          calls.push(end());
         }
       }
       // Not waited for: they need the stream, which may be down.

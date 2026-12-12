@@ -1,0 +1,192 @@
+import { clone, create } from '@bufbuild/protobuf';
+import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
+import {
+  type AddItemKeysRequest,
+  ClipboardSchema,
+  type CreateItemRequest,
+  type Event,
+  EventSchema,
+  Item_State,
+  Member_Status,
+} from '@clipboard/proto-gen';
+import { describe, expect, test, vi } from 'vitest';
+import {
+  prepareDevice,
+  startDevice,
+  trustEachOther,
+} from '../mock/testing/devices.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
+import { clipboardOf } from './testing/engine.js';
+import { itemOf, lastMine, until } from './testing/items.js';
+import { codesShown, deviceIdOf, rowOf } from './testing/joining.js';
+import type { Engine } from './types.js';
+
+/*
+ * A device removed from the account leaves the clipboards this tab owns
+ * (docs/devices.md, "Logging in and out"): its entries count as removed at
+ * once, whatever the snapshot shows or the API answers, so no key for a later
+ * item goes to it. Removed here or from another device.
+ */
+
+const SECOND = 1000;
+
+/**
+ * The owner's network: who each item it sends carries keys for, the calls it
+ * tried, methods it refuses, and members of a device it hides from snapshots.
+ */
+function ownerNet() {
+  const net = {
+    keysFor: [] as string[],
+    tried: [] as string[],
+    refuse: new Set<string>(),
+    hide: undefined as string | undefined,
+    intercept: undefined as unknown as Interceptor,
+  };
+  async function* filter(events: AsyncIterable<Event>) {
+    for await (const e of events) {
+      if (net.hide === undefined || e.event.case !== 'clipboard') {
+        yield e;
+        continue;
+      }
+      const value = clone(ClipboardSchema, e.event.value);
+      value.members = value.members.filter((m) => m.deviceId !== net.hide);
+      yield create(EventSchema, { event: { case: 'clipboard', value } });
+    }
+  }
+  net.intercept = (next) => async (req) => {
+    const method = req.method.name;
+    net.tried.push(method);
+    if (method === 'CreateItem') {
+      const msg = req.message as CreateItemRequest;
+      net.keysFor.push(...msg.keys.map((k) => k.memberId ?? 'owner'));
+    } else if (method === 'AddItemKeys') {
+      net.keysFor.push((req.message as AddItemKeysRequest).memberId);
+    }
+    if (net.refuse.has(method)) {
+      throw new ConnectError('Refused.', Code.Unavailable);
+    }
+    const res = await next(req);
+    if (!res.stream) return res;
+    return { ...res, message: filter(res.message as AsyncIterable<Event>) };
+  };
+  return net;
+}
+
+/** Sends a text and waits until the owner's tab has it READY. */
+async function send(world: TestWorld, owner: Engine, id: string, text: string) {
+  await owner.addItems(id, [{ kind: 'text', text }]);
+  const sent = lastMine(owner, id).item.id;
+  await until(world.clock, () =>
+    expect(itemOf(owner, id, sent)?.item.state).toBe(Item_State.READY),
+  );
+  return sent;
+}
+
+/** Mango owns a clipboard Work MacBook joined by itself; one item went to it. */
+async function joined() {
+  const world = createTestWorld();
+  const mango = await prepareDevice('Mango');
+  const macbook = await prepareDevice('Work MacBook');
+  await trustEachOther(mango, macbook);
+  const net = ownerNet();
+  const owner = await startDevice(world, mango, { intercept: net.intercept });
+  const device = await startDevice(world, macbook);
+  const id = await owner.startClipboard([]);
+  await vi.waitFor(() =>
+    expect(clipboardOf(device, id).join?.phase).toBe('joined'),
+  );
+  const memberId = rowOf(owner, id, device).member.id;
+  await send(world, owner, id, 'before');
+  expect(net.keysFor).toEqual([memberId]);
+  net.keysFor.length = 0;
+  return { world, mango, macbook, owner, device, id, net };
+}
+
+/** No key went to the removed device for a later item. */
+async function expectNoKeyFor(
+  world: TestWorld,
+  owner: Engine,
+  id: string,
+  net: ReturnType<typeof ownerNet>,
+) {
+  const later = await send(world, owner, id, 'after');
+  await world.clock.advance(5 * SECOND);
+  expect(net.keysFor).toEqual([]);
+  expect(itemOf(owner, id, later)?.item.readers).toEqual([]);
+}
+
+describe('removing a device from the clipboards this tab owns', () => {
+  test('revoked at once: with RemoveMember refused, no key for its next item', async () => {
+    const { world, macbook, owner, id, net } = await joined();
+    net.refuse.add('RemoveMember');
+
+    await owner.removeDevice(macbook.deviceId);
+    await vi.waitFor(() => expect(net.tried).toContain('RemoveMember'));
+    expect(world.server.debug.calls('RemoveMember')).toBe(0);
+    await expectNoKeyFor(world, owner, id, net);
+  });
+
+  test('hidden from the snapshot while removed, then shown joined again: still no key', async () => {
+    const { world, macbook, owner, device, id, net } = await joined();
+    const shown = () =>
+      clipboardOf(owner, id).members.some(
+        (m) => m.member.deviceId === deviceIdOf(device),
+      );
+    net.refuse.add('RemoveMember');
+    net.hide = macbook.deviceId;
+    await owner.extend(id);
+    await vi.waitFor(() => expect(shown()).toBe(false));
+
+    await owner.removeDevice(macbook.deviceId);
+    net.hide = undefined;
+    await owner.extend(id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, device).member.status).toBe(Member_Status.JOINED),
+    );
+    expect(rowOf(owner, id, device).warning).toBe('not-approved');
+    await expectNoKeyFor(world, owner, id, net);
+  });
+
+  test('a waiting request: turned down at once, with DeclineJoin asked, even while its acceptance is on its way', async () => {
+    const world = createTestWorld();
+    const mango = await prepareDevice('Mango');
+    const macbook = await prepareDevice('Work MacBook');
+    const net = ownerNet();
+    // AcceptJoin held until the test lets it go.
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    const hold: Interceptor = (next) => async (req) => {
+      if (req.method.name === 'AcceptJoin') await held;
+      return next(req);
+    };
+    const owner = await startDevice(world, mango, {
+      intercept: (next) => net.intercept(hold(next)),
+    });
+    const device = await startDevice(world, macbook);
+    const id = await owner.startClipboard([]);
+    const { row } = await codesShown(owner, device, id);
+    net.refuse.add('DeclineJoin');
+
+    const accepting = owner.trustAndAccept(id, row.member.id);
+    await vi.waitFor(() => expect(net.tried).toContain('AcceptJoin'));
+    await owner.removeDevice(macbook.deviceId);
+    await vi.waitFor(() => expect(net.tried).toContain('DeclineJoin'));
+    letGo();
+    await accepting;
+    await vi.waitFor(() =>
+      expect(clipboardOf(device, id).join?.phase).toBe('joined'),
+    );
+    expect(rowOf(owner, id, device).warning).toBe('not-approved');
+    await expectNoKeyFor(world, owner, id, net);
+  });
+
+  test('removed from another device: untrusted here, and no key for its next item', async () => {
+    const { world, mango, macbook, owner, id, net } = await joined();
+    const desk = await startDevice(world, await prepareDevice('Desk'));
+
+    await desk.removeDevice(macbook.deviceId);
+    await vi.waitFor(() => expect(net.tried).toContain('RemoveMember'));
+    expect((await mango.stored()).trusted).toEqual([]);
+    await expectNoKeyFor(world, owner, id, net);
+  });
+});

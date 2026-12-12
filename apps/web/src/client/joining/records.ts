@@ -89,9 +89,10 @@ export interface Records {
   endJoin(record: JoinRecord): void;
   /**
    * Holds an owner key for `clipboardId` while a join of it is decided, from
-   * before its first wait. Undefined, and nothing held, when another
-   * clipboard ID holds the key, or any join this tab started went with it
-   * (docs/joining.md, "The signatures"). Returns the release.
+   * before its first wait, and returns the release. Undefined, and nothing
+   * held, only when the key belongs to another clipboard ID: one whose
+   * decision holds it now, or one any join this tab started went with
+   * (docs/joining.md, "The signatures"). The same ID may claim it again.
    */
   claimOwnerKey(
     clipboardId: string,

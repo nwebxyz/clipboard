@@ -27,7 +27,7 @@ import type { EngineState } from './types.js';
  *   makes a new device: new secret, new signing key, an empty trusted list,
  *   on a fresh stream.
  * - A device the account's list showed and no longer shows (removed, or
- *   logged out) leaves the trusted list.
+ *   logged out) leaves the trusted list and the clipboards this tab owns.
  *
  * The device secret and signing private key never leave the identity: only
  * the public key and signatures are sent.
@@ -46,7 +46,7 @@ export interface DevicesDeps {
   reopen(fresh: boolean): void;
   /** Leaves every clipboard the tab holds (best effort) and drops every card. */
   leaveAll(): Promise<void>;
-  /** Removes a device from the clipboards this tab owns, revoked at once. */
+  /** Takes a device out of the clipboards this tab owns, revoked at once. */
   removeFromClipboards(deviceId: string): void;
 }
 
@@ -223,6 +223,7 @@ export function createDevices(deps: DevicesDeps): Devices {
       // itself no more, and no key goes to it in a clipboard this tab owns.
       await identity.untrust(deviceId);
       deps.removeFromClipboards(deviceId);
+      listed.delete(deviceId);
       await devices.deleteDevice({ id: deviceId });
       store.update((s) => ({
         ...s,
@@ -234,10 +235,12 @@ export function createDevices(deps: DevicesDeps): Devices {
       // A list without this device isn't the account's yet (not registered).
       if (!list.some((d) => d.id === identity.deviceId)) return;
       const now = new Set(list.map((d) => d.id));
-      for (const t of identity.trusted) {
-        if (listed.has(t.deviceId) && !now.has(t.deviceId)) {
-          void identity.untrust(t.deviceId).catch(() => undefined);
-        }
+      // Listed, then gone (removed elsewhere, or logged out): untrusted, and
+      // out of the clipboards this tab owns, once.
+      for (const id of [...listed].filter((x) => !now.has(x))) {
+        listed.delete(id);
+        void identity.untrust(id).catch(() => undefined);
+        deps.removeFromClipboards(id);
       }
       for (const id of now) listed.add(id);
     },
