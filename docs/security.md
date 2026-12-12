@@ -5,6 +5,32 @@
 **Only the devices in a clipboard can read what's sent, and only what's meant for them.** Not the clipboard.now
 server, not the storage provider, not the network, and not other members of the same clipboard.
 
+clipboard.now is built to work through parties you don't trust. Content is plaintext only on the device that adds
+it and the devices it's meant for. Everything in between handles ciphertext:
+
+```mermaid
+flowchart LR
+  S["Sender's device<br/>plaintext, encrypts"]
+  subgraph U["Untrusted: never sees plaintext or keys"]
+    N["Network"]
+    A["API and its operator"]
+    B["Storage"]
+  end
+  R["Reader's device<br/>decrypts, plaintext"]
+  S -- "ciphertext, wrapped keys" --> N --> A
+  N --> B
+  A -- "ciphertext, wrapped keys" --> R
+  B -- "ciphertext" --> R
+```
+
+- **The network** sees TLS traffic to the API and storage. Even with TLS broken, it sees only ciphertext.
+- **The API** routes encrypted headers and wrapped keys it can't open, and sees metadata (devices, IPs, item kinds,
+  sizes, timing). A dishonest API trying to swap keys is caught by the check code or a trusted device's signature
+  (invariant 4).
+- **Storage** holds encrypted blobs and sees their sizes. It never holds a key.
+
+Each of these is a row in the [threat model](#threat-model) below, with what it can and can't do.
+
 ## Invariants
 
 1. Plaintext content, file names and keys never leave the devices that add or read an item.
