@@ -13,6 +13,7 @@ import {
   PART_CONCURRENCY,
   PART_RETRIES,
   type PartUrls,
+  partsFit,
   uploadParts,
 } from './upload.js';
 
@@ -70,13 +71,17 @@ async function complete(deps: TransferDeps, k: Known): Promise<Item> {
   }
 }
 
+/** Uploads the item of `size` encrypted bytes that CreateItem answered with `res`. */
 export async function runUpload(
   deps: TransferDeps,
   k: Known,
+  size: number,
   res: CreateItemResponse,
   body: () => ReadableStream<Uint8Array>,
 ): Promise<void> {
   if (k.ended || k.cancelRequested || isFinal(k.item.state)) return;
+  // Parts that don't fit the declared size fail the item: no byte goes.
+  if (!partsFit(size, res.partSize, res.partCount)) return deps.failed(k);
   const signal = k.life.signal;
   const urls = createPartUrls({
     client: deps.client,

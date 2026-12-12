@@ -143,6 +143,7 @@ export function createAnswers(deps: AnswersDeps): Answers {
       commitment: new Uint8Array(m.keyCommitment),
       via: m.via,
       nonce: generateOwnerNonce(),
+      revoked: false,
       decidedByUser: false,
       checkedBySignature: false,
     };

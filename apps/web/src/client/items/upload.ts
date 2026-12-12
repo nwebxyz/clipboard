@@ -27,13 +27,48 @@ const URL_MARGIN_MS = 30_000;
 /** Upload URLs one GetUploadUrls returns at most. */
 const URLS_PER_CALL = 100;
 
+/** The most parts S3 allows (docs/items.md). */
+const MAX_PARTS = 10_000;
+
+/**
+ * The largest ITEM_PART_SIZE this tab takes: four parts in flight then hold
+ * at most 256 MiB. A browser memory bound, not a server limit; larger parts
+ * come only from the size / 10000 rule.
+ */
+export const PART_SIZE_MAX = 64 * 1024 * 1024;
+
+/**
+ * Whether CreateItem's parts fit the size this tab declared (docs/items.md):
+ * every part `partSize` bytes but the last, so `partCount` of them cover
+ * `size` exactly, and `partSize` no larger than PART_SIZE_MAX or
+ * size / 10000, whichever is larger. The server's answer is checked, never
+ * trusted: it decides how much memory each part takes.
+ */
+export function partsFit(
+  size: number,
+  partSize: bigint,
+  partCount: number,
+): boolean {
+  if (!Number.isSafeInteger(size) || size <= 0) return false;
+  if (!Number.isInteger(partCount) || partCount < 1 || partCount > MAX_PARTS) {
+    return false;
+  }
+  const cap = BigInt(Math.max(PART_SIZE_MAX, Math.ceil(size / MAX_PARTS)));
+  if (partSize < 1n || partSize > cap) return false;
+  const total = BigInt(size);
+  const count = BigInt(partCount);
+  return count * partSize >= total && (count - 1n) * partSize < total;
+}
+
 /**
  * Reads `source` once, cuts it into parts of `partSize` bytes (the last one
  * may be shorter), and puts each with `putPart`, numbered from 1, with at
  * most `concurrency` parts in flight and no reading ahead while they are. A
- * part that fails goes again, with the same bytes, up to `retries` more
- * times; past that the upload stops reading and rejects once the parts in
- * flight settle. `onProgress` gets the bytes storage has confirmed so far.
+ * part's buffer is made only once it may go, at its own size, so at most
+ * `concurrency` exist. A part that fails goes again, with the same bytes, up
+ * to `retries` more times; past that the upload stops reading and rejects
+ * once the parts in flight settle. `onProgress` gets the bytes storage has
+ * confirmed so far.
  */
 export async function uploadParts(
   source: ReadableStream<Uint8Array>,
@@ -84,10 +119,26 @@ export async function uploadParts(
     }
   }
 
-  let buffer = new Uint8Array(partSize);
+  /** What was read toward the next part, copied out once it's whole. */
+  let pieces: Uint8Array[] = [];
   let filled = 0;
+
+  /** The next part, in a buffer of exactly its size, made only now. */
+  function cut(): Uint8Array<ArrayBuffer> {
+    const body = new Uint8Array(filled);
+    let at = 0;
+    for (const piece of pieces) {
+      body.set(piece, at);
+      at += piece.length;
+    }
+    pieces = [];
+    filled = 0;
+    return body;
+  }
+
   try {
     reading: for (;;) {
+      // Reading toward a part starts only once it may go.
       await room();
       if (failure) break;
       const { done, value } = await reader.read();
@@ -95,18 +146,16 @@ export async function uploadParts(
       let offset = 0;
       while (offset < value.length) {
         const n = Math.min(partSize - filled, value.length - offset);
-        buffer.set(value.subarray(offset, offset + n), filled);
+        pieces.push(value.subarray(offset, offset + n));
         filled += n;
         offset += n;
         if (filled < partSize) continue;
-        start(buffer);
-        buffer = new Uint8Array(partSize);
-        filled = 0;
+        start(cut());
         await room();
         if (failure) break reading;
       }
     }
-    if (!failure && filled > 0) start(buffer.slice(0, filled));
+    if (!failure && filled > 0) start(cut());
   } catch (err) {
     failure ??= { err };
   }

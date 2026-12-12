@@ -2,6 +2,7 @@ import { type Client, Code, ConnectError } from '@connectrpc/connect';
 import { bytesEqual, commitmentMatches } from '@clipboard/crypto';
 import {
   Clipboard_State,
+  type Member,
   Member_Status,
   Member_Via,
   type PublicClipboardService,
@@ -33,6 +34,15 @@ import { ownerRow } from './rows.js';
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
+
+/** Statuses an entry ends in. */
+const ENDED = new Set([
+  Member_Status.REJECTED,
+  Member_Status.DECLINED,
+  Member_Status.CANCELLED,
+  Member_Status.LEFT,
+  Member_Status.REMOVED,
+]);
 
 export interface OwnerJoiningDeps {
   client: ClipboardClient;
@@ -79,7 +89,20 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       return;
     }
     if (s.role !== 'owner' || !owns(id)) return;
+    revokeEnded(id, s.clipboard.members);
     answers.onSnapshot(id, s.clipboard);
+  }
+
+  /**
+   * An entry the snapshot shows ended gets no key again, even if a later one
+   * shows it JOINED (docs/items.md: leaving or being removed deletes its keys).
+   */
+  function revokeEnded(id: string, members: readonly Member[]) {
+    const answered = records.answered(id);
+    for (const m of members) {
+      const record = answered.get(m.id);
+      if (record && ENDED.has(m.status)) record.revoked = true;
+    }
   }
 
   /** Its user decided an entry: the rows change, and a waiting one may be answered. */
@@ -183,6 +206,11 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
 
     async removeMember(id, memberId) {
       ownerOf(id);
+      // Revoked at once, whatever the API does with the call: no key goes to
+      // it from now on, not even one wrapped before this (items/keys.ts).
+      const record = records.answered(id).get(memberId);
+      if (record) record.revoked = true;
+      refuse(id, memberId);
       await client.removeMember(await streamCall(id, memberId));
     },
 

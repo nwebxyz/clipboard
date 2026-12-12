@@ -45,16 +45,23 @@ export interface CreateKey {
   wrappedKey: Uint8Array<ArrayBuffer>;
 }
 
+/** An owner's key as wrapped, with the member key it was wrapped to. */
+export interface WrappedKey extends CreateKey {
+  readerKey?: Uint8Array;
+}
+
 /**
  * The key a member was approved or let in with, while the server shows that
- * member JOINED with exactly that key; otherwise undefined.
+ * member JOINED with exactly that key and this tab hasn't revoked it (removed,
+ * or seen its entry end); otherwise undefined.
  */
 export function approvedKeyOf(
   record: OwnerEntryRecord | undefined,
   m: Member,
 ): Uint8Array | undefined {
   const key = record?.approvedKey;
-  if (key === undefined || m.status !== Member_Status.JOINED) return undefined;
+  if (key === undefined || record?.revoked !== false) return undefined;
+  if (m.status !== Member_Status.JOINED) return undefined;
   return bytesEqual(m.publicKey, key) ? key : undefined;
 }
 
@@ -71,7 +78,12 @@ export interface ItemKeys {
   /** This tab's join, once it has joined. */
   joined(clipboardId: string): JoinRecord | undefined;
   /** CreateItem's keys. Throws when this tab may not send here. */
-  forCreate(clipboardId: string, seal: ItemSeal): Promise<CreateKey[]>;
+  forCreate(clipboardId: string, seal: ItemSeal): Promise<WrappedKey[]>;
+  /**
+   * Right before CreateItem goes out: the keys still meant for their member.
+   * One wrapped for a member removed, gone or changed since is dropped.
+   */
+  recheck(clipboardId: string, keys: readonly WrappedKey[]): CreateKey[];
   /** The content key of someone else's item, or undefined when it can't be had. */
   unwrap(k: Known): Promise<Uint8Array | undefined>;
   /** Owner: AddItemKeys for each approved member its live items lack. */
@@ -106,6 +118,13 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
     });
   }
 
+  /** Whether `key` is still the one `memberId` may get keys for. */
+  function stillApproved(id: string, memberId: string, key: Uint8Array) {
+    return approved(id).some(
+      (a) => a.memberId === memberId && bytesEqual(a.key, key),
+    );
+  }
+
   const ctxOf = (id: string, uploader: Uint8Array, reader: Uint8Array) =>
     ({
       clipboardId: id,
@@ -138,12 +157,13 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
         });
       }
       if (keys.length === 0) return;
-      await client.addItemKeys({
-        clipboardId: id,
-        streamId: await ready.streamId(),
-        memberId,
-        keys,
-      });
+      const streamId = await ready.streamId();
+      // Checked again right before it goes: a member removed, or seen to
+      // leave, while the keys were wrapped or the stream was away gets none.
+      if (owner(id) !== pair || !stillApproved(id, memberId, reader)) {
+        throw new Error('No longer approved.');
+      }
+      await client.addItemKeys({ clipboardId: id, streamId, memberId, keys });
     } catch {
       // Not sent: the next snapshot or item event tries again.
       for (const mark of marks) sent.get(id)?.delete(mark);
@@ -157,12 +177,13 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
     async forCreate(id, seal) {
       const pair = owner(id);
       if (pair) {
-        const keys: CreateKey[] = [];
+        const keys: WrappedKey[] = [];
         for (const a of approved(id)) {
           const ctx = ctxOf(id, pair.publicKey, a.key);
           keys.push({
             memberId: a.memberId,
             wrappedKey: await seal.wrapFor(pair.privateKey, ctx),
+            readerKey: a.key,
           });
         }
         return keys;
@@ -171,6 +192,15 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
       if (join === undefined) throw new Error('This tab may not send here.');
       const ctx = ctxOf(id, join.keyPair.publicKey, join.ownerPublicKey);
       return [{ wrappedKey: await seal.wrapFor(join.keyPair.privateKey, ctx) }];
+    },
+
+    recheck(id, keys) {
+      return keys.flatMap(({ memberId, wrappedKey, readerKey }) => {
+        // A member's key for the owner: nothing to revoke.
+        if (memberId === undefined) return [{ wrappedKey }];
+        const ok = readerKey && stillApproved(id, memberId, readerKey);
+        return ok ? [{ memberId, wrappedKey }] : [];
+      });
     },
 
     async unwrap(k) {

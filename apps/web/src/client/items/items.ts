@@ -21,6 +21,7 @@ import {
   type Known,
   newKnown,
   stateOf,
+  uploadRunning,
   wipe,
 } from './memory.js';
 import { createSender } from './send.js';
@@ -246,7 +247,10 @@ export function createItems(deps: ItemsDeps): Items {
     onConnected() {
       const ids = new Set<string>();
       for (const k of registry.all()) {
-        if (!k.bound) continue;
+        // Its own upload still running goes on, shown: a reconnect keeps the
+        // tab's uploads (docs/items.md), and is never swept, which would
+        // leave the server's item uploading with nobody to finish it.
+        if (!k.bound || uploadRunning(k)) continue;
         k.stale = true;
         ids.add(k.clipboardId);
       }

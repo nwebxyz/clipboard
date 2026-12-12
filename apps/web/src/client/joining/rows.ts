@@ -28,8 +28,11 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
   const c = ctx.tracking?.checks.get(m.id);
   const result = c && bytesEqual(c.key, m.publicKey) ? c.result : undefined;
   if (m.status === Member_Status.JOINED) {
-    // Approved or let in, or being approved now (AcceptJoin on its way).
-    const approved = record?.approvedKey ?? ctx.tracking?.approving.get(m.id);
+    // Approved or let in, or being approved now (AcceptJoin on its way), and
+    // not removed or seen ended since.
+    const approved = record?.revoked
+      ? undefined
+      : (record?.approvedKey ?? ctx.tracking?.approving.get(m.id));
     if (approved && bytesEqual(approved, m.publicKey)) return row;
     const refused = ctx.tracking?.refused.has(m.id) ?? false;
     if (result === 'mismatch') {

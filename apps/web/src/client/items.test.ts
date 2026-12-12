@@ -87,6 +87,12 @@ describe('sending and receiving items', () => {
     );
     // Two full parts and a ragged last one.
     expect(world.server.debug.calls('storage.put')).toBe(3);
+    // The uploader shows its header, but holds no key to download it with.
+    expect(itemOf(owner, id, sent.item.id)).toMatchObject({
+      mine: true,
+      readable: false,
+      header: { fileName: 'report.pdf' },
+    });
 
     const blob = await settle(
       world.clock,

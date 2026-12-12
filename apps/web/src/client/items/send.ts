@@ -234,14 +234,16 @@ export function createSender(deps: SendDeps): Sender {
       }
       const wrapped = await keys.forCreate(k.clipboardId, seal);
       k.sealedHeader = encryptedHeader;
+      const streamId = await ready.streamId();
       res = await client.createItem({
         clipboardId: k.clipboardId,
-        streamId: await ready.streamId(),
+        streamId,
         kind: o.kind,
         size: BigInt(o.size),
         encryptedHeader,
         wrapAlgorithm: WrapAlgorithm.X25519_AES_256_GCM,
-        keys: wrapped,
+        // Checked again now: no key for a member removed meanwhile.
+        keys: keys.recheck(k.clipboardId, wrapped),
       });
     } catch (err) {
       return createFailed(k, err);
@@ -261,6 +263,7 @@ export function createSender(deps: SendDeps): Sender {
         runUpload(
           { ...deps, complete: (done) => take(done), failed: onUploadFailed },
           k,
+          o.size,
           res,
           body,
         ),

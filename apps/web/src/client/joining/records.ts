@@ -26,6 +26,12 @@ export interface OwnerEntryRecord {
    * only key content keys are ever wrapped to for this entry (items/keys.ts).
    */
   approvedKey?: Uint8Array;
+  /**
+   * Its user removed it, or a snapshot showed its entry ended. No content key
+   * goes to it again, whatever a later snapshot shows (a server can show it
+   * JOINED again). `approvedKey` stays, to read what it sent before.
+   */
+  revoked: boolean;
   /** Its user approved, rejected or let it in. An end the API reports isn't. */
   decidedByUser: boolean;
   /** Checked by a trusted own device's signature instead of the code. */

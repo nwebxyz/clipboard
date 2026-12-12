@@ -1,6 +1,6 @@
 import { concatBytes } from '@clipboard/crypto';
 import { describe, expect, test } from 'vitest';
-import { uploadParts } from './upload.js';
+import { PART_SIZE_MAX, partsFit, uploadParts } from './upload.js';
 
 /*
  * uploadParts cuts a stream into parts and puts each one, a few at a time,
@@ -145,6 +145,18 @@ describe('uploadParts', () => {
     expect(src.reads.cancelled).toBe(true);
   });
 
+  test("a part's buffer is made at its own size, only once it may go", async () => {
+    // A buffer of partSize bytes made up front could never be allocated.
+    const seen: number[] = [];
+    await uploadParts(
+      source(bytesOf(1000), 64).stream,
+      Number.MAX_SAFE_INTEGER,
+      async (_part, body) => void seen.push(body.buffer.byteLength),
+      opts(),
+    );
+    expect(seen).toEqual([1000]);
+  });
+
   test('a source that fails rejects the upload', async () => {
     const stream = new ReadableStream<Uint8Array>({
       pull(controller) {
@@ -154,5 +166,34 @@ describe('uploadParts', () => {
     await expect(
       uploadParts(stream, 256, async () => {}, opts()),
     ).rejects.toThrow('read failed');
+  });
+});
+
+describe('partsFit', () => {
+  const MiB = 1024 * 1024;
+
+  test('takes the parts docs/items.md gives: part_size each but the last, covering the size', () => {
+    expect(partsFit(614_561, 262_144n, 3)).toBe(true);
+    expect(partsFit(524_288, 262_144n, 2)).toBe(true);
+    expect(partsFit(100, 16n * BigInt(MiB), 1)).toBe(true);
+    // Over 10,000 parts' worth: the part grows with the size.
+    const huge = 200 * 1024 * MiB;
+    const part = BigInt(Math.ceil(huge / 10_000));
+    expect(partsFit(huge, part, 10_000)).toBe(true);
+  });
+
+  test('refuses parts that miss the size, overshoot it, or are too large', () => {
+    // Too few to cover it.
+    expect(partsFit(614_561, 262_144n, 2)).toBe(false);
+    expect(partsFit(614_561, 1n, 3)).toBe(false);
+    // A whole part more than needed.
+    expect(partsFit(524_288, 262_144n, 3)).toBe(false);
+    // Larger than any part may be.
+    expect(partsFit(100, BigInt(PART_SIZE_MAX) + 1n, 1)).toBe(false);
+    expect(partsFit(100, 1n << 40n, 1)).toBe(false);
+    // No parts, or more than S3 allows.
+    expect(partsFit(100, 100n, 0)).toBe(false);
+    expect(partsFit(20_000, 1n, 20_000)).toBe(false);
+    expect(partsFit(100, 0n, 1)).toBe(false);
   });
 });

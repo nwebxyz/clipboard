@@ -94,18 +94,28 @@ export function wipe(k: Known): void {
   k.life.abort(new Error('This item is over here.'));
 }
 
+/** Its own upload, still running here. */
+export const uploadRunning = (k: Known) =>
+  k.mine &&
+  !k.ended &&
+  k.upload?.failed === undefined &&
+  k.item.state === Item_State.UPLOADING;
+
 /** What the UI shows for it. */
 export function stateOf(k: Known): ItemState {
   const { item } = k;
   const s: ItemState = {
     item,
     mine: k.mine,
+    // This tab can download or reveal it: someone else's, with its key and
+    // header. Its own items aren't (the uploader holds no wrapped key); their
+    // header still shows.
     readable:
+      !k.mine &&
       !k.ended &&
       !isFinal(item.state) &&
-      k.upload?.failed === undefined &&
       k.header !== undefined &&
-      (k.mine || k.contentKey !== undefined),
+      k.contentKey !== undefined,
   };
   if (k.header) s.header = k.header;
   const uploading = item.state === Item_State.UPLOADING && !k.ended;
