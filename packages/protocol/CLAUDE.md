@@ -32,7 +32,8 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
   - member: `invited | requested → joined | declined | rejected | expired`, then `joined → left | removed`; an
     own device whose owner is inactive is `waiting → joined`, or `waiting → requested` when not trusted yet.
   - clipboard code: `in use → cooling down → free`.
-  - item: `uploading → ready | failed | cancelled`, then `ready → deleted` when the clipboard closes.
+  - item: `uploading → ready | failed | cancelled`, then `ready → deleted` (by its uploader or the owner); every
+    item goes when the clipboard closes.
   - Who approves: the invited device for "On this network", the owner for a code, link or QR request, nobody for
     a trusted own device, the owner (_Trust & accept_) for an own device not trusted yet. Only the owner invites. A device gets nothing before it's a member.
   - Who sees what: the owner sees every member and item; a member sees only the owner, the owner's items and its

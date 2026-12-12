@@ -161,7 +161,7 @@ sequenceDiagram
   invited again and again.
 - `InviteDevice` checks the target is online from the owner tab's public IP (the same `/64` for IPv6), using the
   presence records. It never accepts a device the owner couldn't see under "On this network".
-- The invite's "number and kinds of items" comes with the items PR.
+- An invite doesn't show the number or kinds of items: the mockup doesn't use it (see [items.md](items.md)).
 
 ## Joining with the code, link or QR
 
@@ -360,5 +360,5 @@ packages/proto/clipboard/clipboard/v1/
 
 ## Coming next
 
-- **Items:** upload and download URLs, wrapped keys (the owner wrapping existing items to a new member), item
-  metadata, item events on the stream, and the number and kinds of items shown on an invite.
+- **Items** are in [items.md](items.md), including the owner wrapping existing items' keys for a new member. An
+  invite doesn't show the number or kinds of items: the mockup doesn't use it.

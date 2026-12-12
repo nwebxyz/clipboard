@@ -2,17 +2,19 @@
 //
 // The stream is the tab's presence: while it's open, the device is online and the clipboards the tab owns have an
 // active owner. Joining shows up in the Clipboard snapshots (members, viewer), with no event of its own; an invite
-// reaches every open tab of the invited device. Later contracts add item events as new members of Event.event.
+// reaches every open tab of the invited device. Items have events of their own (see docs/items.md).
 syntax = "proto3";
 
 package clipboard.stream.v1;
 
 import "clipboard/clipboard/v1/clipboard.proto";
 import "clipboard/device/v1/presence.proto";
+import "clipboard/item/v1/item.proto";
 
-// What Subscribe sends. In order: connected, a presence snapshot, then one clipboard event for each clipboard the
-// tab can see. After that, a new presence snapshot or a clipboard's new full state whenever one changes (at most
-// one presence event per second, and at most one event per clipboard per second), and a heartbeat whenever nothing
+// What Subscribe sends. In order: connected, a presence snapshot, then for each clipboard the tab can see, one
+// clipboard event followed by one item event for each of that clipboard's items the tab sees. After that, a new
+// presence snapshot, a clipboard's or an item's new full state whenever one changes (at most one presence event per
+// second, one event per clipboard per second and one event per item per second), and a heartbeat whenever nothing
 // else was sent for PRESENCE_TTL / 3.
 message Event {
   oneof event {
@@ -25,10 +27,15 @@ message Event {
     // keys and log for it.
     .clipboard.clipboard.v1.Clipboard clipboard = 3;
     Heartbeat heartbeat = 4;
+    // One item's full state, replacing what the tab had: the tab's own view (see item.v1.Item). An item that was
+    // cancelled, failed or deleted is sent once in that state, and the tab then drops it. Items of a closed
+    // clipboard get no event: the closed clipboard event covers them.
+    .clipboard.item.v1.Item item = 5;
   }
 
-  // Always the first event. On it, the tab drops every clipboard it doesn't hold keys for: the events that follow
-  // send again every one that's still open, so one that closed while the tab was away doesn't linger.
+  // Always the first event. On it, the tab drops every clipboard it doesn't hold keys for, and every item: the
+  // events that follow send again every clipboard that's still open and every item the tab still sees, so one that
+  // closed or ended while the tab was away doesn't linger. (Its log misses that ending: it wasn't there.)
   message Connected {
     // This tab's stream. Clipboard calls name it, and a reconnect passes it back as previous_stream_id. Only this
     // tab and the API know it.

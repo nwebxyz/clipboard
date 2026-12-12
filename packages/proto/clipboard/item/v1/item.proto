@@ -1,0 +1,143 @@
+// Items: one thing in a clipboard (a file, text, image or secret), encrypted on the device that adds it and
+// uploaded to storage as ciphertext. See docs/items.md.
+//
+// The API keeps items in Redis only, never in MongoDB. It never has a content key, a private key, a file name or a
+// byte of plaintext: it stores the size, the encrypted header and each reader's wrapped content key.
+syntax = "proto3";
+
+package clipboard.item.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// An item as the API returns it, and as the stream sends it on every change (always the full state). Each tab gets
+// its own view: a tab sees an item only if it uploaded it or holds a wrapped key for it. The owner tab sees its own
+// items and every member's; a joined member sees the owner's items it holds a key for, and its own. A member never
+// learns that another member's items exist.
+message Item {
+  // Random, made by the API.
+  string id = 1;
+  string clipboard_id = 2;
+  // The member entry that added it (clipboard.v1.Member.id). Absent: the owner added it.
+  optional string member_id = 3;
+  Kind kind = 4;
+  // The encrypted size in bytes, declared at CreateItem and checked against the uploader's tier
+  // (LIMIT_<TIER>_MAX_ITEM_SIZE). Exact: the stored blob has this many bytes once the item is ready.
+  uint64 size = 5;
+  // The file name, MIME type and a small preview, encrypted with the item's content key, so a reader reads them as
+  // soon as it has the key, before the upload finishes. At most ITEM_HEADER_MAX_SIZE bytes. A secret's header
+  // holds no preview.
+  bytes encrypted_header = 6;
+  State state = 7;
+  // How many bytes the uploader last reported as stored, for the progress bar only. Equal to size once ready.
+  uint64 uploaded_size = 8;
+  // This tab's own copy of the content key, wrapped to its clipboard public key. Absent for the uploader, which
+  // already has the content key, and for a tab that holds no key.
+  optional bytes wrapped_key = 9;
+  WrapAlgorithm wrap_algorithm = 10;
+  // The owner tab's view of its own items only (empty for everyone else): each member that holds a key for it.
+  // The owner tab compares it with the joined members to find who still needs a key (AddItemKeys), and logs
+  // downloads from downloaded_at.
+  repeated Reader readers = 11;
+  google.protobuf.Timestamp created_at = 12;
+  // Unset until the item is ready.
+  google.protobuf.Timestamp ready_at = 13;
+  // Unset until the item is cancelled, failed or deleted.
+  google.protobuf.Timestamp ended_at = 14;
+
+  enum Kind {
+    KIND_UNKNOWN = 0;
+    // One file. Choosing or dropping several files adds one item for each.
+    KIND_FILE = 1;
+    KIND_TEXT = 2;
+    // Shown with an inline preview once decrypted.
+    KIND_IMAGE = 3;
+    // A password or token: never previewed in lists, fetched once and then revealed or copied from memory, never
+    // saved on the device.
+    KIND_SECRET = 4;
+  }
+
+  // UPLOADING → READY → DELETED, or UPLOADING → CANCELLED | FAILED. When the clipboard closes, every item goes with
+  // it whatever its state, with no event of its own (the closed clipboard event covers them). CANCELLED, FAILED and DELETED are final: the stream sends the item once in that
+  // state, so every tab that saw it drops it and logs it, and the API then deletes it.
+  enum State {
+    STATE_UNKNOWN = 0;
+    // The item and its keys exist and the parts are going up.
+    STATE_UPLOADING = 1;
+    // Storage holds the whole blob: readers may download it.
+    STATE_READY = 2;
+    // The uploader cancelled the upload (CancelItem).
+    STATE_CANCELLED = 3;
+    // The uploading tab is gone for good while uploading: it left (LeaveClipboards), it's a member that left or was
+    // removed, or its stream's presence record expired (PRESENCE_TTL) with no reconnect taking it over. The content
+    // key was only in that tab, so nobody can carry on. A dropped connection alone doesn't fail it: a reconnect
+    // passing previous_stream_id is the same tab and keeps its uploads. A member's items also fail (or, ready,
+    // are deleted) when the owner is gone, since nobody could read them any more.
+    STATE_FAILED = 4;
+    // The uploader, or the owner, deleted it (DeleteItem).
+    STATE_DELETED = 5;
+  }
+
+  message Reader {
+    // The member entry holding the key (clipboard.v1.Member.id).
+    string member_id = 1;
+    // The first time this reader asked for a download URL. The bytes go straight from storage, so the API never
+    // sees a download finish: this is when it started. Unset until then.
+    google.protobuf.Timestamp downloaded_at = 2;
+  }
+}
+
+// How a content key is wrapped to a reader's clipboard public key. The exact construction is in the wire format
+// (docs/transfer-protocol.md).
+enum WrapAlgorithm {
+  WRAP_ALGORITHM_UNKNOWN = 0;
+  // An X25519 key agreement between the uploader's and the reader's clipboard keys, then AES-256-GCM.
+  WRAP_ALGORITHM_X25519_AES_256_GCM = 1;
+}
+
+// The stored copy of an item: a Redis value in a hash per clipboard, deleted with its clipboard or once its final
+// state was sent. Never returned to a client.
+message ItemRecord {
+  string id = 1;
+  string clipboard_id = 2;
+  optional string member_id = 3;
+  Item.Kind kind = 4;
+  uint64 size = 5;
+  bytes encrypted_header = 6;
+  Item.State state = 7;
+  uint64 uploaded_size = 8;
+  WrapAlgorithm wrap_algorithm = 9;
+  // Every reader's wrapped key: the joined members for an owner's item, the owner alone for a member's item.
+  repeated Reader readers = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp ready_at = 12;
+  google.protobuf.Timestamp ended_at = 13;
+  // The uploader's tab (device.v1.PresenceRecord.stream_id). When that stream closes while uploading, the item
+  // fails.
+  string stream_id = 14;
+  // The uploader's user when it was logged in, for RATE_LIMIT_UPLOAD_BYTES_PER_USER.
+  optional string user_id = 15;
+  // The uploader's public IP, for RATE_LIMIT_UPLOAD_BYTES_PER_IP when anonymous.
+  string public_ip = 16;
+  // Where the blob lives: clipboards/<clipboard id>/<item id>, so closing a clipboard deletes one prefix.
+  string storage_key = 17;
+  // The storage driver's multipart upload ID. Empty once the item is ready.
+  string upload_id = 18;
+  // The larger of ITEM_PART_SIZE and size / 10000 rounded up (S3 allows at most 10,000 parts).
+  uint64 part_size = 19;
+  uint32 part_count = 20;
+  // created_at + CLIPBOARD_MAX_LIFETIME + ITEM_STORAGE_GRACE. The same deadline is also kept outside this record,
+  // in the blob expiry index (a Redis sorted set of storage keys that doesn't expire with the clipboard), so the
+  // sweep finds the blob even after this record is gone. The gcs driver also sets it as the object's Custom-Time.
+  google.protobuf.Timestamp blob_expires_at = 21;
+  google.protobuf.Timestamp updated_at = 22;
+
+  // One reader's wrapped content key.
+  message Reader {
+    // The member entry it's wrapped for. Absent: the owner.
+    optional string member_id = 1;
+    // At most 128 bytes.
+    bytes wrapped_key = 2;
+    // Kept for the owner too, though only members' download times are shown (Item.readers).
+    google.protobuf.Timestamp downloaded_at = 3;
+  }
+}

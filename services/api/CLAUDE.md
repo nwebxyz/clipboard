@@ -24,17 +24,21 @@ target) only when there's a concrete reason, such as scaling clipboard events on
   it's used: reset its idle TTL when a device joins, an item is added or the owner extends it; close it at
   `CLIPBOARD_IDLE_TTL` / `CLIPBOARD_MAX_LIFETIME` or when it's closed; tell every member. Only send each member the
   events that involve it.
-- **Items**: upload and download URLs for encrypted blobs, wrapped keys (each delivered only to the device it's
-  wrapped for), size limits by the uploader's tier. When a clipboard closes, delete all its blobs. Every blob is
-  also stored with an expiry of upload time + `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE` as a safety net.
+- **Items** ([docs/items.md](../../docs/items.md)): signed upload URLs per part and signed download URLs (the API
+  never carries an item's bytes), wrapped keys (each delivered only to the tab it's wrapped for), size limits by
+  the uploader's tier, item limits per clipboard, upload bytes per IP (anonymous) or per user. When a clipboard
+  closes, delete its blob prefix; on cancel, failure or delete, abort or delete at once; a sweep deletes every blob
+  past upload time + `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE`, from a blob expiry index (a Redis sorted set
+  that doesn't expire with the clipboard; an entry goes only once storage confirms the delete), plus a last pass
+  that lists storage by age. Bucket lifecycle rules are only a backstop.
 
 ## Data
 
-| Store          | Holds                                                                                                                                                                                                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, event pub/sub, rate limits |
-| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                                                                                                            |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose) or `disk`                                                                                                        |
+| Store          | Holds                                                                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, the blob expiry index (outlives clipboards), event pub/sub, rate limits |
+| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                                                                                                                                                         |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose), `gcs` or `disk`                                                                                                                                              |
 
 Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`.
 

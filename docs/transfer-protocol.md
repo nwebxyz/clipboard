@@ -28,7 +28,7 @@ In code, anything that reads or writes the operating system's clipboard (the bro
 
 | Kind   | Notes                                                                                                                                                                                                          |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| File   | One or more files. Large files are encrypted and uploaded in chunks.                                                                                                                                           |
+| File   | One file. Several chosen or dropped at once become one item each. Large files are encrypted and uploaded in chunks.                                                                                            |
 | Text   | Plain text.                                                                                                                                                                                                    |
 | Image  | An image, shown with an inline preview once decrypted.                                                                                                                                                         |
 | Secret | A password or token. Never previewed in lists. A member fetches and decrypts it once, on the first _Reveal_ or _Copy_; after that both work from memory until the clipboard closes. Never saved on the device. |
@@ -190,7 +190,7 @@ sequenceDiagram
   M->>A: Subscribe
   A-->>O: Member is on this network
   O->>A: Invite Member
-  A-->>M: Invite (owner name, type, OS, number and kinds of items) + owner public key
+  A-->>M: Invite (owner name, type, OS) + owner public key
   Note over M: Creates a fresh clipboard key pair
   M->>A: Member public key (not yet a member)
   A-->>O: Member public key
@@ -347,6 +347,11 @@ sequenceDiagram
   automatically, and secrets are shown only when tapped.
 - **Uploads start before anyone joins.** That's safe: the blob is encrypted with a content key nobody else has.
 - Size limits apply to each item, using the uploader's tier.
+- **Deleting.** The device that added an item can delete it, and the owner can delete any item in its clipboard.
+  Its blob and wrapped keys go at once; a download already under way may finish.
+
+How the API and clients carry this out (uploads in parts, signed URLs, wrapped keys for later members, deleting
+blobs on time) is in [items.md](items.md).
 
 ## Metadata
 
@@ -354,14 +359,13 @@ Item metadata is split into what the server needs and what only readers see.
 
 | Visible to the API                                                        | Encrypted, readable only by the item's readers |
 | ------------------------------------------------------------------------- | ---------------------------------------------- |
-| Kind (file, text, image, secret), size, number of files                   | File names, MIME types                         |
+| Kind (file, text, image, secret), size                                    | File names, MIME types                         |
 | Upload time, which device added it, which devices may read it             | Text preview, image preview                    |
 | The clipboard code, member devices (name, type, OS), join and leave times | The content itself                             |
 | The account a signed-in owner's clipboard belongs to                      |                                                |
 
 The encrypted metadata is a small header encrypted with the item's own content key, so a reader decrypts it as
-soon as it has the key. Before joining, an invited device sees only what the API can see: who's inviting it and
-the number and kinds of items.
+soon as it has the key. Before joining, an invited device sees only who's inviting it: nothing about the items.
 
 ## Activity log
 
@@ -433,9 +437,10 @@ waiting (own device, owner inactive) ──► joined | requested (not trusted y
 Item:
 
 ```
-uploading ──► ready ──► deleted (clipboard closes)
-    ├──► failed
-    └──► cancelled
+uploading ──► ready ──► deleted   (by its uploader or the owner)
+    ├──► failed      (the uploading tab is gone for good, or a member's item once the owner is gone)
+    └──► cancelled   (by its uploader)
+every item, in any state, goes when the clipboard closes
 ```
 
 ## Wire format and test vectors

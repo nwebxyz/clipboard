@@ -33,7 +33,7 @@ flowchart LR
 | `services/api` | The one backend: auth, devices, presence, clipboards and membership, items, blob clean-up. |
 | Redis          | Presence (TTL), clipboards and members (idle TTL), clipboard event pub/sub, rate limits.   |
 | MongoDB        | Users (with `tier`), devices and their long-term public keys.                              |
-| Object storage | Encrypted item blobs, deleted when their clipboard closes. S3-compatible, or local disk.   |
+| Object storage | Encrypted item blobs, deleted when their clipboard closes. S3-compatible, GCS or disk.     |
 | Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                    |
 | API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it.   |
 
