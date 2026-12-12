@@ -76,6 +76,9 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **New own device**: its request row says "New device: <name>" with _Trust & accept_ / _Reject_. _Trust &
     accept_ opens a "Trust this device?" pop-up with the confirmation code, _Trust_ and _Cancel_. A known device
     whose key changed shows a warning instead of joining.
+  - **Your own items** show "You" and one action that changes with the upload: _Cancel_ while it uploads, then a
+    check icon for a moment once it's uploaded, then a _Delete_ (trash) icon. The owner can also _Delete_ what a
+    member sent. See [items](../../docs/items.md#cancelling-and-deleting).
 - **On this network**: other devices online from the same public IP, each with its status and _Invite_.
   Signed in, _Invite_ opens a menu of the clipboards this device owns plus "+ New clipboard". This device's own
   card has _Rename_.
