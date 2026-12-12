@@ -19,7 +19,7 @@ own devices. It builds on [clipboards.md](clipboards.md) (the stream, the owner 
   fresh key of its own. The check code is computed on both devices from the **clipboard ID** and both keys; the API
   never sends it.
 - **Each tab gets its own view.** The owner tab sees every member and every waiting join. A member sees only the
-  owner and itself, plus how many have joined.
+  owner and itself: not the other members, nor how many there are.
 - **The API doesn't know about trust.** Trusted own devices join without a click because the owner tab's own code
   accepts them after checking the signature. To the API it's the same `AcceptJoin` as a person pressing _Approve_.
 - **Waiting joins are bounded.** Each clipboard holds at most `CLIPBOARD_MAX_PENDING` of them, a waiting join counts
@@ -115,12 +115,12 @@ stateDiagram-v2
 
 Each tab's stream gets its own view of each clipboard, built by the API when it sends the snapshot.
 
-| The tab is                                                | `viewer`    | `members`                                        | Also                                |
-| --------------------------------------------------------- | ----------- | ------------------------------------------------ | ----------------------------------- |
-| The owner tab                                             | `OWNER`     | Every entry, waiting and ended included, with IP | `joined_count`                      |
-| A member tab (invited, waiting, joined or recently ended) | `MEMBER`    | Its own device's entries only                    | `joined_count`, the owner           |
-| Another tab of a member's or owner's device               | `OTHER_TAB` | None                                             | Shows "Open in another tab"         |
-| A signed-in tab, account clipboard not joined             | `NONE`      | None                                             | `owner_key_signature`, to join with |
+| The tab is                                                | `viewer`    | `members`                                        | Also                                      |
+| --------------------------------------------------------- | ----------- | ------------------------------------------------ | ----------------------------------------- |
+| The owner tab                                             | `OWNER`     | Every entry, waiting and ended included, with IP | Counts its `JOINED` entries for "2 of 10" |
+| A member tab (invited, waiting, joined or recently ended) | `MEMBER`    | Its own device's entries only                    | The owner                                 |
+| Another tab of a member's or owner's device               | `OTHER_TAB` | None                                             | Shows "Open in another tab"               |
+| A signed-in tab, account clipboard not joined             | `NONE`      | None                                             | `owner_key_signature`, to join with       |
 
 - **Members never see each other.** A member can send to the owner only (see [keys](transfer-protocol.md#keys)),
   so it has no use for another member's key or device, and doesn't get them.
@@ -328,8 +328,7 @@ per stream or per public IP, and expires.
 ```
 packages/proto/clipboard/clipboard/v1/
   clipboard.proto       Member (Via, Status) and MemberRecord (Redis), next to Clipboard, which gains members,
-                        joined_count, owner_key_signature and viewer (Viewer); ClipboardRecord gains
-                        owner_key_signature
+                        owner_key_signature and viewer (Viewer); ClipboardRecord gains owner_key_signature
   errors.proto          ClipboardError gains FULL, OWNER_INACTIVE, JOINED_ON_ANOTHER_TAB, TOO_MANY_REQUESTS,
                         NOT_ON_NETWORK
   public_service.proto  PublicClipboardService gains the six RPCs below; CreateClipboardRequest gains
@@ -356,7 +355,7 @@ packages/proto/clipboard/clipboard/v1/
   `created_at`, `joined_at` (unset until joined), `ended_at` (unset until it ends).
 - `MemberRecord` (Redis, never returned): the `Member` fields with `public_ip` always set, plus `clipboard_id`,
   `stream_id` (the tab holding it, empty while only invited), `optional string user_id` and `updated_at`.
-- `Clipboard` gains `repeated Member members`, `uint32 joined_count`, `optional bytes owner_key_signature` and
+- `Clipboard` gains `repeated Member members`, `optional bytes owner_key_signature` and
   `Viewer viewer` (owner, member, other tab, none).
 
 ## Coming next

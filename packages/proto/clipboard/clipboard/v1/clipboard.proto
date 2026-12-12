@@ -30,8 +30,8 @@ message Clipboard {
   // True when the owner was logged in when it started: every device logged in to that account sees it. False
   // shows "This device only": it stays on its tab, and logging in later doesn't change it.
   bool on_account = 9;
-  // How many devices can join (LIMIT_<owner tier>_CLIPBOARD_MAX_DEVICES), for "2 of 10 devices". Absent means
-  // unlimited.
+  // How many devices can join (LIMIT_<owner tier>_CLIPBOARD_MAX_DEVICES). The owner tab shows "2 of 10 devices"
+  // by counting the JOINED entries in members. Absent means unlimited.
   optional uint32 max_devices = 10;
   // When it closes if nothing happens. Activity (a device joining, an item added, an upload in progress) moves it
   // to now + CLIPBOARD_IDLE_TTL; downloads don't count. Never after max_expires_at.
@@ -42,10 +42,8 @@ message Clipboard {
   // The member entries this tab may see (see Viewer): the owner tab gets every entry, waiting, joined and recently
   // ended, with public_ip; a member tab gets its own device's entries only (its live one, and one that ended within
   // PRESENCE_TTL), without public_ip; other viewers get none. Members
-  // never see each other. See docs/joining.md.
+  // never see each other, nor how many have joined. See docs/joining.md.
   repeated Member members = 14;
-  // How many devices have joined (status JOINED), for "2 of 10 devices". The owner device doesn't count.
-  uint32 joined_count = 15;
   // Set when the owner tab was logged in at the start, so the account's own devices can check the owner's
   // clipboard key against their trusted list:
   //   Sign(owner device signing key, "clipboard.now owner key v1" ‖ owner device ID ‖ owner_public_key)
@@ -53,9 +51,9 @@ message Clipboard {
   // CreateClipboard; the clipboard key pair is fresh for each clipboard, so the key itself ties it to one clipboard,
   // and a replayed old key is useless to the API, which never has its private key. Clients check it only against a
   // key on their own trusted list, never one from the API.
-  optional bytes owner_key_signature = 16;
+  optional bytes owner_key_signature = 15;
   // Who the receiving tab is to this clipboard. Worked out per stream when the clipboard is sent.
-  Viewer viewer = 17;
+  Viewer viewer = 16;
 
   // The device whose tab started the clipboard.
   message Owner {
@@ -81,7 +79,7 @@ message Clipboard {
     VIEWER_OTHER_TAB = 3;
     // A signed-in tab seeing a clipboard on its account that its device isn't in yet (it gets the same fields as a
     // lookup, plus on_account, owner_key_signature and the timers), or the answer to LookupClipboard (only id, code,
-    // owner, owner_public_key, owner_key_algorithm, owner_state, state, max_devices and joined_count).
+    // owner, owner_public_key, owner_key_algorithm, owner_state, state and max_devices).
     // Visibility on the account comes from the clipboard's owner user, never from the account index: a clipboard
     // one of my devices joined as a member never shows on my other devices.
     VIEWER_NONE = 4;
@@ -170,7 +168,7 @@ message Member {
     VIA_ACCOUNT = 3;
   }
 
-  // Only JOINED counts toward joined_count and max_devices. Ended entries (DECLINED to REMOVED) stay visible for
+  // Only JOINED counts toward max_devices. Ended entries (DECLINED to REMOVED) stay visible for
   // PRESENCE_TTL so each tab can log them, count toward CLIPBOARD_MAX_PENDING meanwhile, and are then deleted. A
   // rejection doesn't stick: the device may request again at once, as a new entry.
   //
