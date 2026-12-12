@@ -1,5 +1,5 @@
 import type { Client } from '@connectrpc/connect';
-import { bytesEqual, decryptHeader } from '@clipboard/crypto';
+import { bytesEqual } from '@clipboard/crypto';
 import {
   Clipboard_State,
   type Event_Limits,
@@ -13,7 +13,7 @@ import type { Records } from '../joining/records.js';
 import type { StreamReady } from '../ready.js';
 import { logViewer } from '../snapshot.js';
 import type { ClipboardState, DownloadSink, NewItem } from '../types.js';
-import { type DownloadDeps, downloadItem, revealSecret } from './download.js';
+import { downloadItem, revealSecret } from './download.js';
 import { createItemKeys } from './keys.js';
 import {
   createRegistry,
@@ -24,13 +24,15 @@ import {
   uploadRunning,
   wipe,
 } from './memory.js';
+import { createReading } from './reading.js';
 import { createSender } from './send.js';
 
 /*
  * The tab's items (docs/items.md): what the stream and the item calls bring,
  * the keys and secrets the tab holds for them, and the item actions. The
- * pieces: send.ts adds, transfer.ts and upload.ts upload, download.ts reads,
- * keys.ts decides whose keys, memory.ts holds what only this tab knows.
+ * pieces: send.ts adds, transfer.ts and upload.ts upload, reading.ts opens
+ * and download.ts reads, keys.ts decides whose keys, memory.ts holds what
+ * only this tab knows.
  *
  * The tab takes only items it can account for: the owner tab members' items
  * (its own it knows already), a member tab the owner's. An item that ends
@@ -78,38 +80,14 @@ export function createItems(deps: ItemsDeps): Items {
   const { client, ready, clock, view } = deps;
   const registry = createRegistry();
   const keys = createItemKeys(deps);
-  /** Items this member tab logged its own download of. */
-  const downloaded = new Set<string>();
+  const reading = createReading({ ...deps, keys, changed: publish });
+  const { open } = reading;
   let rebuild: number | undefined;
 
   function publish(id: string) {
     const list = registry.in(id).filter((k) => !k.stale);
     const seen = list.filter((k) => k.bound).map((k) => k.item);
     view.setItems(id, list.map(stateOf), seen);
-  }
-
-  /** Someone else's item: its content key and header, once it can have them. */
-  async function open(k: Known) {
-    const wrapped = k.item.wrappedKey;
-    if (k.mine || k.ended || k.contentKey || !wrapped?.length) return;
-    if (k.triedWrapped && bytesEqual(k.triedWrapped, wrapped)) return;
-    k.triedWrapped = new Uint8Array(wrapped);
-    const key = await keys.unwrap(k);
-    if (key === undefined) return;
-    try {
-      const header = await decryptHeader(
-        key,
-        k.item.kind,
-        k.item.encryptedHeader,
-      );
-      if (k.ended) throw new Error('over');
-      k.contentKey = key;
-      k.header = header;
-    } catch {
-      key.fill(0);
-      return;
-    }
-    publish(k.clipboardId);
   }
 
   /** Whether this tab takes an item it doesn't know. */
@@ -171,34 +149,12 @@ export function createItems(deps: ItemsDeps): Items {
     take,
   });
 
-  const dl: DownloadDeps = {
-    client,
-    ready,
-    fetch: deps.fetch,
-    changed: (k) => publish(k.clipboardId),
-    started(k) {
-      const s = view.find(k.clipboardId);
-      if (s?.role !== 'member' || downloaded.has(k.item.id)) return;
-      const viewer = logViewer('member', s.clipboard);
-      if (viewer?.role !== 'member') return;
-      downloaded.add(k.item.id);
-      view.appendLog(k.clipboardId, [
-        {
-          atMs: clock.now(),
-          kind: 'downloaded',
-          memberId: viewer.memberId,
-          itemId: k.item.id,
-        },
-      ]);
-    },
-  };
-
   /** Drops every item of the clipboard, keys and secrets first. */
   function drop(id: string) {
     for (const k of registry.in(id)) {
       wipe(k);
       registry.remove(k);
-      downloaded.delete(k.item.id);
+      reading.forget(k.item.id);
     }
     keys.forget(id);
   }
@@ -315,10 +271,11 @@ export function createItems(deps: ItemsDeps): Items {
         }
         throw err;
       }
-      return downloadItem(dl, k, sink);
+      return downloadItem(reading.downloads, k, sink);
     },
 
-    revealSecret: async (itemId) => revealSecret(dl, find(itemId)),
+    revealSecret: async (itemId) =>
+      revealSecret(reading.downloads, find(itemId)),
 
     stop() {
       if (rebuild !== undefined) clock.clearTimeout(rebuild);

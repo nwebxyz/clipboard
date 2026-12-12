@@ -11,12 +11,8 @@ import {
   Clipboard_Viewer,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import {
-  type ActivityEntry,
-  activityEntries,
-  type ClipboardView,
-  idleTtlOfNewClipboard,
-} from '@clipboard/protocol';
+import { type ActivityEntry, idleTtlOfNewClipboard } from '@clipboard/protocol';
+import { createClipboardLog } from './clipboardLog.js';
 import type { Clock } from './clock.js';
 import type {
   ClipboardsView,
@@ -26,15 +22,16 @@ import type {
 import { createKeyring } from './keyring.js';
 import { createPendingCreates } from './pending.js';
 import type { StreamReady } from './ready.js';
-import { logViewer, memberView } from './snapshot.js';
+import { memberView } from './snapshot.js';
 import type { Store } from './store.js';
 import type { ClipboardState, EngineState } from './types.js';
 
 /*
  * The clipboards this tab sees, as docs/clipboards.md says: each snapshot
  * replaces what the tab had, the log is built from what changed between two
- * views (snapshot and items), and the tab keeps its clipboards' key pairs in
- * memory only. Items (items/) set each clipboard's items here.
+ * views, snapshot and items (clipboardLog.ts), and the tab keeps its
+ * clipboards' key pairs in memory only. Items (items/) set each clipboard's
+ * items here.
  *
  * A clipboard is CLOSED only when a server snapshot says so: never from the
  * engine's own countdown (Review Focus 4). A closed one stays in the state,
@@ -80,12 +77,8 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   const { store, clock, client, ready, joining } = deps;
   /** Key pairs, in memory only, and which clipboards the tab owns. */
   const keyring = createKeyring();
-  /**
-   * The last view of each clipboard, kept across reconnects for the log: its
-   * snapshot, and every server item the tab has seen in it (each one's latest
-   * version), so items sent again after a reconnect log nothing twice.
-   */
-  const views = new Map<string, ClipboardView>();
+  /** The last view of each clipboard, which the log's lines come from. */
+  const views = createClipboardLog(clock);
   /** Owner only: the idle TTL, read once from the clipboard's first state. */
   const idleTtls = new Map<string, number>();
   /** Where each clipboard sorts: when it started, or was first seen. */
@@ -119,7 +112,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
   function forget(id: string) {
     keyring.forget(id);
-    views.delete(id);
+    views.forget(id);
     idleTtls.delete(id);
     order.delete(id);
     joining.forget(id);
@@ -196,19 +189,10 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     // Owner only for a clipboard this tab owns, whatever the viewer says.
     const role = keyring.roleIn(c, existing);
     if (role === undefined) return;
-    const view: ClipboardView = {
-      clipboard: c,
-      items: views.get(c.id)?.items ?? [],
-    };
-    const viewer = logViewer(role, c);
-    const added = viewer
-      ? activityEntries(views.get(c.id), view, viewer, clock.now())
-      : [];
-    views.set(c.id, view);
-    let log = [...(existing?.log ?? []), ...added];
+    let log = [...(existing?.log ?? []), ...views.snapshot(c, role)];
     if (c.state === Clipboard_State.CLOSED) {
       keyring.close(c.id);
-      views.delete(c.id);
+      views.forget(c.id);
       log = [];
     } else if (c.viewer === Clipboard_Viewer.MEMBER && role === 'none') {
       // Its entry ended (docs/joining.md, "Leaving and removing").
@@ -255,7 +239,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       if (!keyring.mayShow(c.id)) return false;
       left.delete(c.id);
       // A new start for its log: what it logs comes from the stream.
-      views.delete(c.id);
+      views.forget(c.id);
       // A lookup answer is a stranger's view, whatever its viewer says.
       put(stateOf(c, 'none', [], find(c.id)));
       return true;
@@ -266,19 +250,8 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     setItems(id, items, seen) {
       const e = find(id);
       if (e === undefined) return;
-      const prev = views.get(id);
-      let log = e.log;
-      if (prev !== undefined) {
-        const merged = new Map(prev.items.map((i) => [i.id, i]));
-        for (const i of seen) merged.set(i.id, i);
-        const next = { clipboard: prev.clipboard, items: [...merged.values()] };
-        const viewer = logViewer(e.role, e.clipboard);
-        if (viewer) {
-          log = [...log, ...activityEntries(prev, next, viewer, clock.now())];
-        }
-        views.set(id, next);
-      }
-      put({ ...e, items, log });
+      const added = views.items(e, seen) ?? [];
+      put({ ...e, items, log: [...e.log, ...added] });
     },
 
     appendLog(id, entries) {

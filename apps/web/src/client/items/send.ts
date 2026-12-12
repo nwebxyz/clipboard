@@ -1,21 +1,14 @@
-import { create } from '@bufbuild/protobuf';
-import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { type Client, Code, ConnectError } from '@connectrpc/connect';
-import { encryptedSize, utf8 } from '@clipboard/crypto';
 import {
   type CreateItemResponse,
   type Event_Limits,
   type Item,
-  Item_Kind,
   Item_State,
   ItemError_Reason,
   ItemErrorSchema,
-  type ItemHeader,
-  ItemSchema,
   type PublicItemService,
   WrapAlgorithm,
 } from '@clipboard/proto-gen';
-import { buildItemHeader } from '@clipboard/protocol';
 import type { Clock } from '../clock.js';
 import type { StreamReady } from '../ready.js';
 import { PRESENCE_TTL_MS } from '../stream.js';
@@ -24,10 +17,10 @@ import type { ItemKeys } from './keys.js';
 import {
   isFinal,
   type Known,
-  newKnown,
   type Registry,
   type UploadFailure,
 } from './memory.js';
+import { type Outgoing, outgoing } from './outgoing.js';
 import { createItemSeal } from './seal.js';
 import { runUpload } from './transfer.js';
 
@@ -46,16 +39,6 @@ import { runUpload } from './transfer.js';
  */
 
 type ItemClient = Client<typeof PublicItemService>;
-
-const KINDS = {
-  file: Item_Kind.FILE,
-  image: Item_Kind.IMAGE,
-  text: Item_Kind.TEXT,
-  secret: Item_Kind.SECRET,
-} as const;
-
-const TEXT_TYPE = 'text/plain;charset=utf-8';
-const FILE_TYPE = 'application/octet-stream';
 
 /** Codes after which the server may still have made the item. */
 const MAYBE_MADE = new Set([
@@ -102,16 +85,6 @@ export interface Sender {
   stop(): void;
 }
 
-/** One item on its way: its stand-in, header and plaintext. */
-interface Outgoing {
-  k: Known;
-  kind: Item_Kind;
-  header: ItemHeader;
-  size: number;
-  file?: File;
-  text?: Uint8Array;
-}
-
 export function createSender(deps: SendDeps): Sender {
   const { client, ready, clock, registry, keys, changed, take } = deps;
   let seq = 0;
@@ -120,39 +93,6 @@ export function createSender(deps: SendDeps): Sender {
   /** Uploads run one at a time. */
   let uploads: Promise<void> = Promise.resolve();
   const timers = new Set<number>();
-
-  function outgoing(
-    id: string,
-    memberId: string | undefined,
-    n: NewItem,
-  ): Outgoing {
-    const kind = KINDS[n.kind];
-    const file = 'file' in n ? n.file : undefined;
-    const text = 'text' in n ? utf8(n.text) : undefined;
-    const plainSize = file ? file.size : (text?.length ?? 0);
-    const header = buildItemHeader({
-      kind,
-      mimeType: file ? file.type || FILE_TYPE : TEXT_TYPE,
-      contentSize: BigInt(plainSize),
-      fileName: file?.name,
-      text: n.kind === 'text' ? n.text : undefined,
-    });
-    const size = encryptedSize(plainSize);
-    const item = create(ItemSchema, {
-      id: `local:${++seq}`,
-      clipboardId: id,
-      memberId,
-      kind,
-      size: BigInt(size),
-      state: Item_State.UPLOADING,
-      wrapAlgorithm: WrapAlgorithm.X25519_AES_256_GCM,
-      createdAt: timestampFromMs(clock.now()),
-    });
-    const k = newKnown(item.id, id, true, item);
-    k.header = header;
-    k.upload = { sent: 0, total: size };
-    return { k, kind, header, size, file, text };
-  }
 
   /** It failed before the server had it, or the server refused it. */
   function fail(k: Known, failure: UploadFailure) {
@@ -281,7 +221,9 @@ export function createSender(deps: SendDeps): Sender {
   return {
     async add(id, memberId, items) {
       // Shown at once, in order.
-      const list = items.map((n) => outgoing(id, memberId, n));
+      const list = items.map((n) =>
+        outgoing(`local:${++seq}`, id, memberId, n, clock.now()),
+      );
       for (const o of list) registry.add(o.k);
       changed(id);
       const done = list.map((o) => {
