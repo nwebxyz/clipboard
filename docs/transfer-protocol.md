@@ -347,6 +347,11 @@ sequenceDiagram
   automatically, and secrets are shown only when tapped.
 - **Uploads start before anyone joins.** That's safe: the blob is encrypted with a content key nobody else has.
 - Size limits apply to each item, using the uploader's tier.
+- **Deleting.** The device that added an item can delete it, and the owner can delete any item in its clipboard.
+  Its blob and wrapped keys go at once; a download already under way may finish.
+
+How the API and clients carry this out (uploads in parts, signed URLs, wrapped keys for later members, deleting
+blobs on time) is in [items.md](items.md).
 
 ## Metadata
 
@@ -433,9 +438,9 @@ waiting (own device, owner inactive) ──► joined | requested (not trusted y
 Item:
 
 ```
-uploading ──► ready ──► deleted (clipboard closes)
-    ├──► failed
-    └──► cancelled
+uploading ──► ready ──► deleted (by its uploader or the owner, or when the clipboard closes)
+    ├──► failed      (the uploading tab is gone)
+    └──► cancelled   (by its uploader)
 ```
 
 ## Wire format and test vectors

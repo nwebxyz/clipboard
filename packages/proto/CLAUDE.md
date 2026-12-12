@@ -40,8 +40,8 @@ Domains (create the rest when their feature is built, not before):
 | `account`   | Logged-in user, tier                                                             |
 | `device`    | Registered devices, device info (type, OS, client, name), signing keys, presence |
 | `clipboard` | Clipboards, members, invites, code and link join requests, approval, events      |
-| `stream`    | The one live stream per tab: presence and clipboard events                       |
-| `transfer`  | Items (file / text / image / secret), wrapped keys, upload and download URLs     |
+| `stream`    | The one live stream per tab: presence, clipboard and item events                 |
+| `item`      | Items (file / text / image / secret), wrapped keys, upload and download URLs     |
 
 A domain's DB documents live in that domain (e.g. the Mongo `DeviceRecord` document is in `device/v1/device.proto`).
 
@@ -83,7 +83,7 @@ Google's well-known types are standard and always allowed — prefer them:
 ```protobuf
 import "google/protobuf/timestamp.proto";
 
-message TransferItem {
+message UploadUrl {
   google.protobuf.Timestamp expires_at = 5;   // correct
   int64 expires_at_ms = 6;                    // wrong: use Timestamp
 }

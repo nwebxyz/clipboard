@@ -360,5 +360,5 @@ packages/proto/clipboard/clipboard/v1/
 
 ## Coming next
 
-- **Items:** upload and download URLs, wrapped keys (the owner wrapping existing items to a new member), item
-  metadata, item events on the stream, and the number and kinds of items shown on an invite.
+- **Items** are in [items.md](items.md), including the owner wrapping existing items' keys for a new member. An
+  invite doesn't show the number or kinds of items: the mockup doesn't use it.

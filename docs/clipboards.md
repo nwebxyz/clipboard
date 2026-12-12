@@ -1,8 +1,8 @@
 # Clipboards and the live stream
 
 > **Status:** the contracts exist (`clipboard.clipboard.v1` and `clipboard.stream.v1` in
-> [packages/proto](../packages/proto/CLAUDE.md)); the API and clients aren't built yet. Joining (invites, the
-> code, own devices) and items come next. The product rules are in [transfer-protocol.md](transfer-protocol.md);
+> [packages/proto](../packages/proto/CLAUDE.md)); the API and clients aren't built yet. Joining is in
+> [joining.md](joining.md) and items in [items.md](items.md). The product rules are in [transfer-protocol.md](transfer-protocol.md);
 > this document is how the API and clients carry them out.
 
 How a tab starts a clipboard, keeps it alive, shares one live stream for everything it shows, and how a clipboard
@@ -360,5 +360,5 @@ packages/proto/clipboard/
 
 ## Coming next
 
-- **Items:** upload and download URLs, wrapped keys, item metadata, item events on the stream, deleting blobs
-  when a clipboard closes.
+- **Items** are in [items.md](items.md): upload and download URLs, wrapped keys, item events on the stream, and
+  deleting blobs when a clipboard closes.
