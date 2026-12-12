@@ -37,12 +37,19 @@ export interface TestWorld {
   /** What went through the keepalive transports, by proto method name. */
   keepalive: { transports: number; calls: string[] };
   /** A started engine, on a fresh memory store unless one is given. */
-  device(o: {
-    name: string;
-    user?: LoginUser | null;
-    ip?: string;
-    store?: DeviceStore;
-  }): Promise<Engine>;
+  device(o: DeviceOptions): Promise<Engine>;
+}
+
+export interface DeviceOptions {
+  name: string;
+  user?: LoginUser | null;
+  ip?: string;
+  store?: DeviceStore;
+  /**
+   * Sits between the device's calls (not its keepalive ones) and the server,
+   * like the network: it may hold, drop or replay a call or its response.
+   */
+  intercept?: Interceptor;
 }
 
 /**
@@ -73,12 +80,7 @@ export function createTestWorld(
     return next(req);
   };
 
-  async function device(o: {
-    name: string;
-    user?: LoginUser | null;
-    ip?: string;
-    store?: DeviceStore;
-  }): Promise<Engine> {
+  async function device(o: DeviceOptions): Promise<Engine> {
     const ip = o.ip ?? DEFAULT_IP;
     const ipHeader: Interceptor = (next) => (req) => {
       req.header.set(IP_HEADER, ip);
@@ -91,6 +93,8 @@ export function createTestWorld(
         if (transportOpts?.keepalive) {
           keepalive.transports++;
           extra.push(countKeepalive);
+        } else if (o.intercept) {
+          extra.push(o.intercept);
         }
         return createRouterTransport(server.register, {
           transport: { interceptors: [...interceptors, ...extra] },

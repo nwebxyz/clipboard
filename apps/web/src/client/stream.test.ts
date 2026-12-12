@@ -20,14 +20,20 @@ type Attempt = 'fail' | 'connect-then-drop' | 'connect-then-hang';
  * A runner whose stream opens behave as `script` says, one entry per attempt
  * (the last one repeats). Records when each attempt opened and what it asked.
  */
-function setup(script: Attempt[], blocked = () => false) {
+function setup(
+  script: Attempt[],
+  blocked = () => false,
+  request: StreamRunnerDeps['request'] = (previousStreamId) => ({
+    previousStreamId,
+  }),
+) {
   const clock = createTestClock();
   const opens: { atMs: number; previousStreamId: string | undefined }[] = [];
   const connections: Connection[] = [];
   let n = 0;
   const deps: StreamRunnerDeps = {
     clock,
-    request: (previousStreamId) => ({ previousStreamId }),
+    request,
     async *open(req, signal) {
       const attempt = script[Math.min(n, script.length - 1)];
       n++;
@@ -95,6 +101,35 @@ describe('the stream runner', () => {
       's1',
     ]);
     runner.stop();
+  });
+
+  test('opens a reconnect only once its request is ready, and stop ends the wait', async () => {
+    let ready = () => {};
+    const { clock, opens, connections, runner } = setup(
+      ['connect-then-drop', 'connect-then-drop', 'connect-then-hang'],
+      () => false,
+      (previousStreamId) =>
+        previousStreamId === undefined
+          ? {}
+          : new Promise((resolve) => {
+              ready = () => resolve({ previousStreamId });
+            }),
+    );
+    await runner.start();
+    await vi.waitFor(() => expect(connections.at(-1)).toBe('reconnecting'));
+    await clock.advance(5 * SECOND);
+    expect(opens).toHaveLength(1);
+    ready();
+    await vi.waitFor(() => expect(opens).toHaveLength(2));
+    expect(opens[1]).toEqual({ atMs: 5 * SECOND, previousStreamId: 's1' });
+    // The next reconnect waits too, and a stop then ends it for good.
+    await vi.waitFor(() => expect(connections.at(-1)).toBe('reconnecting'));
+    await clock.advance(1 * SECOND);
+    runner.stop();
+    ready();
+    await clock.advance(5 * 60 * SECOND);
+    expect(opens).toHaveLength(2);
+    expect(connections.at(-1)).toBe('stopped');
   });
 
   test('reopens a stream that is silent for 60 seconds', async () => {

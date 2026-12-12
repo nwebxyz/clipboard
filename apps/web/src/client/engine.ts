@@ -112,7 +112,9 @@ export function createEngine(deps: EngineDeps): Engine {
     const held = clipboards;
     runner = createStreamRunner({
       clock: deps.clock,
-      request: (previousStreamId) => {
+      request: async (previousStreamId) => {
+        // Creates on their way first, so the new stream names what they made.
+        if (previousStreamId !== undefined) await held.settleCreates();
         const info = store.get().self.info;
         if (previousStreamId === undefined) return { info };
         return { info, previousStreamId, clipboardIds: held.heldIds() };

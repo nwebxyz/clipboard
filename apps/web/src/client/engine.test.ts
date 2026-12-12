@@ -1,5 +1,4 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { ConnectError } from '@connectrpc/connect';
 import {
   AccessError_Reason,
   AccessErrorSchema,
@@ -13,31 +12,15 @@ import {
 import { remainingMs } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld } from '../mock/testing/world.js';
-import type { ClipboardState, Engine } from './types.js';
+import { clipboardOf, rejection } from './testing/engine.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const MiB = 1024n * 1024n;
 
-function clipboardOf(engine: Engine, id: string): ClipboardState {
-  const c = engine.getState().clipboards.find((x) => x.clipboard.id === id);
-  if (!c) throw new Error('no such clipboard in the state');
-  return c;
-}
-
 function idleExpiryMs(c: Clipboard): number {
   if (!c.idleExpiresAt) throw new Error('no idle_expires_at');
   return timestampMs(c.idleExpiresAt);
-}
-
-/** The ConnectError `p` rejects with. Fails when it resolves. */
-async function rejection(p: Promise<unknown>): Promise<ConnectError> {
-  try {
-    await p;
-  } catch (err) {
-    return ConnectError.from(err);
-  }
-  throw new Error('expected a rejection');
 }
 
 async function twoDevices(world = createTestWorld()) {

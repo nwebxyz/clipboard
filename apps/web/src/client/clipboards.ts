@@ -1,7 +1,6 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { type Client, Code, ConnectError } from '@connectrpc/connect';
 import {
-  bytesEqual,
   type ClipboardKeyPair,
   generateClipboardKeyPair,
 } from '@clipboard/crypto';
@@ -12,25 +11,19 @@ import {
   Clipboard_Viewer,
   ClipboardError_Reason,
   ClipboardErrorSchema,
-  type Member,
-  Member_Status,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import {
   type ActivityEntry,
-  type ActivityViewer,
   activityEntries,
   type ClipboardView,
   idleTtlOfNewClipboard,
 } from '@clipboard/protocol';
 import type { Clock } from './clock.js';
+import { createPendingCreates } from './pending.js';
+import { logViewer, memberView, roleOf } from './snapshot.js';
 import type { Store } from './store.js';
-import type {
-  ClipboardState,
-  EngineState,
-  MemberView,
-  NewItem,
-} from './types.js';
+import type { ClipboardState, EngineState, NewItem } from './types.js';
 
 /*
  * The clipboards this tab sees, as docs/clipboards.md says: each snapshot
@@ -55,6 +48,11 @@ export interface ClipboardsDeps {
 }
 
 export interface Clipboards {
+  /**
+   * Before a reconnect: waits, for a while, for CreateClipboard calls still
+   * on their way, so `heldIds` names what they made.
+   */
+  settleCreates(): Promise<void>;
   /** The clipboards this tab holds keys for, which a reconnect names. */
   heldIds(): string[];
   /** A new stream connected: drops every clipboard it holds no keys for. */
@@ -69,48 +67,21 @@ export interface Clipboards {
   leaveAllOnUnload(): void;
 }
 
-const ROLES: Partial<Record<Clipboard_Viewer, ClipboardState['role']>> = {
-  [Clipboard_Viewer.OWNER]: 'owner',
-  [Clipboard_Viewer.MEMBER]: 'member',
-  [Clipboard_Viewer.OTHER_TAB]: 'other-tab',
-  [Clipboard_Viewer.NONE]: 'none',
-};
-
-const LIVE = new Set([
-  Member_Status.INVITED,
-  Member_Status.PENDING,
-  Member_Status.JOINED,
-]);
-
-// The joining tasks fill in check codes, clicks and warnings.
-function memberView(member: Member): MemberView {
-  return { member, needsClick: false, awaitingLetIn: false, newDevice: false };
-}
-
-/** Whose log this is, or undefined for a tab that isn't in the clipboard. */
-function logViewer(
-  role: ClipboardState['role'],
-  c: Clipboard,
-): ActivityViewer | undefined {
-  if (role === 'owner') return { role: 'owner' };
-  if (role !== 'member') return undefined;
-  // A member tab sees only its own device's entries: the live one, else the last.
-  const own = c.members.find((m) => LIVE.has(m.status)) ?? c.members.at(-1);
-  return own && { role: 'member', memberId: own.id };
-}
-
 export function createClipboards(deps: ClipboardsDeps): Clipboards {
   const { store, clock, client } = deps;
   /** The key pair this tab holds for each clipboard. Memory only. */
   const keys = new Map<string, ClipboardKeyPair>();
   /** The last snapshot of each clipboard, kept across reconnects for the log. */
   const views = new Map<string, ClipboardView>();
-  /** Owner only: the idle TTL, read once from the CreateClipboard response. */
+  /** Owner only: the idle TTL, read once from the clipboard's first state. */
   const idleTtls = new Map<string, number>();
   /** Where each clipboard sorts: when it started, or was first seen. */
   const order = new Map<string, number>();
-  /** Key pairs whose CreateClipboard is on its way. */
-  const pending = new Set<ClipboardKeyPair>();
+  /** Key pairs of CreateClipboard calls on their way, or failed. */
+  const creates = createPendingCreates({
+    clock,
+    max: () => store.get().limits?.maxClipboards ?? Number.POSITIVE_INFINITY,
+  });
   /** Clipboards this tab left: later snapshots of them are ignored. */
   const left = new Set<string>();
 
@@ -160,15 +131,28 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     return s;
   }
 
-  /** Takes the key pair of a CreateClipboard whose response hasn't come yet. */
+  /**
+   * Takes an owner's snapshot of a clipboard this tab made but doesn't know
+   * yet: its CreateClipboard response hasn't come, or never will.
+   */
   function adopt(c: Clipboard): boolean {
-    for (const keyPair of pending) {
-      if (!bytesEqual(keyPair.publicKey, c.ownerPublicKey)) continue;
-      pending.delete(keyPair);
-      keys.set(c.id, keyPair);
-      return true;
-    }
-    return false;
+    const keyPair = creates.adopt(c);
+    if (keyPair === undefined) return false;
+    keys.set(c.id, keyPair);
+    // idle_expires_at - created_at is the idle TTL only until the first
+    // extend. This is the first snapshot the tab sees, and nobody else could
+    // have extended it before its owner knew it.
+    idleTtls.set(c.id, idleTtlOfNewClipboard(c));
+    return true;
+  }
+
+  /** Takes a CreateClipboard response, unless a snapshot brought it first. */
+  function own(res: Clipboard, keyPair: ClipboardKeyPair) {
+    if (find(res.id) !== undefined) return;
+    keys.set(res.id, keyPair);
+    // Valid here only: the response is the clipboard's first state.
+    idleTtls.set(res.id, idleTtlOfNewClipboard(res));
+    apply(res);
   }
 
   function apply(c: Clipboard) {
@@ -182,11 +166,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
         return;
       }
     }
-    // A stub (closed, reason unknown) has no viewer: the role stays.
-    const role =
-      c.viewer === Clipboard_Viewer.UNKNOWN && existing
-        ? existing.role
-        : (ROLES[c.viewer] ?? 'none');
+    const role = roleOf(c, existing);
     const view: ClipboardView = { clipboard: c, items: [] };
     const viewer = logViewer(role, c);
     const added = viewer
@@ -210,10 +190,21 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     return id;
   }
 
+  /** A create goes out only on an open stream: a reconnect waits for it. */
+  function openStreamIdOrThrow(): string {
+    if (store.get().connection !== 'open') {
+      throw new ConnectError('Not connected.', Code.Unavailable);
+    }
+    return streamIdOrThrow();
+  }
+
   return {
+    settleCreates: () => creates.settle(),
+
     heldIds: () => [...keys.keys()],
 
     onConnected() {
+      creates.onConnected();
       // The events that follow send again every one that's still open.
       const dropped = store
         .get()
@@ -230,29 +221,21 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
     async start(items) {
       if (items.length > 0) throw new Error('not implemented'); // Task 7
-      const streamId = streamIdOrThrow();
       const keyPair = await generateClipboardKeyPair();
-      pending.add(keyPair);
-      let res: Clipboard;
-      try {
-        res = await client.createClipboard({
-          streamId,
-          ownerPublicKey: keyPair.publicKey,
-          ownerKeyAlgorithm: Clipboard_KeyAlgorithm.X25519,
-        });
-      } finally {
-        pending.delete(keyPair);
-      }
-      idleTtls.set(res.id, idleTtlOfNewClipboard(res));
-      const existing = find(res.id);
-      if (existing === undefined) {
-        keys.set(res.id, keyPair);
-        apply(res);
-      } else {
-        // The stream brought it first, and took the key pair from `pending`.
-        put(stateOf(existing.clipboard, existing.role, existing.log, existing));
-      }
-      return res.id;
+      const streamId = openStreamIdOrThrow();
+      return creates.run(
+        keyPair,
+        (signal) =>
+          client.createClipboard(
+            {
+              streamId,
+              ownerPublicKey: keyPair.publicKey,
+              ownerKeyAlgorithm: Clipboard_KeyAlgorithm.X25519,
+            },
+            { signal },
+          ),
+        (res) => own(res, keyPair),
+      );
     },
 
     async extend(id) {

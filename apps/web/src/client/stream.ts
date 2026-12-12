@@ -38,9 +38,12 @@ export interface StreamRunnerDeps {
   clock: Clock;
   /**
    * What to subscribe with. `previousStreamId` is the last stream that
-   * connected, undefined on the first attempt.
+   * connected, undefined on the first attempt. It may take a while: the
+   * stream opens once it resolves.
    */
-  request(previousStreamId: string | undefined): SubscribeInit;
+  request(
+    previousStreamId: string | undefined,
+  ): SubscribeInit | Promise<SubscribeInit>;
   /** Opens a stream; aborting `signal` must end its iteration. */
   open(req: SubscribeInit, signal: AbortSignal): AsyncIterable<Event>;
   /** Every event, in order. `streamId` is already the new one on `connected`. */
@@ -109,9 +112,12 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
     const abort = new AbortController();
     current = abort;
     let connected = false;
-    arm(abort);
     try {
-      for await (const e of deps.open(deps.request(streamId), abort.signal)) {
+      const req = await deps.request(streamId);
+      // Stopped while the request was being made.
+      if (abort.signal.aborted) return false;
+      arm(abort);
+      for await (const e of deps.open(req, abort.signal)) {
         if (stopped) break;
         arm(abort);
         if (e.event.case === 'connected') {

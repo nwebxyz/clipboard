@@ -44,6 +44,8 @@ export interface MockStreamInfo {
   deviceId: string;
   ip: string;
   previousStreamId: string | undefined;
+  /** The clipboards it owns or holds an entry in. */
+  clipboardIds: string[];
 }
 
 export interface MockServer {
@@ -144,6 +146,7 @@ export function createMockServer(
             deviceId: s.deviceId,
             ip: s.ip,
             previousStreamId: s.previousStreamId,
+            clipboardIds: [...s.clipboardIds],
           })),
       patchMember: notImplemented, // Task 5
       patchOwnerKey: notImplemented, // Task 5
