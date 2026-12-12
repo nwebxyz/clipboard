@@ -40,7 +40,9 @@ target) only when there's a concrete reason, such as scaling clipboard events on
 | MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                                                                                                                                                         |
 | Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose), `gcs` or `disk`                                                                                                                                              |
 
-Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`.
+Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`, except plain counters and
+indexes of IDs (rate limits, stream counts, the blob expiry index), which stay plain Redis numbers and sets
+([proto rule 8](../../packages/proto/CLAUDE.md)).
 
 ## Must not
 
@@ -101,8 +103,10 @@ must allow the header.
   matches `BLOCKED_IPS` (addresses and CIDR ranges, parsed once at startup) gets `permission_denied` with
   `AccessError` `REASON_IP_BLOCKED` on every RPC, right after the IP is read and before rate limits or any Redis
   or MongoDB call. With `ANONYMOUS_CREATE_DISABLED=true`, anonymous `CreateClipboard` and `CreateItem` get
-  `permission_denied` with `AccessError` `REASON_LOGIN_REQUIRED`, and `Event.Connected.anonymous_create_disabled`
+  `permission_denied` with `AccessError` `REASON_LOGIN_REQUIRED`, and `Event.Limits.create_disabled`
   is set for anonymous streams.
+- Right after `Connected`, every stream gets `Event.Limits`: the caller's tier limits and `create_disabled`, so
+  the client checks before it starts. The API still enforces every limit itself.
 - Errors the client must tell apart carry a `<Domain>Error` detail
   ([proto rule 11](../../packages/proto/CLAUDE.md)). A bare `resource_exhausted` means "rate limited".
 

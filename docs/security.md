@@ -121,7 +121,7 @@ Two API variables let an operator react to abuse quickly. Changing either takes 
   is blocked and stops calling the API, the stream included.
 - **`ANONYMOUS_CREATE_DISABLED`**: when `true`, anonymous callers can't start clipboards (`CreateClipboard`) or add
   items (`CreateItem`). They get `permission_denied` with `AccessError` `REASON_LOGIN_REQUIRED`, and the stream's
-  first event tells an anonymous tab up front (`anonymous_create_disabled`), so the web app says anonymous sharing
+  `Limits` event tells an anonymous tab up front (`create_disabled`), so the web app says anonymous sharing
   is temporarily unavailable and offers login before anyone picks a file. Presence, joining, downloading and
   clipboards that are already open keep working.
 

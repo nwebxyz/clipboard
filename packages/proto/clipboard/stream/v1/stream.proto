@@ -11,7 +11,7 @@ import "clipboard/clipboard/v1/clipboard.proto";
 import "clipboard/device/v1/presence.proto";
 import "clipboard/item/v1/item.proto";
 
-// What Subscribe sends. In order: connected, a presence snapshot, then for each clipboard the tab can see, one
+// What Subscribe sends. In order: connected, limits, a presence snapshot, then for each clipboard the tab can see, one
 // clipboard event followed by one item event for each of that clipboard's items the tab sees. After that, a new
 // presence snapshot, a clipboard's or an item's new full state whenever one changes (at most one presence event per
 // second, one event per clipboard per second and one event per item per second), and a heartbeat whenever nothing
@@ -31,6 +31,9 @@ message Event {
     // cancelled, failed or deleted is sent once in that state, and the tab then drops it. Items of a closed
     // clipboard get no event: the closed clipboard event covers them.
     .clipboard.item.v1.Item item = 5;
+    // What this caller may do, so the client checks before it starts (a file's size before encrypting it, the
+    // clipboard limit before starting one) and words its messages with the real numbers.
+    Limits limits = 6;
   }
 
   // Always the first event. On it, the tab drops every clipboard it doesn't hold keys for, and every item: the
@@ -40,10 +43,27 @@ message Event {
     // This tab's stream. Clipboard calls name it, and a reconnect passes it back as previous_stream_id. Only this
     // tab and the API know it.
     string stream_id = 1;
+  }
+
+  // The caller's limits, by its tier (anonymous when not logged in). Sent right after Connected. Logging in or out
+  // reopens the stream, so a new tier arrives with the new stream. The API enforces every limit itself: these only
+  // let the client check first. An absent value is unlimited.
+  message Limits {
+    // Largest item this caller may upload, in encrypted bytes (LIMIT_<TIER>_MAX_ITEM_SIZE).
+    optional uint64 max_item_size = 1;
+    // Clipboards this caller may be in at once, as owner or member (LIMIT_<TIER>_MAX_CLIPBOARDS).
+    optional uint32 max_clipboards = 2;
+    // Members a clipboard this caller starts may have (LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES). A clipboard it joins
+    // carries its own limit (Clipboard.max_devices).
+    optional uint32 clipboard_max_devices = 3;
+    // Items this caller may have in one clipboard at once (CLIPBOARD_MAX_ITEMS).
+    optional uint32 clipboard_max_items = 4;
+    // Items this caller may ever add to one clipboard, deleted ones included (CLIPBOARD_MAX_UPLOADED_ITEMS).
+    optional uint32 clipboard_max_uploaded_items = 5;
     // ANONYMOUS_CREATE_DISABLED is on and this caller is anonymous: CreateClipboard and CreateItem would return
-    // AccessError REASON_LOGIN_REQUIRED. The client says so before the user starts, so it never encrypts a file
-    // only to have it refused.
-    bool anonymous_create_disabled = 2;
+    // AccessError REASON_LOGIN_REQUIRED. The client says so before the user starts, so it never encrypts a file only
+    // to have it refused.
+    bool create_disabled = 6;
   }
 
   // Keeps the connection busy through proxies that cut idle responses. When nothing at all arrives for
