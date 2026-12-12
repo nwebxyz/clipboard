@@ -27,7 +27,7 @@ import {
  * - `left`, `removed`: a joined member left, or the owner removed it.
  * - `sent`: an item is ready. `downloaded`: a reader started its download. `deleted`: an item was
  *   deleted.
- * - `new-code`: the clipboard's code changed. `closed`: the clipboard closed.
+ * - `new-code`: the clipboard's code changed (the owner's log only). `closed`: the clipboard closed.
  */
 export type ActivityKind =
   | 'asked-to-join'
@@ -70,7 +70,7 @@ export interface ClipboardView {
 /**
  * Who the log is for. The owner tab sees everything. A member tab sees only what involves it: its
  * own entry, the owner's items, its own items and its own downloads (docs/transfer-protocol.md,
- * "Activity log"), plus what happens to the clipboard itself.
+ * "Activity log"), plus the clipboard closing. A new code is the owner's alone.
  */
 export type ActivityViewer =
   { role: 'owner' } | { role: 'member'; memberId: string };
@@ -220,7 +220,8 @@ export function activityEntries(
     entries.push(...itemEntries(prevItems.get(i.id), i, seesMember, nowMs));
   }
 
-  if (prev.clipboard.code !== next.clipboard.code) {
+  // The code belongs to the owner, who hands it out: a member's log has only what involves it.
+  if (viewer.role === 'owner' && prev.clipboard.code !== next.clipboard.code) {
     entries.push(entry(nowMs, 'new-code'));
   }
   if (

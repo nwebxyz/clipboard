@@ -511,16 +511,25 @@ describe('the clipboard itself', () => {
     expect(activityEntries(closed, closed, OWNER, T)).toEqual([]);
   });
 
-  test('a member sees a new code and the close too', () => {
+  test('a new code is in the owner log only, and a member sees the close', () => {
     const prev = view([], [], { code: 'ABC234' });
     const next = view([], [], {
       code: 'XYZ789',
       state: Clipboard_State.CLOSED,
     });
-    expect(whats(activityEntries(prev, next, KIWI, T))).toEqual([
+    expect(whats(activityEntries(prev, next, OWNER, T))).toEqual([
       { kind: 'new-code' },
       { kind: 'closed' },
     ]);
+    expect(whats(activityEntries(prev, next, KIWI, T))).toEqual([
+      { kind: 'closed' },
+    ]);
+  });
+
+  test('a member sees nothing when only the code changes', () => {
+    const prev = view([], [], { code: 'ABC234' });
+    const next = view([], [], { code: 'XYZ789' });
+    expect(activityEntries(prev, next, KIWI, T)).toEqual([]);
   });
 });
 
