@@ -79,8 +79,8 @@ export interface AccountCheck {
 }
 
 export interface OwnerTrust {
-  /** Where the entry's device stands now. */
-  standing(m: Member): Standing['state'];
+  /** Where a device stands now, by the trusted list. */
+  standing(deviceId: string): Standing['state'];
   /**
    * What a check depends on besides the key: a check made with other inputs
    * is made again (the code stays: its keys are kept on the record).
@@ -184,7 +184,7 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
   }
 
   return {
-    standing: (m) => standingOf(account, m.deviceId).state,
+    standing: (deviceId) => standingOf(account, deviceId).state,
 
     stamp(record, m) {
       const { state, key } = standingOf(account, record.deviceId);

@@ -15,8 +15,8 @@ import {
 } from './testing/joining.js';
 
 /*
- * Ruling V15 (docs/joining.md, "My devices"): a device signs the key it
- * reveals only when it trusts the owner device. Unsigned, even an owner that
+ * The member signature (docs/joining.md, "My devices"): a device signs the
+ * key it reveals only when it trusts the owner device. Unsigned, even an owner that
  * trusts it shows the code and waits for Trust & accept, so the device's
  * Trust <owner device> always has a code to compare.
  */

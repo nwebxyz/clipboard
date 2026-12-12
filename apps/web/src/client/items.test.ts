@@ -124,7 +124,7 @@ describe('sending and receiving items', () => {
     expect(await digest(blob as Blob)).toBe(await digest(bytes));
   });
 
-  test('Review Focus 1: the ragged last part fails twice, goes again, and the member gets the same bytes', async () => {
+  test('the ragged last part fails twice, goes again, and the member gets the same bytes', async () => {
     const { world, owner, joiner, id } = await joined();
     world.server.debug.failNextPartUploads(2, 3);
     const bytes = sample(600 * KB);

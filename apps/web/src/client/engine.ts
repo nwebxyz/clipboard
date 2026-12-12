@@ -175,6 +175,7 @@ export function createEngine(deps: EngineDeps): Engine {
       deviceInfo: deps.deviceInfo,
       reopen: (fresh) => runner?.reopen(fresh),
       leaveAll: () => leaving.leaveAll(),
+      removeFromClipboards: (deviceId) => owner?.removeDevice(deviceId),
     });
     const { account } = devices;
     const records = createRecords();

@@ -12,7 +12,11 @@ import {
   createMemoryDeviceStore,
   type DeviceStore,
 } from '../../client/identity.js';
-import { createAnonymousLogin, type LoginUser } from '../../client/login.js';
+import {
+  createAnonymousLogin,
+  type Login,
+  type LoginUser,
+} from '../../client/login.js';
 import { createTestClock, type TestClock } from '../../client/testing/clock.js';
 import type { Engine } from '../../client/types.js';
 import { DEFAULT_IP, IP_HEADER } from '../server/callers.js';
@@ -48,6 +52,8 @@ export interface DeviceOptions {
    * but able to log in when null. Left out, login is off for the device.
    */
   user?: LoginUser | null;
+  /** Wraps the device's login, as a test's stand-in for a failing provider. */
+  wrapLogin?: (login: Login) => Login;
   ip?: string;
   store?: DeviceStore;
   /**
@@ -92,10 +98,11 @@ export function createTestWorld(
         });
       },
       fetch: server.storageFetch,
-      login:
+      login: (o.wrapLogin ?? ((l) => l))(
         o.user === undefined
           ? createAnonymousLogin()
           : createMockLogin(server, o.user, clock),
+      ),
       store: o.store ?? createMemoryDeviceStore(),
       clock: o.clock ?? clock,
       deviceInfo: (name) =>

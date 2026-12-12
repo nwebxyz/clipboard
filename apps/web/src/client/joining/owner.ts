@@ -1,5 +1,5 @@
-import { type Client, Code, ConnectError } from '@connectrpc/connect';
-import { bytesEqual, commitmentMatches } from '@clipboard/crypto';
+import type { Client } from '@connectrpc/connect';
+import { commitmentMatches } from '@clipboard/crypto';
 import {
   Clipboard_State,
   type Member,
@@ -10,8 +10,9 @@ import {
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState } from '../types.js';
-import { awaitsLetIn, createAnswers, isWaiting } from './answers.js';
+import { createAnswers, isWaiting } from './answers.js';
 import { ApproveError } from './outcomes.js';
+import { ownerInvites } from './ownerInvites.js';
 import { createOwnerTrust } from './ownerTrust.js';
 import type { Records } from './records.js';
 import { ownerRow } from './rows.js';
@@ -29,8 +30,7 @@ import type { Account } from './trust.js';
  * accept. The key counts as approved
  * (`approvedKey`, the only key items/keys.ts wraps to) only once AcceptJoin went
  * through. Let in is the same check for an invite the invited tab accepted
- * (docs/joining.md: the owner tab sends it no key before that click); it
- * makes no call, since the API alone can't be trusted with the acceptance.
+ * (ownerInvites.ts).
  *
  * The tab owns a clipboard only while it holds the owner key pair, which
  * only a clipboard it made or adopted has (keyring.ts); never the snapshot's
@@ -68,6 +68,11 @@ export interface OwnerJoining {
   reject(id: string, memberId: string): Promise<void>;
   showCheckCode(id: string, memberId: string): Promise<void>;
   removeMember(id: string, memberId: string): Promise<void>;
+  /**
+   * A device removed from the account: out of every clipboard this tab owns
+   * that it's in or waits for. Revoked at once; the calls go when they can.
+   */
+  removeDevice(deviceId: string): void;
   /** Let in: the tab's own approval of an invite its tab accepted. No call. */
   letIn(id: string, memberId: string): Promise<void>;
   invite(id: string, deviceId: string): Promise<void>;
@@ -130,6 +135,22 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
 
   async function streamCall(id: string, memberId: string) {
     return { clipboardId: id, streamId: await ready.streamId(), memberId };
+  }
+
+  async function reject(id: string, memberId: string) {
+    ownerOf(id);
+    refuse(id, memberId);
+    await client.declineJoin(await streamCall(id, memberId));
+  }
+
+  async function removeMember(id: string, memberId: string) {
+    ownerOf(id);
+    // Revoked at once, whatever the API does with the call: no key goes to
+    // it from now on, not even one wrapped before this (items/keys.ts).
+    const record = records.answered(id).get(memberId);
+    if (record) record.revoked = true;
+    refuse(id, memberId);
+    await client.removeMember(await streamCall(id, memberId));
   }
 
   return {
@@ -204,11 +225,7 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       decided(id);
     },
 
-    async reject(id, memberId) {
-      ownerOf(id);
-      refuse(id, memberId);
-      await client.declineJoin(await streamCall(id, memberId));
-    },
+    reject,
 
     async showCheckCode(id, memberId) {
       const s = ownerOf(id);
@@ -222,68 +239,35 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       await sent;
     },
 
-    async removeMember(id, memberId) {
-      ownerOf(id);
-      // Revoked at once, whatever the API does with the call: no key goes to
-      // it from now on, not even one wrapped before this (items/keys.ts).
-      const record = records.answered(id).get(memberId);
-      if (record) record.revoked = true;
-      refuse(id, memberId);
-      await client.removeMember(await streamCall(id, memberId));
+    removeMember,
+
+    removeDevice(deviceId) {
+      // Each revoked before any call goes out, whatever the API answers.
+      const calls: Promise<void>[] = [];
+      for (const id of records.answeredIds()) {
+        const s = view.find(id);
+        if (s?.role !== 'owner' || !owns(id)) continue;
+        for (const r of records.answered(id).values()) {
+          const m = s.clipboard.members.find((x) => x.id === r.memberId);
+          if (r.deviceId !== deviceId) continue;
+          if (m?.status === Member_Status.JOINED) {
+            calls.push(removeMember(id, r.memberId));
+          } else if (m?.status === Member_Status.PENDING) {
+            r.revoked = true;
+            calls.push(reject(id, r.memberId));
+          }
+        }
+      }
+      // Not waited for: they need the stream, which may be down.
+      void Promise.allSettled(calls);
     },
 
-    async letIn(id, memberId) {
-      const s = ownerOf(id);
-      const record = records.answered(id).get(memberId);
-      if (record === undefined) throw new ApproveError('not-answered');
-      const m = s.clipboard.members.find((x) => x.id === memberId);
-      if (m === undefined || m.publicKey.length === 0) {
-        throw new ApproveError('not-revealed');
-      }
-      const key = new Uint8Array(m.publicKey);
-      if (!(await commitmentMatches(record.commitment, id, key))) {
-        throw new ApproveError('key-mismatch');
-      }
-      // Only an invite its tab accepted, and only once, as it shows now.
-      const now = ownerOf(id).clipboard.members.find((x) => x.id === memberId);
-      const same = now !== undefined && bytesEqual(now.publicKey, key);
-      if (!same || !awaitsLetIn(now, record)) {
-        throw new ApproveError('not-waiting');
-      }
-      if (answers.trackingOf(id).refused.has(memberId)) {
-        throw new ApproveError('rejected');
-      }
-      record.approvedKey = key;
-      record.decidedByUser = true;
-      decided(id);
-      deps.onApproved?.(id, memberId);
-    },
-
-    async invite(id, deviceId) {
-      ownerOf(id);
-      await client.inviteDevice({
-        clipboardId: id,
-        streamId: await ready.streamId(),
-        deviceId,
-      });
-    },
-
-    async cancelInvite(id, memberId) {
-      const s = ownerOf(id);
-      const m = s.clipboard.members.find((x) => x.id === memberId);
-      const waiting =
-        m?.status === Member_Status.INVITED ||
-        m?.status === Member_Status.PENDING;
-      if (m?.via !== Member_Via.INVITE || !waiting) {
-        throw new Error('No invite to cancel here.');
-      }
-      refuse(id, memberId);
-      try {
-        await client.declineJoin(await streamCall(id, memberId));
-      } catch (err) {
-        // Ended already: nothing left to withdraw.
-        if (ConnectError.from(err).code !== Code.FailedPrecondition) throw err;
-      }
-    },
+    ...ownerInvites({
+      ...deps,
+      ownerOf,
+      refused: (id, memberId) => answers.trackingOf(id).refused.has(memberId),
+      refuse,
+      decided,
+    }),
   };
 }

@@ -167,7 +167,7 @@ describe('a clipboard and its owner', () => {
     expect(clipboardOf(mango, id).clipboard.state).toBe(Clipboard_State.OPEN);
 
     // The server closes it at 10:00, but its event is held back: the
-    // countdown says 0 and the engine still shows it open (Review Focus 4).
+    // countdown says 0 and the engine still shows it open.
     world.server.debug.holdEvents(true);
     await world.clock.advance(SECOND);
     const held = clipboardOf(mango, id).clipboard;
@@ -227,7 +227,7 @@ describe('reconnecting', () => {
     const after = clipboardOf(mango, id);
     expect(after.role).toBe('owner');
     expect(after.idleTtlMs).toBe(10 * MINUTE);
-    // The same snapshot again adds nothing to the log (Review Focus 2).
+    // The same snapshot again adds nothing to the log.
     expect(after.log).toEqual(before.log);
     // The server moved the clipboard to the new stream: owner calls work.
     await mango.extend(id);

@@ -34,8 +34,8 @@ import type { ClipboardState, EngineState } from './types.js';
  * items here.
  *
  * A clipboard is CLOSED only when a server snapshot says so: never from the
- * engine's own countdown (Review Focus 4). A closed one stays in the state,
- * with its reason, but its keys and log are gone.
+ * engine's own countdown. A closed one stays in the state, with its reason,
+ * but its keys and log are gone.
  *
  * Joining (joining/) decorates each state with what only this tab knows (check
  * codes, warnings, its own join) and acts on each snapshot through the hooks.

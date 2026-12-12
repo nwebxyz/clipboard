@@ -1,21 +1,17 @@
-import {
-  bytesEqual,
-  generateClipboardKeyPair,
-  keyCommitment,
-  verifyOwnerKey,
-} from '@clipboard/crypto';
-import {
-  type Clipboard,
-  Clipboard_State,
-  Clipboard_Viewer,
-  MemberState,
-} from '@clipboard/proto-gen';
+import { verifyOwnerKey } from '@clipboard/crypto';
+import { type Clipboard, MemberState } from '@clipboard/proto-gen';
 import { joinerMayAutoStart } from '@clipboard/protocol';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { ClipboardState, JoinView } from '../types.js';
-import type { Attempt, Attempts, TrustAsk } from './attempts.js';
-import type { JoinRecord, Records } from './records.js';
-import { type Account, listedName, standingOf } from './trust.js';
+import {
+  eligible as isEligible,
+  type How,
+  prepare,
+  type StartDeps,
+} from './accountStart.js';
+import type { Attempt, Attempts } from './attempts.js';
+import type { Records } from './records.js';
+import { type Account, standingOf } from './trust.js';
 
 /*
  * An own device joining the account's clipboards by itself (docs/joining.md,
@@ -35,6 +31,8 @@ import { type Account, listedName, standingOf } from './trust.js';
  *   The code covers both long-term signing keys: the owner's as the account's
  *   device list has it, and its own. Trust <owner device> trusts that kept
  *   key, only on its user's press.
+ * - One clipboard ID per owner key: a key held or joined under another ID
+ *   (a replay; the owner's signature doesn't cover the ID) waits for a click.
  *
  * The owner inactive, the card waits ("Open clipboard.now on <device>") and
  * tries again once it's active. Any other ending (rejected, removed, another
@@ -66,14 +64,6 @@ export interface AccountJoins {
 const NOT_LISTED_MESSAGE =
   "The owner device isn't in My devices yet. Try again in a moment.";
 
-/** How an attempt starts. `changed`: the owner's key changed or didn't check out. */
-interface How {
-  signed: boolean;
-  ownerKey: Uint8Array;
-  clicked: boolean;
-  changed?: boolean;
-}
-
 export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
   const { records, view, attempts, account } = deps;
   /** Cards of the account's clipboards this tab saw. */
@@ -84,22 +74,13 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
   const running = new Map<string, Promise<void>>();
   const again = new Set<string>();
 
-  /** A clipboard of the account that another device owns, that this tab isn't in. */
-  function eligible(s: ClipboardState | undefined): s is ClipboardState {
-    if (s === undefined || !account.loggedIn()) return false;
-    const c = s.clipboard;
-    const viewer =
-      c.viewer === Clipboard_Viewer.NONE ||
-      c.viewer === Clipboard_Viewer.MEMBER;
-    return (
-      s.role === 'none' &&
-      viewer &&
-      c.onAccount &&
-      c.state === Clipboard_State.OPEN &&
-      c.owner !== undefined &&
-      c.owner.deviceId !== account.deviceId()
-    );
-  }
+  const eligible = (s: ClipboardState | undefined) => isEligible(account, s);
+  const starting: StartDeps = {
+    view,
+    attempts,
+    account,
+    beginning: (id) => before.delete(id),
+  };
 
   function show(id: string, next: JoinView | undefined) {
     if (next === undefined ? before.delete(id) : before.set(id, next)) {
@@ -113,56 +94,11 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     a.record === undefined &&
     a.view.error === 'owner-inactive';
 
-  /** A fresh key pair and the attempt for it, begun unless the card changed. */
-  async function prepare(
-    id: string,
-    c: Clipboard,
-    how: How,
-  ): Promise<Attempt | undefined> {
-    const made = await generateClipboardKeyPair();
-    const commitment = await keyCommitment(id, made.publicKey);
-    const now = view.find(id);
-    const same =
-      eligible(now) &&
-      bytesEqual(now.clipboard.ownerPublicKey, c.ownerPublicKey);
-    if (!same || attempts.get(id)?.record) return undefined;
-    const keys = { owner: how.ownerKey, member: account.signingPublicKey() };
-    const ownerId = c.owner?.deviceId ?? '';
-    const trust: TrustAsk = {
-      owner: {
-        deviceId: ownerId,
-        name: listedName(account, ownerId, c.owner?.info?.name ?? ''),
-      },
-      keys,
-    };
-    const record: JoinRecord = {
-      clipboardId: id,
-      keyPair: made,
-      ownerPublicKey: new Uint8Array(c.ownerPublicKey),
-      decidedByUser: how.clicked,
-      checkedBySignature: how.signed,
-      signingKeys: keys,
-    };
-    const attempt: Attempt = {
-      kind: 'account',
-      ...(how.signed ? {} : { trust }),
-      commitment,
-      view: how.changed
-        ? { phase: 'committing', warning: 'key-changed' }
-        : { phase: 'committing' },
-      reveal: 'idle',
-      accepting: false,
-    };
-    before.delete(id);
-    attempts.begin(id, attempt, record);
-    return attempt;
-  }
-
   async function start(id: string, c: Clipboard, how: How) {
     const counted = !how.signed && !how.clicked;
     // A start no click began holds its place while its key pair is made.
     const release = counted ? records.reserve() : () => {};
-    const attempt = await prepare(id, c, how).finally(release);
+    const attempt = await prepare(starting, id, c, how).finally(release);
     // Changed meanwhile: decided again from what it shows now.
     if (attempt === undefined) return void again.add(id);
     view.refresh(id);
@@ -189,11 +125,22 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     if (c.ownerState !== MemberState.ACTIVE) {
       return show(id, { phase: 'ended', error: 'owner-inactive' });
     }
-    // An owner key it already joined under another ID: the owner's signature
+    // An owner key held or joined under another ID: the owner's signature
     // doesn't cover the ID, so it may be replayed. A click, not by itself.
-    if (!clicked && records.ownerKeyInUse(id, c.ownerPublicKey)) {
+    // Held from here, before any wait, so replays that come together can't
+    // all pass; a join it starts keeps it held.
+    const release = records.claimOwnerKey(id, c.ownerPublicKey);
+    if (release === undefined && !clicked) {
       return show(id, { phase: 'needs-click' });
     }
+    try {
+      await decideHeld(id, c, clicked);
+    } finally {
+      release?.();
+    }
+  }
+
+  async function decideHeld(id: string, c: Clipboard, clicked: boolean) {
     const ownerId = c.owner?.deviceId ?? '';
     const standing = standingOf(account, ownerId);
     if (standing.state === 'trusted') {

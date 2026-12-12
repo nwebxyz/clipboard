@@ -1,4 +1,4 @@
-import { bytesEqual, type ClipboardKeyPair } from '@clipboard/crypto';
+import { type ClipboardKeyPair, toBase64Url } from '@clipboard/crypto';
 import type { Member_Via } from '@clipboard/proto-gen';
 import type { Attempt } from '@clipboard/protocol';
 
@@ -77,6 +77,8 @@ export interface JoinRecord {
 export interface Records {
   /** The entries this tab answered in a clipboard it owns, by member ID. */
   answered(clipboardId: string): ReadonlyMap<string, OwnerEntryRecord>;
+  /** The clipboards this tab answered entries in. */
+  answeredIds(): string[];
   addAnswer(clipboardId: string, record: OwnerEntryRecord): void;
   /** This tab's running attempt at joining `clipboardId`. */
   join(clipboardId: string): JoinRecord | undefined;
@@ -85,8 +87,16 @@ export interface Records {
   decideJoin(record: JoinRecord): void;
   /** The attempt ended: its key pair goes, and it keeps counting. */
   endJoin(record: JoinRecord): void;
-  /** Whether another clipboard this tab is joining or in has this owner key. */
-  ownerKeyInUse(clipboardId: string, ownerPublicKey: Uint8Array): boolean;
+  /**
+   * Holds an owner key for `clipboardId` while a join of it is decided, from
+   * before its first wait. Undefined, and nothing held, when another
+   * clipboard ID holds the key, or any join this tab started went with it
+   * (docs/joining.md, "The signatures"). Returns the release.
+   */
+  claimOwnerKey(
+    clipboardId: string,
+    ownerPublicKey: Uint8Array,
+  ): (() => void) | undefined;
   /**
    * Every attempt this tab took part in, across all clipboards, ended ones
    * included, and the starts reserved but not begun yet.
@@ -111,10 +121,16 @@ export function createRecords(): Records {
   const attemptOf = new WeakMap<JoinRecord, Attempt>();
   const reserved = new Set<Attempt>();
   const decidedListeners = new Set<() => void>();
+  // Owner keys by the clipboard ID that holds them: claimed while a join is
+  // decided, and every join's key, kept while the tab lives.
+  const claimed = new Map<string, string>();
+  const joinedUnder = new Map<string, string>();
   const none: ReadonlyMap<string, OwnerEntryRecord> = new Map();
 
   return {
     answered: (clipboardId) => answered.get(clipboardId) ?? none,
+
+    answeredIds: () => [...answered.keys()],
 
     addAnswer(clipboardId, record) {
       let byMember = answered.get(clipboardId);
@@ -132,6 +148,8 @@ export function createRecords(): Records {
 
     startJoin(record) {
       joins.set(record.clipboardId, record);
+      const key = toBase64Url(record.ownerPublicKey);
+      if (!joinedUnder.has(key)) joinedUnder.set(key, record.clipboardId);
       const attempt: Attempt = {
         decidedByUser: record.decidedByUser,
         checkedBySignature: record.checkedBySignature,
@@ -153,12 +171,14 @@ export function createRecords(): Records {
       }
     },
 
-    ownerKeyInUse: (clipboardId, ownerPublicKey) =>
-      [...joins.values()].some(
-        (r) =>
-          r.clipboardId !== clipboardId &&
-          bytesEqual(r.ownerPublicKey, ownerPublicKey),
-      ),
+    claimOwnerKey(clipboardId, ownerPublicKey) {
+      const key = toBase64Url(ownerPublicKey);
+      const other = (id?: string) => id !== undefined && id !== clipboardId;
+      if (other(claimed.get(key)) || other(joinedUnder.get(key))) return;
+      if (claimed.has(key)) return () => {};
+      claimed.set(key, clipboardId);
+      return () => void claimed.delete(key);
+    },
 
     joinAttempts: () => [...attempts, ...reserved],
 

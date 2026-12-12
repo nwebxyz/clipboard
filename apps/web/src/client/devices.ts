@@ -46,6 +46,8 @@ export interface DevicesDeps {
   reopen(fresh: boolean): void;
   /** Leaves every clipboard the tab holds (best effort) and drops every card. */
   leaveAll(): Promise<void>;
+  /** Removes a device from the clipboards this tab owns, revoked at once. */
+  removeFromClipboards(deviceId: string): void;
 }
 
 export interface Devices {
@@ -173,9 +175,23 @@ export function createDevices(deps: DevicesDeps): Devices {
         .deleteDevice({ id: identity.deviceId })
         .catch(() => undefined);
       // The new device first: if it can't be made, this tab stays logged in
-      // as the old one, never logged out with the old keys and trusted list.
-      await identity.reset();
-      await login.logout();
+      // as the old one, never logged out with the old keys and trusted list,
+      // and registered again (its entry was deleted above).
+      try {
+        await identity.reset();
+      } catch (err) {
+        await register().catch(() => undefined);
+        throw err;
+      }
+      try {
+        await login.logout();
+      } catch (err) {
+        // Still logged in, as the new device: shown and registered as one.
+        showRenewed();
+        await register().catch(() => undefined);
+        deps.reopen(true);
+        throw err;
+      }
       store.update((s) => ({ ...s, user: null }));
       showRenewed();
       deps.reopen(true);
@@ -204,8 +220,9 @@ export function createDevices(deps: DevicesDeps): Devices {
       }
       if (!loggedIn()) throw new Error('Log in to remove your devices.');
       // Untrusted first: whatever the API answers, this device accepts it by
-      // itself no more.
+      // itself no more, and no key goes to it in a clipboard this tab owns.
       await identity.untrust(deviceId);
+      deps.removeFromClipboards(deviceId);
       await devices.deleteDevice({ id: deviceId });
       store.update((s) => ({
         ...s,

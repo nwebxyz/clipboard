@@ -20,7 +20,7 @@ export interface RowContext {
   answered: ReadonlyMap<string, OwnerEntryRecord>;
   tracking: Tracking | undefined;
   /** Where an own device stands with this one, before its key is checked. */
-  standing(m: Member): Standing['state'];
+  standing(deviceId: string): Standing['state'];
 }
 
 export function ownerRow(m: Member, ctx: RowContext): MemberView {
@@ -60,7 +60,14 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
     return row;
   }
   const own = (record?.via ?? m.via) === Member_Via.ACCOUNT;
-  const trust = own ? (result?.trust ?? ctx.standing(m)) : undefined;
+  // Naming another device than the one it was answered for: never trusted,
+  // and no code (ownerTrust.ts), whatever an earlier check found.
+  const moved = record !== undefined && record.deviceId !== m.deviceId;
+  const trust = !own
+    ? undefined
+    : moved
+      ? 'key-changed'
+      : (result?.trust ?? ctx.standing(record?.deviceId ?? m.deviceId));
   if (m.status === Member_Status.PENDING && trust !== undefined) {
     row.newDevice = trust !== 'trusted';
     if (trust === 'key-changed') row.warning = 'key-changed';
@@ -68,7 +75,7 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
   if (isWaiting(m) && record === undefined) {
     row.needsClick = !ownerMayAutoAnswer([...ctx.answered.values()]);
   } else if (m.status === Member_Status.PENDING && trust !== 'trusted') {
-    if (result?.code !== undefined) row.checkCode = result.code;
+    if (result?.code !== undefined && !moved) row.checkCode = result.code;
   }
   return row;
 }

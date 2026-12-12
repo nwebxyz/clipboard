@@ -231,6 +231,9 @@ sequenceDiagram
   This keeps "My devices" from filling up with old browsers.
 - `DeleteDevice` also works for any other device of the account (a lost phone). The other devices drop it from
   their trusted lists the next time they see the account's device list without it.
+- The tab that removes a device first drops it from its own trusted list and takes it out of every clipboard it
+  owns, whatever the API answers: it removes the device's entry, or rejects its request, so no key for a later
+  item goes to it. Only then does it call `DeleteDevice`.
 
 ## Keeping anonymous devices from flooding the API
 

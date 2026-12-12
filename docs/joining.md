@@ -278,8 +278,10 @@ sequenceDiagram
   `Sign(owner device signing key, "clipboard.now owner key v1" ‖ owner device ID ‖ owner clipboard public key)`.
   It can't cover the clipboard ID, which the API makes only after `CreateClipboard`. It doesn't need to: the
   clipboard key pair is fresh for each clipboard, and a replayed old key is useless to the API, which never has
-  its private key. Still, a tab joins by itself only one clipboard per owner key: a clipboard that shows an owner
-  key the tab already joined under another ID (a replay) waits for a click.
+  its private key. Still, a tab joins by itself under only one clipboard ID per owner key, for as long as it's
+  open. A clipboard that shows an owner key the tab is already deciding on, or has started any join with, under
+  another ID (a replay) waits for a click. The tab holds the key from the moment it starts deciding, so replays
+  that arrive together can't all pass, and it keeps holding it after that join ends.
 - **A member's**, sent with `RevealJoin` for an own-device join to an owner device it trusts:
   `Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ member clipboard public key)`.
 - The algorithm is the device's `signing_algorithm` from its `Device`; the public key to check against comes
