@@ -36,6 +36,36 @@ export default [
       },
     },
   ].map((config) => ({ ...config, files: ['apps/**/*.{js,jsx,ts,tsx}'] })),
+  // The crypto and protocol packages run in the browser as well as in Node, so
+  // their source (tests excepted) uses web platform APIs only.
+  {
+    files: ['packages/crypto/src/**', 'packages/protocol/src/**'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:*'],
+              message: 'Package source must run in a browser: no Node APIs.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'Buffer',
+          message: 'Use Uint8Array: Buffer is Node only.',
+        },
+        {
+          name: 'process',
+          message: 'Package source must not read process: it is Node only.',
+        },
+      ],
+    },
+  },
   {
     plugins: { import: pluginImport },
     rules: {
