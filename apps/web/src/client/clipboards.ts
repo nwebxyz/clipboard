@@ -18,9 +18,10 @@ import {
   idleTtlOfNewClipboard,
 } from '@clipboard/protocol';
 import type { Clock } from './clock.js';
+import { createKeyring } from './keyring.js';
 import { createPendingCreates } from './pending.js';
 import type { StreamReady } from './ready.js';
-import { logViewer, memberView, roleOf } from './snapshot.js';
+import { logViewer, memberView } from './snapshot.js';
 import type { Store } from './store.js';
 import type { ClipboardState, EngineState, NewItem } from './types.js';
 
@@ -35,6 +36,9 @@ import type { ClipboardState, EngineState, NewItem } from './types.js';
  *
  * Joining (joining/) decorates each state with what only this tab knows (check
  * codes, warnings, its own join) and acts on each snapshot through the hooks.
+ *
+ * Which clipboards the tab owns is decided locally, never by a snapshot's
+ * `viewer` (keyring.ts): only `own` and `adopt` make it the owner.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -61,10 +65,12 @@ export interface JoiningHooks {
 /** What joining reads and changes here. */
 export interface ClipboardsView {
   find(id: string): ClipboardState | undefined;
-  /** This tab's key pair for a clipboard, owner or member. Memory only. */
-  keyPairOf(id: string): ClipboardKeyPair | undefined;
-  setKeyPair(id: string, keyPair: ClipboardKeyPair): void;
-  dropKeyPair(id: string): void;
+  /** The owner key pair of a clipboard this tab owns and is open. Memory only. */
+  ownerKeyPairOf(id: string): ClipboardKeyPair | undefined;
+  /** This tab's member key pair for a clipboard it joins. Memory only. */
+  memberKeyPairOf(id: string): ClipboardKeyPair | undefined;
+  setMemberKeyPair(id: string, keyPair: ClipboardKeyPair): void;
+  dropMemberKeyPair(id: string): void;
   /** Builds a clipboard's state again from its last snapshot. */
   refresh(id: string): void;
   /** A card the tab puts up itself (a lookup's answer), not from the stream. */
@@ -92,8 +98,8 @@ export interface Clipboards extends ClipboardsView {
 
 export function createClipboards(deps: ClipboardsDeps): Clipboards {
   const { store, clock, client, ready, joining } = deps;
-  /** The key pair this tab holds for each clipboard. Memory only. */
-  const keys = new Map<string, ClipboardKeyPair>();
+  /** Key pairs, in memory only, and which clipboards the tab owns. */
+  const keyring = createKeyring();
   /** The last snapshot of each clipboard, kept across reconnects for the log. */
   const views = new Map<string, ClipboardView>();
   /** Owner only: the idle TTL, read once from the clipboard's first state. */
@@ -128,7 +134,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   }
 
   function forget(id: string) {
-    keys.delete(id);
+    keyring.forget(id);
     views.delete(id);
     idleTtls.delete(id);
     order.delete(id);
@@ -168,9 +174,9 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
    * yet: its CreateClipboard response hasn't come, or never will.
    */
   function adopt(c: Clipboard): boolean {
+    if (!keyring.mayOwn(c.id)) return false;
     const keyPair = creates.adopt(c);
-    if (keyPair === undefined) return false;
-    keys.set(c.id, keyPair);
+    if (keyPair === undefined || !keyring.own(c.id, keyPair)) return false;
     // idle_expires_at - created_at is the idle TTL only until the first
     // extend. This is the first snapshot the tab sees, and nobody else could
     // have extended it before its owner knew it.
@@ -182,7 +188,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   function own(res: Clipboard, keyPair: ClipboardKeyPair) {
     // A clipboard the tab has left stays left, whatever arrives late.
     if (left.has(res.id) || find(res.id) !== undefined) return;
-    keys.set(res.id, keyPair);
+    if (!keyring.own(res.id, keyPair)) return;
     // Valid here only: the response is the clipboard's first state.
     idleTtls.set(res.id, idleTtlOfNewClipboard(res));
     apply(res);
@@ -190,16 +196,19 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
   function apply(c: Clipboard) {
     if (left.has(c.id)) return;
+    // Closed is final: nothing brings a clipboard back.
+    if (keyring.isClosed(c.id) && c.state !== Clipboard_State.CLOSED) return;
     const existing = find(c.id);
     if (existing === undefined) {
       // Nothing to show for a closed clipboard this tab never had, and no
       // owner's view without the owner's keys.
       if (c.state === Clipboard_State.CLOSED) return;
-      if (c.viewer === Clipboard_Viewer.OWNER && !keys.has(c.id) && !adopt(c)) {
-        return;
-      }
+      const ownerView = c.viewer === Clipboard_Viewer.OWNER;
+      if (ownerView && !keyring.ownerKeyPairOf(c.id) && !adopt(c)) return;
     }
-    const role = roleOf(c, existing);
+    // Owner only for a clipboard this tab owns, whatever the viewer says.
+    const role = keyring.roleIn(c, existing);
+    if (role === undefined) return;
     const view: ClipboardView = { clipboard: c, items: [] };
     const viewer = logViewer(role, c);
     const added = viewer
@@ -208,7 +217,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     views.set(c.id, view);
     let log = [...(existing?.log ?? []), ...added];
     if (c.state === Clipboard_State.CLOSED) {
-      keys.delete(c.id);
+      keyring.close(c.id);
       views.delete(c.id);
       log = [];
     } else if (c.viewer === Clipboard_Viewer.MEMBER && role === 'none') {
@@ -223,27 +232,28 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   return {
     settleCreates: () => creates.settle(),
 
-    heldIds: () => [...keys.keys()],
+    heldIds: () => keyring.heldIds(),
 
     onConnected() {
       creates.onConnected();
       // The events that follow send again every one that's still open.
       const dropped = store
         .get()
-        .clipboards.filter((c) => !keys.has(c.clipboard.id));
+        .clipboards.filter((c) => !keyring.holds(c.clipboard.id));
       if (dropped.length === 0) return;
       for (const c of dropped) forget(c.clipboard.id);
       store.update((s) => ({
         ...s,
-        clipboards: s.clipboards.filter((c) => keys.has(c.clipboard.id)),
+        clipboards: s.clipboards.filter((c) => keyring.holds(c.clipboard.id)),
       }));
     },
 
     apply,
     find,
-    keyPairOf: (id) => keys.get(id),
-    setKeyPair: (id, keyPair) => void keys.set(id, keyPair),
-    dropKeyPair: (id) => void keys.delete(id),
+    ownerKeyPairOf: (id) => keyring.ownerKeyPairOf(id),
+    memberKeyPairOf: (id) => keyring.memberKeyPairOf(id),
+    setMemberKeyPair: (id, keyPair) => keyring.setMemberKeyPair(id, keyPair),
+    dropMemberKeyPair: (id) => keyring.dropMemberKeyPair(id),
 
     refresh(id) {
       const e = find(id);
@@ -251,11 +261,13 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     },
 
     show(c) {
+      // Never over a clipboard this tab owns, nor one that closed.
+      if (keyring.ownerKeyPairOf(c.id) || keyring.isClosed(c.id)) return;
       left.delete(c.id);
       // A new start for its log: what it logs comes from the stream.
       views.delete(c.id);
-      const existing = find(c.id);
-      put(stateOf(c, roleOf(c, undefined), [], existing));
+      // A lookup answer is a stranger's view, whatever its viewer says.
+      put(stateOf(c, 'none', [], find(c.id)));
     },
 
     dismiss,

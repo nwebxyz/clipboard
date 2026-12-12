@@ -17,7 +17,14 @@ import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
 import { PRESENCE_TTL_MS } from './stream.js';
 import { clipboardOf } from './testing/engine.js';
-import type { Engine, MemberView } from './types.js';
+import {
+  CHECK_CODE,
+  deviceIdOf,
+  first,
+  joinAndReveal,
+  rowOf,
+} from './testing/joining.js';
+import type { Engine } from './types.js';
 
 /*
  * Joining with a code (docs/joining.md): commit, answer, reveal, and what
@@ -26,9 +33,6 @@ import type { Engine, MemberView } from './types.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
-const CHECK_CODE = /^[0-9A-HJKMNP-TV-Z]{4}$/;
-
-const deviceIdOf = (e: Engine) => e.getState().self.deviceId;
 
 async function open(
   world: TestWorld,
@@ -49,36 +53,6 @@ async function clipboardWith(...names: string[]) {
   const id = await owner.startClipboard([]);
   const code = clipboardOf(owner, id).clipboard.code;
   return { world, owner, joiners, id, code };
-}
-
-function first<T>(list: T[]): T {
-  const [x] = list;
-  if (x === undefined) throw new Error('expected one');
-  return x;
-}
-
-/** The owner's row for `joiner`'s latest entry. */
-function rowOf(owner: Engine, id: string, joiner: Engine): MemberView {
-  const row = clipboardOf(owner, id)
-    .members.filter((m) => m.member.deviceId === deviceIdOf(joiner))
-    .at(-1);
-  if (!row) throw new Error('no row for this device');
-  return row;
-}
-
-/** Joins with the code and waits for the check code. */
-async function joinAndReveal(
-  joiner: Engine,
-  id: string,
-  code: string,
-): Promise<string> {
-  expect(await joiner.joinByCode(formatCode(code))).toBe(id);
-  await vi.waitFor(() =>
-    expect(clipboardOf(joiner, id).join?.phase).toBe('revealed'),
-  );
-  const shown = clipboardOf(joiner, id).join?.checkCode;
-  expect(shown).toMatch(CHECK_CODE);
-  return shown ?? '';
 }
 
 describe('joining with a code', () => {

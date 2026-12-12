@@ -79,7 +79,7 @@ export function createJoiner(deps: JoinerDeps): Joiner {
     if (attempt.record === undefined) return;
     records.endJoin(attempt.record);
     attempt.record = undefined;
-    view.dropKeyPair(id);
+    view.dropMemberKeyPair(id);
   }
 
   /** This tab's entry in a snapshot: the one with its commitment. */
@@ -233,9 +233,15 @@ export function createJoiner(deps: JoinerDeps): Joiner {
       };
       records.startJoin(record);
       attempts.set(id, attempt);
-      view.setKeyPair(id, keyPair);
+      view.setMemberKeyPair(id, keyPair);
       // The card shows who it asks until the stream sends this tab's view.
       view.show(found);
+      if (view.find(id) === undefined) {
+        // It closed on this tab already: closing is final.
+        end(id, attempt);
+        attempts.delete(id);
+        return showFailure(code, 'closed');
+      }
       try {
         await client.requestJoin({
           clipboardId: id,

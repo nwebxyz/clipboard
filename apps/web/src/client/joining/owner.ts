@@ -89,6 +89,12 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
   }
 
   const answeredIn = (id: string) => [...records.answered(id).values()];
+  /**
+   * Whether this tab owns the open clipboard: it holds the owner key pair,
+   * which only a clipboard it made or adopted has (keyring.ts). Never the
+   * snapshot's viewer.
+   */
+  const owns = (id: string) => view.ownerKeyPairOf(id) !== undefined;
 
   /** Sends the record's answer. Resolves once the call is done. */
   async function send(id: string, record: OwnerEntryRecord): Promise<void> {
@@ -129,7 +135,7 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
     const c: Check = { key: new Uint8Array(key) };
     checks.set(record.memberId, c);
     void (async () => {
-      const own = view.keyPairOf(id);
+      const own = view.ownerKeyPairOf(id);
       if (own === undefined) return;
       const matches = await commitmentMatches(record.commitment, id, c.key);
       c.result = matches
@@ -186,25 +192,27 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
 
   function ownerOf(id: string): ClipboardState {
     const s = view.find(id);
-    if (s?.role !== 'owner') throw new ApproveError('not-owner');
+    if (s?.role !== 'owner' || !owns(id)) throw new ApproveError('not-owner');
     return s;
   }
 
   return {
     decorate(s) {
-      if (s.role !== 'owner') return s;
       const id = s.clipboard.id;
+      if (s.role !== 'owner' || !owns(id)) return s;
       return { ...s, members: s.clipboard.members.map((m) => rowOf(id, m)) };
     },
 
     onSnapshot(s) {
-      if (s.role !== 'owner') return;
       const id = s.clipboard.id;
       if (s.clipboard.state === Clipboard_State.CLOSED) {
+        // Closed for good: keyring.ts never lets it open or be owned again,
+        // so nothing answers these entries a second time.
         tracking.delete(id);
         records.forgetAnswers(id);
         return;
       }
+      if (s.role !== 'owner' || !owns(id)) return;
       let answered = false;
       for (const m of s.clipboard.members) {
         if (!isWaiting(m)) continue;
