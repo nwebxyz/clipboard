@@ -1,0 +1,25 @@
+{
+  "name": "@clipboard/crypto",
+  "version": "0.0.0",
+  "private": true,
+  "description": "End-to-end encryption for clipboard.now, built on WebCrypto only.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "vectors": "node scripts/make-vectors.ts"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@clipboard/proto-gen": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
