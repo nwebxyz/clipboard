@@ -78,6 +78,7 @@ describe('stop', () => {
     const world = createTestWorld();
     const watched = watchTimers(world.clock);
     let creates = 0;
+    let held = false;
     let release = () => {};
     // The first create's request is lost; the second's response is held.
     const intercept: Interceptor = (next) => async (req) => {
@@ -86,6 +87,7 @@ describe('stop', () => {
         throw new ConnectError('The request was lost.', Code.Unavailable);
       }
       const res = await next(req);
+      held = true;
       await new Promise<void>((resolve, reject) => {
         release = resolve;
         req.signal.addEventListener('abort', () =>
@@ -106,7 +108,10 @@ describe('stop', () => {
     // stream: the reconnect waits for it.
     world.server.debug.holdEvents(true);
     const started = rejection(engine.startClipboard([]));
-    await vi.waitFor(() => expect(creates).toBe(2));
+    // Dropped only once the server made the clipboard: the handler reads the
+    // stream after hashing the device secret, so a drop as the call leaves
+    // would make it answer "Unknown stream." instead.
+    await vi.waitFor(() => expect(held).toBe(true));
     const [s] = world.server.debug.streams(engine.getState().self.deviceId);
     world.server.debug.dropStream(s?.id ?? '');
     world.server.debug.holdEvents(false);

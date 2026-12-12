@@ -66,6 +66,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let items: Items | undefined;
   // The page is visible until the UI says otherwise.
   let visible = true;
+  // What the tab held when it asked for a fresh stream, which won't carry it.
+  let unnamed: readonly string[] = [];
   // Calls that name the stream wait here while it reconnects.
   const ready = createStreamReady({
     clock: deps.clock,
@@ -84,7 +86,7 @@ export function createEngine(deps: EngineDeps): Engine {
     const { event } = e;
     switch (event.case) {
       case 'connected':
-        clipboards?.onConnected();
+        clipboards?.onConnected(unnamed);
         items?.onConnected();
         break;
       case 'limits':
@@ -194,6 +196,7 @@ export function createEngine(deps: EngineDeps): Engine {
         // Creates on their way first, so the new stream names what they made.
         if (previousStreamId !== undefined) await held.settleCreates();
         const info = store.get().self.info;
+        unnamed = previousStreamId === undefined ? held.heldIds() : [];
         if (previousStreamId === undefined) return { info };
         return { info, previousStreamId, clipboardIds: held.heldIds() };
       },

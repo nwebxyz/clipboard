@@ -10,7 +10,8 @@ import type { StreamReady } from './ready.js';
 /*
  * The calls a tab makes on a clipboard it's in (docs/clipboards.md): Extend,
  * New code and Close as its owner, and leaving as owner or member. The state
- * changes only when the stream says so; leaving drops the card at once.
+ * changes only when the stream says so; leaving drops the card at once. A
+ * card the tab isn't in (another tab's, or one it only sees) can't be left.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -62,6 +63,12 @@ export function createClipboardActions(
     },
 
     async leave(id) {
+      // Only a tab in it leaves it. Leaving drops the card for good, which
+      // would hide an account clipboard this tab only sees.
+      const role = clipboards.find(id)?.role;
+      if (role !== 'owner' && role !== 'member') {
+        throw new Error("This tab isn't in this clipboard.");
+      }
       await client.leaveClipboards({
         streamId: await ready.streamId(),
         clipboardIds: [id],

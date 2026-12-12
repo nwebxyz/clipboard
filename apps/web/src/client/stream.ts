@@ -1,4 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
+import { Code, ConnectError } from '@connectrpc/connect';
 import type { Event, SubscribeRequestSchema } from '@clipboard/proto-gen';
 import type { Clock } from './clock.js';
 import type { EngineState } from './types.js';
@@ -7,6 +8,11 @@ import type { EngineState } from './types.js';
  * The tab's one live stream (docs/clipboards.md, "One stream per tab" and
  * "Reconnecting"): opens it, reopens it when it ends or goes silent, and backs
  * off while the API can't be reached.
+ *
+ * A reconnect the API refuses as invalid_argument (it names more clipboards
+ * than the caller's tier allows now, say after a login ended) would be refused
+ * the same way forever, so the next attempt is a fresh stream instead: no
+ * previous stream, no clipboards.
  */
 
 /**
@@ -44,8 +50,8 @@ export interface StreamRunnerDeps {
   clock: Clock;
   /**
    * What to subscribe with. `previousStreamId` is the last stream that
-   * connected, undefined on the first attempt. It may take a while: the
-   * stream opens once it resolves.
+   * connected, undefined on the first attempt and for a fresh stream. It may
+   * take a while: the stream opens once it resolves.
    */
   request(
     previousStreamId: string | undefined,
@@ -118,8 +124,9 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
     const abort = new AbortController();
     current = abort;
     let connected = false;
+    const previous = streamId;
     try {
-      const req = await deps.request(streamId);
+      const req = await deps.request(previous);
       // Stopped while the request was being made.
       if (abort.signal.aborted) return false;
       arm(abort);
@@ -136,9 +143,12 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
           settle();
         }
       }
-    } catch {
+    } catch (err) {
       // A drop, an abort or a refusal: all end the stream the same way. The
       // access interceptor has already marked the gate for an AccessError.
+      // A refused reconnect goes fresh next time.
+      const refused = ConnectError.from(err).code === Code.InvalidArgument;
+      if (!connected && previous !== undefined && refused) streamId = undefined;
     } finally {
       disarm();
       current = undefined;

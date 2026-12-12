@@ -63,8 +63,13 @@ export interface Clipboards extends ClipboardsView, ItemsView {
   settleCreates(): Promise<void>;
   /** The clipboards this tab holds keys for, which a reconnect names. */
   heldIds(): string[];
-  /** A new stream connected: drops every clipboard it holds no keys for. */
-  onConnected(): void;
+  /**
+   * A new stream connected: drops every clipboard it holds no keys for, and
+   * `unnamed`, held but not named by the request (a fresh stream names none),
+   * which no stream brings back to this tab (docs/clipboards.md,
+   * "Reconnecting").
+   */
+  onConnected(unnamed: readonly string[]): void;
   /** A snapshot from the stream. */
   apply(c: Clipboard): void;
   /** Starts an empty clipboard; items (items/) adds what it starts with. */
@@ -208,8 +213,10 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
     heldIds: () => keyring.heldIds(),
 
-    onConnected() {
+    onConnected(unnamed) {
       creates.onConnected();
+      // Lost to this tab: the new stream didn't take them over.
+      for (const id of unnamed) forget(id);
       // The events that follow send again every one that's still open.
       const dropped = store
         .get()
