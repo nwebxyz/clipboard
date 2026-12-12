@@ -1,0 +1,325 @@
+import { timestampMs } from '@bufbuild/protobuf/wkt';
+import { ConnectError } from '@connectrpc/connect';
+import {
+  AccessError_Reason,
+  AccessErrorSchema,
+  type Clipboard,
+  Clipboard_CloseReason,
+  Clipboard_State,
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
+  Tier,
+} from '@clipboard/proto-gen';
+import { remainingMs } from '@clipboard/protocol';
+import { describe, expect, test, vi } from 'vitest';
+import { createTestWorld } from '../mock/testing/world.js';
+import type { ClipboardState, Engine } from './types.js';
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const MiB = 1024n * 1024n;
+
+function clipboardOf(engine: Engine, id: string): ClipboardState {
+  const c = engine.getState().clipboards.find((x) => x.clipboard.id === id);
+  if (!c) throw new Error('no such clipboard in the state');
+  return c;
+}
+
+function idleExpiryMs(c: Clipboard): number {
+  if (!c.idleExpiresAt) throw new Error('no idle_expires_at');
+  return timestampMs(c.idleExpiresAt);
+}
+
+/** The ConnectError `p` rejects with. Fails when it resolves. */
+async function rejection(p: Promise<unknown>): Promise<ConnectError> {
+  try {
+    await p;
+  } catch (err) {
+    return ConnectError.from(err);
+  }
+  throw new Error('expected a rejection');
+}
+
+async function twoDevices(world = createTestWorld()) {
+  const mango = await world.device({ name: 'Mango' });
+  const kiwi = await world.device({ name: 'Kiwi' });
+  await vi.waitFor(() => {
+    expect(mango.getState().connection).toBe('open');
+    expect(kiwi.getState().connection).toBe('open');
+  });
+  return { world, mango, kiwi };
+}
+
+describe('stream and presence', () => {
+  test('connects, gets the anonymous limits and sees the other device nearby', async () => {
+    const { mango, kiwi } = await twoDevices();
+    expect(mango.getState().self.name).toBe('Mango');
+    // The suggested hosted values in docs/configuration.md (sizes in powers of 1024).
+    expect(mango.getState().limits).toMatchObject({
+      maxItemSize: 10n * MiB,
+      maxClipboards: 1,
+      clipboardMaxDevices: 3,
+      createDisabled: false,
+    });
+    expect(mango.getState().blocked).toBe(false);
+    expect(mango.getState().createDisabled).toBe(false);
+    await vi.waitFor(() => {
+      expect(mango.getState().nearby.map((d) => d.id)).toEqual([
+        kiwi.getState().self.deviceId,
+      ]);
+      expect(kiwi.getState().nearby.map((d) => d.id)).toEqual([
+        mango.getState().self.deviceId,
+      ]);
+    });
+    expect(mango.getState().nearby[0]?.info?.name).toBe('Kiwi');
+  });
+
+  test('a device that stops leaves the nearby list', async () => {
+    const { mango, kiwi } = await twoDevices();
+    await vi.waitFor(() => expect(mango.getState().nearby).toHaveLength(1));
+    kiwi.stop();
+    expect(kiwi.getState().connection).toBe('stopped');
+    await vi.waitFor(() => expect(mango.getState().nearby).toEqual([]));
+  });
+
+  test('a device on another network is not nearby', async () => {
+    const world = createTestWorld();
+    const mango = await world.device({ name: 'Mango' });
+    const plum = await world.device({ name: 'Plum', ip: '198.51.100.7' });
+    const kiwi = await world.device({ name: 'Kiwi' });
+    await vi.waitFor(() =>
+      expect(mango.getState().nearby.map((d) => d.id)).toEqual([
+        kiwi.getState().self.deviceId,
+      ]),
+    );
+    expect(plum.getState().nearby).toEqual([]);
+  });
+
+  test('a logged-in device gets the limits of its tier', async () => {
+    const world = createTestWorld();
+    const sam = await world.device({
+      name: 'Mango',
+      user: { id: 'sam', name: 'Sam', tier: Tier.FREE },
+    });
+    await vi.waitFor(() =>
+      expect(sam.getState().limits).toMatchObject({
+        maxItemSize: 100n * MiB,
+        maxClipboards: 10,
+        clipboardMaxDevices: 10,
+      }),
+    );
+    expect(sam.getState().user?.name).toBe('Sam');
+  });
+});
+
+describe('a clipboard and its owner', () => {
+  test('startClipboard makes this tab the owner, with a code and the idle TTL', async () => {
+    const { mango } = await twoDevices();
+    const id = await mango.startClipboard([]);
+    const c = clipboardOf(mango, id);
+    expect(c.role).toBe('owner');
+    expect(c.clipboard.state).toBe(Clipboard_State.OPEN);
+    expect(c.clipboard.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{6}$/);
+    expect(c.idleTtlMs).toBe(10 * MINUTE);
+    expect(c.localOnly).toBe(false);
+    expect(c.log).toEqual([]);
+    expect(mango.getState().clipboards).toHaveLength(1);
+  });
+
+  test('extend moves idle_expires_at to a full idle TTL from now', async () => {
+    const { world, mango } = await twoDevices();
+    const id = await mango.startClipboard([]);
+    const before = idleExpiryMs(clipboardOf(mango, id).clipboard);
+    await world.clock.advance(3 * MINUTE);
+    await mango.extend(id);
+    await vi.waitFor(() =>
+      expect(idleExpiryMs(clipboardOf(mango, id).clipboard)).toBe(
+        before + 3 * MINUTE,
+      ),
+    );
+  });
+
+  test('newCode changes the code and keeps the id', async () => {
+    const { mango } = await twoDevices();
+    const id = await mango.startClipboard([]);
+    const code = clipboardOf(mango, id).clipboard.code;
+    await mango.newCode(id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(mango, id).clipboard.code).not.toBe(code),
+    );
+    expect(clipboardOf(mango, id).clipboard.code).toMatch(/^[0-9A-Z]{6}$/);
+    expect(clipboardOf(mango, id).log.map((e) => e.kind)).toEqual(['new-code']);
+  });
+
+  test('close closes it by owner and clears its log', async () => {
+    const { mango } = await twoDevices();
+    const id = await mango.startClipboard([]);
+    await mango.newCode(id);
+    await vi.waitFor(() => expect(clipboardOf(mango, id).log).toHaveLength(1));
+    await mango.close(id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(mango, id).clipboard.state).toBe(
+        Clipboard_State.CLOSED,
+      ),
+    );
+    const c = clipboardOf(mango, id);
+    expect(c.clipboard.closeReason).toBe(Clipboard_CloseReason.BY_OWNER);
+    expect(c.log).toEqual([]);
+  });
+
+  test('a second clipboard while anonymous is refused with CLIPBOARD_LIMIT', async () => {
+    const { mango } = await twoDevices();
+    await mango.startClipboard([]);
+    const err = await rejection(mango.startClipboard([]));
+    expect(err.findDetails(ClipboardErrorSchema)[0]?.reason).toBe(
+      ClipboardError_Reason.CLIPBOARD_LIMIT,
+    );
+    expect(mango.getState().clipboards).toHaveLength(1);
+  });
+
+  test('it closes on the idle TTL, and only when the server says so', async () => {
+    const { world, mango } = await twoDevices();
+    const id = await mango.startClipboard([]);
+    await world.clock.advance(10 * MINUTE - SECOND);
+    expect(clipboardOf(mango, id).clipboard.state).toBe(Clipboard_State.OPEN);
+
+    // The server closes it at 10:00, but its event is held back: the
+    // countdown says 0 and the engine still shows it open (Review Focus 4).
+    world.server.debug.holdEvents(true);
+    await world.clock.advance(SECOND);
+    const held = clipboardOf(mango, id).clipboard;
+    expect(remainingMs(world.clock.now(), held)).toBe(0);
+    expect(held.state).toBe(Clipboard_State.OPEN);
+
+    world.server.debug.holdEvents(false);
+    await vi.waitFor(() =>
+      expect(clipboardOf(mango, id).clipboard.state).toBe(
+        Clipboard_State.CLOSED,
+      ),
+    );
+    expect(clipboardOf(mango, id).clipboard.closeReason).toBe(
+      Clipboard_CloseReason.IDLE,
+    );
+  });
+
+  test('leave as the owner, alone, closes it and drops it', async () => {
+    const { world, mango } = await twoDevices();
+    const seen: Clipboard[] = [];
+    world.server.on('clipboard', (c) => seen.push(c));
+    const id = await mango.startClipboard([]);
+    await mango.leave(id);
+    expect(mango.getState().clipboards).toEqual([]);
+    expect(seen.at(-1)?.id).toBe(id);
+    expect(seen.at(-1)?.state).toBe(Clipboard_State.CLOSED);
+    expect(seen.at(-1)?.closeReason).toBe(Clipboard_CloseReason.OWNER_LEFT);
+    // Now it can start another one.
+    await mango.startClipboard([]);
+  });
+
+  test('actions of later tasks are not implemented yet', async () => {
+    const { mango } = await twoDevices();
+    await expect(
+      mango.startClipboard([{ kind: 'text', text: 'hello' }]),
+    ).rejects.toThrow('not implemented');
+    await expect(mango.joinByCode('ABC-DEF')).rejects.toThrow(
+      'not implemented',
+    );
+  });
+});
+
+describe('reconnecting', () => {
+  test('a dropped stream reconnects with previous_stream_id and keeps the clipboard', async () => {
+    const { world, mango } = await twoDevices();
+    const deviceId = mango.getState().self.deviceId;
+    const id = await mango.startClipboard([]);
+    await mango.newCode(id);
+    await vi.waitFor(() => expect(clipboardOf(mango, id).log).toHaveLength(1));
+    const before = clipboardOf(mango, id);
+    const [old] = world.server.debug.streams(deviceId);
+    if (!old) throw new Error('no stream');
+
+    world.server.debug.dropStream(old.id);
+    await vi.waitFor(() =>
+      expect(mango.getState().connection).toBe('reconnecting'),
+    );
+    await world.clock.advance(SECOND);
+    await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
+
+    const streams = world.server.debug.streams(deviceId);
+    expect(streams).toHaveLength(1);
+    expect(streams[0]?.previousStreamId).toBe(old.id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(mango, id).clipboard).not.toBe(before.clipboard),
+    );
+    const after = clipboardOf(mango, id);
+    expect(after.role).toBe('owner');
+    expect(after.idleTtlMs).toBe(10 * MINUTE);
+    // The same snapshot again adds nothing to the log (Review Focus 2).
+    expect(after.log).toEqual(before.log);
+    // The server moved the clipboard to the new stream: owner calls work.
+    await mango.extend(id);
+  });
+
+  test('a stream silent for 60 seconds is reopened', async () => {
+    const { world, mango } = await twoDevices();
+    world.server.debug.pauseHeartbeats(true);
+    await world.clock.advance(59 * SECOND);
+    expect(mango.getState().connection).toBe('open');
+    await world.clock.advance(SECOND);
+    await vi.waitFor(() =>
+      expect(mango.getState().connection).toBe('reconnecting'),
+    );
+    await world.clock.advance(SECOND);
+    await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
+    // Two devices opened one stream each, then Mango opened another.
+    expect(world.server.debug.calls('Subscribe')).toBe(3);
+  });
+
+  test('heartbeats keep a quiet stream open', async () => {
+    const { world, mango } = await twoDevices();
+    await world.clock.advance(5 * MINUTE);
+    expect(mango.getState().connection).toBe('open');
+    expect(world.server.debug.calls('Subscribe')).toBe(2);
+  });
+});
+
+describe('operator switches', () => {
+  test('a blocked network stops the engine, with no reconnect', async () => {
+    const world = createTestWorld({ blocked: true });
+    const mango = await world.device({ name: 'Mango' });
+    await vi.waitFor(() => expect(mango.getState().blocked).toBe(true));
+    expect(mango.getState().connection).toBe('stopped');
+    await world.clock.advance(5 * MINUTE);
+    expect(world.server.debug.calls('Subscribe')).toBe(1);
+    expect(mango.getState().connection).toBe('stopped');
+  });
+
+  test('createDisabled comes from Limits, and creating is refused', async () => {
+    const world = createTestWorld({ createDisabled: true });
+    const mango = await world.device({ name: 'Mango' });
+    await vi.waitFor(() => expect(mango.getState().createDisabled).toBe(true));
+    expect(mango.getState().limits?.createDisabled).toBe(true);
+    const err = await rejection(mango.startClipboard([]));
+    expect(err.findDetails(AccessErrorSchema)[0]?.reason).toBe(
+      AccessError_Reason.LOGIN_REQUIRED,
+    );
+  });
+});
+
+describe('leaving on unload', () => {
+  test('leaveAllOnUnload sends one LeaveClipboards through the keepalive transport', async () => {
+    const { world, mango } = await twoDevices();
+    const seen: Clipboard[] = [];
+    world.server.on('clipboard', (c) => seen.push(c));
+    const id = await mango.startClipboard([]);
+    mango.leaveAllOnUnload();
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('LeaveClipboards')).toBe(1),
+    );
+    expect(world.keepalive.calls).toEqual(['LeaveClipboards']);
+    await vi.waitFor(() =>
+      expect(seen.at(-1)?.closeReason).toBe(Clipboard_CloseReason.OWNER_LEFT),
+    );
+    expect(seen.at(-1)?.id).toBe(id);
+  });
+});

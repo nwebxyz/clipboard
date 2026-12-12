@@ -16,6 +16,18 @@ const mockImportPatterns = [
   },
 ];
 
+// Import patterns that keep src/client UI-free.
+const uiImportPatterns = [
+  {
+    group: ['react', 'react/*', 'react-dom', 'react-dom/*'],
+    message: 'src/client is UI-free: it may not import React.',
+  },
+  {
+    group: ['@mui/*'],
+    message: 'src/client is UI-free: it may not import MUI.',
+  },
+];
+
 export default [
   {
     ignores: [
@@ -117,17 +129,7 @@ export default [
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            ...mockImportPatterns,
-            {
-              group: ['react', 'react/*', 'react-dom', 'react-dom/*'],
-              message: 'src/client is UI-free: it may not import React.',
-            },
-            {
-              group: ['@mui/*'],
-              message: 'src/client is UI-free: it may not import MUI.',
-            },
-          ],
+          patterns: [...mockImportPatterns, ...uiImportPatterns],
         },
       ],
       'no-restricted-globals': [
@@ -137,6 +139,27 @@ export default [
           message:
             'src/client may not touch browser globals: take what it needs as a dependency (see src/platform).',
         })),
+      ],
+    },
+  },
+  // Engine tests drive real engines against the mock through the test world,
+  // so they alone may import src/mock/testing. The rest of src/mock stays out
+  // of their reach, and they stay UI-free like the engine.
+  {
+    files: ['apps/web/src/client/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: String.raw`(^|/)mock(/(?!testing/)|$)`,
+              message:
+                'Engine tests may reach the mock only through src/mock/testing.',
+            },
+            ...uiImportPatterns,
+          ],
+        },
       ],
     },
   },

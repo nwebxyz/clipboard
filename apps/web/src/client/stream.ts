@@ -1,0 +1,174 @@
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import type { Event, SubscribeRequestSchema } from '@clipboard/proto-gen';
+import type { Clock } from './clock.js';
+import type { EngineState } from './types.js';
+
+/*
+ * The tab's one live stream (docs/clipboards.md, "One stream per tab" and
+ * "Reconnecting"): opens it, reopens it when it ends or goes silent, and backs
+ * off while the API can't be reached.
+ */
+
+/**
+ * `PRESENCE_TTL` (docs/devices.md): a device stays online this long after its
+ * last heartbeat. The API doesn't send it, so the client assumes the default
+ * (the spec's "Known gaps").
+ */
+export const PRESENCE_TTL_MS = 60_000;
+
+/**
+ * A stream that sends nothing at all for this long is taken as dead and
+ * reopened. The API sends a heartbeat after `PRESENCE_TTL / 3` of quiet.
+ */
+export const STREAM_SILENCE_MS = PRESENCE_TTL_MS;
+
+/**
+ * The wait before each reconnect, by how many attempts in a row have failed;
+ * the last one repeats. A stream that connected starts the ladder again.
+ */
+export const RECONNECT_BACKOFF_MS = [
+  1_000, 2_000, 4_000, 8_000, 16_000, 30_000,
+] as const;
+
+export type Connection = EngineState['connection'];
+
+type SubscribeInit = MessageInitShape<typeof SubscribeRequestSchema>;
+
+export interface StreamRunnerDeps {
+  clock: Clock;
+  /**
+   * What to subscribe with. `previousStreamId` is the last stream that
+   * connected, undefined on the first attempt.
+   */
+  request(previousStreamId: string | undefined): SubscribeInit;
+  /** Opens a stream; aborting `signal` must end its iteration. */
+  open(req: SubscribeInit, signal: AbortSignal): AsyncIterable<Event>;
+  /** Every event, in order. `streamId` is already the new one on `connected`. */
+  onEvent(e: Event): void;
+  /** Called on every change of the connection state. */
+  onConnection(c: Connection): void;
+  /** Once true, the runner stops and never reconnects. */
+  blocked(): boolean;
+}
+
+export interface StreamRunner {
+  /**
+   * Starts the loop. Resolves once the first attempt has connected, or has
+   * failed and its retry is scheduled, or the runner has stopped.
+   */
+  start(): Promise<void>;
+  /** Ends the stream and every timer for good. */
+  stop(): void;
+  /** The ID of the last stream that connected. */
+  readonly streamId: string | undefined;
+}
+
+export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
+  const { clock } = deps;
+  let started: Promise<void> | undefined;
+  let stopped = false;
+  let streamId: string | undefined;
+  let connection: Connection | undefined;
+  let current: AbortController | undefined;
+  let watchdog: number | undefined;
+  // Ends a back-off wait early, when the runner stops.
+  let wake: (() => void) | undefined;
+
+  function report(c: Connection) {
+    if (c === connection) return;
+    connection = c;
+    deps.onConnection(c);
+  }
+
+  function disarm() {
+    if (watchdog !== undefined) clock.clearTimeout(watchdog);
+    watchdog = undefined;
+  }
+
+  function arm(abort: AbortController) {
+    disarm();
+    watchdog = clock.setTimeout(() => abort.abort(), STREAM_SILENCE_MS);
+  }
+
+  function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const id = clock.setTimeout(() => {
+        wake = undefined;
+        resolve();
+      }, ms);
+      wake = () => {
+        clock.clearTimeout(id);
+        wake = undefined;
+        resolve();
+      };
+    });
+  }
+
+  /** One stream, from opening to its end. Resolves whether it connected. */
+  async function attempt(settle: () => void): Promise<boolean> {
+    const abort = new AbortController();
+    current = abort;
+    let connected = false;
+    arm(abort);
+    try {
+      for await (const e of deps.open(deps.request(streamId), abort.signal)) {
+        if (stopped) break;
+        arm(abort);
+        if (e.event.case === 'connected') {
+          connected = true;
+          streamId = e.event.value.streamId;
+        }
+        deps.onEvent(e);
+        if (e.event.case === 'connected') {
+          report('open');
+          settle();
+        }
+      }
+    } catch {
+      // A drop, an abort or a refusal: all end the stream the same way. The
+      // access interceptor has already marked the gate for an AccessError.
+    } finally {
+      disarm();
+      current = undefined;
+    }
+    return connected;
+  }
+
+  async function loop(settle: () => void) {
+    let failures = 0;
+    while (!stopped && !deps.blocked()) {
+      if (await attempt(settle)) failures = 0;
+      if (stopped || deps.blocked()) break;
+      report('reconnecting');
+      const last = RECONNECT_BACKOFF_MS.length - 1;
+      const wait = sleep(RECONNECT_BACKOFF_MS[Math.min(failures, last)] ?? 0);
+      // A first attempt that failed settles here, with its retry scheduled.
+      settle();
+      await wait;
+      failures++;
+    }
+    stopped = true;
+    report('stopped');
+    settle();
+  }
+
+  return {
+    get streamId() {
+      return streamId;
+    },
+    start() {
+      started ??= new Promise<void>((resolve) => {
+        report('connecting');
+        void loop(resolve);
+      });
+      return started;
+    },
+    stop() {
+      stopped = true;
+      current?.abort();
+      wake?.();
+      disarm();
+      report('stopped');
+    },
+  };
+}

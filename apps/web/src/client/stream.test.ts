@@ -1,0 +1,131 @@
+import { create } from '@bufbuild/protobuf';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { type Event, EventSchema } from '@clipboard/proto-gen';
+import { describe, expect, test, vi } from 'vitest';
+import {
+  type Connection,
+  createStreamRunner,
+  type StreamRunnerDeps,
+} from './stream.js';
+import { createTestClock } from './testing/clock.js';
+
+const SECOND = 1000;
+
+const connected = (streamId: string): Event =>
+  create(EventSchema, { event: { case: 'connected', value: { streamId } } });
+
+type Attempt = 'fail' | 'connect-then-drop' | 'connect-then-hang';
+
+/**
+ * A runner whose stream opens behave as `script` says, one entry per attempt
+ * (the last one repeats). Records when each attempt opened and what it asked.
+ */
+function setup(script: Attempt[], blocked = () => false) {
+  const clock = createTestClock();
+  const opens: { atMs: number; previousStreamId: string | undefined }[] = [];
+  const connections: Connection[] = [];
+  let n = 0;
+  const deps: StreamRunnerDeps = {
+    clock,
+    request: (previousStreamId) => ({ previousStreamId }),
+    async *open(req, signal) {
+      const attempt = script[Math.min(n, script.length - 1)];
+      n++;
+      opens.push({ atMs: clock.now(), previousStreamId: req.previousStreamId });
+      if (attempt === 'fail') throw new ConnectError('down', Code.Unavailable);
+      yield connected(`s${n}`);
+      if (attempt === 'connect-then-drop') {
+        throw new ConnectError('dropped', Code.Unavailable);
+      }
+      await new Promise<void>((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true }),
+      );
+      throw new ConnectError('cancelled', Code.Canceled);
+    },
+    onEvent: () => {},
+    onConnection: (c) => connections.push(c),
+    blocked,
+  };
+  const runner = createStreamRunner(deps);
+  return { clock, opens, connections, runner };
+}
+
+describe('the stream runner', () => {
+  test('backs off 1, 2, 4, 8, 16, then 30 seconds between failed attempts', async () => {
+    const { clock, opens, runner } = setup(['fail']);
+    await runner.start();
+    await clock.advance(91 * SECOND);
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([
+      0, 1, 3, 7, 15, 31, 61, 91,
+    ]);
+    runner.stop();
+  });
+
+  test('starts the back-off again after a stream that connected', async () => {
+    const { clock, opens, connections, runner } = setup([
+      'fail',
+      'fail',
+      'connect-then-drop',
+      'fail',
+    ]);
+    await runner.start();
+    await clock.advance(10 * SECOND);
+    // 0 fails, 1 fails, 3 connects and drops, then 1 s and 2 s again.
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 1, 3, 4, 6, 10]);
+    expect(connections.slice(0, 4)).toEqual([
+      'connecting',
+      'reconnecting',
+      'open',
+      'reconnecting',
+    ]);
+    runner.stop();
+  });
+
+  test('names the last connected stream when it reconnects', async () => {
+    const { clock, opens, connections, runner } = setup([
+      'connect-then-drop',
+      'fail',
+    ]);
+    await runner.start();
+    await vi.waitFor(() => expect(connections.at(-1)).toBe('reconnecting'));
+    await clock.advance(3 * SECOND);
+    expect(opens.map((o) => o.previousStreamId)).toEqual([
+      undefined,
+      's1',
+      's1',
+    ]);
+    runner.stop();
+  });
+
+  test('reopens a stream that is silent for 60 seconds', async () => {
+    const { clock, opens, runner } = setup(['connect-then-hang']);
+    await runner.start();
+    await clock.advance(60 * SECOND - 1);
+    expect(opens).toHaveLength(1);
+    await clock.advance(1 + SECOND);
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 61]);
+    runner.stop();
+  });
+
+  test('stops for good once blocked', async () => {
+    let blocked = false;
+    const { clock, opens, connections, runner } = setup(
+      ['connect-then-drop'],
+      () => blocked,
+    );
+    await runner.start();
+    blocked = true;
+    await clock.advance(5 * 60 * SECOND);
+    expect(opens).toHaveLength(1);
+    expect(connections.at(-1)).toBe('stopped');
+  });
+
+  test('stop ends the stream and every timer', async () => {
+    const { clock, opens, connections, runner } = setup(['connect-then-hang']);
+    await runner.start();
+    runner.stop();
+    await vi.waitFor(() => expect(connections.at(-1)).toBe('stopped'));
+    await clock.advance(5 * 60 * SECOND);
+    expect(opens).toHaveLength(1);
+  });
+});
