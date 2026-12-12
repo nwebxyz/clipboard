@@ -6,6 +6,16 @@ import pluginReactHooks from 'eslint-plugin-react-hooks';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
 import pluginImport from 'eslint-plugin-import';
 
+// Import patterns that keep the web app's mock backend out of its other code.
+// They match relative paths too (../mock/index.js, ./mock/x.js).
+const mockImportPatterns = [
+  {
+    group: ['**/mock', '**/mock/**'],
+    message:
+      'The mock backend is loaded only by a dynamic import() in src/main.tsx or src/bootstrap.ts.',
+  },
+];
+
 export default [
   {
     ignores: [
@@ -63,6 +73,70 @@ export default [
           name: 'process',
           message: 'Package source must not read process: it is Node only.',
         },
+      ],
+    },
+  },
+  // Web app boundaries. The in-browser mock backend lives in apps/web/src/mock
+  // and is reached only through a dynamic import() in src/main.tsx and its
+  // helper src/bootstrap.ts, so a real build never bundles it. No other file
+  // outside src/mock may import it, statically or dynamically.
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/mock/**'],
+    rules: {
+      // Covers static imports only. main.tsx and bootstrap.ts pass because
+      // they use import(), which this rule does not see.
+      'no-restricted-imports': ['error', { patterns: mockImportPatterns }],
+    },
+  },
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: [
+      'apps/web/src/mock/**',
+      'apps/web/src/main.tsx',
+      'apps/web/src/bootstrap.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: String.raw`ImportExpression[source.value=/(^|\/)mock(\/|$)/]`,
+          message:
+            'Only src/main.tsx and src/bootstrap.ts may import() the mock backend.',
+        },
+      ],
+    },
+  },
+  // The engine in src/client is plain TypeScript: no UI library and no browser
+  // globals, so it runs in node and behind any UI. A later `no-restricted-imports`
+  // replaces an earlier one for the same file (flat config does not merge rule
+  // options), so this entry repeats the mock patterns.
+  {
+    files: ['apps/web/src/client/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...mockImportPatterns,
+            {
+              group: ['react', 'react/*', 'react-dom', 'react-dom/*'],
+              message: 'src/client is UI-free: it may not import React.',
+            },
+            {
+              group: ['@mui/*'],
+              message: 'src/client is UI-free: it may not import MUI.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['window', 'document', 'navigator', 'localStorage'].map((name) => ({
+          name,
+          message:
+            'src/client may not touch browser globals: take what it needs as a dependency (see src/platform).',
+        })),
       ],
     },
   },
