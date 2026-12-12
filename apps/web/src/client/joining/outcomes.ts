@@ -56,7 +56,9 @@ export type ApproveErrorReason =
   | 'not-waiting'
   | 'not-revealed'
   | 'key-mismatch'
-  | 'rejected';
+  | 'rejected'
+  | 'own-device'
+  | 'not-new-device';
 
 const APPROVE_MESSAGES: Record<ApproveErrorReason, string> = {
   'not-owner': 'Only the owner tab can do this.',
@@ -65,6 +67,8 @@ const APPROVE_MESSAGES: Record<ApproveErrorReason, string> = {
   'not-revealed': "The device hasn't sent its key yet.",
   'key-mismatch': "The device's key doesn't match the one it committed to.",
   rejected: 'This request was rejected.',
+  'own-device': 'This is one of your devices: use Trust & accept.',
+  'not-new-device': "This isn't a new device of your account.",
 };
 
 /** Why the owner tab won't approve: no AcceptJoin goes out. */

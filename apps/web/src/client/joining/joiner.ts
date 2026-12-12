@@ -3,16 +3,19 @@ import type { Clipboard, PublicClipboardService } from '@clipboard/proto-gen';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState } from '../types.js';
+import { createAccountJoins } from './account.js';
 import { createAttempts } from './attempts.js';
 import { createCodeJoins } from './code.js';
 import { createInvites } from './invites.js';
 import type { Records } from './records.js';
+import type { Account } from './trust.js';
 
 /*
  * The joining tab's side (docs/joining.md): attempts.ts runs each attempt
  * (commit, answer, reveal, check code); code.ts starts one from a code, link
- * or QR, and invites.ts from an invite. Here they come together, with what
- * the card shows and cancelling.
+ * or QR, invites.ts from an invite, and account.ts for one of the account's
+ * clipboards. Here they come together, with what the card shows and
+ * cancelling.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -22,6 +25,7 @@ export interface JoinerDeps {
   ready: StreamReady;
   records: Records;
   view: ClipboardsView;
+  account: Account;
   /** Whether the page is visible: only then does an invite start by itself. */
   visible(): boolean;
 }
@@ -36,6 +40,10 @@ export interface Joiner {
   joinByCode(input: string): Promise<string>;
   cancelJoin(id: string): Promise<void>;
   showCheckCode(id: string): Promise<void>;
+  /** Trust <owner device> on an own device's card. */
+  trustOwner(id: string): Promise<void>;
+  /** The trusted list, the account's devices or login changed. */
+  reconsider(): void;
   acceptInvite(id: string): Promise<void>;
   declineInvite(id: string): Promise<void>;
 }
@@ -45,15 +53,18 @@ export function createJoiner(deps: JoinerDeps): Joiner {
   const attempts = createAttempts(deps);
   const codes = createCodeJoins({ client, ready, view, attempts });
   const invites = createInvites({ ...deps, attempts });
+  const accounts = createAccountJoins({ ...deps, attempts });
 
   return {
     decorate(s) {
       const id = s.clipboard.id;
       const attempt = attempts.get(id);
-      // A running attempt, else an invite not started, else how one ended.
+      // A running attempt, else an invite or own-device card not started,
+      // else how one ended.
       const join =
         (attempt?.record && attempt.view) ??
         invites.viewOf(id) ??
+        accounts.viewOf(id) ??
         attempt?.view;
       return join ? { ...s, join } : s;
     },
@@ -61,6 +72,7 @@ export function createJoiner(deps: JoinerDeps): Joiner {
     onSnapshot(s) {
       attempts.onSnapshot(s);
       invites.onSnapshot(s);
+      accounts.onSnapshot(s);
     },
 
     forget(id) {
@@ -68,12 +80,19 @@ export function createJoiner(deps: JoinerDeps): Joiner {
       if (attempt) attempts.end(id, attempt);
       attempts.delete(id);
       invites.forget(id);
+      accounts.forget(id);
     },
 
     reopens: (c) => invites.reopens(c),
     setVisible: (visible) => invites.onVisible(visible),
     joinByCode: (input) => codes.joinByCode(input),
-    showCheckCode: (id) => invites.showCheckCode(id),
+    // An invite's card is the invite's, whoever owns the clipboard.
+    showCheckCode: (id) =>
+      invites.viewOf(id) === undefined && accounts.handles(id)
+        ? accounts.showCheckCode(id)
+        : invites.showCheckCode(id),
+    trustOwner: (id) => accounts.trustOwner(id),
+    reconsider: () => accounts.reconsider(),
     acceptInvite: (id) => invites.acceptInvite(id),
     declineInvite: (id) => invites.declineInvite(id),
 

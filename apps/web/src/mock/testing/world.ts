@@ -12,11 +12,7 @@ import {
   createMemoryDeviceStore,
   type DeviceStore,
 } from '../../client/identity.js';
-import {
-  createAnonymousLogin,
-  type Login,
-  type LoginUser,
-} from '../../client/login.js';
+import { createAnonymousLogin, type LoginUser } from '../../client/login.js';
 import { createTestClock, type TestClock } from '../../client/testing/clock.js';
 import type { Engine } from '../../client/types.js';
 import { DEFAULT_IP, IP_HEADER } from '../server/callers.js';
@@ -25,8 +21,10 @@ import {
   type MockServer,
   type MockServerOptions,
 } from '../server/index.js';
+import { createMockLogin, MOCK_LOGIN_DELAY_MS, SAM } from '../user.js';
 
 export type { MockServerOptions };
+export { MOCK_LOGIN_DELAY_MS, SAM };
 
 /*
  * A mock server, a test clock, and as many devices as a test needs: each a
@@ -45,6 +43,10 @@ export interface TestWorld {
 
 export interface DeviceOptions {
   name: string;
+  /**
+   * The mock login (`createMockLogin`), logged in as this user, or logged out
+   * but able to log in when null. Left out, login is off for the device.
+   */
   user?: LoginUser | null;
   ip?: string;
   store?: DeviceStore;
@@ -55,22 +57,6 @@ export interface DeviceOptions {
   intercept?: Interceptor;
   /** The engine's clock: the world's unless given (a test may watch its timers). */
   clock?: Clock;
-}
-
-/**
- * A login that is always `user`, with a token the server knows. Task 8
- * replaces it with `createMockLogin`.
- */
-function fixedLogin(server: MockServer, user: LoginUser): Login {
-  const token = server.users.add(user);
-  return {
-    available: true,
-    current: () => user,
-    login: () => Promise.resolve(),
-    logout: () => Promise.reject(new Error('not implemented')),
-    token: () => Promise.resolve(token),
-    onChange: () => () => {},
-  };
 }
 
 export function createTestWorld(
@@ -106,7 +92,10 @@ export function createTestWorld(
         });
       },
       fetch: server.storageFetch,
-      login: o.user ? fixedLogin(server, o.user) : createAnonymousLogin(),
+      login:
+        o.user === undefined
+          ? createAnonymousLogin()
+          : createMockLogin(server, o.user, clock),
       store: o.store ?? createMemoryDeviceStore(),
       clock: o.clock ?? clock,
       deviceInfo: (name) =>

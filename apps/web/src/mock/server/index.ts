@@ -15,6 +15,7 @@ import type { Clock } from '../../client/clock.js';
 import type { LoginUser } from '../../client/login.js';
 import { guard } from './callers.js';
 import { clipboardService } from './clipboards.js';
+import { authDeviceService, patchDevice } from './devices.js';
 import { inviteService } from './invites.js';
 import { itemService } from './items.js';
 import { joiningService } from './joining.js';
@@ -33,7 +34,7 @@ import { closeStream, streamService } from './stream.js';
  * The mock API: the ConnectRPC services, run inside the tab through Connect's
  * in-memory router (`createRouterTransport(server.register)`), and its object
  * storage, reached through `storageFetch`. Only tests and the mock entry
- * reach it. RPCs that later tasks build answer `unimplemented` until then.
+ * reach it. An RPC it doesn't implement answers `unimplemented`.
  */
 
 export interface MockServerOptions {
@@ -93,10 +94,6 @@ export interface MockServer {
   };
 }
 
-function notImplemented(): never {
-  throw new Error('not implemented');
-}
-
 /** Member fields a dishonest server may change on a stored entry. */
 const PATCHABLE = [
   'publicKey',
@@ -149,7 +146,7 @@ export function createMockServer(
         options,
       );
       router.service(PublicItemService, itemService(state), options);
-      router.service(AuthDeviceService, {}, options);
+      router.service(AuthDeviceService, authDeviceService(state), options);
     },
     storageFetch: (input, init) => state.storage.fetch(input, init),
     users: {
@@ -207,7 +204,7 @@ export function createMockServer(
         const entry = state.clipboards.get(clipboardId);
         if (entry !== undefined) publishClipboard(state, entry);
       },
-      patchDevice: notImplemented, // Task 8
+      patchDevice: (deviceId, patch) => patchDevice(state, deviceId, patch),
       failNextPartUploads: (n, part) =>
         state.storage.failNextPartUploads(n, part),
     },

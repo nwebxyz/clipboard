@@ -23,7 +23,7 @@ export interface ClipboardActionsDeps {
   ready: StreamReady;
   /** The tab's last stream, for `leaveAllOnUnload`, which can't wait. */
   streamId(): string | undefined;
-  clipboards: ClipboardsView & { heldIds(): string[] };
+  clipboards: ClipboardsView & { heldIds(): string[]; dropAll(): void };
 }
 
 export interface ClipboardActions {
@@ -32,6 +32,8 @@ export interface ClipboardActions {
   close(id: string): Promise<void>;
   leave(id: string): Promise<void>;
   leaveAllOnUnload(): void;
+  /** Logging out: leaves every clipboard it holds (best effort), drops every card. */
+  leaveAll(): Promise<void>;
 }
 
 export function createClipboardActions(
@@ -84,6 +86,19 @@ export function createClipboardActions(
       void deps.keepaliveClient
         .leaveClipboards({ streamId, clipboardIds })
         .catch(() => undefined);
+    },
+
+    async leaveAll() {
+      const clipboardIds = clipboards.heldIds();
+      if (clipboardIds.length > 0) {
+        await ready
+          .streamId()
+          .then((streamId) =>
+            client.leaveClipboards({ streamId, clipboardIds }),
+          )
+          .catch(() => undefined);
+      }
+      clipboards.dropAll();
     },
   };
 }

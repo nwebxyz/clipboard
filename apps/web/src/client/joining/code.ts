@@ -102,6 +102,7 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
         // A code join starts with the user's click: it's theirs, not one the
         // API could start, so it doesn't count toward the joiner limit.
         decidedByUser: true,
+        checkedBySignature: false,
       };
       const attempt: Attempt = {
         kind: 'code',

@@ -23,6 +23,37 @@ export interface JoiningHooks {
   reopens(c: Clipboard): boolean;
 }
 
+/** The parts that see every snapshot: owner and joiner joining, then items. */
+export interface SnapshotParts {
+  owner: Omit<JoiningHooks, 'reopens'> | undefined;
+  joiner: JoiningHooks | undefined;
+  items: Pick<JoiningHooks, 'onSnapshot' | 'forget'> | undefined;
+}
+
+/** The hooks, from parts made after clipboards.ts: read on every call. */
+export function joiningHooks(parts: () => SnapshotParts): JoiningHooks {
+  return {
+    decorate(s) {
+      const { owner, joiner } = parts();
+      const decorated = owner?.decorate(s) ?? s;
+      return joiner?.decorate(decorated) ?? decorated;
+    },
+    onSnapshot(s) {
+      const { owner, joiner, items } = parts();
+      owner?.onSnapshot(s);
+      joiner?.onSnapshot(s);
+      items?.onSnapshot(s);
+    },
+    forget(id) {
+      const { owner, joiner, items } = parts();
+      owner?.forget(id);
+      joiner?.forget(id);
+      items?.forget(id);
+    },
+    reopens: (c) => parts().joiner?.reopens(c) ?? false,
+  };
+}
+
 /** What joining reads and changes here. */
 export interface ClipboardsView {
   find(id: string): ClipboardState | undefined;

@@ -53,6 +53,11 @@ export interface ClipboardsDeps {
   /** The open stream a create names (waits for a reconnect). */
   ready: StreamReady;
   joining: JoiningHooks;
+  /**
+   * The owner's signature on a new clipboard key, signed in only
+   * (docs/joining.md, "The signatures"); undefined when logged out.
+   */
+  signOwnerKey(publicKey: Uint8Array): Promise<Uint8Array | undefined>;
 }
 
 export interface Clipboards extends ClipboardsView, ItemsView {
@@ -74,6 +79,11 @@ export interface Clipboards extends ClipboardsView, ItemsView {
   apply(c: Clipboard): void;
   /** Starts an empty clipboard; items (items/) adds what it starts with. */
   start(): Promise<string>;
+  /**
+   * Drops every card and key, after a logout left them: the ones it held
+   * stay left; account clipboards it only saw come back after a login.
+   */
+  dropAll(): void;
   /** The engine stops: gives up creates on their way and their timers. */
   stop(): void;
 }
@@ -270,6 +280,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
     async start() {
       const keyPair = await generateClipboardKeyPair();
+      const ownerKeySignature = await deps.signOwnerKey(keyPair.publicKey);
       // A create goes out only on an open stream: a reconnect waits for it.
       const streamId = await ready.streamId();
       return creates.run(
@@ -280,11 +291,21 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
               streamId,
               ownerPublicKey: keyPair.publicKey,
               ownerKeyAlgorithm: Clipboard_KeyAlgorithm.X25519,
+              ...(ownerKeySignature && { ownerKeySignature }),
             },
             { signal },
           ),
         (res) => own(res, keyPair),
       );
+    },
+
+    dropAll() {
+      for (const c of store.get().clipboards) {
+        const id = c.clipboard.id;
+        if (keyring.holds(id)) left.add(id);
+        forget(id);
+      }
+      store.update((s) => ({ ...s, clipboards: [] }));
     },
 
     stop: () => creates.stop(),

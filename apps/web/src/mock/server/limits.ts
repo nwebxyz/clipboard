@@ -18,7 +18,8 @@ import { countsTowardLimit } from './views.js';
  * The mock's configuration defaults: the "Suggested hosted value" columns of
  * docs/configuration.md (tiers, CLIPBOARD_IDLE_TTL, CLIPBOARD_MAX_LIFETIME) and
  * docs/items.md (CLIPBOARD_MAX_ITEMS, CLIPBOARD_MAX_UPLOADED_ITEMS, ITEM_*) and
- * docs/joining.md (CLIPBOARD_MAX_PENDING). Sizes are in
+ * docs/joining.md (CLIPBOARD_MAX_PENDING) and docs/devices.md
+ * (LIMIT_<TIER>_MAX_DEVICES). Sizes are in
  * powers of 1024, as docs/items.md says. They are the mock's options, not the
  * app's: the app reads limits only from the stream's Limits event.
  *
@@ -29,6 +30,9 @@ export type TierName = 'anonymous' | 'free' | 'paid';
 
 const MiB = 1024n * 1024n;
 const MINUTE = 60_000;
+
+/** LIMIT_<TIER>_MAX_DEVICES: registered devices per account (docs/devices.md). */
+export const MAX_DEVICES = { free: 20, paid: 100 } as const;
 
 /** Waiting and recently ended join entries a clipboard holds (docs/joining.md). */
 export const CLIPBOARD_MAX_PENDING = 20;

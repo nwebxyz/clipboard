@@ -8,6 +8,17 @@ import type { Attempt } from '@clipboard/protocol';
  * a later snapshot: the API can't be trusted with any of it. Memory only.
  */
 
+/**
+ * The two long-term signing keys an own-device check code was made with
+ * (docs/joining.md, "The signatures"): this device's own, and the other
+ * device's as the account's device list or the trusted list gave it. Kept
+ * once set: a later device list never changes them.
+ */
+export interface SigningKeys {
+  readonly owner: Uint8Array;
+  readonly member: Uint8Array;
+}
+
 /** The owner tab's answer to one member entry. Made once, when it answers. */
 export interface OwnerEntryRecord {
   readonly memberId: string;
@@ -36,6 +47,8 @@ export interface OwnerEntryRecord {
   decidedByUser: boolean;
   /** Checked by a trusted own device's signature instead of the code. */
   checkedBySignature: boolean;
+  /** An own device's: the keys its check code was made with. Set once. */
+  signingKeys?: SigningKeys;
 }
 
 /** This tab's attempt at joining a clipboard. */
@@ -49,6 +62,10 @@ export interface JoinRecord {
   nonce?: Uint8Array;
   /** Its user started or acted on it (a code join starts with a click). */
   decidedByUser: boolean;
+  /** An own-device join to a trusted owner whose signature checked out. */
+  readonly checkedBySignature: boolean;
+  /** An own-device join's: the keys its check code is made with. */
+  readonly signingKeys?: SigningKeys;
 }
 
 export interface Records {
@@ -62,8 +79,18 @@ export interface Records {
   decideJoin(record: JoinRecord): void;
   /** The attempt ended: its key pair goes, and it keeps counting. */
   endJoin(record: JoinRecord): void;
-  /** Every attempt this tab took part in, across all clipboards, ended ones included. */
+  /**
+   * Every attempt this tab took part in, across all clipboards, ended ones
+   * included, and the starts reserved but not begun yet.
+   */
   joinAttempts(): readonly Attempt[];
+  /**
+   * Holds a place for an attempt no click starts while its key pair is made,
+   * so two starts can't both pass the joiner limit. Returns the release.
+   */
+  reserve(): () => void;
+  /** Calls `fn` each time a user decides an attempt: the joiner limit may allow more. */
+  onDecided(fn: () => void): void;
   /** The clipboard is gone: what this tab answered in it goes too. */
   forgetAnswers(clipboardId: string): void;
 }
@@ -74,6 +101,8 @@ export function createRecords(): Records {
   // What the joiner limit counts outlives each attempt's key pair.
   const attempts: Attempt[] = [];
   const attemptOf = new WeakMap<JoinRecord, Attempt>();
+  const reserved = new Set<Attempt>();
+  const decidedListeners = new Set<() => void>();
   const none: ReadonlyMap<string, OwnerEntryRecord> = new Map();
 
   return {
@@ -97,7 +126,7 @@ export function createRecords(): Records {
       joins.set(record.clipboardId, record);
       const attempt: Attempt = {
         decidedByUser: record.decidedByUser,
-        checkedBySignature: false,
+        checkedBySignature: record.checkedBySignature,
       };
       attempts.push(attempt);
       attemptOf.set(record, attempt);
@@ -107,6 +136,7 @@ export function createRecords(): Records {
       record.decidedByUser = true;
       const attempt = attemptOf.get(record);
       if (attempt) attempt.decidedByUser = true;
+      for (const fn of [...decidedListeners]) fn();
     },
 
     endJoin(record) {
@@ -115,7 +145,18 @@ export function createRecords(): Records {
       }
     },
 
-    joinAttempts: () => attempts,
+    joinAttempts: () => [...attempts, ...reserved],
+
+    reserve() {
+      const place: Attempt = {
+        decidedByUser: false,
+        checkedBySignature: false,
+      };
+      reserved.add(place);
+      return () => void reserved.delete(place);
+    },
+
+    onDecided: (fn) => void decidedListeners.add(fn),
 
     forgetAnswers(clipboardId) {
       answered.delete(clipboardId);

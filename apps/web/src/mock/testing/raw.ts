@@ -10,6 +10,7 @@ import {
   toBase64Url,
 } from '@clipboard/crypto';
 import {
+  AuthDeviceService,
   type Clipboard,
   Clipboard_KeyAlgorithm,
   type Event,
@@ -45,9 +46,11 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
   const clock = createTestClock();
   const server = createMockServer({ ...opts, clock });
 
+  /** A device; with `token`, logged in as that token's user. */
   function device(
     secret: Uint8Array | null = generateDeviceSecret(),
     ip = '192.0.2.1',
+    token?: string,
   ) {
     const transport = createRouterTransport(server.register, {
       transport: {
@@ -56,6 +59,7 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
             if (secret)
               req.header.set(DEVICE_SECRET_HEADER, toBase64Url(secret));
             req.header.set(IP_HEADER, ip);
+            if (token) req.header.set('authorization', `Bearer ${token}`);
             return next(req);
           },
         ],
@@ -65,6 +69,7 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
     const devices = createClient(PublicDeviceService, transport);
     const streams = createClient(PublicStreamService, transport);
     const items = createClient(PublicItemService, transport);
+    const auth = createClient(AuthDeviceService, transport);
 
     /** Opens a stream and keeps its events. */
     async function tab(previousStreamId?: string, clipboardIds: string[] = []) {
@@ -102,7 +107,7 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
     const deviceId = () =>
       secret ? deviceIdFromSecret(secret) : Promise.resolve('');
 
-    return { clipboards, devices, streams, items, tab, start, deviceId };
+    return { clipboards, devices, streams, items, auth, tab, start, deviceId };
   }
 
   return { clock, server, device };

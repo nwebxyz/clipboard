@@ -13,7 +13,7 @@ import { deviceOffline, deviceOnline } from './invites.js';
 import { expireUploads, itemEventsFor, moveUploads } from './itemLife.js';
 import { clipboardEvent, publishClipboard } from './lifecycle.js';
 import { limitsFor } from './limits.js';
-import { presenceFor, publishPresence } from './presence.js';
+import { deviceSeen, presenceFor, publishPresence } from './presence.js';
 import {
   type ClipboardEntry,
   newId,
@@ -134,10 +134,11 @@ export function closeStream(
       entry.members.some((m) => m.streamId === stream.id);
     if (holds) publishClipboard(state, entry);
   }
-  if (announce) publishPresence(state, stream);
   const online = [...state.streams.values()].some(
     (s) => s.deviceId === stream.deviceId,
   );
+  if (!online) deviceSeen(state, stream.deviceId);
+  if (announce) publishPresence(state, stream);
   if (!online) deviceOffline(state, stream.deviceId);
 }
 
@@ -263,6 +264,7 @@ export function streamService(
       // Registered only now, so nothing reaches it before Connected.
       state.streams.set(stream.id, stream);
       deviceOnline(state, stream.deviceId);
+      deviceSeen(state, stream.deviceId, req.info);
       firstEvents(state, caller, stream, req.clipboardIds);
       // Others see the owner or member active again, and the device online.
       for (const entry of moved) publishClipboard(state, entry, stream.id);

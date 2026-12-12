@@ -9,10 +9,7 @@ import {
   Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import {
-  type Attempt as Counted,
-  joinerMayAutoStart,
-} from '@clipboard/protocol';
+import { joinerMayAutoStart } from '@clipboard/protocol';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState, JoinView } from '../types.js';
@@ -28,7 +25,8 @@ import type { JoinRecord, Records } from './records.js';
  *   until the tab commits to it, with the owner key it came with.
  * - The tab commits by itself only while the page is visible and
  *   `joinerMayAutoStart` allows, over every attempt it took part in across
- *   all clipboards, and the starts on their way. Past that the card shows
+ *   all clipboards, and the starts on their way (records.ts reserves their
+ *   places, own-device joins' included). Past that the card shows
  *   `needs-click`, and Show check code starts it. A start by click is its
  *   user's, like a code join, so it doesn't count.
  * - It accepts (AcceptJoin) only on its user's click, once the check code
@@ -81,14 +79,11 @@ export function createInvites(deps: InvitesDeps) {
   const accepts = new WeakMap<Attempt, Promise<void>>();
   /** Invites its user declined: a dismissed card comes back for another only. */
   const declined = new Set<string>();
+  // A decision anywhere (an own-device trust included) may free the limit.
+  records.onDecided(() => reconsider());
 
   /** The limit, counting the starts on their way that no click began. */
-  function mayAutoStart(): boolean {
-    const starting: Counted[] = [...offers.values()]
-      .filter((o) => o.starting && !o.clicked)
-      .map(() => ({ decidedByUser: false, checkedBySignature: false }));
-    return joinerMayAutoStart([...records.joinAttempts(), ...starting]);
-  }
+  const mayAutoStart = () => joinerMayAutoStart(records.joinAttempts());
 
   function maybeStart(id: string) {
     const offer = offers.get(id);
@@ -107,6 +102,8 @@ export function createInvites(deps: InvitesDeps) {
   async function start(id: string, offer: Offer, clicked: boolean) {
     offer.starting = true;
     offer.clicked = clicked;
+    // A start no click began holds its place while its key pair is made.
+    const release = clicked ? () => {} : records.reserve();
     view.refresh(id);
     let made: Awaited<ReturnType<typeof generateClipboardKeyPair>>;
     let commitment: Uint8Array;
@@ -116,14 +113,16 @@ export function createInvites(deps: InvitesDeps) {
       commitment = await keyCommitment(id, made.publicKey);
     } catch (err) {
       offer.starting = false;
+      release();
       throw err;
     }
     // Declined, ended or gone meanwhile: nothing starts.
-    if (offers.get(id) !== offer) return;
+    if (offers.get(id) !== offer) return release();
     // Hidden meanwhile: a start no click began sends nothing while hidden.
     // The key pair, never sent, goes; the start begins again once visible.
     if (!clicked && !visible()) {
       offer.starting = false;
+      release();
       view.refresh(id);
       return;
     }
@@ -133,6 +132,7 @@ export function createInvites(deps: InvitesDeps) {
       keyPair: made,
       ownerPublicKey: offer.ownerPublicKey,
       decidedByUser: clicked,
+      checkedBySignature: false,
     };
     const attempt: Attempt = {
       kind: 'invite',
@@ -143,6 +143,7 @@ export function createInvites(deps: InvitesDeps) {
       accepting: false,
     };
     attempts.begin(id, attempt, record);
+    release();
     view.refresh(id);
     try {
       await attempts.commit(id, attempt);

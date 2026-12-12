@@ -198,11 +198,6 @@ describe('a clipboard and its owner', () => {
     // Now it can start another one.
     await mango.startClipboard([]);
   });
-
-  test('actions of later tasks are not implemented yet', async () => {
-    const { mango } = await twoDevices();
-    await expect(mango.trustOwner('x')).rejects.toThrow('not implemented');
-  });
 });
 
 describe('reconnecting', () => {

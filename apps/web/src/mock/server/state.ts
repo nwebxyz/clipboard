@@ -4,6 +4,7 @@ import type {
   Clipboard,
   ClipboardRecord,
   DeviceInfo,
+  DeviceRecord,
   Item,
   ItemRecord,
   MemberRecord,
@@ -15,8 +16,8 @@ import type { StreamQueue } from './stream.js';
 
 /*
  * Everything the mock server knows, in plain in-memory maps. The records are
- * the contracts' Redis messages (ClipboardRecord, MemberRecord, ItemRecord),
- * as the real API keeps them; what a caller sees is built from them in
+ * the contracts' messages (ClipboardRecord, MemberRecord, ItemRecord in Redis,
+ * DeviceRecord in MongoDB), as the real API keeps them; what a caller sees is built from them in
  * views.ts and itemViews.ts. The blobs are in the mock storage.
  */
 
@@ -69,6 +70,8 @@ export interface ServerState {
   readonly offlineSince: Map<string, number>;
   /** Login tokens → users. */
   readonly users: Map<string, LoginUser>;
+  /** Registered (logged-in) devices by ID: the API's MongoDB `devices`. */
+  readonly devices: Map<string, DeviceRecord>;
   /**
    * Items that aren't over: UPLOADING or READY. A final one is sent once and
    * goes, and every item goes with its clipboard.
@@ -102,6 +105,7 @@ export function createState(opts: MockServerOptions): ServerState {
     ownerKeyPatches: new Map(),
     offlineSince: new Map(),
     users: new Map(),
+    devices: new Map(),
     items: new Map(),
     uploaded: new Map(),
     storage: createMockStorage({

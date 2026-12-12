@@ -12,17 +12,21 @@ import type { StreamReady } from '../ready.js';
 import type { ClipboardState } from '../types.js';
 import { awaitsLetIn, createAnswers, isWaiting } from './answers.js';
 import { ApproveError } from './outcomes.js';
+import { createOwnerTrust } from './ownerTrust.js';
 import type { Records } from './records.js';
 import { ownerRow } from './rows.js';
+import type { Account } from './trust.js';
 
 /*
  * The owner tab's side of joining (docs/joining.md, "What each tab checks
  * itself"). answers.ts answers and checks by itself; rows.ts shows what the
  * tab knows on each row; here are its user's actions.
  *
- * Approve takes only a waiting entry (PENDING, not an invite) whose revealed
- * key matches the commitment the tab kept, and never one its user or the tab
- * turned down, whatever the snapshot shows. The key counts as approved
+ * Approve takes only a waiting entry (PENDING, not an invite or an own
+ * device) whose revealed key matches the commitment the tab kept, and never
+ * one its user or the tab turned down, whatever the snapshot shows. An own
+ * device is ownerTrust.ts's: accepted by itself when trusted, else Trust &
+ * accept. The key counts as approved
  * (`approvedKey`, the only key items/keys.ts wraps to) only once AcceptJoin went
  * through. Let in is the same check for an invite the invited tab accepted
  * (docs/joining.md: the owner tab sends it no key before that click); it
@@ -49,7 +53,8 @@ export interface OwnerJoiningDeps {
   ready: StreamReady;
   records: Records;
   view: ClipboardsView;
-  /** Its user approved or let in `memberId`: its key is `approvedKey` now. */
+  account: Account;
+  /** `memberId` was approved or let in: its key is `approvedKey` now. */
   onApproved?(id: string, memberId: string): void;
 }
 
@@ -58,6 +63,8 @@ export interface OwnerJoining {
   onSnapshot(s: ClipboardState): void;
   forget(id: string): void;
   approve(id: string, memberId: string): Promise<void>;
+  /** Trust & accept: trusts a new own device, then accepts it. */
+  trustAndAccept(id: string, memberId: string): Promise<void>;
   reject(id: string, memberId: string): Promise<void>;
   showCheckCode(id: string, memberId: string): Promise<void>;
   removeMember(id: string, memberId: string): Promise<void>;
@@ -69,7 +76,8 @@ export interface OwnerJoining {
 
 export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
   const { client, ready, records, view } = deps;
-  const answers = createAnswers(deps);
+  const trust = createOwnerTrust(deps);
+  const answers = createAnswers({ ...deps, trust });
 
   const owns = (id: string) => view.ownerKeyPairOf(id) !== undefined;
 
@@ -131,6 +139,7 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       const ctx = {
         answered: records.answered(id),
         tracking: answers.peek(id),
+        standing: trust.standing,
       };
       return {
         ...s,
@@ -166,6 +175,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       ) {
         throw new ApproveError('not-waiting');
       }
+      if (record.via === Member_Via.ACCOUNT) {
+        throw new ApproveError('own-device');
+      }
       // Turned down by its user or the tab: never approved, whatever it shows.
       const t = answers.trackingOf(id);
       if (t.refused.has(memberId)) throw new ApproveError('rejected');
@@ -184,6 +196,12 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       t.approving.delete(memberId);
       decided(id);
       deps.onApproved?.(id, memberId);
+    },
+
+    async trustAndAccept(id, memberId) {
+      ownerOf(id);
+      await trust.trustAndAccept(id, memberId, answers.trackingOf(id));
+      decided(id);
     },
 
     async reject(id, memberId) {

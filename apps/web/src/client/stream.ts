@@ -13,6 +13,10 @@ import type { EngineState } from './types.js';
  * than the caller's tier allows now, say after a login ended) would be refused
  * the same way forever, so the next attempt is a fresh stream instead: no
  * previous stream, no clipboards.
+ *
+ * `reopen` ends the stream and opens the next one at once, with no back-off:
+ * after a login (the same stream, now with the token) or a logout (a fresh
+ * stream for a new device).
  */
 
 /**
@@ -74,6 +78,11 @@ export interface StreamRunner {
   start(): Promise<void>;
   /** Ends the stream and every timer for good. */
   stop(): void;
+  /**
+   * Ends the stream and opens the next at once: taking this one over, or,
+   * `fresh`, a new one that names no previous stream.
+   */
+  reopen(fresh: boolean): void;
   /** The ID of the last stream that connected. */
   readonly streamId: string | undefined;
 }
@@ -86,8 +95,11 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
   let connection: Connection | undefined;
   let current: AbortController | undefined;
   let watchdog: number | undefined;
-  // Ends a back-off wait early, when the runner stops.
+  // Ends a back-off wait early, when the runner stops or reopens.
   let wake: (() => void) | undefined;
+  // A reopen asked for: the next attempt goes at once (fresh: with no
+  // previous stream).
+  let reopening: { fresh: boolean } | undefined;
 
   function report(c: Connection) {
     if (c === connection) return;
@@ -124,6 +136,8 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
     const abort = new AbortController();
     current = abort;
     let connected = false;
+    if (reopening?.fresh) streamId = undefined;
+    reopening = undefined;
     const previous = streamId;
     try {
       const req = await deps.request(previous);
@@ -162,6 +176,11 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
       if (await attempt(settle)) failures = 0;
       if (stopped || deps.blocked()) break;
       report('reconnecting');
+      // Reopened: the next stream goes at once.
+      if (reopening !== undefined) {
+        failures = 0;
+        continue;
+      }
       const last = RECONNECT_BACKOFF_MS.length - 1;
       const wait = sleep(RECONNECT_BACKOFF_MS[Math.min(failures, last)] ?? 0);
       // A first attempt that failed settles here, with its retry scheduled.
@@ -191,6 +210,12 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
       wake?.();
       disarm();
       report('stopped');
+    },
+    reopen(fresh) {
+      if (stopped) return;
+      reopening = { fresh: fresh || reopening?.fresh === true };
+      current?.abort();
+      wake?.();
     },
   };
 }

@@ -45,8 +45,9 @@ import { closedStub, lookupView, ownerView, viewFor } from './views.js';
  * (RequestJoin commits, AnswerJoin answers, RevealJoin reveals), then
  * AcceptJoin or DeclineJoin, and RemoveMember. Each step is refused out of
  * turn, and AnswerJoin and RevealJoin set their field once. An invite
- * (invites.ts) comes in through RequestJoin too; own devices (Task 8) add
- * their way in here.
+ * (invites.ts) comes in through RequestJoin too, and so does one of the
+ * account's own devices (ACCOUNT), with no code. The API never decides trust:
+ * it passes the signatures on.
  */
 
 const KEY_BYTES = 32;
@@ -109,10 +110,16 @@ export function joiningService(
         req.keyCommitment,
       );
       if (repeat !== undefined) return callerView(state, entry, stream);
-      // An open invite for the device makes it INVITE, else it's a code join,
-      // which must carry the current code: New code stops the old one.
+      // An open invite for the device makes it INVITE, a clipboard on the
+      // caller's own account ACCOUNT, else it's a code join, which must carry
+      // the current code: New code stops the old one.
       const invite = openInviteOf(entry.members, caller.deviceId);
-      if (!invite && normalizeCode(req.code ?? '') !== r.code) {
+      const account =
+        !invite &&
+        r.onAccount &&
+        caller.user !== null &&
+        r.ownerUserId === caller.user.id;
+      if (!invite && !account && normalizeCode(req.code ?? '') !== r.code) {
         throw closedError();
       }
       assertRoomToJoin(state, entry, dead);
@@ -146,7 +153,7 @@ export function joiningService(
           deviceId: caller.deviceId,
           info: stream.info,
           keyAlgorithm: req.keyAlgorithm,
-          via: Member_Via.CODE,
+          via: account ? Member_Via.ACCOUNT : Member_Via.CODE,
           status: Member_Status.PENDING,
           publicIp: caller.ip,
           createdAt: at,

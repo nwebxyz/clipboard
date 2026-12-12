@@ -1,20 +1,26 @@
 import { bytesEqual } from '@clipboard/crypto';
-import { type Member, Member_Status } from '@clipboard/proto-gen';
+import { type Member, Member_Status, Member_Via } from '@clipboard/proto-gen';
 import { ownerMayAutoAnswer } from '@clipboard/protocol';
 import type { MemberView } from '../types.js';
 import { awaitsLetIn, isWaiting, type Tracking } from './answers.js';
 import type { OwnerEntryRecord } from './records.js';
+import type { Standing } from './trust.js';
 
 /*
  * A member row as the owner tab shows it: what only this tab knows, added to
  * the snapshot's entry. The check code comes from the tab's own check of the
- * key the row shows, never from the snapshot.
+ * key the row shows, never from the snapshot. A waiting own device that isn't
+ * trusted is a new device; one whose key changed, or whose signature didn't
+ * check out, has a warning. A trusted one shows no code: it's accepted by
+ * itself.
  */
 
 export interface RowContext {
   /** The entries this tab answered in the clipboard. */
   answered: ReadonlyMap<string, OwnerEntryRecord>;
   tracking: Tracking | undefined;
+  /** Where an own device stands with this one, before its key is checked. */
+  standing(m: Member): Standing['state'];
 }
 
 export function ownerRow(m: Member, ctx: RowContext): MemberView {
@@ -37,7 +43,7 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
     const refused = ctx.tracking?.refused.has(m.id) ?? false;
     if (result === 'mismatch') {
       row.warning = 'key-mismatch';
-    } else if (result && record && awaitsLetIn(m, record) && !refused) {
+    } else if (result?.code && record && awaitsLetIn(m, record) && !refused) {
       // "Kiwi accepted · check code K7Q2" with Let in: only once the tab's own
       // check of this key passed.
       row.awaitingLetIn = true;
@@ -47,12 +53,22 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
       // checked, or the check failed): not shown as in.
       row.warning = 'not-approved';
     }
-  } else if (result === 'mismatch') {
+    return row;
+  }
+  if (result === 'mismatch') {
     row.warning = 'key-mismatch';
-  } else if (isWaiting(m) && record === undefined) {
+    return row;
+  }
+  const own = (record?.via ?? m.via) === Member_Via.ACCOUNT;
+  const trust = own ? (result?.trust ?? ctx.standing(m)) : undefined;
+  if (m.status === Member_Status.PENDING && trust !== undefined) {
+    row.newDevice = trust !== 'trusted';
+    if (trust === 'key-changed') row.warning = 'key-changed';
+  }
+  if (isWaiting(m) && record === undefined) {
     row.needsClick = !ownerMayAutoAnswer([...ctx.answered.values()]);
-  } else if (m.status === Member_Status.PENDING && result) {
-    row.checkCode = result.code;
+  } else if (m.status === Member_Status.PENDING && trust !== 'trusted') {
+    if (result?.code !== undefined) row.checkCode = result.code;
   }
   return row;
 }

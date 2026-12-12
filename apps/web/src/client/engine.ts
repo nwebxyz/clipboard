@@ -1,16 +1,19 @@
 import { ConnectError, createClient } from '@connectrpc/connect';
 import {
+  AuthDeviceService,
   ClipboardError_Reason,
   ClipboardErrorSchema,
   type Event,
   PublicClipboardService,
+  PublicDeviceService,
   PublicItemService,
   PublicStreamService,
 } from '@clipboard/proto-gen';
 import { createAccessGate } from './access.js';
 import { type ClipboardActions, createClipboardActions } from './actions.js';
 import { type Clipboards, createClipboards } from './clipboards.js';
-import type { JoiningHooks } from './clipboardsView.js';
+import { joiningHooks } from './clipboardsView.js';
+import { createDevices, type Devices, ownerKeySigner } from './devices.js';
 import { type Identity, loadIdentity } from './identity.js';
 import { createItems, type Items } from './items/items.js';
 import { createJoiner, type Joiner } from './joining/joiner.js';
@@ -26,12 +29,7 @@ import type { Engine, EngineDeps, EngineState } from './types.js';
  * The headless engine: everything the app does that isn't pixels. It takes
  * its transport, login, device store and clock as dependencies, keeps one
  * immutable state the UI renders, and offers the actions the UI calls.
- * Actions that later tasks build reject with "not implemented" until then.
  */
-
-function notImplemented(): Promise<never> {
-  return Promise.reject(new Error('not implemented'));
-}
 
 function reasonOf(err: unknown): ClipboardError_Reason | undefined {
   return ConnectError.from(err).findDetails(ClipboardErrorSchema)[0]?.reason;
@@ -64,6 +62,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let owner: OwnerJoining | undefined;
   let joiner: Joiner | undefined;
   let items: Items | undefined;
+  let devices: Devices | undefined;
   // The page is visible until the UI says otherwise.
   let visible = true;
   // What the tab held when it asked for a fresh stream, which won't carry it.
@@ -102,6 +101,8 @@ export function createEngine(deps: EngineDeps): Engine {
           nearby: event.value.nearby,
           myDevices: event.value.myDevices,
         }));
+        devices?.onMyDevices(event.value.myDevices);
+        reconsider();
         break;
       case 'clipboard':
         clipboards?.apply(event.value);
@@ -113,6 +114,19 @@ export function createEngine(deps: EngineDeps): Engine {
       default:
         break;
     }
+  }
+
+  /**
+   * Login, the trusted list or the account's devices changed: every card
+   * again (localOnly, own-device rows), and own-device joins decided again.
+   */
+  function reconsider() {
+    for (const { clipboard } of store.get().clipboards) {
+      clipboards?.refresh(clipboard.id);
+      const s = clipboards?.find(clipboard.id);
+      if (s) owner?.onSnapshot(s);
+    }
+    joiner?.reconsider();
   }
 
   async function boot() {
@@ -143,27 +157,36 @@ export function createEngine(deps: EngineDeps): Engine {
 
     const client = createClient(PublicClipboardService, transport);
     // Joining, then items, see every snapshot; they're made just below.
-    const joining: JoiningHooks = {
-      decorate: (s) => joiner?.decorate(owner?.decorate(s) ?? s) ?? s,
-      onSnapshot(s) {
-        owner?.onSnapshot(s);
-        joiner?.onSnapshot(s);
-        items?.onSnapshot(s);
-      },
-      forget(id) {
-        owner?.forget(id);
-        joiner?.forget(id);
-        items?.forget(id);
-      },
-      reopens: (c) => joiner?.reopens(c) ?? false,
-    };
+    const joining = joiningHooks(() => ({ owner, joiner, items }));
+    const loggedIn = () => store.get().user !== null;
     clipboards = createClipboards({
       store,
       clock: deps.clock,
       client,
       ready,
       joining,
+      signOwnerKey: ownerKeySigner(identity, loggedIn),
     });
+    const held = clipboards;
+    const leaving = createClipboardActions({
+      client,
+      keepaliveClient: createClient(PublicClipboardService, keepalive),
+      ready,
+      streamId: () => runner?.streamId,
+      clipboards,
+    });
+    actions = leaving;
+    devices = createDevices({
+      store,
+      login: deps.login,
+      identity,
+      devices: createClient(AuthDeviceService, transport),
+      presence: createClient(PublicDeviceService, transport),
+      deviceInfo: deps.deviceInfo,
+      reopen: (fresh) => runner?.reopen(fresh),
+      leaveAll: () => leaving.leaveAll(),
+    });
+    const { account } = devices;
     const records = createRecords();
     items = createItems({
       client: createClient(PublicItemService, transport),
@@ -175,21 +198,13 @@ export function createEngine(deps: EngineDeps): Engine {
       limits: () => store.get().limits,
     });
     const heldItems = items;
-    const joiningDeps = { client, ready, records, view: clipboards };
+    const joiningDeps = { client, ready, records, view: clipboards, account };
     owner = createOwnerJoining({
       ...joiningDeps,
-      // Keys go to a member once its user approved it, by itself.
+      // Keys go to a member once it's approved, by its user or its signature.
       onApproved: (id, memberId) => heldItems.onApproved(id, memberId),
     });
     joiner = createJoiner({ ...joiningDeps, visible: () => visible });
-    actions = createClipboardActions({
-      client,
-      keepaliveClient: createClient(PublicClipboardService, keepalive),
-      ready,
-      streamId: () => runner?.streamId,
-      clipboards,
-    });
-    const held = clipboards;
     runner = createStreamRunner({
       clock: deps.clock,
       request: async (previousStreamId) => {
@@ -211,6 +226,12 @@ export function createEngine(deps: EngineDeps): Engine {
       store.update((s) => ({ ...s, blocked: true }));
       stopRunner.stop();
     });
+    deps.login.onChange(() => {
+      store.update((s) => ({ ...s, user: deps.login.current() }));
+      reconsider();
+    });
+    // Registered first, so the stream opens with "My devices".
+    await devices.register();
     await runner.start();
   }
 
@@ -284,12 +305,19 @@ export function createEngine(deps: EngineDeps): Engine {
       started(owner).cancelInvite(id, memberId),
     acceptInvite: async (id) => started(joiner).acceptInvite(id),
     declineInvite: async (id) => started(joiner).declineInvite(id),
-    // Task 8: own devices and login.
-    trustAndAccept: notImplemented,
-    trustOwner: notImplemented,
-    renameDevice: notImplemented,
-    removeDevice: notImplemented,
-    login: notImplemented,
-    logout: notImplemented,
+    // Own devices and login.
+    async trustAndAccept(id, memberId) {
+      await started(owner).trustAndAccept(id, memberId);
+      reconsider();
+    },
+    async trustOwner(id) {
+      await started(joiner).trustOwner(id);
+      reconsider();
+    },
+    renameDevice: async (deviceId, name) =>
+      started(devices).renameDevice(deviceId, name),
+    removeDevice: async (deviceId) => started(devices).removeDevice(deviceId),
+    login: async () => started(devices).login(),
+    logout: async () => started(devices).logout(),
   };
 }

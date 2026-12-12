@@ -13,14 +13,22 @@ import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState, JoinView } from '../types.js';
 import { ENDINGS, isFinal, joinErrorOf } from './outcomes.js';
-import type { JoinRecord, Records } from './records.js';
+import type { JoinRecord, Records, SigningKeys } from './records.js';
+import type { Account } from './trust.js';
 
 /*
  * The joining tab's attempts, one per card, however they started (a code, an
- * invite): commit to a fresh key, keep the first answer, reveal, and show the
- * check code (docs/joining.md, "What each tab checks itself"). The owner key
- * and the answer kept in the JoinRecord never change during the attempt; the
- * code comes from them.
+ * invite, an own device): commit to a fresh key, keep the first answer,
+ * reveal, and show the check code (docs/joining.md, "What each tab checks
+ * itself"). The owner key, the answer and an own device's signing keys kept in
+ * the JoinRecord never change during the attempt; the code comes from them.
+ *
+ * An own device signs the key it reveals, and its code covers both long-term
+ * signing keys. One whose owner device it trusts, and whose signature checked
+ * out, shows the code only while it waits: an owner device that doesn't trust
+ * it back shows one too, to compare. One that doesn't trust the owner device
+ * shows the code with Trust <owner device>, and keeps both once joined until
+ * its user presses it (joining/account.ts).
  *
  * A JOINED is believed only once this tab could have reached it: after its
  * reveal went out and, for an invite, after its own user accepted. Before
@@ -31,9 +39,19 @@ type ClipboardClient = Client<typeof PublicClipboardService>;
 
 const NONCE_BYTES = 32;
 
+/** An own device's join to an owner device it doesn't trust yet. */
+export interface TrustAsk {
+  /** The owner device, for Trust <owner device>. */
+  owner: { deviceId: string; name: string };
+  /** The keys the code is made with: the owner's is the one trusted on Trust. */
+  keys: SigningKeys;
+}
+
 /** One card's join, as this tab runs it. */
 export interface Attempt {
-  kind: 'code' | 'invite';
+  kind: 'code' | 'invite' | 'account';
+  /** An own device's join that doesn't trust the owner device yet. */
+  trust?: TrustAsk;
   /** An invite's entry, known from the invite on. */
   memberId?: string;
   /** Set while the attempt runs. */
@@ -51,6 +69,7 @@ export interface AttemptsDeps {
   ready: StreamReady;
   records: Records;
   view: ClipboardsView;
+  account: Account;
 }
 
 export interface Attempts {
@@ -77,7 +96,7 @@ export interface Attempts {
 }
 
 export function createAttempts(deps: AttemptsDeps): Attempts {
-  const { client, ready, records, view } = deps;
+  const { client, ready, records, view, account } = deps;
   const attempts = new Map<string, Attempt>();
 
   function setView(id: string, attempt: Attempt, next: JoinView) {
@@ -100,30 +119,40 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
     const nonce = record.nonce;
     if (nonce === undefined) return;
     attempt.reveal = 'sending';
+    const { publicKey } = record.keyPair;
+    const signingKeys = record.signingKeys;
     void (async () => {
       try {
+        // An own device signs its key with its long-term key.
+        const keySignature =
+          signingKeys && (await account.signMemberKey(id, publicKey));
         const [code] = await Promise.all([
           checkCode({
             clipboardId: id,
             ownerPublicKey: record.ownerPublicKey,
-            memberPublicKey: record.keyPair.publicKey,
+            memberPublicKey: publicKey,
             ownerNonce: nonce,
+            ...(signingKeys && { signingKeys }),
           }),
           (async () =>
             client.revealJoin({
               clipboardId: id,
               streamId: await ready.streamId(),
               memberId: m.id,
-              publicKey: record.keyPair.publicKey,
+              publicKey,
+              ...(keySignature && { keySignature }),
             }))(),
         ]);
         attempt.reveal = 'sent';
         const waiting = attempt.view.phase !== 'joined';
-        setView(id, attempt, {
+        const next: JoinView = {
           ...attempt.view,
           phase: waiting ? 'revealed' : 'joined',
-          checkCode: code,
-        });
+        };
+        // Joined by signatures already: nothing left to compare.
+        if (waiting || !record.checkedBySignature) next.checkCode = code;
+        if (attempt.trust) next.trustOwnerPrompt = { ...attempt.trust.owner };
+        setView(id, attempt, next);
       } catch (err) {
         attempt.reveal = isFinal(err) ? 'refused' : 'failed';
       }
@@ -136,7 +165,7 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
       record.nonce !== undefined &&
       attempt.reveal !== 'idle' &&
       attempt.reveal !== 'refused';
-    return revealed && (attempt.kind === 'code' || attempt.accepting);
+    return revealed && (attempt.kind !== 'invite' || attempt.accepting);
   }
 
   function onEntry(
@@ -158,13 +187,19 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
       // A JOINED this tab couldn't have reached yet isn't believed.
       if (!mayBeJoined(attempt, record)) return;
       if (attempt.view.phase !== 'joined') {
-        setView(id, attempt, { ...attempt.view, phase: 'joined' });
+        const next: JoinView = { ...attempt.view, phase: 'joined' };
+        // Checked by signatures: the code was only for an owner that didn't
+        // trust it back.
+        if (record.checkedBySignature) delete next.checkCode;
+        setView(id, attempt, next);
       }
       return;
     }
     // Ended: rejected, declined, cancelled, left or removed.
     end(id, attempt);
     const next: JoinView = { ...attempt.view, phase: 'ended' };
+    // Nothing left to trust it for.
+    delete next.trustOwnerPrompt;
     const error = ENDINGS[m.status];
     if (error) next.error = error;
     setView(id, attempt, next);
