@@ -6,7 +6,8 @@
 // caller: the API checks that it's a stream of the caller's device. A clipboard belongs to the tab whose stream
 // is its owner stream, so only that tab acts as its owner; another tab of the same browser is not the owner.
 //
-// Errors on every RPC: bare permission_denied when the caller may not do this; bare not_found for an unknown
+// Errors on every RPC: permission_denied with access.v1.AccessError REASON_IP_BLOCKED, before any other check;
+// bare permission_denied when the caller may not do this; bare not_found for an unknown
 // clipboard or stream; failed_precondition with ClipboardError REASON_CLOSED on a closed clipboard; bare
 // resource_exhausted when rate limited; invalid_argument for a malformed field. Joining is described in
 // docs/joining.md.
@@ -20,7 +21,8 @@ service PublicClipboardService {
   // Starts a clipboard owned by the tab holding stream_id (an open stream); the owner is active while that stream
   // is open. The API picks a random code that's neither in use nor cooling down. If the response is lost, the tab
   // finds its clipboard on the stream by its owner_public_key instead of creating another.
-  // Errors: resource_exhausted with ClipboardError REASON_CLIPBOARD_LIMIT; bare resource_exhausted past the code
+  // Errors: permission_denied with access.v1.AccessError REASON_LOGIN_REQUIRED for an anonymous caller while
+  // ANONYMOUS_CREATE_DISABLED is on; resource_exhausted with ClipboardError REASON_CLIPBOARD_LIMIT; bare resource_exhausted past the code
   // limit (RATE_LIMIT_CODES_PER_USER logged in, RATE_LIMIT_CODES_PER_IP anonymous).
   rpc CreateClipboard(CreateClipboardRequest) returns (Clipboard);
   // Extend: moves idle_expires_at to now + CLIPBOARD_IDLE_TTL, never past max_expires_at (at the cap it succeeds

@@ -97,6 +97,12 @@ must allow the header.
   anonymous). The proposed variables
   are listed in [docs/devices.md](../../docs/devices.md) and [docs/clipboards.md](../../docs/clipboards.md); they're added to
   `docs/configuration.md` with the code that reads them.
+- Operator switches ([docs/security.md](../../docs/security.md#operator-switches)): a caller whose public IP
+  matches `BLOCKED_IPS` (addresses and CIDR ranges, parsed once at startup) gets `permission_denied` with
+  `AccessError` `REASON_IP_BLOCKED` on every RPC, right after the IP is read and before rate limits or any Redis
+  or MongoDB call. With `ANONYMOUS_CREATE_DISABLED=true`, anonymous `CreateClipboard` and `CreateItem` get
+  `permission_denied` with `AccessError` `REASON_LOGIN_REQUIRED`, and `Event.Connected.anonymous_create_disabled`
+  is set for anonymous streams.
 - Errors the client must tell apart carry a `<Domain>Error` detail
   ([proto rule 11](../../packages/proto/CLAUDE.md)). A bare `resource_exhausted` means "rate limited".
 
@@ -147,20 +153,22 @@ yarn workspace @clipboard/api test
 
 ## Env vars (planned)
 
-| Var                                                                                 | Default                               | Notes                                      |
-| ----------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------ |
-| `PORT`                                                                              | `8080`                                |                                            |
-| `CORS_ORIGINS`                                                                      | `http://localhost:5173`               | Comma-separated web origins                |
-| `REDIS_URL`                                                                         | `redis://localhost:6379`              |                                            |
-| `MONGODB_URI`                                                                       | `mongodb://localhost:27017/clipboard` |                                            |
-| `STORAGE_DRIVER`                                                                    | `disk`                                | `s3` or `disk`                             |
-| `STORAGE_DISK_PATH`                                                                 | `./data/blobs`                        | When `disk`                                |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | —                                     | When `s3`                                  |
-| `AUTH_PROVIDER`                                                                     | `none`                                | `firebase` or `none`                       |
-| `AUTH_VERIFIER`                                                                     | `firebase`                            | `firebase` or `gateway`                    |
-| `AUTH_GATEWAY_HEADER`                                                               | `X-Endpoint-API-UserInfo`             | When `gateway`                             |
-| `FIREBASE_PROJECT_ID`                                                               | —                                     | Needed with `firebase` verifier            |
-| `TRUSTED_IP_HEADER`                                                                 | —                                     | e.g. `CF-Connecting-IP`, `X-Forwarded-For` |
-| `DEFAULT_TIER`                                                                      | `free`                                | Tier for new users                         |
+| Var                                                                                 | Default                               | Notes                                                         |
+| ----------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------- |
+| `PORT`                                                                              | `8080`                                |                                                               |
+| `CORS_ORIGINS`                                                                      | `http://localhost:5173`               | Comma-separated web origins                                   |
+| `REDIS_URL`                                                                         | `redis://localhost:6379`              |                                                               |
+| `MONGODB_URI`                                                                       | `mongodb://localhost:27017/clipboard` |                                                               |
+| `STORAGE_DRIVER`                                                                    | `disk`                                | `s3` or `disk`                                                |
+| `STORAGE_DISK_PATH`                                                                 | `./data/blobs`                        | When `disk`                                                   |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | —                                     | When `s3`                                                     |
+| `AUTH_PROVIDER`                                                                     | `none`                                | `firebase` or `none`                                          |
+| `AUTH_VERIFIER`                                                                     | `firebase`                            | `firebase` or `gateway`                                       |
+| `AUTH_GATEWAY_HEADER`                                                               | `X-Endpoint-API-UserInfo`             | When `gateway`                                                |
+| `FIREBASE_PROJECT_ID`                                                               | —                                     | Needed with `firebase` verifier                               |
+| `TRUSTED_IP_HEADER`                                                                 | —                                     | e.g. `CF-Connecting-IP`, `X-Forwarded-For`                    |
+| `BLOCKED_IPS`                                                                       | —                                     | Comma-separated IPs and CIDR ranges, refused on every call    |
+| `ANONYMOUS_CREATE_DISABLED`                                                         | `false`                               | `true`: anonymous callers can't start clipboards or add items |
+| `DEFAULT_TIER`                                                                      | `free`                                | Tier for new users                                            |
 
 Tier limits and clipboard timing are listed in [`docs/configuration.md`](../../docs/configuration.md).
