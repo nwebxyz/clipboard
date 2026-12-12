@@ -39,6 +39,20 @@ message Clipboard {
   // created_at + CLIPBOARD_MAX_LIFETIME: it closes then, whatever happens.
   google.protobuf.Timestamp max_expires_at = 12;
   google.protobuf.Timestamp created_at = 13;
+  // The member entries this tab may see (see Viewer): the owner tab gets every entry, waiting, joined and recently
+  // ended, with public_ip; a member tab gets its own entry only, without public_ip; other viewers get none. Members
+  // never see each other. See docs/joining.md.
+  repeated Member members = 14;
+  // How many devices have joined (status JOINED), for "2 of 10 devices". The owner device doesn't count.
+  uint32 joined_count = 15;
+  // Set when the owner tab was logged in at the start, so the account's own devices can check the owner's
+  // clipboard key against their trusted list:
+  //   Sign(owner device signing key, "clipboard.now clipboard key v1" ‖ clipboard ID ‖ owner device ID ‖ owner_public_key)
+  // with the owner device's signing_key_algorithm. The clipboard ID, not the code, so New code doesn't break it.
+  // Clients check it only against a key on their own trusted list, never one from the API.
+  optional bytes owner_key_signature = 16;
+  // Who the receiving tab is to this clipboard. Worked out per stream when the clipboard is sent.
+  Viewer viewer = 17;
 
   // The device whose tab started the clipboard.
   message Owner {
@@ -50,6 +64,22 @@ message Clipboard {
   enum KeyAlgorithm {
     KEY_ALGORITHM_UNKNOWN = 0;
     KEY_ALGORITHM_X25519 = 1;
+  }
+
+  enum Viewer {
+    VIEWER_UNKNOWN = 0;
+    // The owner tab.
+    VIEWER_OWNER = 1;
+    // The tab holding this device's entry (invited, waiting, joined or recently ended). While an entry is only
+    // invited, every open tab of the invited device is a member viewer; the first to send its key holds it.
+    VIEWER_MEMBER = 2;
+    // Another tab of the owner's device or of a member's device: it shows "Open in another tab". A device is in a
+    // clipboard at most once, through one tab.
+    VIEWER_OTHER_TAB = 3;
+    // A signed-in tab seeing a clipboard on its account that its device isn't in yet, or the answer to
+    // LookupClipboard. A lookup returns only id, code, owner, owner_public_key, owner_key_algorithm, owner_state,
+    // state, max_devices and joined_count.
+    VIEWER_NONE = 4;
   }
 
   enum State {
@@ -67,7 +97,8 @@ message Clipboard {
     CLOSE_REASON_MAX_LIFETIME = 2;
     // Close clipboard on the owner device.
     CLOSE_REASON_BY_OWNER = 3;
-    // The owner tab closed or reloaded before anyone joined.
+    // The owner tab left and nobody is in the clipboard: it closed or reloaded before anyone joined, or the owner
+    // was already gone and the last member left or was removed.
     CLOSE_REASON_OWNER_LEFT = 4;
     // Close clipboard on another device of the owner's account.
     CLOSE_REASON_FROM_ACCOUNT = 5;
@@ -83,8 +114,107 @@ enum MemberState {
   // Its stream is gone without the tab leaving (asleep, offline). For the owner: nobody can join until it's
   // back, members still download, and the idle timer keeps running.
   MEMBER_STATE_INACTIVE = 2;
-  // The tab closed or reloaded (LeaveClipboards). Final.
+  // The tab closed or reloaded (LeaveClipboards), or a member left or was removed. Final.
   MEMBER_STATE_GONE = 3;
+}
+
+// One device's entry in a clipboard: an invite, a request to join, or a member. Every way in (an invite on this
+// network, the code, an own device) is an entry that goes from waiting to joined; see docs/joining.md. A device has
+// at most one live entry (invited, pending or joined) per clipboard.
+message Member {
+  // Random, made by the API.
+  string id = 1;
+  string device_id = 2;
+  .clipboard.device.v1.DeviceInfo info = 3;
+  // The joining tab's fresh clipboard public key, made after it received owner_public_key. Empty while invited.
+  // Both devices compute the check code from it, and the API never sends that code:
+  //   first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key),
+  //   shown as 4 characters in the clipboard code alphabet.
+  bytes public_key = 4;
+  Clipboard.KeyAlgorithm key_algorithm = 5;
+  // Own-device joins: the same signature as Clipboard.owner_key_signature, with this device's ID and public_key.
+  optional bytes key_signature = 6;
+  Via via = 7;
+  Status status = 8;
+  // ACTIVE or INACTIVE from the holding tab's stream, GONE once it left or was removed. Worked out when sent, never
+  // stored. MEMBER_STATE_UNKNOWN while only invited.
+  MemberState state = 9;
+  // The public IP the request came from (or, for an invite, the invited device's). In the owner tab's view only;
+  // no other tab ever gets another device's IP.
+  optional string public_ip = 10;
+  google.protobuf.Timestamp created_at = 11;
+  // Unset until it joined.
+  google.protobuf.Timestamp joined_at = 12;
+  // Unset until it ended (declined, rejected, cancelled, left, removed).
+  google.protobuf.Timestamp ended_at = 13;
+
+  // How the entry started. The API works it out, the client never says: an open invite for the device is INVITE, a
+  // clipboard on the caller's own account is ACCOUNT, anything else CODE.
+  enum Via {
+    VIA_UNKNOWN = 0;
+    // InviteDevice from the owner tab. The invited tab accepts.
+    VIA_INVITE = 1;
+    // RequestJoin after LookupClipboard. The owner tab approves.
+    VIA_CODE = 2;
+    // RequestJoin with key_signature from one of the owner account's devices. The owner tab accepts it by itself if
+    // it trusts the device and the signature checks out, else after Trust & accept. The API doesn't know which.
+    VIA_ACCOUNT = 3;
+  }
+
+  // Only JOINED counts toward joined_count and max_devices. Ended entries (DECLINED to REMOVED) stay visible for
+  // PRESENCE_TTL so each tab can log them, count toward CLIPBOARD_MAX_PENDING meanwhile, and are then deleted. A
+  // rejection doesn't stick: the device may request again at once, as a new entry.
+  //
+  // DeclineJoin's outcome, by who calls it and how the entry started:
+  //   caller            INVITE     CODE       ACCOUNT
+  //   owner tab         CANCELLED  REJECTED   REJECTED
+  //   the entry's side  DECLINED   CANCELLED  CANCELLED
+  enum Status {
+    STATUS_UNKNOWN = 0;
+    // Invited by the owner tab; no key yet. Shown on every open tab of the invited device.
+    STATUS_INVITED = 1;
+    // Its key has arrived; waiting for the approving side. Both screens show the check code.
+    STATUS_PENDING = 2;
+    // A member. The owner wraps item keys to it.
+    STATUS_JOINED = 3;
+    // The invited device said no.
+    STATUS_DECLINED = 4;
+    // The owner said no to a code or own-device request.
+    STATUS_REJECTED = 5;
+    // Withdrawn while waiting: the owner withdrew an invite, the requester gave up or its tab left, or the owner is
+    // gone.
+    STATUS_CANCELLED = 6;
+    // The member left (LeaveClipboards).
+    STATUS_LEFT = 7;
+    // The owner removed the member.
+    STATUS_REMOVED = 8;
+  }
+}
+
+// A member entry as the API stores it. Redis: a hash per clipboard with the same lifetime as its ClipboardRecord;
+// an ended entry is deleted PRESENCE_TTL after ended_at. At most LIMIT_<tier>_CLIPBOARD_MAX_DEVICES joined plus
+// CLIPBOARD_MAX_PENDING waiting or recently ended entries per clipboard. Never returned: the stream and user stay
+// here, and public_ip goes to the owner tab only.
+message MemberRecord {
+  string id = 1;
+  string device_id = 2;
+  .clipboard.device.v1.DeviceInfo info = 3;
+  bytes public_key = 4;
+  Clipboard.KeyAlgorithm key_algorithm = 5;
+  optional bytes key_signature = 6;
+  Member.Via via = 7;
+  Member.Status status = 8;
+  // Always set.
+  string public_ip = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp joined_at = 11;
+  google.protobuf.Timestamp ended_at = 12;
+  string clipboard_id = 13;
+  // The tab holding the entry (device.v1.PresenceRecord.stream_id). Empty while only invited.
+  string stream_id = 14;
+  // The member's user when it was logged in.
+  optional string user_id = 15;
+  google.protobuf.Timestamp updated_at = 16;
 }
 
 // A clipboard as the API stores it. Redis, with a TTL a little past its close time (a safety net: the close sweep
@@ -114,6 +244,9 @@ message ClipboardRecord {
   // Set when it closed.
   google.protobuf.Timestamp closed_at = 17;
   google.protobuf.Timestamp updated_at = 18;
+  // Clipboard.owner_key_signature, sent by CreateClipboard when the owner tab was logged in. Stored as sent; the
+  // API need not verify it.
+  optional bytes owner_key_signature = 19;
 }
 
 // One clipboard code. Redis.
