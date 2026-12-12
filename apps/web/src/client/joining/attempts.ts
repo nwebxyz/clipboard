@@ -23,12 +23,15 @@ import type { Account } from './trust.js';
  * itself"). The owner key, the answer and an own device's signing keys kept in
  * the JoinRecord never change during the attempt; the code comes from them.
  *
- * An own device signs the key it reveals, and its code covers both long-term
- * signing keys. One whose owner device it trusts, and whose signature checked
- * out, shows the code only while it waits: an owner device that doesn't trust
- * it back shows one too, to compare. One that doesn't trust the owner device
- * shows the code with Trust <owner device>, and keeps both once joined until
- * its user presses it (joining/account.ts).
+ * An own device's code covers both long-term signing keys. It signs the key
+ * it reveals only when it trusts the owner device and the owner's signature
+ * checked out: without a signature the owner can't accept it by itself, so a
+ * device that doesn't trust the owner always gets a code on both screens to
+ * compare (docs/joining.md, "My devices"). A signed join shows the code only
+ * while it waits: an owner device that doesn't trust it back shows one too.
+ * One that doesn't trust the owner device shows the code with Trust <owner
+ * device>, and keeps both once joined until its user presses it
+ * (joining/account.ts).
  *
  * A JOINED is believed only once this tab could have reached it: after its
  * reveal went out and, for an invite, after its own user accepted. Before
@@ -123,9 +126,11 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
     const signingKeys = record.signingKeys;
     void (async () => {
       try {
-        // An own device signs its key with its long-term key.
-        const keySignature =
-          signingKeys && (await account.signMemberKey(id, publicKey));
+        // Signed only for an owner device this one trusts: unsigned, the
+        // owner shows the code too, for Trust <owner device> to compare.
+        const keySignature = record.checkedBySignature
+          ? await account.signMemberKey(id, publicKey)
+          : undefined;
         const [code] = await Promise.all([
           checkCode({
             clipboardId: id,

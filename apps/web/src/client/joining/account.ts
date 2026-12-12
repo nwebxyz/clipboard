@@ -24,17 +24,17 @@ import { type Account, listedName, standingOf } from './trust.js';
  *
  * - The owner device is trusted, and its signature on the clipboard key checks
  *   out against the trusted key (never one the API lists): it joins with no
- *   click. The attempt is checked by signature, so it doesn't count toward the
- *   joiner limit.
+ *   click, and signs its own key. Checked by signature, it doesn't count
+ *   toward the joiner limit.
  * - The trusted list has another key for that device ID, or the signature
  *   doesn't check out: the card shows the `key-changed` warning, and nothing
  *   starts by itself. Show check code runs the exchange the way a new device
  *   does (docs/transfer-protocol.md, "A changed key").
- * - Not trusted: it requests within the joiner limit (`joinerMayAutoStart`,
- *   shared with invites through records.ts), else on Show check code. The code
- *   covers both long-term signing keys: the owner's as the account's device
- *   list has it, and its own. Trust <owner device> trusts that kept key, only
- *   on its user's press.
+ * - Not trusted: it requests, unsigned, within the joiner limit
+ *   (`joinerMayAutoStart`, shared with invites), else on Show check code.
+ *   The code covers both long-term signing keys: the owner's as the account's
+ *   device list has it, and its own. Trust <owner device> trusts that kept
+ *   key, only on its user's press.
  *
  * The owner inactive, the card waits ("Open clipboard.now on <device>") and
  * tries again once it's active. Any other ending (rejected, removed, another

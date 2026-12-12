@@ -34,6 +34,11 @@ import {
  *   with the trusted key, never one the API lists. A device whose listed key
  *   differs from the trusted one, or whose signature doesn't check out, gets
  *   the `key-changed` warning and is never accepted by itself.
+ * - A device sends no signature while it doesn't trust this one. Unsigned, a
+ *   trusted device is shown as a new one: the code on both screens, and Trust
+ *   & accept. Otherwise the device's Trust <owner device> would have no code
+ *   here to compare. A server that drops the signature only makes it a manual
+ *   check, which counts toward the limit like any other.
  * - The check code covers both long-term signing keys: this device's own and
  *   the other's, trusted or listed. The keys are kept on the record once set.
  * - A trusted device whose signature checked out is accepted with no click:
@@ -200,8 +205,12 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
     async check(id, record, m, key, own) {
       const standing = standingOf(account, m.deviceId);
       let trust = standing.state;
-      if (standing.state === 'trusted') {
-        const signature = m.keySignature ?? new Uint8Array();
+      const signature = m.keySignature ?? new Uint8Array();
+      if (standing.state === 'trusted' && signature.length === 0) {
+        // Unsigned: the device doesn't trust this one (or the server dropped
+        // the signature). A code on both screens, as for a new device.
+        trust = 'new';
+      } else if (standing.state === 'trusted') {
         const signed = await verifyMemberKey(
           standing.key,
           signature,

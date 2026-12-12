@@ -411,13 +411,13 @@ sequenceDiagram
   participant O as Owner (my other device)
   D->>A: Subscribe (signed in)
   A-->>D: Clipboard 7Q4-KX9: owner device, owner public key, owner's signature
-  Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
+  Note over D: Creates a fresh clipboard key pair (no signature: it doesn't trust Mango yet)
   D->>A: Join request + commitment to its public key
   A-->>O: Join request from a device this one doesn't trust yet + commitment
   O->>A: Random value
   A-->>D: Random value
-  D->>A: Member public key + signature
-  A-->>O: Member public key + signature
+  D->>A: Member public key
+  A-->>O: Member public key
   Note over O,D: Both show the confirmation code (K7Q2),<br/>made with both devices' long-term signing keys too
   Note over D: Waiting card: "Waiting for Mango to trust this device · K7Q2" · Trust Mango
   Note over O: Request row: "New device: Work MacBook" · Trust & accept / Reject
@@ -437,6 +437,10 @@ sequenceDiagram
 - **Each side confirms for itself.** The owner adds the new device's key when its user presses _Trust & accept_. The
   new device adds the owner device's key only when its user presses _Trust Mango_ on its waiting card (it stays on
   the clipboard's card after joining until pressed). Being accepted isn't enough: that news comes from the API.
+- **No signature until it trusts the owner device.** A device signs its clipboard key only for an owner device it
+  already trusts. Without the signature, the owner asks with the code even for a device it trusts, so _Trust Mango_
+  always has a code on the other screen to compare. A server that drops the signature only turns the join into this
+  manual check.
 - After that, both devices are on each other's trusted lists, and later clipboards between them join
   automatically. Each pair of devices does this once. Until both have pressed, later clipboards between them still
   ask.

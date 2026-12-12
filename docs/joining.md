@@ -224,17 +224,18 @@ sequenceDiagram
   participant O as Owner tab (my other device)
   A-->>D: Event: clipboard (viewer NONE, owner key + owner_key_signature)
   Note over D: Owner device on my trusted list? Check its signature
-  Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
+  Note over D: Creates a fresh clipboard key pair<br/>(signs it with its long-term key only if it trusts the owner device)
   D->>A: RequestJoin(stream_id, clipboard_id, key_commitment)
   Note over A: Same account → Via ACCOUNT
   A-->>O: Clipboard (Work MacBook: pending, commitment)
   O->>A: AnswerJoin(stream_id, clipboard_id, member_id, owner_nonce)
   A-->>D: Clipboard (owner_nonce)
-  D->>A: RevealJoin(stream_id, clipboard_id, member_id, public key, key_signature)
-  A-->>O: Clipboard (Work MacBook: pending, public key, signature)
-  alt the owner device trusts it and the signature checks out
+  D->>A: RevealJoin(stream_id, clipboard_id, member_id, public key[, key_signature])
+  Note over D: key_signature only if it trusts the owner device
+  A-->>O: Clipboard (Work MacBook: pending, public key[, signature])
+  alt signed, the owner device trusts it and the signature checks out
     O->>A: AcceptJoin (no click)
-  else not trusted yet
+  else no signature, or not trusted yet
     Note over O,D: Both show the check code, made with both long-term signing keys too
     Note over O: "New device: Work MacBook" · Trust & accept / Reject
     Note over D: "Waiting for Mango to trust this device" · Trust Mango
@@ -248,10 +249,18 @@ sequenceDiagram
   others are refused with `REASON_JOINED_ON_ANOTHER_TAB` and show "Open in another tab".
 - **Owner inactive:** `RequestJoin` is refused with `REASON_OWNER_INACTIVE`. The tab shows "Open clipboard.now on
   <owner device> so this device can join" and tries again when the owner is active.
-- **A device that doesn't trust the owner device** still requests, with its signature. The check code then also
-  covers both devices' long-term signing keys, taken from the account's device list, so a key the server swapped
-  there shows as two different codes. Each device trusts the other's key only when its own user presses: _Trust &
-  accept_ on the owner, _Trust <owner device>_ on the new device.
+- **A device that doesn't trust the owner device** still requests, but **without its signature**. It signs its
+  key only for an owner device that's on its trusted list with an unchanged key, and whose signature checked out.
+  The owner treats an own device's request with no signature as not trusted, even if it trusts that device: both
+  show the check code and the owner uses _Trust & accept_ or _Reject_. Why: the owner can't otherwise tell that the
+  device doesn't trust it yet. If it accepted on the signature alone and showed no code, the device's _Trust <owner
+  device>_ would have nothing to compare, and could end up trusting a key the server put in the device list.
+- **The check code** of such a join also covers both devices' long-term signing keys, taken from the account's
+  device list (or the trusted list, for a device already trusted), so a key the server swapped there shows as two
+  different codes. Each device trusts the other's key only when its own user presses: _Trust & accept_ on the
+  owner, _Trust <owner device>_ on the new device.
+- **A server that drops the signature** only turns the join into a manual check with the code. Like any join
+  checked by code, it counts toward the limits until its user decides.
 - **A changed key** (the trusted list has another long-term key for that device ID) shows the warning from
   [transfer-protocol.md][trusted] on the device that notices, and that device doesn't join or accept by itself.
 
@@ -263,7 +272,7 @@ sequenceDiagram
   It can't cover the clipboard ID, which the API makes only after `CreateClipboard`. It doesn't need to: the
   clipboard key pair is fresh for each clipboard, and a replayed old key is useless to the API, which never has
   its private key.
-- **A member's**, sent with `RevealJoin` for an own-device join:
+- **A member's**, sent with `RevealJoin` for an own-device join to an owner device it trusts:
   `Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ member clipboard public key)`.
 - The algorithm is the device's `signing_algorithm` from its `Device`; the public key to check against comes
   from the trusted list, never from the API. The exact byte layout is in the
