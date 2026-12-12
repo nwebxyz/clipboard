@@ -182,15 +182,27 @@ describe('partsFit', () => {
     expect(partsFit(huge, part, 10_000)).toBe(true);
   });
 
-  test('refuses parts that miss the size, overshoot it, or are too large', () => {
+  test('caps the largest part this tab holds: the item itself when there is one part', () => {
+    // One part, whatever part_size says: an ITEM_PART_SIZE above the cap
+    // still sends a small item, in one buffer of its own size.
+    expect(partsFit(100, 128n * BigInt(MiB), 1)).toBe(true);
+    expect(partsFit(100, 1n << 40n, 1)).toBe(true);
+    // Several parts at the cap, under it in all.
+    const max = BigInt(PART_SIZE_MAX);
+    expect(partsFit(2 * PART_SIZE_MAX + 5, max, 3)).toBe(true);
+    // Several parts over the cap: each would be a 128 MiB buffer.
+    expect(partsFit(200 * MiB, 128n * BigInt(MiB), 2)).toBe(false);
+    expect(partsFit(2 * PART_SIZE_MAX + 2, max + 1n, 2)).toBe(false);
+    // One part larger than the cap is refused too: it's held whole.
+    expect(partsFit(100 * MiB, 100n * BigInt(MiB), 1)).toBe(false);
+  });
+
+  test('refuses parts that miss the size or overshoot it', () => {
     // Too few to cover it.
     expect(partsFit(614_561, 262_144n, 2)).toBe(false);
     expect(partsFit(614_561, 1n, 3)).toBe(false);
     // A whole part more than needed.
     expect(partsFit(524_288, 262_144n, 3)).toBe(false);
-    // Larger than any part may be.
-    expect(partsFit(100, BigInt(PART_SIZE_MAX) + 1n, 1)).toBe(false);
-    expect(partsFit(100, 1n << 40n, 1)).toBe(false);
     // No parts, or more than S3 allows.
     expect(partsFit(100, 100n, 0)).toBe(false);
     expect(partsFit(20_000, 1n, 20_000)).toBe(false);

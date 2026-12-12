@@ -146,8 +146,10 @@ sequenceDiagram
   out the parts.
 - **The part size grows for very large items.** S3 allows at most 10,000 parts, so `part_size` is the larger of
   `ITEM_PART_SIZE` and `size / 10000`, rounded up. At the default 16 MiB that only changes items over about
-  160 GiB. `ITEM_PART_SIZE` can't be set below 5 MiB, the smallest part S3 and GCS accept (sizes in this document
-  are powers of 1024).
+  160 GiB. `ITEM_PART_SIZE` can't be set below 5 MiB, the smallest part S3 and GCS accept, or above 64 MiB: the
+  web app holds up to four parts in memory, about 256 MB at the maximum, and refuses larger parts so a server
+  can't make it allocate more. The API refuses a larger `ITEM_PART_SIZE` at startup (sizes in this document are
+  powers of 1024).
 - **Each part's size is signed into its URL,** so storage refuses a bigger one, and the API only signs URLs for
   parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If a
   part is missing, it returns `REASON_UPLOAD_INCOMPLETE` and the uploader sends the parts storage hasn't confirmed.
@@ -334,7 +336,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | `CLIPBOARD_MAX_ITEMS`              | `100`               | `100`                  | Items each uploader has in a clipboard at once                             |
 | `CLIPBOARD_MAX_UPLOADED_ITEMS`     | `300`               | `300`                  | Items each uploader ever creates in a clipboard, ended ones included       |
 | `ITEM_HEADER_MAX_SIZE`             | `8KB`               | `8KB`                  | The encrypted header: file name, type, a small preview                     |
-| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (at least 5MB), raised for items over 10,000 parts        |
+| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (5MB to 64MB), raised for items over 10,000 parts         |
 | `ITEM_UPLOAD_URL_TTL`              | `15m`               | `15m`                  | How long an upload URL is valid                                            |
 | `ITEM_DOWNLOAD_URL_TTL`            | `5m`                | `5m`                   | How long a download URL is valid (a download already under way may finish) |
 | `RATE_LIMIT_UPLOAD_BYTES_PER_IP`   | `10GB/1h`           | `10GB/1h`              | Bytes anonymous tabs may declare per public IP                             |

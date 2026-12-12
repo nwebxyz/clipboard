@@ -2,15 +2,16 @@ import type { Interceptor } from '@connectrpc/connect';
 import {
   type CreateItemRequest,
   type AddItemKeysRequest,
+  type Event,
   Item_State,
   Member_Status,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
 import type { Clock } from './clock.js';
-import type { TestClock } from './testing/clock.js';
+import { watchTimers } from './testing/clock.js';
 import { clipboardOf } from './testing/engine.js';
-import { itemOf, itemsOf, lastMine, until } from './testing/items.js';
+import { itemOf, itemsOf, lastMine, settle, until } from './testing/items.js';
 import {
   CHECK_CODE,
   deviceIdOf,
@@ -23,33 +24,11 @@ import type { Engine } from './types.js';
  * Revoking a member (docs/items.md, "Cancelling and deleting"): once the owner
  * tab removed a member, or saw its entry end, no content key goes to it again,
  * even when a dishonest server shows it JOINED with the same ID and key, and
- * not even a key wrapped before the removal that hadn't gone out yet.
+ * not even a key wrapped before the removal that hadn't gone out yet. What
+ * the member sent before stays readable to the owner.
  */
 
 const SECOND = 1000;
-
-/** A clock that tracks the timers set through it and not yet run or cleared. */
-function watchTimers(clock: TestClock): { clock: Clock; live: Set<number> } {
-  const live = new Set<number>();
-  return {
-    live,
-    clock: {
-      now: () => clock.now(),
-      setTimeout(fn, ms) {
-        const id = clock.setTimeout(() => {
-          live.delete(id);
-          fn();
-        }, ms);
-        live.add(id);
-        return id;
-      },
-      clearTimeout(id) {
-        live.delete(id);
-        clock.clearTimeout(id);
-      },
-    },
-  };
-}
 
 /** Who each CreateItem and AddItemKeys the owner sent carried keys for. */
 function recordKeys() {
@@ -66,6 +45,24 @@ function recordKeys() {
   return { sent, intercept };
 }
 
+/** While `on`, the stream brings the owner no member's item. */
+function hideMembersItems() {
+  const hide = { on: false, intercept: undefined as unknown as Interceptor };
+  async function* filter(events: AsyncIterable<Event>) {
+    for await (const e of events) {
+      const item = e.event.case === 'item' ? e.event.value : undefined;
+      if (hide.on && item?.memberId !== undefined) continue;
+      yield e;
+    }
+  }
+  hide.intercept = (next) => async (req) => {
+    const res = await next(req);
+    if (!res.stream) return res;
+    return { ...res, message: filter(res.message as AsyncIterable<Event>) };
+  };
+  return hide;
+}
+
 async function open(
   world: TestWorld,
   name: string,
@@ -78,11 +75,13 @@ async function open(
 }
 
 /** Mango owns a clipboard and Kiwi joined it with the code. */
-async function joined() {
+async function joined(intercept?: Interceptor) {
   const world = createTestWorld();
   const watched = watchTimers(world.clock);
   const keys = recordKeys();
-  const owner = await open(world, 'Mango', watched.clock, keys.intercept);
+  const both: Interceptor = (next) =>
+    keys.intercept(intercept ? intercept(next) : next);
+  const owner = await open(world, 'Mango', watched.clock, both);
   const joiner = await open(world, 'Kiwi');
   const id = await owner.startClipboard([]);
   await joinAndReveal(joiner, id, clipboardOf(owner, id).clipboard.code);
@@ -166,6 +165,45 @@ describe('a member this tab revoked gets no key again', () => {
     await rejoin(world, owner, joiner, id, memberId);
     const later = await send(world, owner, id, 'after');
     await expectNoKeys(world, owner, id, memberId, later, keys.sent);
+  });
+
+  test("a removed member's earlier item still opens and downloads for the owner", async () => {
+    // The owner tab sees Kiwi's item only after the removal, so its key is
+    // unwrapped then, with the key Kiwi was approved with.
+    const hide = hideMembersItems();
+    const { world, owner, joiner, id, memberId } = await joined(hide.intercept);
+    hide.on = true;
+    await joiner.addItems(id, [{ kind: 'text', text: 'Sent before' }]);
+    const sent = lastMine(joiner, id);
+    await until(world.clock, () =>
+      expect(itemOf(joiner, id, sent.item.id)?.item.state).toBe(
+        Item_State.READY,
+      ),
+    );
+    expect(itemOf(owner, id, sent.item.id)).toBe(undefined);
+
+    await owner.removeMember(id, memberId);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, joiner).member.status).toBe(
+        Member_Status.REMOVED,
+      ),
+    );
+    // A new stream sends the clipboard's items again, Kiwi's among them.
+    hide.on = false;
+    const [stream] = world.server.debug.streams(deviceIdOf(owner));
+    world.server.debug.dropStream(stream!.id);
+    await until(world.clock, () =>
+      expect(itemOf(owner, id, sent.item.id)).toMatchObject({
+        readable: true,
+        header: { textPreview: 'Sent before' },
+        item: { state: Item_State.READY, memberId },
+      }),
+    );
+    const blob = await settle(
+      world.clock,
+      owner.download(sent.item.id, { kind: 'memory' }),
+    );
+    expect(await (blob as Blob).text()).toBe('Sent before');
   });
 
   test('seen leaving, then shown JOINED again: no key for the next item, none for the earlier one', async () => {

@@ -1,10 +1,9 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld } from '../mock/testing/world.js';
-import type { Clock } from './clock.js';
 import { OPEN_WAIT_MS } from './stream.js';
 import { rejection } from './testing/engine.js';
-import type { TestClock } from './testing/clock.js';
+import { watchTimers } from './testing/clock.js';
 
 /*
  * What the engine waits for, and what it leaves behind: calls that name the
@@ -12,29 +11,6 @@ import type { TestClock } from './testing/clock.js';
  */
 
 const SECOND = 1000;
-
-/** A clock that tracks the timers set through it and not yet run or cleared. */
-function watchTimers(clock: TestClock): { clock: Clock; live: Set<number> } {
-  const live = new Set<number>();
-  return {
-    live,
-    clock: {
-      now: () => clock.now(),
-      setTimeout(fn, ms) {
-        const id = clock.setTimeout(() => {
-          live.delete(id);
-          fn();
-        }, ms);
-        live.add(id);
-        return id;
-      },
-      clearTimeout(id) {
-        live.delete(id);
-        clock.clearTimeout(id);
-      },
-    },
-  };
-}
 
 /** A network that can go offline: Subscribe then fails at once. */
 function flakyNetwork() {

@@ -31,18 +31,21 @@ const URLS_PER_CALL = 100;
 const MAX_PARTS = 10_000;
 
 /**
- * The largest ITEM_PART_SIZE this tab takes: four parts in flight then hold
- * at most 256 MiB. A browser memory bound, not a server limit; larger parts
- * come only from the size / 10000 rule.
+ * The largest `ITEM_PART_SIZE` (docs/items.md, "The part size grows for very
+ * large items", and its configuration table): four parts in flight then hold
+ * about 256 MB. Larger parts come only from the size / 10000 rule.
  */
 export const PART_SIZE_MAX = 64 * 1024 * 1024;
 
 /**
  * Whether CreateItem's parts fit the size this tab declared (docs/items.md):
  * every part `partSize` bytes but the last, so `partCount` of them cover
- * `size` exactly, and `partSize` no larger than PART_SIZE_MAX or
- * size / 10000, whichever is larger. The server's answer is checked, never
- * trusted: it decides how much memory each part takes.
+ * `size` exactly, and the largest part this tab will hold no larger than
+ * PART_SIZE_MAX or size / 10000, whichever is larger. The server's answer is
+ * checked, never trusted: it decides how much memory each part takes. The
+ * largest part is the item itself when there is one part (a part is cut at
+ * its own size, uploadParts), so one part passes with any `partSize` that
+ * covers the size.
  */
 export function partsFit(
   size: number,
@@ -53,9 +56,11 @@ export function partsFit(
   if (!Number.isInteger(partCount) || partCount < 1 || partCount > MAX_PARTS) {
     return false;
   }
-  const cap = BigInt(Math.max(PART_SIZE_MAX, Math.ceil(size / MAX_PARTS)));
-  if (partSize < 1n || partSize > cap) return false;
+  if (partSize < 1n) return false;
   const total = BigInt(size);
+  const largest = partCount === 1 ? total : partSize;
+  const cap = BigInt(Math.max(PART_SIZE_MAX, Math.ceil(size / MAX_PARTS)));
+  if (largest > cap) return false;
   const count = BigInt(partCount);
   return count * partSize >= total && (count - 1n) * partSize < total;
 }

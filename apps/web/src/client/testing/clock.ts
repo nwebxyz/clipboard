@@ -69,3 +69,29 @@ export function createTestClock(startMs = 0): TestClock {
     },
   };
 }
+
+/** A clock that tracks the timers set through it and not yet run or cleared. */
+export function watchTimers(clock: TestClock): {
+  clock: Clock;
+  live: Set<number>;
+} {
+  const live = new Set<number>();
+  return {
+    live,
+    clock: {
+      now: () => clock.now(),
+      setTimeout(fn, ms) {
+        const id = clock.setTimeout(() => {
+          live.delete(id);
+          fn();
+        }, ms);
+        live.add(id);
+        return id;
+      },
+      clearTimeout(id) {
+        live.delete(id);
+        clock.clearTimeout(id);
+      },
+    },
+  };
+}

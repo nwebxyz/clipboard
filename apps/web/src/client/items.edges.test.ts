@@ -1,7 +1,9 @@
+import { create } from '@bufbuild/protobuf';
 import type { Interceptor } from '@connectrpc/connect';
 import {
   type CreateItemResponse,
   type Event,
+  Event_LimitsSchema,
   Item_State,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
@@ -18,6 +20,26 @@ import type { Engine } from './types.js';
  */
 
 const SECOND = 1000;
+const MiB = 1024 * KB;
+
+/** A file that says it holds `size` bytes. Nothing may read it. */
+function fileOfSize(size: number, name: string): File {
+  const file = new File([], name);
+  Object.defineProperty(file, 'size', { value: size });
+  return file;
+}
+
+/** Every tier may send items up to 1 GiB. */
+function largeItems() {
+  const tier = create(Event_LimitsSchema, {
+    maxItemSize: 1024n * BigInt(MiB),
+    clipboardMaxDevices: 3,
+    maxClipboards: 1,
+    clipboardMaxItems: 100,
+    clipboardMaxUploadedItems: 300,
+  });
+  return { anonymous: tier, free: tier, paid: tier };
+}
 
 async function open(world: TestWorld, intercept?: Interceptor) {
   const engine = await world.device({ name: 'Mango', intercept });
@@ -82,25 +104,30 @@ describe('an upload across a slow rebuild', () => {
 
 describe("the server's parts are checked against the declared size", () => {
   test.each([
-    ['too small to cover it', 1n],
-    ['larger than any part may be', 1n << 40n],
+    // Its three parts of 1 byte can't cover 600 KB.
+    ['too small to cover it', new File([sample(600 * KB)], 'f.bin'), 1n, 3],
+    // Two parts cover 200 MiB, but each would be a 128 MiB buffer.
+    [
+      'over the cap, in several parts',
+      fileOfSize(200 * MiB, 'big.bin'),
+      128n * BigInt(MiB),
+      2,
+    ],
   ])(
     'a part_size %s fails the item, cancels it and puts nothing',
-    async (_, partSize) => {
-      const world = createTestWorld();
+    async (_, file, partSize, partCount) => {
+      const world = createTestWorld({ limits: largeItems() });
       const rewrite: Interceptor = (next) => async (req) => {
         const res = await next(req);
         if (req.method.name === 'CreateItem' && !res.stream) {
           const msg = res.message as CreateItemResponse;
           msg.partSize = partSize;
-          if (partSize > 1n) msg.partCount = 1;
+          msg.partCount = partCount;
         }
         return res;
       };
       const owner = await open(world, rewrite);
-      const id = await owner.startClipboard([
-        { kind: 'file', file: new File([sample(600 * KB)], 'f.bin') },
-      ]);
+      const id = await owner.startClipboard([{ kind: 'file', file }]);
       const up = lastMine(owner, id);
       await until(world.clock, () =>
         expect(itemOf(owner, id, up.item.id)).toMatchObject({
@@ -112,4 +139,17 @@ describe("the server's parts are checked against the declared size", () => {
       expect(world.server.debug.calls('CancelItem')).toBe(1);
     },
   );
+
+  test('a small item still goes when ITEM_PART_SIZE is above the cap: its one part is the item', async () => {
+    const world = createTestWorld({ partSize: 128 * MiB });
+    const owner = await open(world);
+    const id = await owner.startClipboard([
+      { kind: 'file', file: new File([sample(600 * KB)], 'f.bin') },
+    ]);
+    const up = lastMine(owner, id);
+    await until(world.clock, () =>
+      expect(itemOf(owner, id, up.item.id)?.item.state).toBe(Item_State.READY),
+    );
+    expect(world.server.debug.calls('storage.put')).toBe(1);
+  });
 });
