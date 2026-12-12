@@ -1,5 +1,5 @@
 {
-  "description": "Test vectors for the clipboard.now crypto protocol, version 1, made by packages/crypto/scripts/make-vectors.ts with node:crypto alone. Every byte string is lowercase hex (fields ending in Hex, and sealedSha256). Every input is given in hex, so re-derive nothing and use the hex: keys, nonces and secrets were made as SHA-256(\"vector \" + <internal seed label>) cut to size, and the label is not the name of the entry. A blob plaintext is pattern(size): byte i is i % 251. sealedFirst64Hex is the first 64 bytes of the sealed blob.",
+  "description": "Test vectors for the clipboard.now crypto protocol, version 1, made by packages/crypto/scripts/make-vectors.ts with node:crypto alone. Every byte string is lowercase hex (fields ending in Hex, and sealedSha256). Every key, nonce and secret is given in hex: they were made as SHA-256(\"vector \" + <internal seed label>) cut to size, and the label is not necessarily the name of the entry. A blob plaintext is pattern(size): byte i is i % 251. sealedFirst64Hex is the first 64 bytes of the sealed blob.",
   "deviceId": [
     {
       "name": "device secret one",

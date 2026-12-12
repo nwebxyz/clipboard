@@ -27,7 +27,8 @@ import {
  * - `left`, `removed`: a joined member left, or the owner removed it.
  * - `sent`: an item is ready. `downloaded`: a reader started its download. `deleted`: an item was
  *   deleted.
- * - `new-code`: the clipboard's code changed (the owner's log only). `closed`: the clipboard closed.
+ * - `new-code`: the code of a clipboard that is still open changed (the owner's log only). `closed`: the
+ *   clipboard closed.
  */
 export type ActivityKind =
   | 'asked-to-join'

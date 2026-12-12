@@ -781,12 +781,12 @@ signing keys) and signatures.
 - **Every client must pass them:** from the inputs, produce the same bytes, open every sealed value and check every
   signature. `@clipboard/crypto` does this in `src/vectors.test.ts`, and a client in another language does the same
   with its own code.
-- **Every input is fixed,** so a run gives the same result every time, and every input is given in hex: use the hex and
-  re-derive nothing. Keys, nonces and secrets were made as SHA-256(`"vector "` + an internal seed label) cut to size,
-  and the label is not the entry's `name` (a header's content key, for example, comes from `header content key 0`). A
-  body is `pattern(size)`, where byte `i` is `i % 251`. The header and wrapped key vectors include their nonce; a real
-  client uses a random one. Every byte string is lowercase hex. A body of 0 or 1 bytes lists the whole sealed body, and
-  a longer one lists its size, the SHA-256 of the sealed body and its first 64 bytes.
+- **Every input is fixed,** so a run gives the same result every time. Every key, nonce and secret is given in hex.
+  They were made as SHA-256(`"vector "` + an internal seed label) cut to size, and the label is not necessarily the
+  entry's `name` (a header's content key, for example, comes from `header content key 0`). A body is `pattern(size)`,
+  where byte `i` is `i % 251`. The header and wrapped key vectors include their nonce; a real client uses a random one.
+  Every byte string is lowercase hex. A body of 0 or 1 bytes lists the whole sealed body, and a longer one lists its
+  size, the SHA-256 of the sealed body and its first 64 bytes.
 - **They come from an independent implementation,** [`make-vectors.ts`](../packages/crypto/scripts/make-vectors.ts),
   of this wire format. It uses `node:crypto` (and `node:fs` to write the file) and imports nothing from the package. A
   vector the package fails points at a real difference between the two.

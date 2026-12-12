@@ -221,8 +221,15 @@ export function createEncryptStream(
  *
  * Each chunk is checked as it arrives, so a consumer can receive authentic
  * early chunks and only then see the stream fail (a cut at a chunk boundary is
- * only noticed when the input ends). If the stream errors, treat everything it
- * gave you as unusable.
+ * only noticed when the input ends).
+ *
+ * If the stream fails with `DecryptError`, discard everything it gave you:
+ * don't show, save or use any of it.
+ *
+ * If the source drops instead (a network error, not a decryption failure), the
+ * chunks already given were authentic. But this always starts at chunk 0 and
+ * expects the version byte, so it can't resume at chunk i yet. The rule for
+ * resuming is in docs/transfer-protocol.md ("The encrypted body").
  */
 export function createDecryptStream(
   contentKey: Uint8Array,

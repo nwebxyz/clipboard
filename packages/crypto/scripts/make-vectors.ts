@@ -60,7 +60,8 @@ const sha256 = (...parts: Uint8Array[]): Buffer =>
 
 /**
  * A fixed input: SHA-256("vector " + label), cut to `size` bytes. The label is
- * internal to this script and is not the `name` of the entry that uses it.
+ * internal to this script and is not necessarily the `name` of the entry that
+ * uses it.
  */
 function seed(label: string, size = 32): Buffer {
   return sha256(text(`vector ${label}`)).subarray(0, size);
@@ -562,7 +563,7 @@ selfCheck();
 
 const vectors = {
   description:
-    'Test vectors for the clipboard.now crypto protocol, version 1, made by packages/crypto/scripts/make-vectors.ts with node:crypto alone. Every byte string is lowercase hex (fields ending in Hex, and sealedSha256). Every input is given in hex, so re-derive nothing and use the hex: keys, nonces and secrets were made as SHA-256("vector " + <internal seed label>) cut to size, and the label is not the name of the entry. A blob plaintext is pattern(size): byte i is i % 251. sealedFirst64Hex is the first 64 bytes of the sealed blob.',
+    'Test vectors for the clipboard.now crypto protocol, version 1, made by packages/crypto/scripts/make-vectors.ts with node:crypto alone. Every byte string is lowercase hex (fields ending in Hex, and sealedSha256). Every key, nonce and secret is given in hex: they were made as SHA-256("vector " + <internal seed label>) cut to size, and the label is not necessarily the name of the entry. A blob plaintext is pattern(size): byte i is i % 251. sealedFirst64Hex is the first 64 bytes of the sealed blob.',
   deviceId: deviceIdVectors(),
   header: headerVectors(),
   blob: blobVectors(),
