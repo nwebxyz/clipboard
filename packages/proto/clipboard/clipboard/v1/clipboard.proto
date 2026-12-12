@@ -21,8 +21,9 @@ message Clipboard {
   // The owner tab's clipboard public key. The private key never leaves that tab's memory.
   bytes owner_public_key = 4;
   KeyAlgorithm owner_key_algorithm = 5;
-  // Worked out from the owner's stream each time the clipboard is sent; never stored.
-  OwnerState owner_state = 6;
+  // Worked out from the owner tab's stream each time the clipboard is sent; never stored. GONE is final: with
+  // members, they can only download until it closes.
+  MemberState owner_state = 6;
   State state = 7;
   // Why it closed. CLOSE_REASON_UNKNOWN while it's open, or when the API no longer remembers it.
   CloseReason close_reason = 8;
@@ -51,18 +52,6 @@ message Clipboard {
     KEY_ALGORITHM_X25519 = 1;
   }
 
-  enum OwnerState {
-    OWNER_STATE_UNKNOWN = 0;
-    // The owner tab's stream is open.
-    OWNER_STATE_ACTIVE = 1;
-    // Its stream is gone without the tab leaving (asleep, offline). Nobody can join until it's back; members still
-    // download, and the idle timer keeps running.
-    OWNER_STATE_INACTIVE = 2;
-    // The owner tab closed or reloaded with members in the clipboard. Final: members can only download until it
-    // closes.
-    OWNER_STATE_GONE = 3;
-  }
-
   enum State {
     STATE_UNKNOWN = 0;
     STATE_OPEN = 1;
@@ -83,6 +72,19 @@ message Clipboard {
     // Close clipboard on another device of the owner's account.
     CLOSE_REASON_FROM_ACCOUNT = 5;
   }
+}
+
+// How a tab in a clipboard is doing, the same for the owner and for members. Worked out from the tab's stream
+// whenever the clipboard is sent; never stored.
+enum MemberState {
+  MEMBER_STATE_UNKNOWN = 0;
+  // The tab's stream is open.
+  MEMBER_STATE_ACTIVE = 1;
+  // Its stream is gone without the tab leaving (asleep, offline). For the owner: nobody can join until it's
+  // back, members still download, and the idle timer keeps running.
+  MEMBER_STATE_INACTIVE = 2;
+  // The tab closed or reloaded (LeaveClipboards). Final.
+  MEMBER_STATE_GONE = 3;
 }
 
 // A clipboard as the API stores it. Redis, with a TTL a little past its close time (a safety net: the close sweep

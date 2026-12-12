@@ -309,7 +309,7 @@ The existing `LIMIT_<TIER>_MAX_CLIPBOARDS`, `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`
 ```
 packages/proto/clipboard/
   clipboard/v1/
-    clipboard.proto       Clipboard (Owner, OwnerState, State, CloseReason, KeyAlgorithm),
+    clipboard.proto       Clipboard (Owner, State, CloseReason, KeyAlgorithm), MemberState,
                           ClipboardRecord, ClipboardCodeRecord (Redis)
     errors.proto          ClipboardError
     public_service.proto  PublicClipboardService
@@ -319,7 +319,7 @@ packages/proto/clipboard/
     public_service.proto  PublicStreamService
   device/v1/
     public_service.proto  SubscribePresence removed (now Subscribe); UpdatePresence stays
-    errors.proto          REASON_PRESENCE_LIMIT removed (now StreamError REASON_STREAM_LIMIT)
+    errors.proto          REASON_PRESENCE_LIMIT removed (now StreamError REASON_STREAM_LIMIT); the rest renumbered
     presence.proto        PresenceRecord gains clipboard_ids (the clipboards its stream owns)
 ```
 
@@ -335,8 +335,8 @@ packages/proto/clipboard/
 - `SubscribeRequest`: `DeviceInfo info`, `optional string previous_stream_id` and `repeated string clipboard_ids`
   (both only after a reconnect).
 - `Clipboard` (what the API returns): `id`, `code`, `Owner owner` (`device_id`, `DeviceInfo info`),
-  `owner_public_key`, `owner_key_algorithm` (`KEY_ALGORITHM_X25519`), `OwnerState owner_state` (active,
-  inactive, gone), `State state` (open, closed), `CloseReason close_reason`, `bool on_account` (false shows
+  `owner_public_key`, `owner_key_algorithm` (`KEY_ALGORITHM_X25519`), `MemberState owner_state` (active,
+  inactive, gone; PR 3's members use the same enum), `State state` (open, closed), `CloseReason close_reason`, `bool on_account` (false shows
   "This device only"), `optional uint32 max_devices` (absent = unlimited), `idle_expires_at`, `max_expires_at`,
   `created_at`.
 - `ClipboardRecord` (Redis, never returned): the same, minus `owner_state`, plus `owner_stream_id`,
@@ -354,7 +354,8 @@ packages/proto/clipboard/
   not just presence. Its error moves with it, from `DeviceError` `REASON_PRESENCE_LIMIT` to `StreamError`
   `REASON_STREAM_LIMIT`.
 - **A breaking change, once.** `SubscribePresence` and `REASON_PRESENCE_LIMIT` are removed, so `buf breaking`
-  flags this PR. Nothing uses them yet. Until the first release, a breaking change is allowed when the PR says
+  flags this PR. Nothing uses them yet, so they're deleted, not reserved, and the other `DeviceError` reasons
+  are renumbered from 1. Until the first release, a breaking change is allowed when the PR says
   why and carries the `proto-breaking-allowed` label; after it, it needs a new `v2` package.
 
 ## Coming next

@@ -159,6 +159,8 @@ message DeviceInfo {
 - `buf breaking` runs in CI against `main`. A breaking change needs a new `v2` package, not an edit.
 - **Until the first release only**, a breaking change may be made in place when the PR says why and carries the
   `proto-breaking-allowed` label, which lets the check pass while still listing what breaks (see [.ci/CLAUDE.md](../../.ci/CLAUDE.md)).
+  Nothing is built on the contracts yet, so a removed field or enum value is deleted, not `reserved`, and the
+  numbers after it may close the gap.
 
 ### 11. Errors the client acts on
 
