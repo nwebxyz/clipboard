@@ -118,7 +118,12 @@ left. It costs one random key and one small wrap per reader.
 ## Joining
 
 There are three ways to join a clipboard, and they all end the same way. A device gets nothing (no wrapped key,
-no download) until it's a member, and the owner must be active.
+no download) until it's a member, and the owner must be active. How the API and clients carry this out is in
+[joining.md](joining.md).
+
+**One membership per device.** A device is in a clipboard at most once, through one of its tabs. An invite reaches
+every open tab of the device, and the first one to answer holds it; the device's other tabs show "Open in another
+tab".
 
 | Way                         | Who can join                      | The joining device does           | Who approves                    | How keys are checked                         |
 | --------------------------- | --------------------------------- | --------------------------------- | ------------------------------- | -------------------------------------------- |
@@ -150,11 +155,11 @@ The order in steps 2 and 3 is what keeps the confirmation code short: see below.
 
 ### The confirmation code
 
-Both devices work out a 4-character **confirmation code**, such as `K7Q2`, from the clipboard code, the owner's
-public key and the member's public key:
+Both devices work out a 4-character **confirmation code**, such as `K7Q2`, from the clipboard ID, the owner's
+public key and the member's public key (the ID, not the code, so _New code_ during a waiting join doesn't change it):
 
 ```
-confirmation code = first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard code ‖ owner public key ‖ member public key),
+confirmation code = first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key),
                     shown as 4 characters in the clipboard code's alphabet
 ```
 
@@ -200,7 +205,7 @@ sequenceDiagram
   Note over M: Unwraps, decrypts locally
 ```
 
-The invited device sends its public key as soon as the invite arrives, so the owner's row ("Invited · K7Q2")
+The invited device sends its public key as soon as the invite is on screen, so the owner's row ("Invited · K7Q2")
 shows the same code while the invite waits. Sending the key doesn't make it a member: nothing is wrapped to it
 until it accepts. A signed-in owner picks which of its clipboards to invite the device to, or starts a new one. An
 anonymous owner has only one, so _Invite_ adds to it or starts it.
@@ -222,7 +227,7 @@ sequenceDiagram
   A-->>M: Owner name, type, OS + owner public key (or "closed" / "not found")
   Note over M: Creates a fresh clipboard key pair
   M->>A: Join request + member public key
-  A-->>O: Join request (member name, type, OS, IP) + member public key
+  A-->>O: Join request (member name, type, OS, public IP) + member public key
   Note over O,M: Both show the confirmation code (K7Q2)
   Note over M: Waiting card: "Waiting for Mango to let you in · K7Q2"
   Note over O: Shows Approve / Reject next to the code
@@ -236,8 +241,9 @@ sequenceDiagram
   separate receiver page.
 - The joining device shows who it's asking to join (owner name, type and OS) from the first step, so someone with a
   wrong code sees a stranger's device before anything happens.
-- Several people can use the same code; each one is approved separately. Requests are rate-limited per IP and per
-  code.
+- Several people can use the same code; each one is approved separately. Requests are rate-limited per IP, and each clipboard
+  holds a limited number of waiting requests. A request must carry the current code, so _New code_ stops anyone
+  with the old one.
 
 ### The clipboard code
 
@@ -284,8 +290,11 @@ sequenceDiagram
   A-->>D: Items ready
 ```
 
-- Each signature covers the clipboard code, the device ID and the clipboard public key, so it can't be reused in
-  another clipboard or for another device.
+- Each signature covers the device ID and the clipboard public key, so it can't be used for another device. The
+  member's also covers the clipboard ID (the ID, not the code, so _New code_ doesn't break it). The owner's can't,
+  since the API makes the ID after the owner's key exists; the owner's clipboard key is fresh for each clipboard,
+  so the key itself ties it to one clipboard.
+- An own device that was rejected doesn't ask again by itself for that clipboard, only when its user asks.
 - This counts as activity (see [closing](#when-a-clipboard-closes)).
 - **Owner inactive:** the clipboard is listed with "Open clipboard.now on <owner device> so this device can join".
   The device joins as soon as the owner is active again, if the clipboard hasn't closed.

@@ -1,7 +1,8 @@
 // The live stream: one per browser tab, carrying everything the tab shows live. See docs/clipboards.md.
 //
 // The stream is the tab's presence: while it's open, the device is online and the clipboards the tab owns have an
-// active owner. Later contracts add joining and item events as new members of Event.event.
+// active owner. Joining shows up in the Clipboard snapshots (members, viewer), with no event of its own; an invite
+// reaches every open tab of the invited device. Later contracts add item events as new members of Event.event.
 syntax = "proto3";
 
 package clipboard.stream.v1;

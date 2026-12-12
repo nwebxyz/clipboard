@@ -10,11 +10,31 @@ message ClipboardError {
 
   enum Reason {
     REASON_UNKNOWN = 0;
-    // resource_exhausted, from CreateClipboard: the caller is in as many clipboards as it may be. Logged in, that's
-    // LIMIT_<TIER>_MAX_CLIPBOARDS distinct clipboards for the user; anonymous, LIMIT_ANONYMOUS_MAX_CLIPBOARDS
-    // owned through this stream. The client shows "You're already in a clipboard" or the limit message.
+    // resource_exhausted, from CreateClipboard, RequestJoin, or AcceptJoin by an invited tab: the caller is in as many clipboards as it may be,
+    // owned, joined or waiting to join. Logged in, that's LIMIT_<TIER>_MAX_CLIPBOARDS distinct clipboards for the
+    // user; anonymous, LIMIT_ANONYMOUS_MAX_CLIPBOARDS owned or held through this stream. An invite doesn't count
+    // until the invited tab accepts it. The client shows "You're already in a clipboard" or the limit message.
     REASON_CLIPBOARD_LIMIT = 1;
-    // failed_precondition: the clipboard has closed. The client drops it.
+    // failed_precondition: the clipboard has closed, or the code is cooling down (LookupClipboard, or RequestJoin with
+    // a code that New code replaced). The client
+    // drops it, or shows "This clipboard has closed. Ask for a new code."
     REASON_CLOSED = 2;
+    // resource_exhausted: the clipboard has as many joined devices as max_devices allows. From InviteDevice,
+    // RequestJoin (an automatic join included) and AcceptJoin. The client shows "This clipboard is full".
+    REASON_FULL = 3;
+    // failed_precondition, from RequestJoin and AcceptJoin: the owner is inactive or gone, so nobody can join now.
+    // An own device shows "Open clipboard.now on <owner device> so this device can join" and tries again when the
+    // owner is active.
+    REASON_OWNER_INACTIVE = 4;
+    // already_exists, from RequestJoin: another tab of this device holds its entry. The client shows "Open in
+    // another tab".
+    REASON_JOINED_ON_ANOTHER_TAB = 5;
+    // resource_exhausted, from RequestJoin and InviteDevice: the clipboard already holds CLIPBOARD_MAX_PENDING
+    // waiting or recently ended entries. The joining device shows "Too many requests to join. Try again later."; the
+    // owner, inviting, shows "Too many invites waiting."
+    REASON_TOO_MANY_REQUESTS = 6;
+    // failed_precondition, from InviteDevice: the device isn't online on the owner tab's network any more. The
+    // client removes it from "On this network".
+    REASON_NOT_ON_NETWORK = 7;
   }
 }

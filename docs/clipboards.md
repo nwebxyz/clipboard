@@ -79,8 +79,8 @@ sequenceDiagram
 ```
 
 - **What's on it.** `Event` is one of: `connected` (the tab's `stream_id`, always first), `presence` (the same
-  `PresenceEvent` snapshot as before), `clipboard` (one clipboard's full state) or `heartbeat`. Joining adds
-  invites and join requests; items add item events. Each one names its clipboard, so the tab routes it by ID.
+  `PresenceEvent` snapshot as before), `clipboard` (one clipboard's full state) or `heartbeat`. Joining shows up in
+  the `clipboard` snapshots (members, `viewer`), with no event of its own; items add item events. Each one names its clipboard, so the tab routes it by ID.
 - **Which clipboards a tab sees:** the ones it owns, and, when signed in, every open clipboard **on its account**:
   `on_account`, started by this user while logged in, on any of its devices (so it can show, join or close them).
   A clipboard started before login stays on its own tab, even though its device is now on the account. Joining
@@ -154,8 +154,8 @@ sequenceDiagram
 ```
 
 - **The clipboard limit.** Signed in, `LIMIT_<TIER>_MAX_CLIPBOARDS` counts the distinct open clipboards the user
-  is in, from the account index. Anonymous, the API counts the clipboards owned through this stream against
-  `LIMIT_ANONYMOUS_MAX_CLIPBOARDS`, so ignoring the rule in the client doesn't get a tab more. At the limit:
+  is in, owned, joined or waiting to join, from the account index. Anonymous, the API counts the clipboards this
+  stream owns or holds a member entry in (`PresenceRecord.clipboard_ids`) against `LIMIT_ANONYMOUS_MAX_CLIPBOARDS`, so ignoring the rule in the client doesn't get a tab more. At the limit:
   `resource_exhausted` with `ClipboardError` `REASON_CLIPBOARD_LIMIT`.
 - **A clipboard started before login** isn't on the account: it has no owner user, stays on that tab only and
   doesn't count toward the account. Logging in later doesn't move it.
@@ -189,7 +189,7 @@ stateDiagram-v2
   stream is that `stream_id`: with no members it closes at once; with members its owner becomes gone and members
   can only download until it closes. If that call is lost, the owner just looks inactive until the clipboard
   closes on time.
-- Joining adds members; until then every clipboard has none, so `LeaveClipboards` closes them.
+- With members, the owner leaving makes it gone instead of closing it; see [joining.md](joining.md).
 - How others notice an inactive owner without any message: each stream holding a clipboard checks the owner's
   `PresenceRecord` at least once per `PRESENCE_TTL`, the same way presence lists drop expired devices.
 
@@ -206,7 +206,7 @@ sequenceDiagram
   else New code (owner tab)
     T->>A: CreateClipboardCode(id, stream_id)
     A->>R: Count against the code limit
-    A->>R: New ClipboardCodeRecord; the old one becomes a tombstone
+    A->>R: New ClipboardCodeRecord, and the old one becomes a tombstone
   else Close clipboard (owner tab, or any device logged in as its owner user)
     T->>A: CloseClipboard(id, stream_id)
     A->>R: Close it (see below)
@@ -252,7 +252,7 @@ sequenceDiagram
   `CLIPBOARD_IDLE_TTL`, never past the maximum lifetime. **Downloads don't count**, and there's no grace period
   after the owner is gone: members download until the clipboard closes by the usual rules.
 - Close reasons: `IDLE`, `MAX_LIFETIME`, `BY_OWNER` (_Close clipboard_ in the owner tab), `OWNER_LEFT` (the tab
-  closed with no members), `FROM_ACCOUNT` (_Close clipboard_ from another tab or device logged in to the account).
+  closed with no members, or the owner was gone and the last member left), `FROM_ACCOUNT` (_Close clipboard_ from another tab or device logged in to the account).
 
 ## Keeping anonymous tabs from flooding the API
 
@@ -320,7 +320,7 @@ packages/proto/clipboard/
   device/v1/
     public_service.proto  SubscribePresence removed (now Subscribe); UpdatePresence stays
     errors.proto          REASON_PRESENCE_LIMIT removed (now StreamError REASON_STREAM_LIMIT); the rest renumbered
-    presence.proto        PresenceRecord gains clipboard_ids (the clipboards its stream owns)
+    presence.proto        PresenceRecord gains clipboard_ids (the clipboards its stream owns or holds an entry in)
 ```
 
 | Service                  | RPC                   | Request → response                                   | Notes                                    |
@@ -360,7 +360,5 @@ packages/proto/clipboard/
 
 ## Coming next
 
-- **Joining:** code lookup, invites, join requests, approve or reject, own devices joining on their own, _Trust &
-  accept_, leave and remove, the owner's signature on its clipboard key, members on `Clipboard`.
 - **Items:** upload and download URLs, wrapped keys, item metadata, item events on the stream, deleting blobs
   when a clipboard closes.
