@@ -517,7 +517,9 @@ that a clipboard exists, its members, its account (if any) and when it's used. I
 Clipboard:
 
 ```
-open ──► closed (idle | max lifetime | by owner | owner's tab closed with no members | from another device on the account)
+open ──► closed (idle | max lifetime | by owner | owner's tab closed with no members
+                 | the owner was already gone and the last member left or was removed
+                 | from another device on the account)
 ```
 
 Owner presence, while open: `active ⇄ inactive ──► gone` (tab closed or reloaded with members; final). While the
@@ -773,9 +775,9 @@ signing keys) and signatures.
   wrapped key vectors include their nonce; a real client uses a random one. Every byte string is lowercase hex. A body
   of 0 or 1 bytes lists the whole sealed body, and a longer one lists its size, the SHA-256 of the sealed body and its
   first 64 bytes.
-- **They come from a second implementation,** [`make-vectors.ts`](../packages/crypto/scripts/make-vectors.ts), which
-  was written from these docs, not from the package, and uses only `node:crypto`. A vector the package fails points at
-  a real difference between the two.
+- **They come from an independent implementation,** [`make-vectors.ts`](../packages/crypto/scripts/make-vectors.ts),
+  of this wire format. It imports nothing from the package and uses only `node:crypto`. A vector the package fails
+  points at a real difference between the two.
 - **To make them again:** `yarn workspace @clipboard/crypto vectors`. Do that only to add vectors, or for a protocol
   change that bumps a label's version, and never edit `v1.json` by hand. A change that alters an existing vector is a
   format change: it gets a new version, with the old vectors kept until old clients expire.

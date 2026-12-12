@@ -39,9 +39,9 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
 - **State machines** — the states and allowed transitions of a clipboard, of each member and of each item (see
   [transfer protocol](../../docs/transfer-protocol.md#states)). Built: the member and item transitions
   (`canMemberMove`, `canItemMove`). Waiting for the API: the clipboard, owner presence and clipboard code machines.
-  - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed with no members, from another device on the
-    account); owner presence `active ⇄ inactive → gone` while open (gone: tab closed with members; members can
-    only download).
+  - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed with no members, the owner was
+    already gone and the last member left or was removed, from another device on the account); owner presence
+    `active ⇄ inactive → gone` while open (gone: tab closed with members; members can only download).
   - member (`Member.Status`, the `stateDiagram-v2` in [joining.md](../../docs/joining.md#a-member-entry)):
     `invited → pending → joined`, then `joined → left | removed`. A code request or an own device's request starts
     at `pending`. An `invited` entry can end as `declined` or `cancelled`, and a `pending` one as `declined`,
