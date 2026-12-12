@@ -8,7 +8,8 @@
 //
 // Errors on every RPC: bare permission_denied when the caller may not do this; bare not_found for an unknown
 // clipboard or stream; failed_precondition with ClipboardError REASON_CLOSED on a closed clipboard; bare
-// resource_exhausted when rate limited.
+// resource_exhausted when rate limited; invalid_argument for a malformed field. Joining is described in
+// docs/joining.md.
 syntax = "proto3";
 
 package clipboard.clipboard.v1;
@@ -31,11 +32,51 @@ service PublicClipboardService {
   // Close clipboard: the owner tab (CLOSE_REASON_BY_OWNER), or any device logged in as the clipboard's owner user,
   // for a clipboard on the account (CLOSE_REASON_FROM_ACCOUNT; the API needs no key for this). Returns it closed.
   rpc CloseClipboard(CloseClipboardRequest) returns (Clipboard);
-  // Sent best effort when a tab closes or reloads (fetch with keepalive, which can carry the device header). Works
-  // whether or not the stream is still open, so an inactive owner can leave too. For each listed clipboard whose
-  // owner stream is stream_id: with no members it closes (CLOSE_REASON_OWNER_LEFT); with members its owner is gone
-  // and members can only download until it closes. If this call is lost, the owner just looks inactive.
+  // Sent best effort when a tab closes or reloads (fetch with keepalive, which can carry the device header), and
+  // when a member presses Leave. Works whether or not the stream is still open, so an inactive tab can leave too.
+  // For each listed clipboard whose owner stream is stream_id: with no members it closes (CLOSE_REASON_OWNER_LEFT);
+  // with members its owner is gone, waiting entries are cancelled, and members can only download until it closes.
+  // For each listed clipboard where stream_id holds an entry: JOINED becomes LEFT and PENDING becomes CANCELLED; if
+  // the owner was gone and that was the last member, the clipboard closes (CLOSE_REASON_OWNER_LEFT). If this call is
+  // lost, the tab just looks inactive.
   rpc LeaveClipboards(LeaveClipboardsRequest) returns (LeaveClipboardsResponse);
+
+  // Joining (docs/joining.md). Every joining RPC returns the clipboard as the calling tab sees it afterwards, and
+  // every stream that may see it gets the new snapshot.
+
+  // Finds a clipboard by its code, for the code, link or QR. Returns it with viewer NONE and only what a stranger may
+  // see (see Clipboard.Viewer), including the owner's public key, which the joining tab needs before it makes its own
+  // key. Stores nothing. Rate limited per public IP (RATE_LIMIT_LOOKUPS_PER_IP), and needs an open stream.
+  // Errors: bare not_found for an unknown code; failed_precondition with ClipboardError REASON_CLOSED for a code
+  // that is cooling down.
+  rpc LookupClipboard(LookupClipboardRequest) returns (Clipboard);
+  // Asks to join, for every way in: after a lookup (via CODE), as an account's own device (via ACCOUNT, with
+  // key_signature), or as the invited tab sending its key (via INVITE: the invite becomes PENDING and this tab holds
+  // it). The API works out the way in. Checks, in order: the clipboard is open (REASON_CLOSED); the caller isn't the
+  // owner device (permission_denied); the owner is active (REASON_OWNER_INACTIVE, also when gone); it isn't full
+  // (REASON_FULL); another tab of the device doesn't hold an entry (already_exists with
+  // REASON_JOINED_ON_ANOTHER_TAB). A repeat from the holding tab with the same public_key changes nothing (a lost
+  // response); with another key, bare failed_precondition. A new entry, or an invite this tab now holds, counts
+  // toward the caller's clipboard limit (REASON_CLIPBOARD_LIMIT) and toward CLIPBOARD_MAX_PENDING
+  // (REASON_TOO_MANY_REQUESTS). Rate limited per public IP (RATE_LIMIT_JOINS_PER_IP). Not activity: it doesn't move
+  // the idle close time.
+  rpc RequestJoin(RequestJoinRequest) returns (Clipboard);
+  // Invites a device from "On this network". Owner tab only. The target must have a stream open from the owner
+  // tab's public IP (the same /64 for IPv6), else REASON_NOT_ON_NETWORK; it can't be the owner device
+  // (invalid_argument). If it already has a live entry, nothing changes. Refused with REASON_FULL, and with
+  // REASON_TOO_MANY_REQUESTS past CLIPBOARD_MAX_PENDING. It doesn't check or use the target's clipboard limit: an
+  // invite counts only once the invited tab sends its key. Every open tab of the target device gets the clipboard.
+  rpc InviteDevice(InviteDeviceRequest) returns (Clipboard);
+  // Lets a PENDING entry in. The approving side calls it: the invited tab for via INVITE (Accept), the owner tab for
+  // via CODE (Approve) and via ACCOUNT (by itself for a trusted device, or after Trust & accept). Refused with
+  // REASON_OWNER_INACTIVE and REASON_FULL. Sets JOINED and joined_at. Activity: moves the idle close time.
+  rpc AcceptJoin(AcceptJoinRequest) returns (Clipboard);
+  // Ends an INVITED or PENDING entry: the owner tab rejects or withdraws, the entry's side declines or gives up (any
+  // tab of the device while only invited). The resulting status is in Member.Status.
+  rpc DeclineJoin(DeclineJoinRequest) returns (Clipboard);
+  // Removes a JOINED member (REMOVED). Owner tab only. The member gets no keys for later items and no more
+  // download URLs.
+  rpc RemoveMember(RemoveMemberRequest) returns (Clipboard);
 }
 
 message CreateClipboardRequest {
@@ -44,6 +85,8 @@ message CreateClipboardRequest {
   // The clipboard key pair's public key, made in the tab's memory for this clipboard.
   bytes owner_public_key = 2;
   Clipboard.KeyAlgorithm owner_key_algorithm = 3;
+  // Set when the tab is logged in: becomes Clipboard.owner_key_signature. At most 128 bytes.
+  optional bytes owner_key_signature = 4;
 }
 
 message ExtendClipboardRequest {
@@ -73,3 +116,50 @@ message LeaveClipboardsRequest {
 }
 
 message LeaveClipboardsResponse {}
+
+message LookupClipboardRequest {
+  // As typed: case and the dash don't matter.
+  string code = 1;
+  // The calling tab's stream. Must be open.
+  string stream_id = 2;
+}
+
+message RequestJoinRequest {
+  string clipboard_id = 1;
+  // The calling tab's stream. Must be open; this tab holds the entry.
+  string stream_id = 2;
+  // A fresh clipboard public key, made after the tab received owner_public_key. 32 bytes for X25519.
+  bytes public_key = 3;
+  Clipboard.KeyAlgorithm key_algorithm = 4;
+  // For an own-device join; see Member.key_signature. At most 128 bytes.
+  optional bytes key_signature = 5;
+}
+
+message InviteDeviceRequest {
+  string clipboard_id = 1;
+  // The calling tab's stream: it must be the clipboard's owner stream.
+  string stream_id = 2;
+  // The device to invite, from "On this network". A target, never the caller.
+  string device_id = 3;
+}
+
+message AcceptJoinRequest {
+  string clipboard_id = 1;
+  // The calling tab's stream: the owner tab, or the tab holding an invite.
+  string stream_id = 2;
+  string member_id = 3;
+}
+
+message DeclineJoinRequest {
+  string clipboard_id = 1;
+  // The calling tab's stream: the owner tab, or the entry's side.
+  string stream_id = 2;
+  string member_id = 3;
+}
+
+message RemoveMemberRequest {
+  string clipboard_id = 1;
+  // The calling tab's stream: it must be the clipboard's owner stream.
+  string stream_id = 2;
+  string member_id = 3;
+}
