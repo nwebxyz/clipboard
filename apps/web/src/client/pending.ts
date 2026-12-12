@@ -58,6 +58,8 @@ export interface PendingCreates {
   settle(): Promise<void>;
   /** A new stream connected: no failed call's clipboard can come on it. */
   onConnected(): void;
+  /** The engine stops: gives up every call and wait, and ends their timers. */
+  stop(): void;
 }
 
 interface Entry {
@@ -86,6 +88,8 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
   /** Oldest first. */
   const pending = new Set<Entry>();
   const flights = new Set<Flight>();
+  /** The settle waits under way: each ends at its timer or at stop. */
+  const waits = new Set<{ timer: number; wake(): void }>();
 
   function drop(entry: Entry) {
     if (entry.expiry !== undefined) clock.clearTimeout(entry.expiry);
@@ -152,12 +156,15 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
         (f) => f.entry.adoptedId === undefined,
       );
       if (waiting.length === 0) return;
-      let timer = 0;
+      const wait = { timer: 0, wake: () => {} };
       const timeUp = new Promise<void>((resolve) => {
-        timer = clock.setTimeout(resolve, CREATE_WAIT_MS);
+        wait.wake = resolve;
+        wait.timer = clock.setTimeout(resolve, CREATE_WAIT_MS);
       });
+      waits.add(wait);
       await Promise.race([Promise.all(waiting.map((f) => f.done)), timeUp]);
-      clock.clearTimeout(timer);
+      waits.delete(wait);
+      clock.clearTimeout(wait.timer);
       for (const f of waiting) {
         if (flights.has(f) && f.entry.adoptedId === undefined) f.giveUp();
       }
@@ -166,6 +173,16 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
     onConnected() {
       for (const entry of [...pending]) {
         if (entry.expiry !== undefined) drop(entry);
+      }
+    },
+
+    stop() {
+      for (const f of [...flights]) f.giveUp();
+      for (const entry of [...pending]) drop(entry);
+      for (const wait of [...waits]) {
+        waits.delete(wait);
+        clock.clearTimeout(wait.timer);
+        wait.wake();
       }
     },
   };

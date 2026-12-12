@@ -6,6 +6,7 @@ import {
   DeviceInfo_Type,
   DeviceInfoSchema,
 } from '@clipboard/proto-gen';
+import type { Clock } from '../../client/clock.js';
 import { createEngine } from '../../client/engine.js';
 import {
   createMemoryDeviceStore,
@@ -50,6 +51,8 @@ export interface DeviceOptions {
    * like the network: it may hold, drop or replay a call or its response.
    */
   intercept?: Interceptor;
+  /** The engine's clock: the world's unless given (a test may watch its timers). */
+  clock?: Clock;
 }
 
 /**
@@ -103,7 +106,7 @@ export function createTestWorld(
       fetch: server.storageFetch,
       login: o.user ? fixedLogin(server, o.user) : createAnonymousLogin(),
       store: o.store ?? createMemoryDeviceStore(),
-      clock,
+      clock: o.clock ?? clock,
       deviceInfo: (name) =>
         create(DeviceInfoSchema, {
           name,

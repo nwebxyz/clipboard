@@ -22,16 +22,23 @@ const LIVE = new Set([
   Member_Status.JOINED,
 ]);
 
-/** The tab's role. A stub (closed, reason unknown) has no viewer: the role stays. */
+/**
+ * The tab's role. A stub (closed, reason unknown) has no viewer: the role
+ * stays. A member tab whose entry ended (rejected, cancelled, left, removed)
+ * is in it no more: `none`, though the API still shows it its entry a while.
+ */
 export function roleOf(
   c: Clipboard,
   existing: ClipboardState | undefined,
 ): ClipboardState['role'] {
   if (c.viewer === Clipboard_Viewer.UNKNOWN && existing) return existing.role;
+  if (c.viewer === Clipboard_Viewer.MEMBER) {
+    return c.members.some((m) => LIVE.has(m.status)) ? 'member' : 'none';
+  }
   return ROLES[c.viewer] ?? 'none';
 }
 
-// The joining tasks fill in check codes, clicks and warnings.
+/** A member row as the snapshot has it; joining/owner.ts adds what the tab knows. */
 export function memberView(member: Member): MemberView {
   return { member, needsClick: false, awaitingLetIn: false, newDevice: false };
 }

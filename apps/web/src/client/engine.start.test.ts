@@ -1,6 +1,6 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
-import { Tier } from '@clipboard/proto-gen';
+import { type SubscribeRequest, Tier } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import {
   createTestWorld,
@@ -57,6 +57,23 @@ function holdCreateResponse() {
     return res;
   };
   return { intercept, created: created.promise, release: release.resolve };
+}
+
+/** Records the clipboards each Subscribe names, then passes it on. */
+function watchSubscribes(named: string[][], inner?: Interceptor): Interceptor {
+  return (next) => (req) => {
+    if (!req.stream || req.method.name !== 'Subscribe') {
+      return inner ? inner(next)(req) : next(req);
+    }
+    const source = req.message;
+    async function* recorded() {
+      for await (const m of source) {
+        named.push([...(m as SubscribeRequest).clipboardIds]);
+        yield m;
+      }
+    }
+    return next({ ...req, message: recorded() });
+  };
 }
 
 async function openDevice(o: DeviceOptions) {
@@ -226,5 +243,34 @@ describe('a stream that drops during CreateClipboard', () => {
     // A new one can start on the new stream.
     const id = await engine.startClipboard([]);
     expect(clipboardOf(engine, id).role).toBe('owner');
+  });
+});
+
+describe('a CreateClipboard response that comes after the tab left', () => {
+  test('keys nothing: the next stream does not name the clipboard', async () => {
+    const hold = holdCreateResponse();
+    const named: string[][] = [];
+    const device = await openDevice({
+      name: 'Mango',
+      intercept: watchSubscribes(named, hold.intercept),
+    });
+    const { world, engine, stream } = device;
+    const started = engine.startClipboard([]);
+    await hold.created;
+    // The snapshot brings it first, and the tab leaves it.
+    await vi.waitFor(() =>
+      expect(engine.getState().clipboards).toHaveLength(1),
+    );
+    const id = engine.getState().clipboards[0]?.clipboard.id ?? '';
+    await engine.leave(id);
+    hold.release();
+    expect(await started).toBe(id);
+    expect(engine.getState().clipboards).toEqual([]);
+
+    await dropStream(device, stream().id);
+    await world.clock.advance(1 * SECOND);
+    await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
+    expect(named).toEqual([[], []]);
+    expect(engine.getState().clipboards).toEqual([]);
   });
 });

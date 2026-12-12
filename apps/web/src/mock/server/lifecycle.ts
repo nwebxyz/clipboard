@@ -50,6 +50,22 @@ export function callerStream(
   return stream;
 }
 
+/** An open clipboard whose owner tab is the calling stream. */
+export function ownedByCaller(
+  state: ServerState,
+  caller: Caller,
+  id: string,
+  streamId: string,
+): ClipboardEntry {
+  const entry = entryOf(state, id);
+  const stream = callerStream(state, caller, streamId);
+  if (entry.record.ownerStreamId !== stream.id) {
+    throw new ConnectError('Not the owner tab.', Code.PermissionDenied);
+  }
+  assertOpen(entry);
+  return entry;
+}
+
 export function entryOf(state: ServerState, id: string): ClipboardEntry {
   const entry = state.clipboards.get(id);
   if (entry === undefined) {
@@ -58,14 +74,16 @@ export function entryOf(state: ServerState, id: string): ClipboardEntry {
   return entry;
 }
 
+export function closedError(): ConnectError {
+  return clipboardError(
+    Code.FailedPrecondition,
+    ClipboardError_Reason.CLOSED,
+    'This clipboard has closed.',
+  );
+}
+
 export function assertOpen(entry: ClipboardEntry): void {
-  if (entry.record.state === Clipboard_State.CLOSED) {
-    throw clipboardError(
-      Code.FailedPrecondition,
-      ClipboardError_Reason.CLOSED,
-      'This clipboard has closed.',
-    );
-  }
+  if (entry.record.state === Clipboard_State.CLOSED) throw closedError();
 }
 
 export function clipboardEvent(c: Clipboard): Event {
@@ -104,6 +122,7 @@ export function closeEntry(
   r.closedAt = now(state);
   r.updatedAt = r.closedAt;
   if (state.codes.get(r.code) === r.id) state.codes.delete(r.code);
+  state.retiredCodes.add(r.code);
   if (entry.closeTimer !== undefined) {
     state.opts.clock.clearTimeout(entry.closeTimer);
     entry.closeTimer = undefined;

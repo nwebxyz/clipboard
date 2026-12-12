@@ -1,104 +1,18 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
+import { Code } from '@connectrpc/connect';
 import {
-  Code,
-  ConnectError,
-  createClient,
-  createRouterTransport,
-} from '@connectrpc/connect';
-import {
-  generateClipboardKeyPair,
-  generateDeviceSecret,
-  toBase64Url,
-} from '@clipboard/crypto';
-import {
-  type Clipboard,
   Clipboard_CloseReason,
-  Clipboard_KeyAlgorithm,
   Clipboard_State,
   Clipboard_Viewer,
   ClipboardError_Reason,
   ClipboardErrorSchema,
   DeviceError_Reason,
   DeviceErrorSchema,
-  type Event,
-  PublicClipboardService,
-  PublicDeviceService,
-  PublicStreamService,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestClock } from '../../client/testing/clock.js';
-import { DEVICE_SECRET_HEADER, IP_HEADER } from './callers.js';
-import { createMockServer, type MockServerOptions } from './index.js';
+import { rejection, setup } from '../testing/raw.js';
 
 const MINUTE = 60_000;
-
-async function rejection(p: Promise<unknown>): Promise<ConnectError> {
-  try {
-    await p;
-  } catch (err) {
-    return ConnectError.from(err);
-  }
-  throw new Error('expected a rejection');
-}
-
-/** A server, and tabs that talk to it with raw clients. */
-function setup(opts: Partial<MockServerOptions> = {}) {
-  const clock = createTestClock();
-  const server = createMockServer({ ...opts, clock });
-
-  function device(secret: Uint8Array | null = generateDeviceSecret()) {
-    const transport = createRouterTransport(server.register, {
-      transport: {
-        interceptors: [
-          (next) => (req) => {
-            if (secret)
-              req.header.set(DEVICE_SECRET_HEADER, toBase64Url(secret));
-            req.header.set(IP_HEADER, '192.0.2.1');
-            return next(req);
-          },
-        ],
-      },
-    });
-    const clipboards = createClient(PublicClipboardService, transport);
-    const devices = createClient(PublicDeviceService, transport);
-    const streams = createClient(PublicStreamService, transport);
-
-    /** Opens a stream and keeps its events. */
-    async function tab(previousStreamId?: string, clipboardIds: string[] = []) {
-      const abort = new AbortController();
-      const events: Event[] = [];
-      const done = (async () => {
-        for await (const e of streams.subscribe(
-          { previousStreamId, clipboardIds },
-          { signal: abort.signal },
-        )) {
-          events.push(e);
-        }
-      })().catch(() => undefined);
-      await vi.waitFor(() => expect(events[0]?.event.case).toBe('connected'));
-      const first = events[0]?.event;
-      const streamId = first?.case === 'connected' ? first.value.streamId : '';
-      const clipboardEvents = () =>
-        events.flatMap((e) =>
-          e.event.case === 'clipboard' ? [e.event.value] : [],
-        );
-      return { streamId, events, clipboardEvents, abort, done };
-    }
-
-    async function start(streamId: string): Promise<Clipboard> {
-      const { publicKey } = await generateClipboardKeyPair();
-      return clipboards.createClipboard({
-        streamId,
-        ownerPublicKey: publicKey,
-        ownerKeyAlgorithm: Clipboard_KeyAlgorithm.X25519,
-      });
-    }
-
-    return { clipboards, devices, streams, tab, start };
-  }
-
-  return { clock, server, device };
-}
 
 describe('the mock server', () => {
   test('a call without a device secret is unauthenticated', async () => {
@@ -236,10 +150,14 @@ describe('the mock server', () => {
     expect(err.code).toBe(Code.InvalidArgument);
   });
 
-  test('joining RPCs answer unimplemented until their task', async () => {
+  test('invites answer unimplemented until their task', async () => {
     const { device } = setup();
     const err = await rejection(
-      device().clipboards.lookupClipboard({ code: 'ABCDEF', streamId: 's' }),
+      device().clipboards.inviteDevice({
+        clipboardId: 'c',
+        streamId: 's',
+        deviceId: 'd',
+      }),
     );
     expect(err.code).toBe(Code.Unimplemented);
   });

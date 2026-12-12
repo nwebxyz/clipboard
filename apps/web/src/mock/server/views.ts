@@ -12,7 +12,12 @@ import {
   MemberSchema,
   MemberState,
 } from '@clipboard/proto-gen';
-import type { ClipboardEntry, OpenStream, ServerState } from './state.js';
+import {
+  type ClipboardEntry,
+  type OpenStream,
+  ownerKeyPatchId,
+  type ServerState,
+} from './state.js';
 
 /*
  * Each tab's own view of a clipboard, built when it is sent (docs/joining.md,
@@ -98,6 +103,18 @@ function memberOf(
   });
 }
 
+/** The owner key `deviceId` is shown: the real one, unless a test patched it. */
+function ownerKeyFor(
+  state: ServerState,
+  entry: ClipboardEntry,
+  deviceId: string,
+): Uint8Array {
+  const { id, ownerPublicKey } = entry.record;
+  return (
+    state.ownerKeyPatches.get(ownerKeyPatchId(id, deviceId)) ?? ownerPublicKey
+  );
+}
+
 /** The clipboard as `viewer` sees it. `deviceId` is the viewing device. */
 export function buildView(
   state: ServerState,
@@ -123,7 +140,7 @@ export function buildView(
   });
   // Another tab gets no members, public keys or signatures.
   if (viewer !== Clipboard_Viewer.OTHER_TAB) {
-    c.ownerPublicKey = r.ownerPublicKey;
+    c.ownerPublicKey = ownerKeyFor(state, entry, deviceId);
     c.ownerKeySignature = r.ownerKeySignature;
   }
   if (viewer === Clipboard_Viewer.OWNER) {
@@ -160,6 +177,30 @@ export function ownerView(
     Clipboard_Viewer.OWNER,
     entry.record.owner?.deviceId ?? '',
   );
+}
+
+/**
+ * The answer to LookupClipboard: only what a stranger may see (id, code,
+ * owner, owner key, owner state, state and max_devices), viewer NONE.
+ */
+export function lookupView(
+  state: ServerState,
+  entry: ClipboardEntry,
+  deviceId: string,
+): Clipboard {
+  const r = entry.record;
+  const c = create(ClipboardSchema, {
+    id: r.id,
+    code: r.code,
+    owner: r.owner,
+    ownerPublicKey: ownerKeyFor(state, entry, deviceId),
+    ownerKeyAlgorithm: r.ownerKeyAlgorithm,
+    ownerState: ownerStateOf(state, entry),
+    state: r.state,
+    maxDevices: r.maxDevices,
+    viewer: Clipboard_Viewer.NONE,
+  });
+  return clone(ClipboardSchema, c);
 }
 
 /** A clipboard the mock doesn't know: only its ID, closed, reason unknown. */

@@ -1,5 +1,5 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { type Client, Code, ConnectError } from '@connectrpc/connect';
+import type { Client } from '@connectrpc/connect';
 import {
   type ClipboardKeyPair,
   generateClipboardKeyPair,
@@ -9,8 +9,6 @@ import {
   Clipboard_KeyAlgorithm,
   Clipboard_State,
   Clipboard_Viewer,
-  ClipboardError_Reason,
-  ClipboardErrorSchema,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import {
@@ -21,6 +19,7 @@ import {
 } from '@clipboard/protocol';
 import type { Clock } from './clock.js';
 import { createPendingCreates } from './pending.js';
+import type { StreamReady } from './ready.js';
 import { logViewer, memberView, roleOf } from './snapshot.js';
 import type { Store } from './store.js';
 import type { ClipboardState, EngineState, NewItem } from './types.js';
@@ -33,6 +32,9 @@ import type { ClipboardState, EngineState, NewItem } from './types.js';
  * A clipboard is CLOSED only when a server snapshot says so: never from the
  * engine's own countdown (Review Focus 4). A closed one stays in the state,
  * with its reason, but its keys and log are gone.
+ *
+ * Joining (joining/) decorates each state with what only this tab knows (check
+ * codes, warnings, its own join) and acts on each snapshot through the hooks.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -41,13 +43,37 @@ export interface ClipboardsDeps {
   store: Store<EngineState>;
   clock: Clock;
   client: ClipboardClient;
-  /** For calls that must outlive the page (`leaveAllOnUnload`). */
-  keepaliveClient: ClipboardClient;
-  /** The tab's current stream, which every clipboard call names. */
-  streamId(): string | undefined;
+  /** The open stream a create names (waits for a reconnect). */
+  ready: StreamReady;
+  joining: JoiningHooks;
 }
 
-export interface Clipboards {
+/** What joining adds to each clipboard's state, and does on each snapshot. */
+export interface JoiningHooks {
+  /** Adds this tab's own knowledge: check codes, warnings, its join. */
+  decorate(s: ClipboardState): ClipboardState;
+  /** After each snapshot is in the state (and after a closed one). */
+  onSnapshot(s: ClipboardState): void;
+  /** The clipboard left the state. */
+  forget(id: string): void;
+}
+
+/** What joining reads and changes here. */
+export interface ClipboardsView {
+  find(id: string): ClipboardState | undefined;
+  /** This tab's key pair for a clipboard, owner or member. Memory only. */
+  keyPairOf(id: string): ClipboardKeyPair | undefined;
+  setKeyPair(id: string, keyPair: ClipboardKeyPair): void;
+  dropKeyPair(id: string): void;
+  /** Builds a clipboard's state again from its last snapshot. */
+  refresh(id: string): void;
+  /** A card the tab puts up itself (a lookup's answer), not from the stream. */
+  show(c: Clipboard): void;
+  /** Drops a card for good: later snapshots of it are ignored until `show`. */
+  dismiss(id: string): void;
+}
+
+export interface Clipboards extends ClipboardsView {
   /**
    * Before a reconnect: waits, for a while, for CreateClipboard calls still
    * on their way, so `heldIds` names what they made.
@@ -60,15 +86,12 @@ export interface Clipboards {
   /** A snapshot from the stream. */
   apply(c: Clipboard): void;
   start(items: NewItem[]): Promise<string>;
-  extend(id: string): Promise<void>;
-  newCode(id: string): Promise<void>;
-  close(id: string): Promise<void>;
-  leave(id: string): Promise<void>;
-  leaveAllOnUnload(): void;
+  /** The engine stops: gives up creates on their way and their timers. */
+  stop(): void;
 }
 
 export function createClipboards(deps: ClipboardsDeps): Clipboards {
-  const { store, clock, client } = deps;
+  const { store, clock, client, ready, joining } = deps;
   /** The key pair this tab holds for each clipboard. Memory only. */
   const keys = new Map<string, ClipboardKeyPair>();
   /** The last snapshot of each clipboard, kept across reconnects for the log. */
@@ -109,6 +132,16 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     views.delete(id);
     idleTtls.delete(id);
     order.delete(id);
+    joining.forget(id);
+  }
+
+  function dismiss(id: string) {
+    left.add(id);
+    forget(id);
+    store.update((s) => ({
+      ...s,
+      clipboards: s.clipboards.filter((c) => c.clipboard.id !== id),
+    }));
   }
 
   function stateOf(
@@ -127,8 +160,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     };
     const idleTtlMs = idleTtls.get(c.id);
     if (role === 'owner' && idleTtlMs !== undefined) s.idleTtlMs = idleTtlMs;
-    if (existing?.join) s.join = existing.join;
-    return s;
+    return joining.decorate(s);
   }
 
   /**
@@ -148,7 +180,8 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
   /** Takes a CreateClipboard response, unless a snapshot brought it first. */
   function own(res: Clipboard, keyPair: ClipboardKeyPair) {
-    if (find(res.id) !== undefined) return;
+    // A clipboard the tab has left stays left, whatever arrives late.
+    if (left.has(res.id) || find(res.id) !== undefined) return;
     keys.set(res.id, keyPair);
     // Valid here only: the response is the clipboard's first state.
     idleTtls.set(res.id, idleTtlOfNewClipboard(res));
@@ -178,24 +211,13 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       keys.delete(c.id);
       views.delete(c.id);
       log = [];
+    } else if (c.viewer === Clipboard_Viewer.MEMBER && role === 'none') {
+      // Its entry ended (docs/joining.md, "Leaving and removing").
+      log = [];
     }
-    put(stateOf(c, role, log, existing));
-  }
-
-  function streamIdOrThrow(): string {
-    const id = deps.streamId();
-    if (id === undefined) {
-      throw new ConnectError('Not connected yet.', Code.Unavailable);
-    }
-    return id;
-  }
-
-  /** A create goes out only on an open stream: a reconnect waits for it. */
-  function openStreamIdOrThrow(): string {
-    if (store.get().connection !== 'open') {
-      throw new ConnectError('Not connected.', Code.Unavailable);
-    }
-    return streamIdOrThrow();
+    const next = stateOf(c, role, log, existing);
+    put(next);
+    joining.onSnapshot(next);
   }
 
   return {
@@ -218,11 +240,31 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     },
 
     apply,
+    find,
+    keyPairOf: (id) => keys.get(id),
+    setKeyPair: (id, keyPair) => void keys.set(id, keyPair),
+    dropKeyPair: (id) => void keys.delete(id),
+
+    refresh(id) {
+      const e = find(id);
+      if (e) put(stateOf(e.clipboard, e.role, e.log, e));
+    },
+
+    show(c) {
+      left.delete(c.id);
+      // A new start for its log: what it logs comes from the stream.
+      views.delete(c.id);
+      const existing = find(c.id);
+      put(stateOf(c, roleOf(c, undefined), [], existing));
+    },
+
+    dismiss,
 
     async start(items) {
       if (items.length > 0) throw new Error('not implemented'); // Task 7
       const keyPair = await generateClipboardKeyPair();
-      const streamId = openStreamIdOrThrow();
+      // A create goes out only on an open stream: a reconnect waits for it.
+      const streamId = await ready.streamId();
       return creates.run(
         keyPair,
         (signal) =>
@@ -238,46 +280,6 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       );
     },
 
-    async extend(id) {
-      await client.extendClipboard({ id, streamId: streamIdOrThrow() });
-    },
-
-    async newCode(id) {
-      await client.createClipboardCode({ id, streamId: streamIdOrThrow() });
-    },
-
-    async close(id) {
-      try {
-        await client.closeClipboard({ id, streamId: streamIdOrThrow() });
-      } catch (err) {
-        // Closed already, as asked: its closed snapshot is on its way.
-        const reason =
-          ConnectError.from(err).findDetails(ClipboardErrorSchema)[0]?.reason;
-        if (reason !== ClipboardError_Reason.CLOSED) throw err;
-      }
-    },
-
-    async leave(id) {
-      await client.leaveClipboards({
-        streamId: streamIdOrThrow(),
-        clipboardIds: [id],
-      });
-      left.add(id);
-      forget(id);
-      store.update((s) => ({
-        ...s,
-        clipboards: s.clipboards.filter((c) => c.clipboard.id !== id),
-      }));
-    },
-
-    leaveAllOnUnload() {
-      const streamId = deps.streamId();
-      const clipboardIds = [...keys.keys()];
-      if (streamId === undefined || clipboardIds.length === 0) return;
-      // Best effort: the page is going away, so nobody waits for the answer.
-      void deps.keepaliveClient
-        .leaveClipboards({ streamId, clipboardIds })
-        .catch(() => undefined);
-    },
+    stop: () => creates.stop(),
   };
 }

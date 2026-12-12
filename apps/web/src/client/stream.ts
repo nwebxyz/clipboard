@@ -30,6 +30,12 @@ export const RECONNECT_BACKOFF_MS = [
   1_000, 2_000, 4_000, 8_000, 16_000, 30_000,
 ] as const;
 
+/**
+ * How long a call that names the stream waits for it to be open (a reconnect
+ * in progress) before it fails with Unavailable. See ready.ts.
+ */
+export const OPEN_WAIT_MS = 10_000;
+
 export type Connection = EngineState['connection'];
 
 type SubscribeInit = MessageInitShape<typeof SubscribeRequestSchema>;

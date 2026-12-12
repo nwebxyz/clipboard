@@ -12,17 +12,19 @@ import {
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import { generateCode, nextIdleExpiryMs } from '@clipboard/protocol';
-import { type Caller, callerOf } from './callers.js';
+import { callerOf } from './callers.js';
 import {
   assertOpen,
   callerStream,
   closeEntry,
   entryOf,
+  ownedByCaller,
   publishClipboard,
   scheduleClose,
   touchClipboard,
 } from './lifecycle.js';
 import { assertUnderClipboardLimit, TIER_ENUM } from './limits.js';
+import { memberLeaves, moveMember } from './members.js';
 import {
   type ClipboardEntry,
   newId,
@@ -30,36 +32,20 @@ import {
   nowMs,
   type ServerState,
 } from './state.js';
-import { ownerView, viewFor } from './views.js';
+import { closedStub, ownerView, viewFor } from './views.js';
 
 /*
  * PublicClipboardService: starting, extending, new codes, closing and leaving
- * (docs/clipboards.md). Joining (Task 5) adds its handlers next to these.
+ * (docs/clipboards.md). Joining's handlers are in joining.ts.
  */
 
 const KEY_BYTES = 32;
 const SIGNATURE_MAX_BYTES = 128;
 
-/** An open clipboard whose owner tab is the calling stream. */
-function ownedByCaller(
-  state: ServerState,
-  caller: Caller,
-  id: string,
-  streamId: string,
-): ClipboardEntry {
-  const entry = entryOf(state, id);
-  const stream = callerStream(state, caller, streamId);
-  if (entry.record.ownerStreamId !== stream.id) {
-    throw new ConnectError('Not the owner tab.', Code.PermissionDenied);
-  }
-  assertOpen(entry);
-  return entry;
-}
-
 function newCode(state: ServerState): string {
   for (;;) {
     const code = generateCode();
-    if (!state.codes.has(code)) return code;
+    if (!state.codes.has(code) && !state.retiredCodes.has(code)) return code;
   }
 }
 
@@ -79,9 +65,7 @@ function ownerLeaves(state: ServerState, entry: ClipboardEntry): void {
       m.status === Member_Status.INVITED ||
       m.status === Member_Status.PENDING
     ) {
-      m.status = Member_Status.CANCELLED;
-      m.endedAt = now(state);
-      state.streams.get(m.streamId)?.clipboardIds.delete(id);
+      moveMember(state, entry, m, Member_Status.CANCELLED);
     }
   }
   publishClipboard(state, entry);
@@ -163,6 +147,8 @@ export function clipboardService(
       const entry = ownedByCaller(state, caller, req.id, req.streamId);
       const r = entry.record;
       state.codes.delete(r.code);
+      // The old code stops working at once: "This clipboard has closed".
+      state.retiredCodes.add(r.code);
       r.code = newCode(state);
       r.updatedAt = now(state);
       state.codes.set(r.code, r.id);
@@ -185,7 +171,8 @@ export function clipboardService(
       }
       assertOpen(entry);
       closeEntry(state, entry, reason);
-      return viewFor(state, entry, stream) ?? ownerView(state, entry);
+      // Never someone else's view: a tab that doesn't see it gets the stub.
+      return viewFor(state, entry, stream) ?? closedStub(r.id);
     },
 
     async leaveClipboards(req, ctx) {
@@ -206,8 +193,9 @@ export function clipboardService(
           r.ownerLeftAt === undefined
         ) {
           ownerLeaves(state, entry);
+        } else {
+          memberLeaves(state, entry, req.streamId, caller.deviceId);
         }
-        // A member entry this tab holds leaves with joining (Task 5).
       }
       return {};
     },

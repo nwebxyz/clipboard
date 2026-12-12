@@ -47,8 +47,18 @@ export interface ServerState {
   readonly streams: Map<string, OpenStream>;
   /** Closed clipboards stay, so a reconnecting tab learns how they closed. */
   readonly clipboards: Map<string, ClipboardEntry>;
-  /** Codes in use → clipboard ID. The mock has no cool-down. */
+  /** Codes in use → clipboard ID. */
   readonly codes: Map<string, string>;
+  /**
+   * Codes New code replaced or whose clipboard closed: "This clipboard has
+   * closed". The mock keeps them for good, where the API lets them cool down.
+   */
+  readonly retiredCodes: Set<string>;
+  /**
+   * A dishonest server: the owner key one device is shown instead of the real
+   * one, by `ownerKeyPatchId(clipboardId, deviceId)`.
+   */
+  readonly ownerKeyPatches: Map<string, Uint8Array>;
   /** Login tokens → users. */
   readonly users: Map<string, LoginUser>;
   /** Calls per proto method name, refused ones included. */
@@ -67,12 +77,18 @@ export function createState(opts: MockServerOptions): ServerState {
     streams: new Map(),
     clipboards: new Map(),
     codes: new Map(),
+    retiredCodes: new Set(),
+    ownerKeyPatches: new Map(),
     users: new Map(),
     calls: new Map(),
     heartbeatsPaused: false,
     eventsHeld: false,
     listeners: { clipboard: new Set(), item: new Set() },
   };
+}
+
+export function ownerKeyPatchId(clipboardId: string, deviceId: string): string {
+  return `${clipboardId}/${deviceId}`;
 }
 
 /** A random ID for streams, clipboards and tokens. */

@@ -204,9 +204,7 @@ describe('a clipboard and its owner', () => {
     await expect(
       mango.startClipboard([{ kind: 'text', text: 'hello' }]),
     ).rejects.toThrow('not implemented');
-    await expect(mango.joinByCode('ABC-DEF')).rejects.toThrow(
-      'not implemented',
-    );
+    await expect(mango.invite('x', 'new')).rejects.toThrow('not implemented');
   });
 });
 

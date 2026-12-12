@@ -5,8 +5,17 @@ import {
   PublicStreamService,
 } from '@clipboard/proto-gen';
 import { createAccessGate } from './access.js';
-import { type Clipboards, createClipboards } from './clipboards.js';
+import { type ClipboardActions, createClipboardActions } from './actions.js';
+import {
+  type Clipboards,
+  createClipboards,
+  type JoiningHooks,
+} from './clipboards.js';
 import { type Identity, loadIdentity } from './identity.js';
+import { createJoiner, type Joiner } from './joining/joiner.js';
+import { createOwnerJoining, type OwnerJoining } from './joining/owner.js';
+import { createRecords } from './joining/records.js';
+import { createStreamReady } from './ready.js';
 import { createStore } from './store.js';
 import { createStreamRunner, type StreamRunner } from './stream.js';
 import { clientInterceptors } from './transport.js';
@@ -21,6 +30,12 @@ import type { Engine, EngineDeps, EngineState } from './types.js';
 
 function notImplemented(): Promise<never> {
   return Promise.reject(new Error('not implemented'));
+}
+
+/** A part the engine makes on start; actions before that reject. */
+function started<T>(part: T | undefined): T {
+  if (part === undefined) throw new Error('The engine has not started.');
+  return part;
 }
 
 export function createEngine(deps: EngineDeps): Engine {
@@ -40,11 +55,21 @@ export function createEngine(deps: EngineDeps): Engine {
   let stopped = false;
   let runner: StreamRunner | undefined;
   let clipboards: Clipboards | undefined;
+  let actions: ClipboardActions | undefined;
+  let owner: OwnerJoining | undefined;
+  let joiner: Joiner | undefined;
+  // Calls that name the stream wait here while it reconnects.
+  const ready = createStreamReady({
+    clock: deps.clock,
+    connection: () => store.get().connection,
+    streamId: () => runner?.streamId,
+  });
 
   function setConnection(connection: EngineState['connection']) {
     store.update((s) =>
       s.connection === connection ? s : { ...s, connection },
     );
+    ready.onConnection(connection);
   }
 
   function onEvent(e: Event) {
@@ -102,12 +127,36 @@ export function createEngine(deps: EngineDeps): Engine {
     const keepalive = deps.makeTransport(interceptors, { keepalive: true });
     const streamClient = createClient(PublicStreamService, transport);
 
+    const client = createClient(PublicClipboardService, transport);
+    // Joining sees every snapshot; owner and joiner are made just below.
+    const joining: JoiningHooks = {
+      decorate: (s) => joiner?.decorate(owner?.decorate(s) ?? s) ?? s,
+      onSnapshot(s) {
+        owner?.onSnapshot(s);
+        joiner?.onSnapshot(s);
+      },
+      forget(id) {
+        owner?.forget(id);
+        joiner?.forget(id);
+      },
+    };
     clipboards = createClipboards({
       store,
       clock: deps.clock,
-      client: createClient(PublicClipboardService, transport),
+      client,
+      ready,
+      joining,
+    });
+    const records = createRecords();
+    const joiningDeps = { client, ready, records, view: clipboards };
+    owner = createOwnerJoining(joiningDeps);
+    joiner = createJoiner(joiningDeps);
+    actions = createClipboardActions({
+      client,
       keepaliveClient: createClient(PublicClipboardService, keepalive),
+      ready,
       streamId: () => runner?.streamId,
+      clipboards,
     });
     const held = clipboards;
     runner = createStreamRunner({
@@ -142,6 +191,8 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     stop() {
       stopped = true;
+      ready.stop();
+      clipboards?.stop();
       runner?.stop();
       setConnection('stopped');
     },
@@ -149,26 +200,30 @@ export function createEngine(deps: EngineDeps): Engine {
       throw new Error('not implemented'); // Task 6
     },
 
-    startClipboard: (items) =>
-      clipboards ? clipboards.start(items) : notStarted(),
-    extend: (id) => (clipboards ? clipboards.extend(id) : notStarted()),
-    newCode: (id) => (clipboards ? clipboards.newCode(id) : notStarted()),
-    close: (id) => (clipboards ? clipboards.close(id) : notStarted()),
-    leave: (id) => (clipboards ? clipboards.leave(id) : notStarted()),
-    leaveAllOnUnload: () => clipboards?.leaveAllOnUnload(),
+    startClipboard: async (items) => started(clipboards).start(items),
+    extend: async (id) => started(actions).extend(id),
+    newCode: async (id) => started(actions).newCode(id),
+    close: async (id) => started(actions).close(id),
+    leave: async (id) => started(actions).leave(id),
+    leaveAllOnUnload: () => actions?.leaveAllOnUnload(),
 
-    // Task 5 and 6: joining.
-    joinByCode: notImplemented,
-    approve: notImplemented,
-    reject: notImplemented,
+    // Joining with a code.
+    joinByCode: async (input) => started(joiner).joinByCode(input),
+    approve: async (id, memberId) => started(owner).approve(id, memberId),
+    reject: async (id, memberId) => started(owner).reject(id, memberId),
+    showCheckCode: async (id, memberId) =>
+      memberId === undefined
+        ? started(joiner).showCheckCode(id)
+        : started(owner).showCheckCode(id, memberId),
+    removeMember: async (id, memberId) =>
+      started(owner).removeMember(id, memberId),
+    cancelJoin: async (id) => started(joiner).cancelJoin(id),
+    // Task 6: invites.
     letIn: notImplemented,
-    showCheckCode: notImplemented,
-    removeMember: notImplemented,
     invite: notImplemented,
     cancelInvite: notImplemented,
     acceptInvite: notImplemented,
     declineInvite: notImplemented,
-    cancelJoin: notImplemented,
     // Task 7: items.
     addItems: notImplemented,
     cancelItem: notImplemented,
@@ -183,8 +238,4 @@ export function createEngine(deps: EngineDeps): Engine {
     login: notImplemented,
     logout: notImplemented,
   };
-}
-
-function notStarted(): Promise<never> {
-  return Promise.reject(new Error('The engine has not started.'));
 }

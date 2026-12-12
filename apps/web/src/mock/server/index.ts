@@ -15,9 +15,16 @@ import type { Clock } from '../../client/clock.js';
 import type { LoginUser } from '../../client/login.js';
 import { guard } from './callers.js';
 import { clipboardService } from './clipboards.js';
+import { joiningService } from './joining.js';
+import { publishClipboard } from './lifecycle.js';
 import { defaultOptions } from './limits.js';
 import { deviceService } from './presence.js';
-import { createState, newId } from './state.js';
+import {
+  createState,
+  newId,
+  ownerKeyPatchId,
+  type ServerState,
+} from './state.js';
 import { closeStream, streamService } from './stream.js';
 
 /*
@@ -84,6 +91,35 @@ function notImplemented(): never {
   throw new Error('not implemented');
 }
 
+/** Member fields a dishonest server may change on a stored entry. */
+const PATCHABLE = [
+  'publicKey',
+  'keyCommitment',
+  'ownerNonce',
+  'keySignature',
+  'status',
+  'via',
+  'info',
+] as const;
+
+/** A dishonest server: changes a stored entry, then sends it as usual. */
+function patchMember(
+  state: ServerState,
+  clipboardId: string,
+  memberId: string,
+  patch: Partial<Member>,
+): void {
+  const entry = state.clipboards.get(clipboardId);
+  const m = entry?.members.find((x) => x.id === memberId);
+  if (entry === undefined || m === undefined) {
+    throw new Error('No such member entry.');
+  }
+  for (const key of PATCHABLE) {
+    if (key in patch) Object.assign(m, { [key]: patch[key] });
+  }
+  publishClipboard(state, entry);
+}
+
 export function createMockServer(
   opts: Partial<MockServerOptions> & { clock: Clock },
 ): MockServer {
@@ -97,7 +133,11 @@ export function createMockServer(
     register(router) {
       router.service(PublicStreamService, streamService(state), options);
       router.service(PublicDeviceService, deviceService(state), options);
-      router.service(PublicClipboardService, clipboardService(state), options);
+      router.service(
+        PublicClipboardService,
+        { ...clipboardService(state), ...joiningService(state) },
+        options,
+      );
       router.service(PublicItemService, {}, options);
       router.service(AuthDeviceService, {}, options);
     },
@@ -148,8 +188,16 @@ export function createMockServer(
             previousStreamId: s.previousStreamId,
             clipboardIds: [...s.clipboardIds],
           })),
-      patchMember: notImplemented, // Task 5
-      patchOwnerKey: notImplemented, // Task 5
+      patchMember: (clipboardId, memberId, patch) =>
+        patchMember(state, clipboardId, memberId, patch),
+      patchOwnerKey(clipboardId, forDeviceId, key) {
+        state.ownerKeyPatches.set(
+          ownerKeyPatchId(clipboardId, forDeviceId),
+          new Uint8Array(key),
+        );
+        const entry = state.clipboards.get(clipboardId);
+        if (entry !== undefined) publishClipboard(state, entry);
+      },
       patchDevice: notImplemented, // Task 8
       failNextPartUploads: notImplemented, // Task 7
     },

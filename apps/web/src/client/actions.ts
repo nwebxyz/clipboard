@@ -1,0 +1,82 @@
+import { type Client, ConnectError } from '@connectrpc/connect';
+import {
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
+  type PublicClipboardService,
+} from '@clipboard/proto-gen';
+import type { ClipboardsView } from './clipboards.js';
+import type { StreamReady } from './ready.js';
+
+/*
+ * The calls a tab makes on a clipboard it's in (docs/clipboards.md): Extend,
+ * New code and Close as its owner, and leaving as owner or member. The state
+ * changes only when the stream says so; leaving drops the card at once.
+ */
+
+type ClipboardClient = Client<typeof PublicClipboardService>;
+
+export interface ClipboardActionsDeps {
+  client: ClipboardClient;
+  /** For calls that must outlive the page (`leaveAllOnUnload`). */
+  keepaliveClient: ClipboardClient;
+  ready: StreamReady;
+  /** The tab's last stream, for `leaveAllOnUnload`, which can't wait. */
+  streamId(): string | undefined;
+  clipboards: ClipboardsView & { heldIds(): string[] };
+}
+
+export interface ClipboardActions {
+  extend(id: string): Promise<void>;
+  newCode(id: string): Promise<void>;
+  close(id: string): Promise<void>;
+  leave(id: string): Promise<void>;
+  leaveAllOnUnload(): void;
+}
+
+export function createClipboardActions(
+  deps: ClipboardActionsDeps,
+): ClipboardActions {
+  const { client, ready, clipboards } = deps;
+  return {
+    async extend(id) {
+      await client.extendClipboard({ id, streamId: await ready.streamId() });
+    },
+
+    async newCode(id) {
+      await client.createClipboardCode({
+        id,
+        streamId: await ready.streamId(),
+      });
+    },
+
+    async close(id) {
+      const streamId = await ready.streamId();
+      try {
+        await client.closeClipboard({ id, streamId });
+      } catch (err) {
+        // Closed already, as asked: its closed snapshot is on its way.
+        const reason =
+          ConnectError.from(err).findDetails(ClipboardErrorSchema)[0]?.reason;
+        if (reason !== ClipboardError_Reason.CLOSED) throw err;
+      }
+    },
+
+    async leave(id) {
+      await client.leaveClipboards({
+        streamId: await ready.streamId(),
+        clipboardIds: [id],
+      });
+      clipboards.dismiss(id);
+    },
+
+    leaveAllOnUnload() {
+      const streamId = deps.streamId();
+      const clipboardIds = clipboards.heldIds();
+      if (streamId === undefined || clipboardIds.length === 0) return;
+      // Best effort: the page is going away, so nobody waits for the answer.
+      void deps.keepaliveClient
+        .leaveClipboards({ streamId, clipboardIds })
+        .catch(() => undefined);
+    },
+  };
+}
