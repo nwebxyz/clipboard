@@ -1,8 +1,10 @@
 # @clipboard/crypto — end-to-end encryption
 
-> Status: planned. This file defines the package and its invariants; code arrives with the first transfer
-> feature. The exact primitives and wire format are specified in
-> [`docs/transfer-protocol.md`](../../docs/transfer-protocol.md), with test vectors, before the first release.
+> Status: built, on WebCrypto alone. It has the item envelope (header and chunked body), content-key wrapping,
+> clipboard key pairs, the key commitment and check code, device IDs and signatures, and the test vectors. Not built
+> yet: the trusted devices list and the key storage helpers, which wait for the apps. The exact bytes are specified in
+> the [wire format](../../docs/transfer-protocol.md#wire-format-and-test-vectors), and every client must pass
+> [`vectors/v1.json`](vectors/v1.json).
 
 ## Purpose
 
@@ -49,16 +51,22 @@ it.
 
 `@clipboard/proto-gen` (for envelope message types), audited crypto libraries. Nothing else.
 
-## Commands (planned)
+## Commands
 
 ```sh
 yarn workspace @clipboard/crypto test          # vitest, including the published test vectors
 yarn workspace @clipboard/crypto typecheck
+yarn workspace @clipboard/crypto vectors       # rewrites vectors/v1.json (see below)
 ```
+
+`vectors` runs `scripts/make-vectors.ts`, a second implementation of the protocol written from the docs and not from
+`src/`, using only `node:crypto`. It writes [`vectors/v1.json`](vectors/v1.json), which `src/vectors.test.ts` checks the
+package against. Run it only to add vectors, or for a protocol change that bumps a label's version. Never edit the
+JSON by hand.
 
 ## Conventions
 
 - Every format change bumps an explicit version byte in the envelope, and keeps test vectors for old versions
-  until they expire.
+  until they expire. A change that alters a vector in `vectors/v1.json` is a format change.
 - Security-relevant changes need a second reviewer and an update to [`docs/security.md`](../../docs/security.md).
 - Report suspected vulnerabilities privately, as described in [`SECURITY.md`](../../SECURITY.md).

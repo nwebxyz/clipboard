@@ -173,6 +173,9 @@ Two API variables let an operator react to abuse quickly. Changing either takes 
   (other devices' long-term public keys) is stored next to it.
 - Every join attempt uses a fresh clipboard key pair, so a failed or swapped attempt teaches nothing about the
   next one.
+- A content key encrypts exactly one header and one body, and a new content key makes a new item. The primitives,
+  the exact bytes of every encrypted, hashed and signed value and the test vectors are in the
+  [wire format](transfer-protocol.md#wire-format-and-test-vectors).
 
 ## Reporting
 

@@ -1,10 +1,11 @@
 // Writes vectors/v1.json, the test vectors for the clipboard.now crypto protocol.
 //
-// This is a second implementation of the protocol, written from the docs
-// (docs/joining.md, docs/devices.md and docs/transfer-protocol.md) and not from
-// the package. It uses only node:crypto and node:fs and imports nothing from
-// src/, so a vector the package fails points at a real difference between the
-// two. Every input is fixed, so running it twice gives the same file:
+// This is a second implementation of the protocol, written from the docs and
+// not from the package: the wire format section of docs/transfer-protocol.md,
+// with docs/joining.md and docs/devices.md. It uses only node:crypto and
+// node:fs and imports nothing from src/, so a vector the package fails points
+// at a real difference between the two. Every input is fixed, so running it
+// twice gives the same file:
 //
 //   yarn workspace @clipboard/crypto vectors
 //

@@ -60,6 +60,13 @@ Login is off by default (`AUTH_PROVIDER=none`), giving an anonymous-only instanc
 Firebase project and set `AUTH_PROVIDER=firebase` and `FIREBASE_PROJECT_ID` for the API, and
 `VITE_AUTH_PROVIDER=firebase` plus the `VITE_FIREBASE_*` variables when building the web app.
 
+## HTTPS
+
+Serve the web app over HTTPS, or open it on `localhost`. Browsers provide WebCrypto, which every item is encrypted and
+decrypted with, only in a secure context, so on a plain-HTTP LAN address such as `http://192.168.1.20:8080` the app
+can't encrypt or decrypt anything. Put a reverse proxy with a certificate in front of the web app (see the next
+section).
+
 ## Behind a proxy
 
 If a reverse proxy or CDN sits in front of the API, set `TRUSTED_IP_HEADER` to the header it uses for the client

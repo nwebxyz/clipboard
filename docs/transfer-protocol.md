@@ -1,7 +1,7 @@
 # Transfer protocol
 
 How devices find each other, join a clipboard, and move data. This document covers the flows. The byte-level wire
-format and test vectors are added before the first release (see the last section).
+format and the test vectors every client must pass are in the [last section](#wire-format-and-test-vectors).
 
 Logic lives in [`@clipboard/protocol`](../packages/protocol/CLAUDE.md), encryption in
 [`@clipboard/crypto`](../packages/crypto/CLAUDE.md).
@@ -333,8 +333,10 @@ sequenceDiagram
 
 ### The clipboard code
 
-- **6 characters**, shown as `7Q4-KX9`, from a 32-character alphabet without look-alikes (no `0/O`, `1/I/L`). Input
-  is case-insensitive, with or without the dash. That's about a billion codes.
+- **6 characters**, shown as `7Q4-KX9`, from the 32-character Crockford base32 alphabet: the digits and the capital
+  letters except `I`, `L`, `O` and `U`. Input is forgiving: it's case-insensitive, spaces and dashes are ignored,
+  `O` is read as `0`, and `I` and `L` as `1`. Anything else, `U` included, isn't a code. That's about a billion
+  codes. The exact rules are in [the wire format](#the-clipboard-code-and-link).
 - **Public.** The API sees the whole code and maps it to the clipboard. It's a way to find the clipboard, not a
   secret: the owner's approval and the confirmation code protect the join.
 - **Random, never sequential**, so nobody can work out other open codes from their own. The API picks a code that
@@ -524,15 +526,21 @@ owner is gone, members can only download.
 Clipboard code: `in use ──► cooling down (CLIPBOARD_CODE_COOLDOWN) ──► free`. A code goes to cooling down when its
 clipboard closes or the owner presses _New code_.
 
-Membership, for each member:
+Membership, for each member (`Member.Status`; the transitions and who causes each are in
+[joining.md](joining.md#a-member-entry)):
 
 ```
-invited / requested ──► joined ──► left | removed
-        │
-        ├──► declined | rejected
-        └──► expired        (no answer before the clipboard closed)
-waiting (own device, owner inactive) ──► joined | requested (not trusted yet)
+invited ──► pending ──► joined ──► left | removed
+   │           │
+   │           └──► declined | rejected | cancelled
+   └──► declined | cancelled
+a code request or an own device's request ──► pending
 ```
+
+`pending` is a request nobody has decided yet, whether it came from an invite, a code or an own device. The ended
+statuses (`declined`, `rejected`, `cancelled`, `left`, `removed`) are final: the API deletes the entry after
+`PRESENCE_TTL`. While the owner is inactive, new requests and accepts are refused with `REASON_OWNER_INACTIVE`, and
+the entries already waiting stay (see [joining.md](joining.md)).
 
 Item:
 
@@ -545,7 +553,229 @@ every item, in any state, goes when the clipboard closes
 
 ## Wire format and test vectors
 
-> **TODO before the first release.** Specify the envelope format (version byte, header, chunking), the encrypted
-> metadata header, the clipboard key pairs and how content keys are wrapped to them, the confirmation code
-> (exact hash input encoding and the mapping to 4 characters), what own devices sign with their long-term keys,
-> the clipboard link format and the code alphabet. Publish test vectors that every client implementation must pass.
+This is format **version 1**. Two clients that follow it exactly can read each other's bytes, whatever language they're
+written in. The test vectors in [`packages/crypto/vectors/v1.json`](../packages/crypto/vectors/v1.json) pin every
+formula below, and **every client must pass them** (see [test vectors](#test-vectors)). The reference code is
+[`@clipboard/crypto`](../packages/crypto/CLAUDE.md).
+
+Messages between clients and the API are Protobuf (`packages/proto`). This section covers only the bytes that are
+encrypted, hashed or signed.
+
+### Conventions
+
+- **Bytes.** `‖` is plain concatenation, with no length prefixes and no separators. Strings are UTF-8. An ID (the
+  clipboard ID, a device ID) is its text, never decoded into bytes.
+- **Fixed sizes.** Apart from the clipboard ID, every field in a hash input or signed message has a fixed size: a key
+  or the owner's random value is 32 bytes, a device ID is 26 characters. So each field has one reading.
+- **Primitives.** SHA-256; HKDF-SHA256 (RFC 5869) with an empty salt and a 32-byte output; AES-256-GCM with 16-byte
+  tags; X25519 (RFC 7748); Ed25519 (RFC 8032). In a browser that is WebCrypto alone.
+- **Public keys travel raw.** A clipboard public key (X25519) and a device signing public key (Ed25519) are 32 bytes
+  each. Private keys are made non-extractable.
+- **The version byte.** A sealed header, a sealed body and a wrapped key each start with the byte `0x01`. A reader
+  refuses any other value. A format change gets a new version byte.
+- **Labels.** Each label below is mixed into exactly one hash, key derivation or signature, so a value made for one
+  purpose can't be replayed as another. Changing a label is a format change: bump its `v1`.
+
+  | Label                         | Used for                                        |
+  | ----------------------------- | ----------------------------------------------- |
+  | `clipboard.now header v1`     | The `info` of the header key                    |
+  | `clipboard.now body v1`       | The `info` of the body key                      |
+  | `clipboard.now wrap v1`       | The start of the `info` of a wrap key           |
+  | `clipboard.now confirm v1`    | The start of the confirmation code's hash input |
+  | `clipboard.now commit v1`     | The start of the commitment's hash input        |
+  | `clipboard.now device v1`     | The start of the device ID's hash input         |
+  | `clipboard.now owner key v1`  | The start of the message an owner signs         |
+  | `clipboard.now member key v1` | The start of the message a member signs         |
+
+- **Failures.** Opening a header, a body or a wrapped key returns the plaintext or fails with one error whose message
+  is `Couldn't decrypt`, whatever went wrong: a wrong key or kind, tampering, truncation, a wrong version byte, a
+  header that doesn't parse. The message never carries any plaintext, key or secret.
+
+### The content key
+
+A **content key** is 32 random bytes from the platform's secure random generator, made fresh for each item. Two AES-256
+keys come from it, one for the header and one for the body:
+
+```
+header key = HKDF-SHA256(content key, salt = empty, info = "clipboard.now header v1")
+body key   = HKDF-SHA256(content key, salt = empty, info = "clipboard.now body v1")
+```
+
+**A content key is used for exactly one encryption: one header and one body.** The body's nonces are chunk positions,
+not random values, so a second body under the same key would repeat them, and repeating a nonce under AES-GCM breaks
+both secrecy and integrity. Re-encrypting an item means a new content key and a new item. A retried part upload
+resends the ciphertext it already made, the same bytes: it never encrypts again.
+
+### The encrypted header
+
+```
+sealed header = 0x01 ‖ nonce ‖ AES-256-GCM(header key, nonce, header bytes, additional data = kind)
+```
+
+- **Nonce:** 12 random bytes, new for each header.
+- **Header bytes:** the Protobuf message `ItemHeader`
+  ([header.proto](../packages/proto/clipboard/item/v1/header.proto)), encoded the usual way: fields in field-number
+  order, a field with its default value (empty, zero) left out, and an `optional` field written whenever it's set,
+  even when empty. The vectors cover fields 1 to 3.
+- **Kind:** one byte, the `Item.Kind` number (1 file, 2 text, 3 image, 4 secret). It's authenticated, not stored. The
+  reader gives the kind of the item it's opening, so a header can't be moved onto an item of another kind.
+- **Size:** AES-GCM writes the ciphertext followed by a 16-byte tag, so a sealed header is 29 bytes (1 + 12 + 16) plus
+  the header bytes.
+
+### The encrypted body
+
+The body is cut into 64 KiB pieces and each piece is sealed as its own chunk (the STREAM construction), so a large
+file never has to be held in memory:
+
+```
+sealed body = 0x01 ‖ chunk 0 ‖ chunk 1 ‖ … ‖ last chunk
+chunk i     = AES-256-GCM(body key, iv = i ‖ last, piece i)          (no additional data)
+```
+
+- **Pieces:** 65 536 bytes each. Only the last piece may be shorter. A body that is an exact multiple of 65 536 bytes
+  has no extra empty chunk, and an empty body is one empty chunk. The output doesn't depend on how the input arrives
+  (one byte at a time or all at once).
+- **The IV** is 12 bytes: the chunk number `i` as an 11-byte big-endian integer, then one byte `last`, which is `0x01`
+  on the final chunk and `0x00` on every other. Every IV under a body key is different, and a chunk can't move, repeat
+  or be taken for the last one.
+- **Each chunk** is its piece plus a 16-byte tag. The version byte appears once, at the start of the body.
+- **The encrypted size** is known before the first byte is sent, and the uploader declares it:
+
+  ```
+  encrypted size = 1 + plaintext size + 16 × max(1, ⌈plaintext size / 65 536⌉)
+  ```
+
+  For example, 0 bytes become 17, 65 536 bytes become 65 553 (one chunk) and 65 537 bytes become 65 570 (two chunks).
+
+- **Reading:** a reader opens a chunk as non-last only while more bytes follow it, and opens what remains at the end as
+  the last chunk. A body that is cut at a chunk boundary therefore fails when its input ends, because the chunk before
+  the cut was sealed as non-last. A body with no version byte, or a last chunk shorter than a tag, fails too.
+- **Discard everything on any error.** A decrypt stream checks each chunk as it arrives and passes its plaintext on
+  at once, so a reader can receive authentic early chunks and only then see a later chunk fail. A reader must treat
+  everything it got from a failed stream as unusable: don't show it, save it or use it, and delete a partial
+  download.
+
+### Wrapped keys
+
+A content key is wrapped to each reader with an X25519 shared secret:
+
+```
+shared secret = X25519(own private key, other public key)
+wrap key      = HKDF-SHA256(shared secret, salt = empty,
+                info = "clipboard.now wrap v1" ‖ clipboard ID ‖ uploader public key ‖ reader public key)
+wrapped key   = 0x01 ‖ nonce ‖ AES-256-GCM(wrap key, nonce, content key)          (no additional data)
+```
+
+- **Uploader and reader.** The uploader is the device that wraps the key and the reader is the device it's wrapped
+  for. The uploader uses its own private key and the reader's public key, the reader its own private key and the
+  uploader's public key: both get the same shared secret. The `info` fixes the clipboard and the direction, so a
+  wrapped key can't be opened in another clipboard, or the other way round between the same two keys.
+- **Nonce:** 12 random bytes, new for every wrap. The wrap key is the same for every item between two keys in a
+  clipboard, so a repeated nonce would break AES-GCM.
+- **Size:** 61 bytes (1 + 12 + 32 + 16).
+- **A low-order public key is refused.** If the other public key is a point of small order (such as `u = 0` or
+  `u = 1`), the shared secret is all zeros whatever the private key, and anyone could open a key wrapped under it.
+  Wrapping throws (`RangeError('Invalid public key')`), and unwrapping fails like any other bad wrapped key
+  (`DecryptError`). WebCrypto may refuse such keys already, but a client must check the secret itself and not rely on
+  that.
+
+Who wraps to whom is in [keys](#keys): the owner's items go to every member, a member's items to the owner only.
+
+### The commitment and the confirmation code
+
+These are the formulas of [joining.md](joining.md#the-signatures), repeated here exactly:
+
+```
+check code = first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key ‖
+             owner nonce [‖ owner device signing key ‖ member device signing key]),
+             shown as 4 characters in the clipboard code's alphabet
+commitment = SHA-256("clipboard.now commit v1" ‖ clipboard ID ‖ member public key)
+```
+
+The check code is the confirmation code of the flows above.
+
+- **The commitment** is 32 bytes. The owner checks a revealed key by working out the commitment again and comparing,
+  without stopping at the first byte that differs. A key that doesn't match is never approved.
+- **The owner nonce** is the owner's random value for one join: 32 bytes from the platform's secure random generator.
+- **The signing keys** in brackets are the two devices' raw Ed25519 public keys, owner's first. They are added only
+  when one of the account's devices joins and the two don't trust each other yet.
+- **Only the first 20 bits of the digest are used.** The code is 4 characters of 5 bits each, taken from the highest
+  bit of the digest down:
+
+  ```
+  bits        = the first 20 bits of the digest (byte 0, byte 1 and the high 4 bits of byte 2)
+  character j = alphabet[(bits >> (5 × (3 − j))) & 31]          for j = 0, 1, 2, 3
+  ```
+
+  The low 4 bits of byte 2 and every later byte are ignored. For example, a digest that starts `39 09 fe` is
+  `0011 1001 0000 1001 1111 1110`. Its first 20 bits, in groups of 5, are `00111 00100 00100 11111`, which are 7, 4, 4
+  and 31, so the code is `744Z`. (It's the first check code vector.)
+
+### Signatures
+
+```
+Sign(owner device signing key, "clipboard.now owner key v1" ‖ owner device ID ‖ owner clipboard public key)
+Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ member clipboard public key)
+```
+
+The first is the owner's, the second a member's, as in [joining.md](joining.md#the-signatures).
+
+- `Sign` is Ed25519 as in RFC 8032 (no pre-hash, no context) over exactly these bytes. A signature is 64 bytes.
+- The device IDs are their 26-character text and the clipboard public keys are the raw 32 bytes.
+- The member's signature covers the clipboard ID, not the code, so _New code_ doesn't break it. The owner's can't, for
+  the reason given in [joining.md](joining.md#the-signatures).
+- Checking a signature never throws: a wrong signature or a malformed key is just "not valid". The public key to check
+  against comes from the device's trusted list, never from the API.
+
+### The device ID
+
+```
+device secret = 32 random bytes, made once on the device
+device ID     = first 16 bytes of SHA-256("clipboard.now device v1" ‖ device secret), base32
+```
+
+Here base32 is RFC 4648 in lowercase (`abcdefghijklmnopqrstuvwxyz234567`) without padding. The 128 bits make 26
+characters, and the last one carries 3 bits followed by 2 zero bits. The ID is used as that text everywhere.
+[devices.md](devices.md#the-device-secret-and-id) has how a device uses it.
+
+### The clipboard code and link
+
+- **The alphabet** is Crockford base32: `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. That's the digits and the capital letters in
+  order, without `I`, `L`, `O` and `U`, so no two characters look alike. Value 0 is `0` and value 31 is `Z`. Clipboard
+  codes and confirmation codes both use it.
+- **A clipboard code** is 6 characters, 30 bits. Its canonical form is capital letters with no separator (`7Q4KX9`),
+  and it's shown with a dash after the third character (`7Q4-KX9`). A new code takes 4 random bytes as one big-endian
+  32-bit number and reads its first 30 bits, 5 per character from the highest bit.
+- **Typed input is normalised, or rejected.** In this order:
+  1. Remove every space and `-`.
+  2. If anything left isn't an ASCII letter or digit, it isn't a code.
+  3. Make letters capital, read `O` as `0` and read `I` and `L` as `1`.
+  4. It must be exactly 6 characters, each in the alphabet. `U` isn't, and neither is anything else.
+
+  The result is the canonical code. Nothing is half-accepted.
+
+- **The link** is the origin without a trailing slash, then `/#`, then the code shown with its dash:
+  `https://<host>/#7Q4-KX9`. The QR code encodes the link. To read one, everything after the first `#` is normalised
+  as above. The host isn't checked, because a link is only a way to carry the code. Input without a `#` is read as a
+  plain code.
+
+### Test vectors
+
+[`packages/crypto/vectors/v1.json`](../packages/crypto/vectors/v1.json) holds the vectors for device IDs, headers,
+bodies (0, 1, 65 535, 65 536, 65 537 and 200 000 bytes), wrapped keys, commitments, check codes (with and without the
+signing keys) and signatures.
+
+- **Every client must pass them:** from the inputs, produce the same bytes, open every sealed value and check every
+  signature. `@clipboard/crypto` does this in `src/vectors.test.ts`, and a client in another language does the same
+  with its own code.
+- **Every input is fixed,** so a run gives the same result every time. Keys, nonces and secrets are
+  SHA-256(`"vector "` + name) cut to size. A body is `pattern(size)`, where byte `i` is `i % 251`. The header and
+  wrapped key vectors include their nonce; a real client uses a random one. Every byte string is lowercase hex. A body
+  of 0 or 1 bytes lists the whole sealed body, and a longer one lists its size, the SHA-256 of the sealed body and its
+  first 64 bytes.
+- **They come from a second implementation,** [`make-vectors.ts`](../packages/crypto/scripts/make-vectors.ts), which
+  was written from these docs, not from the package, and uses only `node:crypto`. A vector the package fails points at
+  a real difference between the two.
+- **To make them again:** `yarn workspace @clipboard/crypto vectors`. Do that only to add vectors, or for a protocol
+  change that bumps a label's version, and never edit `v1.json` by hand. A change that alters an existing vector is a
+  format change: it gets a new version, with the old vectors kept until old clients expire.

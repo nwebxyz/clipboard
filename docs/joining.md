@@ -266,8 +266,9 @@ sequenceDiagram
 - **A member's**, sent with `RevealJoin` for an own-device join:
   `Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ member clipboard public key)`.
 - The algorithm is the device's `signing_algorithm` from its `Device`; the public key to check against comes
-  from the trusted list, never from the API. The exact byte layout and test vectors go in
-  [packages/protocol](../packages/protocol/CLAUDE.md) with the code.
+  from the trusted list, never from the API. The exact byte layout is in the
+  [wire format](transfer-protocol.md#wire-format-and-test-vectors), and its test vectors are in
+  [`packages/crypto/vectors/v1.json`](../packages/crypto/vectors/v1.json).
 - **The clipboard ID, not the code,** in the member's signature, so _New code_ doesn't break it. The check code
   uses the ID the same way:
 
