@@ -1,8 +1,6 @@
-import { ConnectError, createClient } from '@connectrpc/connect';
+import { createClient } from '@connectrpc/connect';
 import {
   AuthDeviceService,
-  ClipboardError_Reason,
-  ClipboardErrorSchema,
   type Event,
   PublicClipboardService,
   PublicDeviceService,
@@ -14,6 +12,7 @@ import { type ClipboardActions, createClipboardActions } from './actions.js';
 import { type Clipboards, createClipboards } from './clipboards.js';
 import { joiningHooks } from './clipboardsView.js';
 import { createDevices, type Devices, ownerKeySigner } from './devices.js';
+import { engineActions } from './engineActions.js';
 import { type Identity, loadIdentity } from './identity.js';
 import { createItems, type Items } from './items/items.js';
 import { createJoiner, type Joiner } from './joining/joiner.js';
@@ -28,18 +27,9 @@ import type { Engine, EngineDeps, EngineState } from './types.js';
 /*
  * The headless engine: everything the app does that isn't pixels. It takes
  * its transport, login, device store and clock as dependencies, keeps one
- * immutable state the UI renders, and offers the actions the UI calls.
+ * immutable state the UI renders, and offers the actions the UI calls
+ * (engineActions.ts).
  */
-
-function reasonOf(err: unknown): ClipboardError_Reason | undefined {
-  return ConnectError.from(err).findDetails(ClipboardErrorSchema)[0]?.reason;
-}
-
-/** A part the engine makes on start; actions before that reject. */
-function started<T>(part: T | undefined): T {
-  if (part === undefined) throw new Error('The engine has not started.');
-  return part;
-}
 
 export function createEngine(deps: EngineDeps): Engine {
   const store = createStore<EngineState>({
@@ -255,69 +245,10 @@ export function createEngine(deps: EngineDeps): Engine {
       joiner?.setVisible(next);
     },
 
-    async startClipboard(list) {
-      const id = await started(clipboards).start();
-      if (list.length > 0) await started(items).add(id, list);
-      return id;
-    },
-    addItems: async (id, list) => started(items).add(id, list),
-    cancelItem: async (itemId) => started(items).cancel(itemId),
-    deleteItem: async (itemId) => started(items).delete(itemId),
-    download: async (itemId, sink) => started(items).download(itemId, sink),
-    revealSecret: async (itemId) => started(items).revealSecret(itemId),
-    extend: async (id) => started(actions).extend(id),
-    newCode: async (id) => started(actions).newCode(id),
-    close: async (id) => started(actions).close(id),
-    leave: async (id) => started(actions).leave(id),
-    leaveAllOnUnload: () => actions?.leaveAllOnUnload(),
-
-    // Joining with a code.
-    joinByCode: async (input) => started(joiner).joinByCode(input),
-    approve: async (id, memberId) => started(owner).approve(id, memberId),
-    reject: async (id, memberId) => started(owner).reject(id, memberId),
-    showCheckCode: async (id, memberId) =>
-      memberId === undefined
-        ? started(joiner).showCheckCode(id)
-        : started(owner).showCheckCode(id, memberId),
-    removeMember: async (id, memberId) =>
-      started(owner).removeMember(id, memberId),
-    cancelJoin: async (id) => started(joiner).cancelJoin(id),
-
-    // Invites on this network.
-    async invite(deviceId, clipboardId) {
-      const id =
-        clipboardId === 'new' ? await started(clipboards).start() : clipboardId;
-      try {
-        await started(owner).invite(id, deviceId);
-      } catch (err) {
-        // Not on this network now: it leaves "On this network".
-        if (reasonOf(err) === ClipboardError_Reason.NOT_ON_NETWORK) {
-          store.update((s) => ({
-            ...s,
-            nearby: s.nearby.filter((d) => d.id !== deviceId),
-          }));
-        }
-        throw err;
-      }
-    },
-    letIn: async (id, memberId) => started(owner).letIn(id, memberId),
-    cancelInvite: async (id, memberId) =>
-      started(owner).cancelInvite(id, memberId),
-    acceptInvite: async (id) => started(joiner).acceptInvite(id),
-    declineInvite: async (id) => started(joiner).declineInvite(id),
-    // Own devices and login.
-    async trustAndAccept(id, memberId) {
-      await started(owner).trustAndAccept(id, memberId);
-      reconsider();
-    },
-    async trustOwner(id) {
-      await started(joiner).trustOwner(id);
-      reconsider();
-    },
-    renameDevice: async (deviceId, name) =>
-      started(devices).renameDevice(deviceId, name),
-    removeDevice: async (deviceId) => started(devices).removeDevice(deviceId),
-    login: async () => started(devices).login(),
-    logout: async () => started(devices).logout(),
+    ...engineActions(
+      () => ({ clipboards, items, actions, owner, joiner, devices }),
+      store,
+      reconsider,
+    ),
   };
 }

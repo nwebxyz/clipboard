@@ -1,4 +1,3 @@
-import { timestampMs } from '@bufbuild/protobuf/wkt';
 import type { Client } from '@connectrpc/connect';
 import {
   type ClipboardKeyPair,
@@ -12,6 +11,7 @@ import {
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import { type ActivityEntry, idleTtlOfNewClipboard } from '@clipboard/protocol';
+import { createCards } from './cards.js';
 import { createClipboardLog } from './clipboardLog.js';
 import type { Clock } from './clock.js';
 import type {
@@ -96,8 +96,8 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   const views = createClipboardLog(clock);
   /** Owner only: the idle TTL, read once from the clipboard's first state. */
   const idleTtls = new Map<string, number>();
-  /** Where each clipboard sorts: when it started, or was first seen. */
-  const order = new Map<string, number>();
+  /** The cards in the state, in order. */
+  const cards = createCards(store, clock);
   /** Key pairs of CreateClipboard calls on their way, or failed. */
   const creates = createPendingCreates({
     clock,
@@ -106,40 +106,20 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   /** Clipboards this tab left: later snapshots of them are ignored. */
   const left = new Set<string>();
 
-  const find = (id: string) =>
-    store.get().clipboards.find((c) => c.clipboard.id === id);
+  const { find, put } = cards;
 
-  function put(next: ClipboardState) {
-    const id = next.clipboard.id;
-    if (!order.has(id)) {
-      const created = next.clipboard.createdAt;
-      order.set(id, created ? timestampMs(created) : clock.now());
-    }
-    const at = (c: ClipboardState) => order.get(c.clipboard.id) ?? 0;
-    store.update((s) => ({
-      ...s,
-      clipboards: [
-        ...s.clipboards.filter((c) => c.clipboard.id !== id),
-        next,
-      ].sort((a, b) => at(b) - at(a)),
-    }));
-  }
-
+  /** Its keys, log and joining go; the card goes with `cards.remove`. */
   function forget(id: string) {
     keyring.forget(id);
     views.forget(id);
     idleTtls.delete(id);
-    order.delete(id);
     joining.forget(id);
   }
 
   function dismiss(id: string) {
     left.add(id);
     forget(id);
-    store.update((s) => ({
-      ...s,
-      clipboards: s.clipboards.filter((c) => c.clipboard.id !== id),
-    }));
+    cards.remove((x) => x === id);
   }
 
   function stateOf(
@@ -228,15 +208,10 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       // Lost to this tab: the new stream didn't take them over.
       for (const id of unnamed) forget(id);
       // The events that follow send again every one that's still open.
-      const dropped = store
-        .get()
-        .clipboards.filter((c) => !keyring.holds(c.clipboard.id));
-      if (dropped.length === 0) return;
-      for (const c of dropped) forget(c.clipboard.id);
-      store.update((s) => ({
-        ...s,
-        clipboards: s.clipboards.filter((c) => keyring.holds(c.clipboard.id)),
-      }));
+      for (const c of cards.all()) {
+        if (!keyring.holds(c.clipboard.id)) forget(c.clipboard.id);
+      }
+      cards.remove((id) => !keyring.holds(id));
     },
 
     apply,
@@ -300,12 +275,11 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     },
 
     dropAll() {
-      for (const c of store.get().clipboards) {
-        const id = c.clipboard.id;
-        if (keyring.holds(id)) left.add(id);
-        forget(id);
+      for (const { clipboard } of cards.all()) {
+        if (keyring.holds(clipboard.id)) left.add(clipboard.id);
+        forget(clipboard.id);
       }
-      store.update((s) => ({ ...s, clipboards: [] }));
+      cards.remove(() => true);
     },
 
     stop: () => creates.stop(),
