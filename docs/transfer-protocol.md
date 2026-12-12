@@ -236,15 +236,19 @@ values whether the codes will match, drop it and start another. It doesn't respe
 device keeps the count:
 
 - **The owner's tab** answers commitments by itself only while fewer than 3 answered requests in the clipboard are
-  still undecided (waiting, or dropped before anyone approved or rejected them). Past that, each new request shows
-  _Show check code_, and the owner's tab answers it when that's pressed.
-- **A joining tab** doesn't start a new attempt for the same clipboard by itself once one has ended without a
-  decision. The user presses _Join_, _Accept_ or _Ask again_.
+  still undecided by its user (waiting, or dropped before its user approved or rejected them). Past that, each new
+  request shows _Show check code_, and the owner's tab answers it when that's pressed. The owner's tab knows which
+  clipboards it owns, so the server can't make up more.
+- **A joining tab** takes part in only one attempt at a time without a click, counted **across all clipboards**: the
+  server names the clipboards, so it could make up a new one for every try. An attempt stops counting once the
+  tab's own user acts on it (accepts, declines, cancels or trusts); one that ends any other way keeps counting. Past
+  that, an invite or a new own device's card shows _Show check code_, and the tab runs the exchange when it's
+  pressed. A join with a code, link or QR always starts with a click, and the tab never retries one by itself.
 
-An honest attempt only ends without a decision if a tab closes or a person gives up, so these limits rarely show.
-With them, the server gets at most 3 codes from the owner and 1 from the joining device without anyone clicking, so
-a forged match succeeds about 3 times in a million for a clipboard and a joining device. Every further try needs
-a person to click, and shows them that an attempt failed.
+Joins checked by signatures (trusted own devices) don't depend on the code and don't count. Honest attempts rarely
+end without the user acting, so these limits rarely show. With them, the server gets at most 3 codes from the owner
+for a clipboard and 1 from a joining tab without anyone clicking, so a forged match succeeds about 3 times in a
+million. Every further try needs a person to click, and shows them that an attempt failed.
 
 Someone who approves without comparing the codes is trusting the server for that join.
 

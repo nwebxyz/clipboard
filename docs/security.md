@@ -105,8 +105,8 @@ instead. Every key is checked one of two ways (flows in [joining](transfer-proto
   anyone approves. If the server swapped a key, the codes differ. The joining device receives the owner's key first,
   then commits to its own fresh key, gets the owner's random value, and only then reveals its key. So the server
   has to fix every fake key before it can see what either code will be, and can't search for keys that happen to
-  match. The devices limit how many attempts they take part in without a click (3 unfinished for the owner, 1 for a
-  joining tab), so a forger gets about 3 blind guesses in a million, and a miss is visible. For an invite, the owner
+  match. The devices limit how many attempts they take part in without a click (3 unfinished per clipboard for the owner, 1
+  at a time across all clipboards for a joining tab), so a forger gets about 3 blind guesses in a million, and a miss is visible. For an invite, the owner
   also presses _Let in_ before its keys go out. The full case is in
   [what a dishonest server can try](transfer-protocol.md#what-a-dishonest-server-can-try). Comparing is optional,
   so this protects people who look. Someone who approves without looking is trusting the server for that join.

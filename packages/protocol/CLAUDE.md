@@ -25,7 +25,8 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
   [what a dishonest server can try](../../docs/transfer-protocol.md#what-a-dishonest-server-can-try)); the code
   itself comes from `@clipboard/crypto`.
 - **Unfinished attempts** — without a click, an owner tab leaves at most 3 answered entries undecided per clipboard,
-  and a joining tab makes one attempt per clipboard that ends without a decision (see
+  and a joining tab takes part in one undecided attempt at a time across all clipboards. Only the tab's own user
+  decides an attempt; an end the API reports doesn't (see
   [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself)).
 - **Trusted devices** — when a join between the account's devices is automatic (both trust each other), when it
   becomes a _Trust & accept_ request (either one doesn't, and the check code then covers both long-term keys), and

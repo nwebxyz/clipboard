@@ -72,8 +72,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     owner card, in normal weight ("Lychee asks to join · check code 9HXW"), and highlighted on the member's waiting
     card and on invites. A tooltip says the other screen shows the same code and to reject or cancel if it
     doesn't. Not shown once the member has joined. The commit, answer and reveal steps run by themselves, with no
-    UI. After too many unfinished attempts in a clipboard, a request row shows _Show check code_ instead, and a
-    joining device's card asks before it tries again (_Ask again_). See
+    UI. After too many unfinished attempts, a request row, an invite or a new own device's card shows _Show check
+    code_ instead, and the exchange runs on that click. See
     [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code) and
     [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself).
   - **Invite accepted**: the owner's row says "Kiwi accepted · check code K7Q2" with _Let in_. The owner tab sends
