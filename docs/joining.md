@@ -141,7 +141,7 @@ sequenceDiagram
   A-->>M: Event: clipboard (viewer MEMBER, its entry invited) to every tab of the device
   Note over M: The first tab the user sees it in:<br/>creates a fresh clipboard key pair
   M->>A: RequestJoin(stream_id, clipboard_id, public key)
-  Note over A: The invite turns pending; this tab holds it
+  Note over A: The invite turns pending, held by this tab
   A-->>M: Other tabs of the device: viewer OTHER_TAB
   A-->>O: Clipboard (Kiwi: pending, public key)
   Note over O,M: Both show the check code (K7Q2)

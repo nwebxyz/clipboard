@@ -206,7 +206,7 @@ sequenceDiagram
   else New code (owner tab)
     T->>A: CreateClipboardCode(id, stream_id)
     A->>R: Count against the code limit
-    A->>R: New ClipboardCodeRecord; the old one becomes a tombstone
+    A->>R: New ClipboardCodeRecord, and the old one becomes a tombstone
   else Close clipboard (owner tab, or any device logged in as its owner user)
     T->>A: CloseClipboard(id, stream_id)
     A->>R: Close it (see below)
