@@ -141,5 +141,9 @@ yarn workspace @clipboard/web test
 ## Conventions
 
 - Sentence case in all UI text ("My devices", "On this network").
+- Handle `AccessError` in one ConnectRPC interceptor, before any domain error. `REASON_IP_BLOCKED`: show "Access
+  from your network is blocked." and stop calling the API, with no stream reconnect. `REASON_LOGIN_REQUIRED`, or
+  `anonymous_create_disabled` on the stream's `Connected` event: show "Anonymous sharing is temporarily unavailable.
+  Log in to continue." with a login button in place of starting a clipboard or adding items.
 - Real-time updates (presence, invites, join requests, clipboard events) use ConnectRPC server-streaming. Browsers can't do
   bidirectional streaming.

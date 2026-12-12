@@ -40,6 +40,10 @@ message Event {
     // This tab's stream. Clipboard calls name it, and a reconnect passes it back as previous_stream_id. Only this
     // tab and the API know it.
     string stream_id = 1;
+    // ANONYMOUS_CREATE_DISABLED is on and this caller is anonymous: CreateClipboard and CreateItem would return
+    // AccessError REASON_LOGIN_REQUIRED. The client says so before the user starts, so it never encrypts a file
+    // only to have it refused.
+    bool anonymous_create_disabled = 2;
   }
 
   // Keeps the connection busy through proxies that cut idle responses. When nothing at all arrives for

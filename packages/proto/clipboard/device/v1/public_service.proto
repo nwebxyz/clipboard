@@ -2,6 +2,8 @@
 //
 // The caller's device comes from the `x-device-secret` header, never from a request field. Presence itself (being
 // online, "On this network", "My devices") comes from clipboard.stream.v1.PublicStreamService.Subscribe.
+//
+// Any RPC here returns permission_denied with access.v1.AccessError REASON_IP_BLOCKED, before any other check.
 syntax = "proto3";
 
 package clipboard.device.v1;

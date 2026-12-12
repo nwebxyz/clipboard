@@ -13,7 +13,8 @@ service PublicStreamService {
   // One per browser tab. Puts the device online and keeps the tab's clipboards' owner active for as long as it's
   // open, and sends every live change the tab shows. Logged in, presence also lists the account's devices, and the
   // account's open clipboards (on_account) are sent too, and every clipboard with an INVITED entry for its device.
-  // Errors: resource_exhausted with StreamError REASON_STREAM_LIMIT; invalid_argument when clipboard_ids is longer
+  // Errors: permission_denied with AccessError REASON_IP_BLOCKED (the client doesn't reconnect);
+  // resource_exhausted with StreamError REASON_STREAM_LIMIT; invalid_argument when clipboard_ids is longer
   // than the caller's LIMIT_<TIER>_MAX_CLIPBOARDS (anonymous: LIMIT_ANONYMOUS_MAX_CLIPBOARDS).
   rpc Subscribe(SubscribeRequest) returns (stream Event);
 }

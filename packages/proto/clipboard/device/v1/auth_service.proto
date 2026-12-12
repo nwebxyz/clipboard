@@ -4,7 +4,8 @@
 // request field. An `id` field names a target device, which may be the caller's own.
 //
 // Any RPC here returns permission_denied with DeviceError REASON_REGISTERED_TO_ANOTHER_USER when the caller's
-// device ID is registered to another account.
+// device ID is registered to another account, and permission_denied with access.v1.AccessError REASON_IP_BLOCKED,
+// before any other check.
 syntax = "proto3";
 
 package clipboard.device.v1;

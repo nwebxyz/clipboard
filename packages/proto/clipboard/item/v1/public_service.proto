@@ -8,7 +8,8 @@
 // The API never carries an item's bytes: it hands out short-lived signed URLs, and the tab uploads and downloads
 // straight to and from storage (with STORAGE_DRIVER=disk the API serves those URLs itself).
 //
-// Errors on every RPC: bare permission_denied when the caller may not do this; bare not_found for an unknown
+// Errors on every RPC: permission_denied with access.v1.AccessError REASON_IP_BLOCKED, before any other check;
+// bare permission_denied when the caller may not do this; bare not_found for an unknown
 // clipboard, stream or item, or an item already cancelled, failed or deleted; failed_precondition with
 // clipboard.v1.ClipboardError REASON_CLOSED on a closed clipboard; bare resource_exhausted when rate limited;
 // invalid_argument for a malformed field.
@@ -27,7 +28,8 @@ service PublicItemService {
   // a fresh key) and carries on, or cancels it.
   // Errors: invalid_argument for size 0, a key for an entry that isn't JOINED, a missing or repeated key (the
   // owner: at most one per JOINED member; a member: exactly one, for the owner).
-  // Errors: resource_exhausted with ItemError REASON_TOO_LARGE or REASON_ITEM_LIMIT; failed_precondition with
+  // Errors: permission_denied with access.v1.AccessError REASON_LOGIN_REQUIRED for an anonymous caller while
+  // ANONYMOUS_CREATE_DISABLED is on; resource_exhausted with ItemError REASON_TOO_LARGE or REASON_ITEM_LIMIT; failed_precondition with
   // ItemError REASON_OWNER_GONE (a member, once the owner is gone); bare resource_exhausted past the upload bytes
   // limit (RATE_LIMIT_UPLOAD_BYTES_PER_USER logged in, RATE_LIMIT_UPLOAD_BYTES_PER_IP anonymous), which counts the
   // declared size and gives nothing back on cancel, failure or delete.

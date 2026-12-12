@@ -1,0 +1,23 @@
+// Access errors: refusals that apply across every domain, set by the operator through the API's environment.
+// See docs/security.md#operator-switches.
+syntax = "proto3";
+
+package clipboard.access.v1;
+
+// Attached as a ConnectRPC error detail on any RPC, including the stream. The client handles it in one place (an
+// interceptor), before any domain error, and switches on the reason, never on the message text.
+message AccessError {
+  Reason reason = 1;
+
+  enum Reason {
+    REASON_UNKNOWN = 0;
+    // permission_denied: the caller's public IP is in BLOCKED_IPS. Every RPC returns it, logged in or not, before
+    // any other check. The client says access from this network is blocked and stops calling the API, the stream
+    // included: no reconnect loop.
+    REASON_IP_BLOCKED = 1;
+    // permission_denied: ANONYMOUS_CREATE_DISABLED is on and an anonymous caller called CreateClipboard or
+    // CreateItem. The client says anonymous sharing is temporarily unavailable and offers login. Everything else
+    // keeps working for anonymous callers.
+    REASON_LOGIN_REQUIRED = 2;
+  }
+}

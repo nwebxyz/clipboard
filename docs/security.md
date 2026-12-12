@@ -110,6 +110,21 @@ each other's devices. We reduce the impact:
   checking a signature. This is only safe when the API can't be reached except through that gateway. Anyone who
   can reach the API directly could forge the header.
 
+## Operator switches
+
+Two API variables let an operator react to abuse quickly. Changing either takes an API restart.
+
+- **`BLOCKED_IPS`**: a comma-separated list of IPs and CIDR ranges (`203.0.113.7,198.51.100.0/24,2001:db8::/48`).
+  A caller whose public IP matches is refused on every call, logged in or not, with `permission_denied` and
+  `AccessError` `REASON_IP_BLOCKED`. The check runs right after the API reads the IP, before rate limits and
+  before any Redis or MongoDB call, so a blocked caller costs no I/O. The web app says access from this network
+  is blocked and stops calling the API, the stream included.
+- **`ANONYMOUS_CREATE_DISABLED`**: when `true`, anonymous callers can't start clipboards (`CreateClipboard`) or add
+  items (`CreateItem`). They get `permission_denied` with `AccessError` `REASON_LOGIN_REQUIRED`, and the stream's
+  first event tells an anonymous tab up front (`anonymous_create_disabled`), so the web app says anonymous sharing
+  is temporarily unavailable and offers login before anyone picks a file. Presence, joining, downloading and
+  clipboards that are already open keep working.
+
 ## Key handling
 
 - Clipboard key pairs and content keys are created in tab memory and never stored. Reloading the tab loses them:

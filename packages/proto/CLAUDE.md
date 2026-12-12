@@ -169,6 +169,10 @@ nested `Reason` enum in `<domain>/v1/errors.proto`. The API attaches it as a Con
 switch on the reason, never on the message text. A bare `resource_exhausted` without a detail always means "rate
 limited: back off and retry", in every domain.
 
+Refusals the operator turns on for the whole API (a blocked IP, anonymous creation switched off) aren't any
+domain's: they use the shared `clipboard.access.v1.AccessError`, which any RPC may return and clients handle in one
+place before any domain error.
+
 ```protobuf
 message DeviceError {
   Reason reason = 1;
@@ -184,9 +188,3 @@ message DeviceError {
 No request carries the caller's own user ID or device ID. The API gets the user from the login token and the
 device from the `x-device-secret` header (see [docs/devices.md](../../docs/devices.md)). The ID of a **target**
 device (one to rename, remove or invite) is a normal field, even when it's the caller's own.
-
-## Not adopted from NWEB `api-contracts`
-
-For people coming from NWEB's internal contracts: no shared `common.v1.Id` / `Nrn`, no `google.api.http`
-annotations, no Go `@inject_tag` comments. Those exist for internal infrastructure this open-source project
-doesn't have.
