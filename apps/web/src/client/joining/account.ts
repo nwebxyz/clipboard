@@ -20,19 +20,21 @@ import { type Account, standingOf } from './trust.js';
  *
  * - The owner device is trusted, and its signature on the clipboard key checks
  *   out against the trusted key (never one the API lists): it joins with no
- *   click, and signs its own key. Checked by signature, it doesn't count
- *   toward the joiner limit.
+ *   click. Checked by signature, it doesn't count toward the joiner limit.
  * - The trusted list has another key for that device ID, or the signature
  *   doesn't check out: the card shows the `key-changed` warning, and nothing
  *   starts by itself. Show check code runs the exchange the way a new device
  *   does (docs/transfer-protocol.md, "A changed key").
- * - Not trusted: it requests, unsigned, within the joiner limit
- *   (`joinerMayAutoStart`, shared with invites), else on Show check code.
- *   The code covers both long-term signing keys: the owner's as the account's
- *   device list has it, and its own. Trust <owner device> trusts that kept
- *   key, only on its user's press.
+ * - Not trusted: it requests within the joiner limit (`joinerMayAutoStart`,
+ *   shared with invites), else on Show check code. The code covers both
+ *   long-term signing keys: the owner's as the account's device list has it,
+ *   and its own. Trust <owner device> trusts that kept key, only on its
+ *   user's press, and leaves the code shown.
  * - One clipboard ID per owner key: a key held or joined under another ID
  *   (a replay; the owner's signature doesn't cover the ID) waits for a click.
+ *
+ * Whichever way it starts, it signs its key at the reveal and shows the code
+ * for as long as the clipboard is open (attempts.ts).
  *
  * The owner inactive, the card waits ("Open clipboard.now on <device>") and
  * tries again once it's active. Any other ending (rejected, removed, another
@@ -240,8 +242,6 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
       });
       const next: JoinView = { ...attempt.view };
       delete next.trustOwnerPrompt;
-      // Joined: the code has done its job.
-      if (next.phase === 'joined') delete next.checkCode;
       attempts.setView(id, attempt, next);
       // Its user acted: it no longer counts, and other cards may join now.
       if (attempt.record) records.decideJoin(attempt.record);

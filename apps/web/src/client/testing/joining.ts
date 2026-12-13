@@ -52,14 +52,21 @@ export async function codesShown(owner: Engine, joiner: Engine, id: string) {
   };
 }
 
-/** The signatures a device sends with RevealJoin; `strip` drops them on the way. */
-export function reveals(strip = false) {
+/**
+ * The signatures a device sends with RevealJoin. On the way, `drop` takes
+ * them out and `flip` changes a byte of each.
+ */
+export function reveals(edit?: 'drop' | 'flip') {
   const sent: (Uint8Array | undefined)[] = [];
   const intercept: Interceptor = (next) => (req) => {
     if (req.method.name === 'RevealJoin') {
       const m = req.message as { keySignature?: Uint8Array };
       sent.push(m.keySignature);
-      if (strip) delete m.keySignature;
+      if (edit === 'drop') delete m.keySignature;
+      if (edit === 'flip' && m.keySignature) {
+        m.keySignature = new Uint8Array(m.keySignature);
+        m.keySignature[0] = (m.keySignature[0] ?? 0) ^ 1;
+      }
     }
     return next(req);
   };

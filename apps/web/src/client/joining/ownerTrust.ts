@@ -33,17 +33,17 @@ import {
  *   (answers.ts), then here: a device on the trusted list must have signed it
  *   with the trusted key, never one the API lists. A device whose listed key
  *   differs from the trusted one, or whose signature doesn't check out, gets
- *   the `key-changed` warning and is never accepted by itself.
+ *   the `key-changed` warning and is never accepted by itself. One with no
+ *   signature (a server took it out) is shown as a new device: the code, and
+ *   Trust & accept or Reject.
  * - Everything is about the device the entry named when the tab answered
  *   (`record.deviceId`). An entry that names another device later gets the
  *   warning, no code, and is never accepted or trusted.
- * - A device sends no signature while it doesn't trust this one. Unsigned, a
- *   trusted device is shown as a new one: the code on both screens, and Trust
- *   & accept. Otherwise the device's Trust <owner device> would have no code
- *   here to compare. A server that drops the signature only makes it a manual
- *   check, which counts toward the limit like any other.
  * - The check code covers both long-term signing keys: this device's own and
  *   the other's, trusted or listed. The keys are kept on the record once set.
+ *   It's shown for every own device, trusted or not, while the entry waits
+ *   and once it's in (rows.ts), so the device's Trust <owner device> always
+ *   has a code here to compare.
  * - A trusted device whose signature checked out is accepted with no click:
  *   `checkedBySignature`, so it doesn't count toward the limit. Right before
  *   AcceptJoin, with no wait in between, the device must still be trusted with
@@ -214,8 +214,8 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
         throw new ApproveError('not-waiting');
       }
       if (t.refused.has(memberId)) throw new ApproveError('rejected');
-      // Only a device a code was shown for (new, or trusted again the way a
-      // new one is), with the keys the code was made with.
+      // Only a device that isn't trusted (new, or trusted again the way a
+      // new one is) and had its code shown, with the keys it was made with.
       const c = t.checks.get(memberId);
       const shown =
         c !== undefined &&
@@ -247,8 +247,8 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
       let signedBy: Uint8Array | undefined;
       const signature = m.keySignature ?? new Uint8Array();
       if (standing.state === 'trusted' && signature.length === 0) {
-        // Unsigned: the device doesn't trust this one (or the server dropped
-        // the signature). A code on both screens, as for a new device.
+        // No signature: not accepted by itself, but no changed key either.
+        // The code on both screens, and Trust & accept, as for a new device.
         trust = 'new';
       } else if (standing.state === 'trusted') {
         const signed = await verifyMemberKey(

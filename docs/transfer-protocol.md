@@ -170,8 +170,8 @@ confirmation code = first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clip
                     shown as 4 characters in the clipboard code's alphabet
 ```
 
-The two long-term signing keys in brackets are added when one of the account's devices joins and the two devices
-don't trust each other yet (see [trusting a new device](#my-devices-trusting-a-new-device)).
+The two long-term signing keys in brackets are added for every join between two of the account's own devices,
+whether or not they trust each other (see [trusting a new device](#my-devices-trusting-a-new-device)).
 
 - Each device computes it itself, from values it made or checked itself: the owner from its own key, its own random
   value and the revealed key it checked against the commitment; the joining device from the owner key it received,
@@ -183,6 +183,11 @@ don't trust each other yet (see [trusting a new device](#my-devices-trusting-a-n
   waiting card for a new own device. On the owner's side it sits on the request line ("Lychee asks to join · check
   code 9HXW"); on the joining device it's the most prominent thing on the waiting card. Once the member has joined,
   it's no longer shown.
+- **Except between the account's own devices.** For a join between two of the account's devices, both sides show
+  the code in normal weight for as long as the clipboard is open: also after joining, and also when the devices
+  trust each other and the join was automatic. The owner shows it on that device's row, the joining device on the
+  clipboard's card. A device that doesn't trust the owner device yet keeps _Trust <owner device>_ until its user
+  presses it, so it always has the owner's code to compare against.
 - A tooltip on the code explains it: the other screen shows the same code, and if it's different, reject (or
   cancel), because someone may be in between.
 - Comparing it is **optional**. The codes match unless something between the two devices swapped a key.
@@ -411,13 +416,13 @@ sequenceDiagram
   participant O as Owner (my other device)
   D->>A: Subscribe (signed in)
   A-->>D: Clipboard 7Q4-KX9: owner device, owner public key, owner's signature
-  Note over D: Creates a fresh clipboard key pair (no signature: it doesn't trust Mango yet)
+  Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
   D->>A: Join request + commitment to its public key
   A-->>O: Join request from a device this one doesn't trust yet + commitment
   O->>A: Random value
   A-->>D: Random value
-  D->>A: Member public key
-  A-->>O: Member public key
+  D->>A: Member public key + signature
+  A-->>O: Member public key + signature
   Note over O,D: Both show the confirmation code (K7Q2),<br/>made with both devices' long-term signing keys too
   Note over D: Waiting card: "Waiting for Mango to trust this device · K7Q2" · Trust Mango
   Note over O: Request row: "New device: Work MacBook" · Trust & accept / Reject
@@ -437,10 +442,6 @@ sequenceDiagram
 - **Each side confirms for itself.** The owner adds the new device's key when its user presses _Trust & accept_. The
   new device adds the owner device's key only when its user presses _Trust Mango_ on its waiting card (it stays on
   the clipboard's card after joining until pressed). Being accepted isn't enough: that news comes from the API.
-- **No signature until it trusts the owner device.** A device signs its clipboard key only for an owner device it
-  already trusts. Without the signature, the owner asks with the code even for a device it trusts, so _Trust Mango_
-  always has a code on the other screen to compare. A server that drops the signature only turns the join into this
-  manual check.
 - After that, both devices are on each other's trusted lists, and later clipboards between them join
   automatically. Each pair of devices does this once. Until both have pressed, later clipboards between them still
   ask.
@@ -712,8 +713,8 @@ The check code is the confirmation code of the flows above.
 - **The commitment** is 32 bytes. The owner checks a revealed key by working out the commitment again and comparing,
   without stopping at the first byte that differs. A key that doesn't match is never approved.
 - **The owner nonce** is the owner's random value for one join: 32 bytes from the platform's secure random generator.
-- **The signing keys** in brackets are the two devices' raw Ed25519 public keys, owner's first. They are added only
-  when one of the account's devices joins and the two don't trust each other yet.
+- **The signing keys** in brackets are the two devices' raw Ed25519 public keys, owner's first. They are added for
+  every join between two of the account's own devices, whether or not they trust each other.
 - **Only the first 20 bits of the digest are used.** The code is 4 characters of 5 bits each, taken from the highest
   bit of the digest down:
 

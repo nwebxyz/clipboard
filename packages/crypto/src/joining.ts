@@ -73,9 +73,9 @@ export interface CheckCodeInput {
   /** The owner's random value for this join, 32 bytes. */
   ownerNonce: Uint8Array;
   /**
-   * The two devices' long-term Ed25519 public keys (32 bytes each). Added only
-   * when one of the account's devices joins and the two don't trust each other
-   * yet.
+   * The two devices' long-term Ed25519 public keys (32 bytes each). Added for
+   * every join between two of the account's own devices, whether or not they
+   * trust each other.
    */
   signingKeys?: { owner: Uint8Array; member: Uint8Array };
 }

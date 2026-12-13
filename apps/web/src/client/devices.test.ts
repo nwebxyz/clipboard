@@ -14,7 +14,7 @@ import {
 import { PRESENCE_TTL_MS } from './stream.js';
 import { clipboardOf } from './testing/engine.js';
 import { itemOf, itemsOf, until } from './testing/items.js';
-import { CHECK_CODE, deviceIdOf, rowOf } from './testing/joining.js';
+import { codesShown, deviceIdOf, rowOf } from './testing/joining.js';
 import type { Engine } from './types.js';
 
 /*
@@ -28,20 +28,8 @@ const MINUTE = 60_000;
 const listed = (e: Engine, deviceId: string) =>
   e.getState().myDevices.find((d) => d.id === deviceId);
 
-/** Waits for both sides of an untrusted own-device join to show their codes. */
-async function codesShown(owner: Engine, device: Engine, id: string) {
-  await vi.waitFor(() => {
-    expect(rowOf(owner, id, device).checkCode).toMatch(CHECK_CODE);
-    expect(clipboardOf(device, id).join?.checkCode).toMatch(CHECK_CODE);
-  });
-  return {
-    row: rowOf(owner, id, device),
-    shown: clipboardOf(device, id).join?.checkCode,
-  };
-}
-
 describe('own devices', () => {
-  test('trusted both ways: joins with no click and no check code', async () => {
+  test('trusted both ways: joins with no click, and both show the check code', async () => {
     const world = createTestWorld();
     const { owner, device } = await ownDevices(world, { trusted: true });
     const id = await owner.startClipboard([{ kind: 'text', text: 'hello' }]);
@@ -50,15 +38,14 @@ describe('own devices', () => {
       expect(clipboardOf(device, id).join?.phase).toBe('joined'),
     );
     expect(clipboardOf(device, id).role).toBe('member');
-    expect(clipboardOf(device, id).join?.checkCode).toBeUndefined();
     expect(clipboardOf(device, id).join?.trustOwnerPrompt).toBeUndefined();
     await vi.waitFor(() =>
       expect(rowOf(owner, id, device).member.status).toBe(Member_Status.JOINED),
     );
-    const row = rowOf(owner, id, device);
+    const { row, shown } = await codesShown(owner, device, id);
     expect(row.member.via).toBe(Member_Via.ACCOUNT);
     expect(row).toMatchObject({ newDevice: false, needsClick: false });
-    expect(row.checkCode).toBeUndefined();
+    expect(row.checkCode).toBe(shown);
     expect(row.warning).toBeUndefined();
     expect(world.server.debug.calls('AcceptJoin')).toBe(1);
     // Approved by its signature: the owner's items' keys go to it.
@@ -123,8 +110,9 @@ describe('own devices', () => {
     await vi.waitFor(() =>
       expect(clipboardOf(device, next).join?.phase).toBe('joined'),
     );
-    expect(clipboardOf(device, next).join?.checkCode).toBeUndefined();
-    expect(rowOf(owner, next, device).newDevice).toBe(false);
+    const later = await codesShown(owner, device, next);
+    expect(later.row.checkCode).toBe(later.shown);
+    expect(later.row.newDevice).toBe(false);
     expect(world.server.debug.calls('AcceptJoin')).toBe(2);
   });
 

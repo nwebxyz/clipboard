@@ -33,9 +33,10 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
   clipboard, and a joining tab takes part in one undecided attempt at a time across all clipboards. Only the tab's own user
   decides an attempt; an end the API reports doesn't (see
   [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself)).
-- **Trusted devices** (built) — when a join between the account's devices is automatic (both trust each other),
-  when it becomes a _Trust & accept_ request (either one doesn't, and the check code then covers both long-term keys), and
-  when to warn (a known device's key changed). Each device trusts the other only on its own user's click.
+- **Trusted devices** (built) — when the owner device accepts a join between the account's devices by itself (it
+  trusts the device, and the device's signature checks out), when it becomes a _Trust & accept_ request (otherwise),
+  and when to warn (a known device's key changed). The check code of every join between the account's devices
+  covers both long-term keys. Each device trusts the other only on its own user's click.
 - **State machines** — the states and allowed transitions of a clipboard, of each member and of each item (see
   [transfer protocol](../../docs/transfer-protocol.md#states)). Built: the member and item transitions
   (`canMemberMove`, `canItemMove`). Waiting for the API: the clipboard, owner presence and clipboard code machines.

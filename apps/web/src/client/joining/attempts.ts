@@ -23,15 +23,11 @@ import type { Account } from './trust.js';
  * itself"). The owner key, the answer and an own device's signing keys kept in
  * the JoinRecord never change during the attempt; the code comes from them.
  *
- * An own device's code covers both long-term signing keys. It signs the key
- * it reveals only when it trusts the owner device and the owner's signature
- * checked out: without a signature the owner can't accept it by itself, so a
- * device that doesn't trust the owner always gets a code on both screens to
- * compare (docs/joining.md, "My devices"). A signed join shows the code only
- * while it waits: an owner device that doesn't trust it back shows one too.
- * One that doesn't trust the owner device shows the code with Trust <owner
- * device>, and keeps both once joined until its user presses it
- * (joining/account.ts).
+ * An own device signs the key it reveals, and its code covers both long-term
+ * signing keys. It shows the code for as long as the clipboard is open, once
+ * joined too, as the owner device does (docs/joining.md, "My devices"). One
+ * that doesn't trust the owner device shows Trust <owner device> with it
+ * until its user presses it (joining/account.ts).
  *
  * A JOINED is believed only once this tab could have reached it: after its
  * reveal went out and, for an invite, after its own user accepted. Before
@@ -126,11 +122,9 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
     const signingKeys = record.signingKeys;
     void (async () => {
       try {
-        // Signed only for an owner device this one trusts: unsigned, the
-        // owner shows the code too, for Trust <owner device> to compare.
-        const keySignature = record.checkedBySignature
-          ? await account.signMemberKey(id, publicKey)
-          : undefined;
+        // An own device signs its key with its long-term key.
+        const keySignature =
+          signingKeys && (await account.signMemberKey(id, publicKey));
         const [code] = await Promise.all([
           checkCode({
             clipboardId: id,
@@ -153,9 +147,8 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
         const next: JoinView = {
           ...attempt.view,
           phase: waiting ? 'revealed' : 'joined',
+          checkCode: code,
         };
-        // Joined by signatures already: nothing left to compare.
-        if (waiting || !record.checkedBySignature) next.checkCode = code;
         if (attempt.trust) next.trustOwnerPrompt = { ...attempt.trust.owner };
         setView(id, attempt, next);
       } catch (err) {
@@ -192,11 +185,7 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
       // A JOINED this tab couldn't have reached yet isn't believed.
       if (!mayBeJoined(attempt, record)) return;
       if (attempt.view.phase !== 'joined') {
-        const next: JoinView = { ...attempt.view, phase: 'joined' };
-        // Checked by signatures: the code was only for an owner that didn't
-        // trust it back.
-        if (record.checkedBySignature) delete next.checkCode;
-        setView(id, attempt, next);
+        setView(id, attempt, { ...attempt.view, phase: 'joined' });
       }
       return;
     }

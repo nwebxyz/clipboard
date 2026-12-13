@@ -11,8 +11,9 @@ import type { Standing } from './trust.js';
  * the snapshot's entry. The check code comes from the tab's own check of the
  * key the row shows, never from the snapshot. A waiting own device that isn't
  * trusted is a new device; one whose key changed, or whose signature didn't
- * check out, has a warning. A trusted one shows no code: it's accepted by
- * itself.
+ * check out, has a warning. An own device's code shows whether it's trusted
+ * or not, and stays once it's in, for as long as the clipboard is open
+ * (docs/joining.md, "My devices"). Other joins show it only while they wait.
  */
 
 export interface RowContext {
@@ -33,13 +34,21 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
   const record = ctx.answered.get(m.id);
   const c = ctx.tracking?.checks.get(m.id);
   const result = c && bytesEqual(c.key, m.publicKey) ? c.result : undefined;
+  const own = (record?.via ?? m.via) === Member_Via.ACCOUNT;
+  // Naming another device than the one it was answered for: never trusted,
+  // and no code (ownerTrust.ts), whatever an earlier check found.
+  const moved = record !== undefined && record.deviceId !== m.deviceId;
+  const code = result !== 'mismatch' && !moved ? result?.code : undefined;
   if (m.status === Member_Status.JOINED) {
     // Approved or let in, or being approved now (AcceptJoin on its way), and
     // not removed or seen ended since.
     const approved = record?.revoked
       ? undefined
       : (record?.approvedKey ?? ctx.tracking?.approving.get(m.id));
-    if (approved && bytesEqual(approved, m.publicKey)) return row;
+    if (approved && bytesEqual(approved, m.publicKey)) {
+      if (own && code !== undefined) row.checkCode = code;
+      return row;
+    }
     const refused = ctx.tracking?.refused.has(m.id) ?? false;
     if (result === 'mismatch') {
       row.warning = 'key-mismatch';
@@ -59,10 +68,6 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
     row.warning = 'key-mismatch';
     return row;
   }
-  const own = (record?.via ?? m.via) === Member_Via.ACCOUNT;
-  // Naming another device than the one it was answered for: never trusted,
-  // and no code (ownerTrust.ts), whatever an earlier check found.
-  const moved = record !== undefined && record.deviceId !== m.deviceId;
   const trust = !own
     ? undefined
     : moved
@@ -74,8 +79,8 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
   }
   if (isWaiting(m) && record === undefined) {
     row.needsClick = !ownerMayAutoAnswer([...ctx.answered.values()]);
-  } else if (m.status === Member_Status.PENDING && trust !== 'trusted') {
-    if (result?.code !== undefined && !moved) row.checkCode = result.code;
+  } else if (m.status === Member_Status.PENDING && code !== undefined) {
+    row.checkCode = code;
   }
   return row;
 }

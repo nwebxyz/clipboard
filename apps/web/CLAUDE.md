@@ -71,17 +71,20 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **Confirmation code** (4 characters, such as `K7Q2`), only while a join waits: on the request line in the
     owner card, in normal weight ("Lychee asks to join · check code 9HXW"), and highlighted on the member's waiting
     card and on invites. A tooltip says the other screen shows the same code and to reject or cancel if it
-    doesn't. Not shown once the member has joined. The commit, answer and reveal steps run by themselves, with no
-    UI. After too many unfinished attempts, a request row, an invite or a new own device's card shows _Show check
-    code_ instead, and the exchange runs on that click. See
+    doesn't. Not shown once the member has joined, except for one of the account's own devices: there it's on the
+    owner's row for that device and on the device's card, in normal weight, for as long as the clipboard is open,
+    also after joining and when the devices trust each other. The commit, answer and reveal steps run by themselves,
+    with no UI. After too many unfinished attempts, a request row, an invite or a new own device's card shows _Show
+    check code_ instead, and the exchange runs on that click. See
     [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code) and
     [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself).
   - **Invite accepted**: the owner's row says "Kiwi accepted · check code K7Q2" with _Let in_. The owner tab sends
     it no key before that click.
   - **New own device**: its request row says "New device: <name>" with _Trust & accept_ / _Reject_. _Trust &
     accept_ opens a "Trust this device?" pop-up with the confirmation code, _Trust_ and _Cancel_. The new device's
-    card shows the same code with _Trust <owner device>_, and keeps it after joining until pressed: it trusts the
-    owner device only then. A known device whose key changed shows a warning instead of joining.
+    card shows the same code with _Trust <owner device>_, and keeps _Trust <owner device>_ until pressed, also after
+    joining and when the owner device accepted it by itself: it trusts the owner device only then. The code stays
+    after the press. A known device whose key changed shows a warning instead of joining.
   - **Your own items** show "You" and one action that changes with the upload: _Cancel_ while it uploads, then a
     check icon for a moment once it's uploaded, then a _Delete_ (trash) icon. The owner can also _Delete_ what a
     member sent. See [items](../../docs/items.md#cancelling-and-deleting).

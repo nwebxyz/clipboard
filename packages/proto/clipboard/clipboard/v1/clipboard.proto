@@ -134,9 +134,9 @@ message Member {
   // devices compute the check code once it's here, and the API never sends that code:
   //   first 20 bits of SHA-256("clipboard.now confirm v1" ‖ clipboard ID ‖ owner public key ‖ member public key ‖
   //   owner_nonce [‖ owner device signing key ‖ member device signing key]),
-  //   shown as 4 characters in the clipboard code alphabet. The two signing keys are added for a via ACCOUNT join
-  //   whose devices don't trust each other yet. Each device uses the values it made or checked itself, never the
-  //   ones a later snapshot shows. See docs/transfer-protocol.md#what-a-dishonest-server-can-try.
+  //   shown as 4 characters in the clipboard code alphabet. The two signing keys are added for every via ACCOUNT
+  //   join, whether or not the devices trust each other. Each device uses the values it made or checked itself,
+  //   never the ones a later snapshot shows. See docs/transfer-protocol.md#what-a-dishonest-server-can-try.
   bytes public_key = 4;
   Clipboard.KeyAlgorithm key_algorithm = 5;
   // Own-device joins, sent with public_key (RevealJoin):
