@@ -3,7 +3,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { Clipboards } from './cards/Clipboards.js';
 import { OneClipboardProvider } from './dialogs/OneClipboardProvider.js';
-import { DragOverProvider } from './dragOver.js';
+import { DropZonesProvider } from './dropZones.js';
 import { About } from './layout/About.js';
 import { Faq } from './layout/Faq.js';
 import { Footer } from './layout/Footer.js';
@@ -16,15 +16,15 @@ import { theme } from './theme.js';
 /**
  * What every part of the page shares, inside an EngineProvider: the theme,
  * the one-clipboard pop-up (`useOneClipboard`), Receive's field
- * (`useJoinWithCode`, for a `/#CODE` link) and where a drag would drop
- * (`useDraggedOver`).
+ * (`useJoinWithCode`, for a `/#CODE` link) and the drop zones' shared state
+ * (`useDraggedOver`, `useAddToClipboard`).
  */
 export function AppProviders({ children }: { children?: ReactNode }) {
   return (
     <ThemeProvider theme={theme}>
       <OneClipboardProvider>
         <ReceiveProvider>
-          <DragOverProvider>{children}</DragOverProvider>
+          <DropZonesProvider>{children}</DropZonesProvider>
         </ReceiveProvider>
       </OneClipboardProvider>
     </ThemeProvider>

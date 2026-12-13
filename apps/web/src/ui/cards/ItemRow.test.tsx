@@ -27,9 +27,11 @@ import {
   itemState,
   type ItemStateOverrides,
   memberView,
+  OWNER_CLIPBOARD_ID,
   ownerClipboard,
 } from '../testing/fixtures.js';
 import {
+  cardOf,
   renderCards,
   rowOf,
   setSystemClipboard,
@@ -404,6 +406,34 @@ describe('what a member sent', () => {
     expect(await within(row).findByText('hunter2')).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Hide' }));
     expect(row).not.toHaveTextContent('hunter2');
+  });
+
+  test.each([
+    ['its member row', () => rowOf('Kiwi')],
+    ['the card', () => cardOf(OWNER_CLIPBOARD_ID)],
+  ])('a revealed secret hides again when %s folds', async (_, fold) => {
+    const { engine, user } = fromKiwi([
+      kiwis({
+        item: { kind: Item_Kind.SECRET },
+        header: { fileName: undefined },
+      }),
+    ]);
+    engine.revealSecret.mockResolvedValue('hunter2');
+    const row = itemRow('Secret');
+    await user.click(within(row).getByRole('button', { name: 'Reveal' }));
+    expect(await within(row).findByText('hunter2')).toBeInTheDocument();
+    const details = fold() as HTMLDetailsElement;
+    await user.click(
+      details.querySelector(':scope > summary .dn, :scope > summary h2')!,
+    );
+    await waitFor(() => expect(details).not.toHaveAttribute('open'));
+    await waitFor(() => expect(document.body).not.toHaveTextContent('hunter2'));
+    await user.click(
+      details.querySelector(':scope > summary .dn, :scope > summary h2')!,
+    );
+    await waitFor(() => expect(details).toHaveAttribute('open'));
+    expect(document.body).not.toHaveTextContent('hunter2');
+    expect(within(row).getByRole('button', { name: 'Reveal' })).toBeEnabled();
   });
 
   test('not readable yet: Download waits', () => {

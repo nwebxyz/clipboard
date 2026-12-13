@@ -1,12 +1,12 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { UPLOADED_CHECK_SHOWN } from '@clipboard/config';
 import { Item_Kind, Item_State } from '@clipboard/proto-gen';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 import type { EngineState, ItemState } from '../../client/types.js';
 import { useEngineState } from '../EngineContext.js';
 import { formatSize, formatTime } from '../format.js';
 import { Icon, type IconName } from '../icons.js';
 import { BUSY_MESSAGE } from '../messages.js';
+import { useHideWhenFolded, useJustUploaded } from './itemRowHooks.js';
 import { ReceivedActions } from './ReceivedActions.js';
 import { useAction } from './useAction.js';
 
@@ -103,24 +103,6 @@ function uploadFailure(
   }
 }
 
-/** True for UPLOADED_CHECK_SHOWN once an own upload finishes while shown. */
-function useJustUploaded(state: Item_State): boolean {
-  const [prev, setPrev] = useState(state);
-  const [shown, setShown] = useState(false);
-  if (prev !== state) {
-    setPrev(state);
-    if (prev === Item_State.UPLOADING && state === Item_State.READY) {
-      setShown(true);
-    }
-  }
-  useEffect(() => {
-    if (!shown) return undefined;
-    const timer = setTimeout(() => setShown(false), UPLOADED_CHECK_SHOWN);
-    return () => clearTimeout(timer);
-  }, [shown]);
-  return shown;
-}
-
 /** Its info line: size or length, then progress, "uploaded" or the time. */
 function infoOf(i: ItemState, showTime: boolean): string {
   const { item, header } = i;
@@ -173,6 +155,9 @@ export function ItemRow({
   const justUploaded = useJustUploaded(i.item.state);
   const action = useAction();
   const [revealed, setRevealed] = useState<string | null>(null);
+  const row = useRef<HTMLLIElement>(null);
+  const hide = useCallback(() => setRevealed(null), []);
+  useHideWhenFolded(row, revealed, hide);
   const preview = i.header?.imagePreview;
   const progress = progressOf(i);
   const ready = i.item.state === Item_State.READY;
@@ -225,7 +210,7 @@ export function ItemRow({
   }
 
   return (
-    <li className={compact ? undefined : 'item'}>
+    <li ref={row} className={compact ? undefined : 'item'}>
       <span className="ki" style={preview ? { overflow: 'hidden' } : undefined}>
         {preview !== undefined && preview.length > 0 ? (
           <img

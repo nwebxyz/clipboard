@@ -9,6 +9,8 @@ import {
   SECOND,
 } from '@clipboard/config';
 import {
+  AccessError_Reason,
+  AccessErrorSchema,
   Clipboard_State,
   DeviceInfo_Client,
   DeviceInfo_Os,
@@ -18,6 +20,7 @@ import {
   Member_Via,
 } from '@clipboard/proto-gen';
 import { codeLink } from '@clipboard/protocol';
+import { Code, ConnectError } from '@connectrpc/connect';
 import {
   act,
   cleanup,
@@ -49,6 +52,7 @@ const CREATE_DISABLED =
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, 'clipboard');
 });
 
@@ -487,14 +491,79 @@ describe('Add more', () => {
     expect(engine.startClipboard).not.toHaveBeenCalled();
   });
 
-  test('it can take focus, so ⌘V there pastes into this clipboard', () => {
-    const { engine } = renderCards([ownerClipboard()]);
-    const zone = addMore() as HTMLElement;
+  test('it’s a button named Add more: Enter or Space chooses files, ⌘V there pastes', async () => {
+    const { engine, user } = renderCards([ownerClipboard()]);
+    const zone = screen.getByRole('button', { name: 'Add more' });
+    expect(addMore()).toContainElement(zone);
     expect(zone).toHaveAttribute('tabindex', '0');
+    expect(zone).toHaveAccessibleDescription(
+      'Drop here, paste or choose · goes to everyone',
+    );
+    const picked: string[] = [];
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      picked.push(this.getAttribute('aria-label') ?? '');
+    });
+    zone.focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard(' ');
+    expect(picked).toEqual(['Add files', 'Add files']);
+    await user.click(zone);
+    expect(picked).toHaveLength(3);
     fireEvent.paste(zone, { clipboardData: transferOf([], 'hello') });
     expect(engine.addItems).toHaveBeenCalledWith(OWNER_CLIPBOARD_ID, [
       { kind: 'text', text: 'hello' },
     ]);
+  });
+
+  test('an add refused before any item exists says why on the card', async () => {
+    const { engine, user } = renderCards([ownerClipboard()]);
+    const card = cardOf(OWNER_CLIPBOARD_ID);
+    engine.addItems.mockRejectedValueOnce(rateLimited());
+    await user.upload(within(card).getByLabelText('Add files'), [pdf]);
+    expect(await within(card).findByRole('alert')).toHaveTextContent(BUSY);
+
+    // A drop over the card goes through the page's handler: the same.
+    engine.addItems.mockRejectedValueOnce(
+      new Error('This clipboard is not open.'),
+    );
+    fireEvent.drop(addMore(), { dataTransfer: transferOf([pdf]) });
+    await waitFor(() =>
+      expect(within(card).getByRole('alert')).toHaveTextContent(
+        "Couldn't add this. Try again.",
+      ),
+    );
+
+    engine.addItems.mockRejectedValueOnce(
+      new ConnectError('Login.', Code.PermissionDenied, undefined, [
+        {
+          desc: AccessErrorSchema,
+          value: { reason: AccessError_Reason.LOGIN_REQUIRED },
+        },
+      ]),
+    );
+    fireEvent.paste(addMore(), { clipboardData: transferOf([], 'hi') });
+    await waitFor(() =>
+      expect(within(card).getByRole('alert')).toHaveTextContent(
+        CREATE_DISABLED,
+      ),
+    );
+
+    // One that goes through clears it.
+    await user.upload(within(card).getByLabelText('Add files'), [pdf]);
+    await waitFor(() => expect(within(card).queryByRole('alert')).toBeNull());
+  });
+
+  test('a refused text says why in its pop-up, which stays open', async () => {
+    const { engine, user } = renderCards([ownerClipboard()]);
+    engine.addItems.mockRejectedValueOnce(rateLimited());
+    await user.click(within(cardOf(OWNER_CLIPBOARD_ID)).getByTitle('Text'));
+    const text = await screen.findByRole('dialog', { name: 'Send text' });
+    await user.type(within(text).getByRole('textbox'), 'hello');
+    await user.click(within(text).getByRole('button', { name: 'Send' }));
+    expect(await within(text).findByText(BUSY)).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Send text' })).toBeVisible();
   });
 
   test('Files, Text and Secret add to this clipboard', async () => {

@@ -12,7 +12,7 @@ import {
   readSystemClipboard,
 } from '../../platform/systemClipboard.js';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
-import { useShowDragOver } from '../dragOver.js';
+import { useAddToClipboard, useShowDragOver } from '../dropZones.js';
 import { useEngine, useEngineState } from '../EngineContext.js';
 import { Icon } from '../icons.js';
 import {
@@ -117,6 +117,7 @@ export function StartArea() {
     [start],
   );
 
+  const addTo = useAddToClipboard();
   const over = usePasteAndDrop((to, items) => {
     const s = engine.getState();
     if (s.blocked) return;
@@ -124,9 +125,9 @@ export function StartArea() {
       // Creation disabled, the drop zone gives way to its message.
       if (!s.createDisabled) void once(() => startHere(items));
     } else {
-      // A card takes items only while it may (data-drop-clipboard), and
-      // what fails then shows on each item.
-      engine.addItems(to.clipboardId, items).catch(() => {});
+      // A card takes items only while it may (data-drop-clipboard). A
+      // refusal shows on the card, what fails later on each item.
+      addTo(to.clipboardId, items);
     }
   });
   // A card lights up its own drop zone while a drag is over it.

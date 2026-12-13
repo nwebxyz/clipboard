@@ -59,13 +59,22 @@ function Members({ state }: { state: ClipboardState }) {
       />
     );
   });
-  // Who sent something here and isn't in any more: under the name it had.
-  const gone = [...sent].map(([memberId, items]) => {
-    const name =
-      state.members.find((v) => v.member.id === memberId)?.member.info?.name ??
-      state.departed?.find((d) => d.memberId === memberId)?.name ??
-      'A device';
-    return <GoneRow key={memberId} name={name} items={items} />;
+  // Who the tab let in, isn't in any more, and sent something here: under
+  // the name it had. A member that has gone from the list was let in when
+  // it's in `departed`; one whose entry ended still shows only what this
+  // tab could read, which it could only from a member it let in. Nothing
+  // from a device it never let in, whatever the snapshot says.
+  const gone = [...sent].flatMap(([memberId, items]) => {
+    const departed = state.departed?.find((d) => d.memberId === memberId);
+    const ended = state.members.find((v) => v.member.id === memberId);
+    let row: { name: string; items: ItemState[] } | undefined;
+    if (departed) row = { name: departed.name, items };
+    else if (ended) {
+      const name = ended.member.info?.name ?? '';
+      row = { name, items: items.filter((i) => i.readable) };
+    }
+    if (row === undefined || row.items.length === 0) return [];
+    return [<GoneRow key={memberId} name={row.name} items={row.items} />];
   });
   return (
     <div className="mlist">

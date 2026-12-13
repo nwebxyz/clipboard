@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
-import { DOWNLOAD_IN_MEMORY_MAX } from '@clipboard/config';
+import { DOWNLOAD_IN_MEMORY_MAX, MINUTE } from '@clipboard/config';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   chooseSink,
   isCancelled,
+  OBJECT_URL_KEPT,
   saveBlob,
   TOO_BIG_TO_DOWNLOAD,
   TooBigToDownloadError,
 } from './saveFile.js';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(window, 'showSaveFilePicker');
   Reflect.deleteProperty(URL, 'createObjectURL');
@@ -76,7 +78,7 @@ describe('chooseSink', () => {
 });
 
 describe('saveBlob', () => {
-  test('downloads the Blob under its name, then lets the URL go', async () => {
+  test('downloads the Blob under its name', () => {
     const createObjectURL = vi.fn(() => 'blob:x');
     const revokeObjectURL = vi.fn();
     Object.assign(URL, { createObjectURL, revokeObjectURL });
@@ -97,8 +99,18 @@ describe('saveBlob', () => {
       { href: 'blob:x', download: 'notes.txt', inPage: true },
     ]);
     expect(document.querySelector('a[download]')).toBeNull();
-    await vi.waitFor(() =>
-      expect(revokeObjectURL).toHaveBeenCalledWith('blob:x'),
-    );
+  });
+
+  test('keeps the URL long enough for slower browsers to start the download', () => {
+    vi.useFakeTimers();
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    saveBlob(new Blob(['x']), 'notes.txt');
+    vi.advanceTimersByTime(OBJECT_URL_KEPT - 1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:x');
+    expect(OBJECT_URL_KEPT).toBe(MINUTE);
   });
 });

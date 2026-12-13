@@ -1,4 +1,4 @@
-import { DOWNLOAD_IN_MEMORY_MAX } from '@clipboard/config';
+import { DOWNLOAD_IN_MEMORY_MAX, MINUTE } from '@clipboard/config';
 import type { DownloadSink } from '../client/types.js';
 
 /*
@@ -13,6 +13,12 @@ import type { DownloadSink } from '../client/types.js';
 
 export const TOO_BIG_TO_DOWNLOAD =
   'This file is too big to download in this browser. Try desktop Chrome or Edge.';
+
+/**
+ * How long a saved Blob's URL stays valid: Safari and some Firefox versions
+ * read it after the click returns, and drop the download if it's gone.
+ */
+export const OBJECT_URL_KEPT = MINUTE;
 
 /** A download too big for memory, in a browser with no save picker. */
 export class TooBigToDownloadError extends Error {
@@ -67,6 +73,6 @@ export function saveBlob(blob: Blob, name: string): void {
   document.body.append(link);
   link.click();
   link.remove();
-  // Once the browser has started saving it.
-  setTimeout(() => URL.revokeObjectURL(url));
+  // Once the browser has surely started saving it.
+  setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_KEPT);
 }

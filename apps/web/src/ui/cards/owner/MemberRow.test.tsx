@@ -10,10 +10,10 @@ import {
   Member_Status,
   Member_Via,
 } from '@clipboard/proto-gen';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ApproveError } from '../../../client/types.js';
-import type { MemberView } from '../../../client/types.js';
+import type { ItemState, MemberView } from '../../../client/types.js';
 import {
   itemState,
   memberView,
@@ -49,7 +49,7 @@ const lychee = (o: Omit<MemberViewOverrides, 'member'> = {}) =>
     ...o,
   });
 
-const homePc = (o: Omit<MemberViewOverrides, 'member'> = {}) =>
+const homePc = ({ member, ...o }: MemberViewOverrides = {}) =>
   memberView({
     member: {
       id: 'member-home',
@@ -62,6 +62,7 @@ const homePc = (o: Omit<MemberViewOverrides, 'member'> = {}) =>
       },
       via: Member_Via.ACCOUNT,
       status: Member_Status.PENDING,
+      ...member,
     },
     newDevice: true,
     checkCode: 'M3TV',
@@ -290,6 +291,29 @@ describe('a new own device', () => {
     expect(within(dialog).getByRole('button', { name: 'Trust' })).toBeEnabled();
   });
 
+  test('the pop-up closes when the request goes away while it’s open', async () => {
+    const { engine, user } = owner([homePc()]);
+    await user.click(screen.getByRole('button', { name: 'Trust & accept' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    act(() =>
+      engine.set({
+        clipboards: [
+          ownerClipboard({
+            members: [
+              homePc({
+                newDevice: false,
+                checkCode: undefined,
+                member: { status: Member_Status.CANCELLED },
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(engine.trustAndAccept).not.toHaveBeenCalled();
+  });
+
   test('a known device whose key changed shows the warning', () => {
     owner([homePc({ warning: 'key-changed' })]);
     expect(rowOf('New device: Home PC')).toHaveTextContent(
@@ -412,6 +436,67 @@ describe('joined members', () => {
     expect(row).toHaveTextContent('Not in this clipboard any more');
     expect(row).toHaveTextContent('meeting-notes.txt');
     expect(within(row).queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
+  test('a member let in that left with its entry still listed keeps what it sent', () => {
+    owner([memberView({ member: { status: Member_Status.LEFT } })], {
+      items: [notes()],
+    });
+    const row = rowOf('Kiwi');
+    expect(row).toHaveTextContent('Not in this clipboard any more');
+    expect(row).toHaveTextContent('meeting-notes.txt');
+  });
+
+  /** Kiwi's item as the engine has it from a member it never let in: unread. */
+  const unread = (): ItemState => ({ ...notes(), readable: false });
+
+  test('a member never let in that sent something, then left: no row', () => {
+    const { engine } = owner([memberView({ warning: 'not-approved' })], {
+      items: [unread()],
+    });
+    expect(screen.queryByText('meeting-notes.txt')).toBeNull();
+    act(() =>
+      engine.set({
+        clipboards: [
+          ownerClipboard({
+            members: [memberView({ member: { status: Member_Status.LEFT } })],
+            items: [unread()],
+          }),
+        ],
+      }),
+    );
+    expect(document.querySelectorAll('.mlist .member')).toHaveLength(0);
+    expect(screen.queryByText('meeting-notes.txt')).toBeNull();
+    expect(screen.queryByText(/^Sent you/)).toBeNull();
+  });
+
+  test('a member with a key warning the owner removed: no row', async () => {
+    const { engine, user } = owner([memberView({ warning: 'key-mismatch' })], {
+      items: [unread()],
+    });
+    await user.click(
+      within(rowOf('Kiwi')).getByRole('button', { name: 'Remove' }),
+    );
+    expect(engine.removeMember).toHaveBeenCalled();
+    act(() =>
+      engine.set({
+        clipboards: [
+          ownerClipboard({
+            members: [
+              memberView({ member: { status: Member_Status.REMOVED } }),
+            ],
+            items: [unread()],
+          }),
+        ],
+      }),
+    );
+    expect(document.querySelectorAll('.mlist .member')).toHaveLength(0);
+    expect(screen.queryByText('meeting-notes.txt')).toBeNull();
+  });
+
+  test('items from a member the clipboard never listed: no row', () => {
+    owner([], { items: [notes()] });
+    expect(document.querySelectorAll('.mlist .member')).toHaveLength(0);
   });
 
   test('ended entries with nothing sent have no row', () => {
