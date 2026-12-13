@@ -234,6 +234,26 @@ describe('a drag from the page that never ends', () => {
     await expectOutsideDragStarts(engine.startClipboard);
   });
 
+  test('a file dragged in is routed even so: it never began on the page', async () => {
+    const { engine } = renderStart();
+    const heading = screen.getByRole('heading', { name: 'Drop anything' });
+    // Its dragend never reaches the page (the dragged node went).
+    fireEvent.dragStart(heading, { dataTransfer: transferOf([], 'x') });
+    const file = transferOf([pdf]);
+    expect(fireEvent.dragOver(document.body, { dataTransfer: file })).toBe(
+      false,
+    );
+    expect(dropZone()).toHaveClass('hover');
+    expect(fireEvent.drop(dropZone(), { dataTransfer: file })).toBe(false);
+    await waitFor(() =>
+      expect(engine.startClipboard).toHaveBeenCalledWith([
+        { kind: 'file', file: pdf },
+      ]),
+    );
+    // And the stuck drag is over: text from outside drops as usual too.
+    await expectOutsideDragStarts(engine.startClipboard);
+  });
+
   test('cancelled as it began: it was never a drag', async () => {
     const { engine } = renderStart(
       {},

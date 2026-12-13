@@ -64,6 +64,12 @@ const typesOf = (data: DataTransfer | null) => Array.from(data?.types ?? []);
 const hasFiles = (data: DataTransfer | null) => typesOf(data).includes('Files');
 const carriesItems = (data: DataTransfer | null) =>
   hasFiles(data) || typesOf(data).includes('text/plain');
+/**
+ * A drag that carries files came from outside the page, whatever the page
+ * last saw: its dragend may never have come (the dragged node went), and a
+ * file the page doesn't take, the browser opens in its place.
+ */
+const isFromOutside = hasFiles;
 
 function sameDestination(a: Destination | null, b: Destination | null) {
   if (a === null || b === null || a === 'new' || b === 'new') return a === b;
@@ -106,6 +112,7 @@ export function usePasteAndDrop(
 
     function onDragOver(e: DragEvent) {
       const data = e.dataTransfer;
+      if (isFromOutside(data)) fromPage = false;
       if (fromPage || !carriesItems(data)) return;
       const to = pasteTarget(e.target);
       if (to === 'ignore') {
@@ -129,10 +136,10 @@ export function usePasteAndDrop(
 
     function onDrop(e: DragEvent) {
       show(null);
-      // A drag from the page ends here (a text field takes it as typed).
-      const ownDrag = fromPage;
-      fromPage = false;
       const data = e.dataTransfer;
+      // A drag from the page ends here (a text field takes it as typed).
+      const ownDrag = fromPage && !isFromOutside(data);
+      fromPage = false;
       if (ownDrag || !carriesItems(data)) return;
       const to = pasteTarget(e.target);
       if (to === 'ignore') {
