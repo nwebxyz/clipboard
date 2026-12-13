@@ -266,6 +266,43 @@ describe('sending and receiving items', () => {
     expect(world.server.debug.calls('AddItemKeys')).toBe(1);
   });
 
+  test('invites: what the invited tab sends after Accept opens for the owner only at Let in', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    const kiwi = await open(world, 'Kiwi');
+    const id = await owner.startClipboard([]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('revealed'),
+    );
+    await kiwi.acceptInvite(id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).awaitingLetIn).toBe(true),
+    );
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('joined'),
+    );
+
+    await kiwi.addItems(id, [{ kind: 'text', text: 'from Kiwi' }]);
+    const sent = lastMine(kiwi, id);
+    await until(world.clock, () =>
+      expect(itemOf(kiwi, id, sent.item.id)?.item.state).toBe(Item_State.READY),
+    );
+    // Held: the owner tab opens nothing from a key it hasn't let in.
+    await world.clock.advance(5 * SECOND);
+    const before = itemOf(owner, id, sent.item.id);
+    expect(before?.readable ?? false).toBe(false);
+    expect(before?.header).toBe(undefined);
+
+    await owner.letIn(id, rowOf(owner, id, kiwi).member.id);
+    await until(world.clock, () =>
+      expect(itemOf(owner, id, sent.item.id)).toMatchObject({
+        readable: true,
+        header: { textPreview: 'from Kiwi' },
+      }),
+    );
+  });
+
   test('too large: a file over limits.max_item_size fails as too-large, and no CreateItem goes out', async () => {
     const world = createTestWorld();
     const owner = await open(world, 'Mango');
