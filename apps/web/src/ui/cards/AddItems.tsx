@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { type CSSProperties, useId, useRef, useState } from 'react';
 import type { NewItem } from '../../client/types.js';
 import {
   pasteShortcut,
@@ -9,6 +9,7 @@ import {
   useAddRefused,
   useAddToClipboard,
   useDraggedOver,
+  useSetAddRefused,
 } from '../dropZones.js';
 import { useEngine } from '../EngineContext.js';
 import { Icon } from '../icons.js';
@@ -21,11 +22,13 @@ import { TextDialog } from '../start/TextDialog.js';
  * A card's own drop zone (the mockup's `.drop.compact`): Add more on the
  * owner card, Send something back on a member's. Drops and pastes over the
  * card reach it through the page's handler (paste.ts, `data-drop-clipboard`
- * on the card). Its title is a button that chooses files and can take
- * focus, so ⌘V there pastes into it (the zone holds the other buttons, so
- * it can't be one itself). Its buttons add files, the system clipboard, a
- * text or a secret. An add refused before any item exists says why here;
- * what fails later shows on each item.
+ * on the card). Its title is a heading with a button in it that chooses
+ * files and can take focus, so ⌘V there pastes into it (the zone holds the
+ * other buttons, so it can't be one itself); a click anywhere on the title
+ * or the line under it chooses files too. Its buttons add files, the system
+ * clipboard, a text or a secret. An add refused before any item exists, or
+ * a system clipboard that couldn't be read, says why here (the newest of
+ * them, until something is added); what fails later shows on each item.
  */
 
 export interface AddItemsProps {
@@ -37,49 +40,57 @@ export interface AddItemsProps {
   icon: 'plus' | 'upload';
 }
 
+/** The title's button looks like the heading it's in. */
+const TITLE: CSSProperties = {
+  font: 'inherit',
+  color: 'inherit',
+  background: 'none',
+  border: 0,
+  padding: 0,
+  textAlign: 'inherit',
+};
+
 export function AddItems({ clipboardId, title, hint, icon }: AddItemsProps) {
   const engine = useEngine();
   const hover = useDraggedOver(clipboardId);
   const addTo = useAddToClipboard();
   const refused = useAddRefused(clipboardId);
-  const titleId = useId();
+  const setRefused = useSetAddRefused();
   const hintId = useId();
   const files = useRef<HTMLInputElement>(null);
   const [dialog, setDialog] = useState<'text' | 'secret' | null>(null);
-  const [readError, setReadError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
 
-  const add = (items: NewItem[]) => {
-    setReadError(null);
-    addTo(clipboardId, items);
-  };
+  const add = (items: NewItem[]) => addTo(clipboardId, items);
   const chooseFiles = () => files.current?.click();
 
   /** Text or Secret: what goes wrong shows in the pop-up. */
   const send = async (item: NewItem): Promise<SendOutcome> => {
     try {
       await engine.addItems(clipboardId, [item]);
-      return { sent: true };
     } catch (err) {
       return { sent: false, error: explainAdd(err) };
     }
+    setRefused(clipboardId, null);
+    return { sent: true };
   };
 
   async function pasteSystemClipboard() {
-    setReadError(null);
     setReading(true);
     let items: NewItem[];
     try {
       items = await readSystemClipboard();
     } catch {
-      setReadError(
-        `Couldn't read your clipboard. Press ${pasteShortcut()} instead.`,
+      const shortcut = pasteShortcut();
+      setRefused(
+        clipboardId,
+        `Couldn't read your clipboard. Press ${shortcut} instead.`,
       );
       return;
     } finally {
       setReading(false);
     }
-    if (items.length === 0) setReadError('Your clipboard is empty.');
+    if (items.length === 0) setRefused(clipboardId, 'Your clipboard is empty.');
     else add(items);
   }
 
@@ -89,20 +100,13 @@ export function AddItems({ clipboardId, title, hint, icon }: AddItemsProps) {
         <span className="ic">
           <Icon name={icon} size={20} strokeWidth={2.2} stroke="var(--brand)" />
         </span>
-        <div
-          role="button"
-          tabIndex={0}
-          aria-labelledby={titleId}
-          aria-describedby={hintId}
-          onClick={chooseFiles}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              chooseFiles();
-            }
-          }}
-        >
-          <h3 id={titleId}>{title}</h3>
+        {/* The button's click (a press of Enter or Space too) comes up here. */}
+        <div onClick={chooseFiles}>
+          <h3>
+            <button type="button" aria-describedby={hintId} style={TITLE}>
+              {title}
+            </button>
+          </h3>
           <p id={hintId}>{hint}</p>
         </div>
         <div className="quick">
@@ -154,9 +158,9 @@ export function AddItems({ clipboardId, title, hint, icon }: AddItemsProps) {
           }}
         />
       </div>
-      {(readError ?? refused) !== null && (
+      {refused !== null && (
         <div className="note" role="alert" style={{ color: 'var(--warn)' }}>
-          {readError ?? refused}
+          {refused}
         </div>
       )}
       <TextDialog

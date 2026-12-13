@@ -3,6 +3,7 @@ import { Item_Kind, Member_Via } from '@clipboard/proto-gen';
 import type { ActivityEntry } from '@clipboard/protocol';
 import type { ReactNode } from 'react';
 import type { ClipboardState, ItemState } from '../../client/types.js';
+import { UNKNOWN_DEVICE } from '../deviceInfo.js';
 import { formatTime } from '../format.js';
 
 /*
@@ -42,7 +43,7 @@ function ownerLine(s: ClipboardState, e: ActivityEntry): ReactNode {
   const name =
     member?.info?.name ??
     s.departed?.find((d) => d.memberId === e.memberId)?.name;
-  const who = name === undefined ? 'A device' : <b>{name}</b>;
+  const who = name ? <b>{name}</b> : UNKNOWN_DEVICE;
   const item = s.items.find((i) => i.item.id === e.itemId);
   const what = itemWords(item);
   switch (e.kind) {

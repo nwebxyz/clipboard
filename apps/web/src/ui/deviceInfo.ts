@@ -31,6 +31,14 @@ const CLIENT: Record<DeviceInfo_Client, string> = {
   [DeviceInfo_Client.EDGE]: 'Edge',
 };
 
+/** What the page calls a device whose name it doesn't have. */
+export const UNKNOWN_DEVICE = 'A device';
+
+/** Its name, or "A device" when it has none. */
+export function deviceName(info: DeviceInfo | undefined): string {
+  return info?.name || UNKNOWN_DEVICE;
+}
+
 /** Its OS and browser, what's known of them: `Windows · Edge`. */
 export function deviceKind(info: DeviceInfo | undefined): string {
   if (info === undefined) return '';

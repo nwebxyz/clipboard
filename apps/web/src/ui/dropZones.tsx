@@ -17,11 +17,12 @@ import type { Destination } from './paste.js';
 /*
  * What the page's drop zones share. Where a drag over the page would drop
  * now: the start area's handler (usePasteAndDrop) tells it, and a card
- * lights up its own zone while the drag is over it. And what adding to a
- * card's clipboard was refused with: a paste or drop over the card goes
+ * lights up its own zone while the drag is over it. And why the last add to
+ * a card's clipboard didn't happen: a paste or drop over the card goes
  * through the start area's handler, a button through the card's own zone,
- * and either refusal shows on the card. Once items exist, what fails shows
- * on each item instead.
+ * and either refusal, or a system clipboard that couldn't be read, shows on
+ * the card. One line per card, so the newest says it, and the next add
+ * clears it. Once items exist, what fails shows on each item instead.
  */
 
 interface DropZones {
@@ -93,7 +94,15 @@ export function useAddToClipboard(): (id: string, items: NewItem[]) => void {
   );
 }
 
-/** Why the last add to clipboard `id` was refused, or null. */
+/** Why the last add to clipboard `id` didn't happen, or null. */
 export function useAddRefused(id: string): string | null {
   return useContext(DropZonesContext).refused.get(id) ?? null;
+}
+
+/**
+ * Says on a card why an add didn't happen (a system clipboard that couldn't
+ * be read), or clears it (null) once one went through another way.
+ */
+export function useSetAddRefused(): (id: string, why: string | null) => void {
+  return useContext(DropZonesContext).setRefused;
 }

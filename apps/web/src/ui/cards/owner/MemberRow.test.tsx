@@ -447,6 +447,23 @@ describe('joined members', () => {
     expect(row).toHaveTextContent('meeting-notes.txt');
   });
 
+  test('one whose entry has no name is "A device", as elsewhere on the card', () => {
+    owner(
+      [
+        memberView({
+          member: {
+            status: Member_Status.LEFT,
+            info: { name: '', type: DeviceInfo_Type.DESKTOP },
+          },
+        }),
+      ],
+      { items: [notes()] },
+    );
+    const row = rowOf('A device');
+    expect(row.querySelector('.dn')).toHaveTextContent(/^A device$/);
+    expect(row).toHaveTextContent('meeting-notes.txt');
+  });
+
   /** Kiwi's item as the engine has it from a member it never let in: unread. */
   const unread = (): ItemState => ({ ...notes(), readable: false });
 

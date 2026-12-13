@@ -491,12 +491,13 @@ describe('Add more', () => {
     expect(engine.startClipboard).not.toHaveBeenCalled();
   });
 
-  test('it’s a button named Add more: Enter or Space chooses files, ⌘V there pastes', async () => {
+  test('Add more stays a heading with a button in it: Enter or Space chooses files, so does a click on the zone, ⌘V there pastes', async () => {
     const { engine, user } = renderCards([ownerClipboard()]);
-    const zone = screen.getByRole('button', { name: 'Add more' });
-    expect(addMore()).toContainElement(zone);
-    expect(zone).toHaveAttribute('tabindex', '0');
-    expect(zone).toHaveAccessibleDescription(
+    const heading = screen.getByRole('heading', { name: 'Add more' });
+    const button = screen.getByRole('button', { name: 'Add more' });
+    expect(heading).toContainElement(button);
+    expect(button.tagName).toBe('BUTTON');
+    expect(button).toHaveAccessibleDescription(
       'Drop here, paste or choose · goes to everyone',
     );
     const picked: string[] = [];
@@ -505,17 +506,77 @@ describe('Add more', () => {
     ) {
       picked.push(this.getAttribute('aria-label') ?? '');
     });
-    zone.focus();
+    button.focus();
     await user.keyboard('{Enter}');
     await user.keyboard(' ');
     expect(picked).toEqual(['Add files', 'Add files']);
-    await user.click(zone);
+    await user.click(button);
     expect(picked).toHaveLength(3);
-    fireEvent.paste(zone, { clipboardData: transferOf([], 'hello') });
+    // The line under it is part of the zone's title too.
+    await user.click(
+      screen.getByText('Drop here, paste or choose · goes to everyone'),
+    );
+    expect(picked).toHaveLength(4);
+    fireEvent.paste(button, { clipboardData: transferOf([], 'hello') });
     expect(engine.addItems).toHaveBeenCalledWith(OWNER_CLIPBOARD_ID, [
       { kind: 'text', text: 'hello' },
     ]);
   });
+
+  test('the newest message shows: a refusal after a read error replaces it', async () => {
+    const { engine, user } = renderCards([ownerClipboard()]);
+    const card = cardOf(OWNER_CLIPBOARD_ID);
+    setSystemClipboard({
+      readText: vi.fn(async () => Promise.reject(new Error('Denied.'))),
+    });
+    await user.click(within(card).getByTitle('Paste clipboard'));
+    expect(await within(card).findByRole('alert')).toHaveTextContent(
+      "Couldn't read your clipboard.",
+    );
+    engine.addItems.mockRejectedValueOnce(rateLimited());
+    fireEvent.drop(addMore(), { dataTransfer: transferOf([pdf]) });
+    await waitFor(() =>
+      expect(within(card).getByRole('alert')).toHaveTextContent(BUSY),
+    );
+    expect(within(card).getAllByRole('alert')).toHaveLength(1);
+  });
+
+  test('a read error goes once something is added, whichever way', async () => {
+    const { user } = renderCards([ownerClipboard()]);
+    const card = cardOf(OWNER_CLIPBOARD_ID);
+    setSystemClipboard({ readText: vi.fn(async () => '') });
+    await user.click(within(card).getByTitle('Paste clipboard'));
+    expect(await within(card).findByRole('alert')).toHaveTextContent(
+      'Your clipboard is empty.',
+    );
+    // ⌘V on the card, through the page's handler.
+    fireEvent.paste(addMore(), { clipboardData: transferOf([], 'hello') });
+    await waitFor(() => expect(within(card).queryByRole('alert')).toBeNull());
+  });
+
+  test.each([
+    ['Text', 'Send text', 'textbox'],
+    ['Secret', 'Send a secret', 'Secret'],
+  ])(
+    'a %s sent clears an earlier refusal under the zone',
+    async (title, dialogName, field) => {
+      const { engine, user } = renderCards([ownerClipboard()]);
+      const card = cardOf(OWNER_CLIPBOARD_ID);
+      engine.addItems.mockRejectedValueOnce(rateLimited());
+      fireEvent.drop(addMore(), { dataTransfer: transferOf([pdf]) });
+      expect(await within(card).findByRole('alert')).toHaveTextContent(BUSY);
+      await user.click(within(card).getByTitle(title));
+      const dialog = await screen.findByRole('dialog', { name: dialogName });
+      const input =
+        field === 'textbox'
+          ? within(dialog).getByRole('textbox')
+          : within(dialog).getByLabelText(field);
+      await user.type(input, 'hello');
+      await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(within(card).queryByRole('alert')).toBeNull();
+    },
+  );
 
   test('an add refused before any item exists says why on the card', async () => {
     const { engine, user } = renderCards([ownerClipboard()]);

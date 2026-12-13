@@ -1,6 +1,7 @@
 import { Member_Status } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
 import type { ClipboardState, ItemState } from '../../../client/types.js';
+import { deviceName } from '../../deviceInfo.js';
 import { useEngineState } from '../../EngineContext.js';
 import { CreationDisabled } from '../../start/CreationDisabled.js';
 import { ActivityLog } from '../ActivityLog.js';
@@ -70,7 +71,7 @@ function Members({ state }: { state: ClipboardState }) {
     let row: { name: string; items: ItemState[] } | undefined;
     if (departed) row = { name: departed.name, items };
     else if (ended) {
-      const name = ended.member.info?.name ?? '';
+      const name = deviceName(ended.member.info);
       row = { name, items: items.filter((i) => i.readable) };
     }
     if (row === undefined || row.items.length === 0) return [];
