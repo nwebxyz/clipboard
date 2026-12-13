@@ -1,9 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { createClient, createRouterTransport } from '@connectrpc/connect';
-import { toBase64Url } from '@clipboard/crypto';
 import {
-  AuthDeviceService,
-  Device_KeyAlgorithm,
   DeviceInfo_Client,
   DeviceInfo_Os,
   DeviceInfo_Type,
@@ -12,7 +8,6 @@ import {
 import type { TrustedDevice } from '@clipboard/protocol';
 import type { Identity } from '../../client/identity.js';
 import type { Engine, EngineState } from '../../client/types.js';
-import { DEVICE_SECRET_HEADER } from '../server/callers.js';
 import { SAM } from '../user.js';
 import {
   after,
@@ -20,6 +15,7 @@ import {
   type FakeDevice,
   firstTime,
   newIdentity,
+  registerOnAccount,
   SAM_IP,
   watch,
 } from './fakes.js';
@@ -91,32 +87,6 @@ function trustedOf(identity: Identity): TrustedDevice {
 }
 
 /**
- * Puts the page's device on Sam's account, as an earlier visit would have:
- * devices that trust each other are both on it, and a device drops a trusted
- * one the account doesn't list. Its engine registers it again (CreateDevice
- * is idempotent) and sets its type, OS and client.
- */
-async function registerPage(cast: Cast, identity: Identity): Promise<void> {
-  const token = cast.server.users.add(SAM);
-  const transport = createRouterTransport(cast.server.register, {
-    transport: {
-      interceptors: [
-        (next) => (req) => {
-          req.header.set(DEVICE_SECRET_HEADER, toBase64Url(identity.secret));
-          req.header.set('authorization', `Bearer ${token}`);
-          return next(req);
-        },
-      ],
-    },
-  });
-  await createClient(AuthDeviceService, transport).createDevice({
-    info: create(DeviceInfoSchema, { name: identity.name }),
-    signingPublicKey: identity.signing.publicKey,
-    signingAlgorithm: Device_KeyAlgorithm.ED25519,
-  });
-}
-
-/**
  * Starts Sam's iPhone and Work MacBook, before the page's engine starts, so
  * they are on the account when it first lists Sam's devices. `page` is the
  * page's stored device: when the page is Sam, it's on the account already,
@@ -126,7 +96,16 @@ export async function startSamsDevices(
   cast: Cast,
   page: { identity: Identity; isSam: boolean },
 ): Promise<SamsDevices> {
-  if (page.isSam) await registerPage(cast, page.identity);
+  if (page.isSam) {
+    // As an earlier visit would have: devices that trust each other are on
+    // the account, and a device drops a trusted one the account doesn't
+    // list. Its engine registers it again, with its type, OS and client.
+    await registerOnAccount(cast.server, SAM, {
+      secret: page.identity.secret,
+      signingPublicKey: page.identity.signing.publicKey,
+      info: create(DeviceInfoSchema, { name: page.identity.name }),
+    });
+  }
   const phone = await newIdentity(
     IPHONE.name,
     page.isSam ? [trustedOf(page.identity)] : [],

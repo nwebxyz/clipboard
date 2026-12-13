@@ -1,14 +1,10 @@
 import { create } from '@bufbuild/protobuf';
-import { createClient, createRouterTransport } from '@connectrpc/connect';
 import {
   deviceIdFromSecret,
   generateDeviceSecret,
   generateSigningKeyPair,
-  toBase64Url,
 } from '@clipboard/crypto';
 import {
-  AuthDeviceService,
-  Device_KeyAlgorithm,
   DeviceInfo_Client,
   DeviceInfo_Os,
   DeviceInfo_Type,
@@ -21,7 +17,7 @@ import {
   type StoredDevice,
 } from '../../client/identity.js';
 import type { Engine } from '../../client/types.js';
-import { DEVICE_SECRET_HEADER } from '../server/callers.js';
+import { registerOnAccount } from '../script/fakes.js';
 import { SAM } from '../user.js';
 import type { DeviceOptions, TestWorld } from './world.js';
 
@@ -84,27 +80,15 @@ export async function prepareDevice(
 /** Registers a prepared device on Sam's account, as its own engine would. */
 async function register(world: TestWorld, d: PreparedDevice): Promise<void> {
   const { secret, signing } = await d.stored();
-  const token = world.server.users.add(SAM);
-  const transport = createRouterTransport(world.server.register, {
-    transport: {
-      interceptors: [
-        (next) => (req) => {
-          req.header.set(DEVICE_SECRET_HEADER, toBase64Url(secret));
-          req.header.set('authorization', `Bearer ${token}`);
-          return next(req);
-        },
-      ],
-    },
-  });
-  await createClient(AuthDeviceService, transport).createDevice({
+  await registerOnAccount(world.server, SAM, {
+    secret,
+    signingPublicKey: signing.publicKey,
     info: create(DeviceInfoSchema, {
       name: d.name,
       type: DeviceInfo_Type.DESKTOP,
       os: DeviceInfo_Os.MACOS,
       client: DeviceInfo_Client.CHROME,
     }),
-    signingPublicKey: signing.publicKey,
-    signingAlgorithm: Device_KeyAlgorithm.ED25519,
   });
 }
 

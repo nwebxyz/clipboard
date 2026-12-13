@@ -1,11 +1,21 @@
 import { create } from '@bufbuild/protobuf';
-import { createRouterTransport, type Interceptor } from '@connectrpc/connect';
+import {
+  createClient,
+  createRouterTransport,
+  type Interceptor,
+} from '@connectrpc/connect';
 import {
   deviceIdFromSecret,
   generateDeviceSecret,
   generateSigningKeyPair,
+  toBase64Url,
 } from '@clipboard/crypto';
-import { type DeviceInfo, DeviceInfoSchema } from '@clipboard/proto-gen';
+import {
+  AuthDeviceService,
+  Device_KeyAlgorithm,
+  type DeviceInfo,
+  DeviceInfoSchema,
+} from '@clipboard/proto-gen';
 import type { TrustedDevice } from '@clipboard/protocol';
 import type { Clock } from '../../client/clock.js';
 import { createEngine } from '../../client/engine.js';
@@ -15,7 +25,11 @@ import {
 } from '../../client/identity.js';
 import { createAnonymousLogin, type LoginUser } from '../../client/login.js';
 import type { Engine, EngineDeps, EngineState } from '../../client/types.js';
-import { DEFAULT_IP, IP_HEADER } from '../server/callers.js';
+import {
+  DEFAULT_IP,
+  DEVICE_SECRET_HEADER,
+  IP_HEADER,
+} from '../server/callers.js';
 import type { MockServer } from '../server/index.js';
 import { createMockLogin } from '../user.js';
 
@@ -82,6 +96,35 @@ export function routerTransports(
     createRouterTransport(server.register, {
       transport: { interceptors: [...interceptors, ipHeader] },
     });
+}
+
+/**
+ * Registers a device on `user`'s account as its engine would (CreateDevice,
+ * idempotent), without starting it: one that was on the account before.
+ */
+export async function registerOnAccount(
+  server: MockServer,
+  user: LoginUser,
+  device: {
+    secret: Uint8Array;
+    signingPublicKey: Uint8Array;
+    info: DeviceInfo;
+  },
+): Promise<void> {
+  const token = server.users.add(user);
+  const credentials: Interceptor = (next) => (req) => {
+    req.header.set(DEVICE_SECRET_HEADER, toBase64Url(device.secret));
+    req.header.set('authorization', `Bearer ${token}`);
+    return next(req);
+  };
+  const transport = createRouterTransport(server.register, {
+    transport: { interceptors: [credentials] },
+  });
+  await createClient(AuthDeviceService, transport).createDevice({
+    info: device.info,
+    signingPublicKey: device.signingPublicKey,
+    signingAlgorithm: Device_KeyAlgorithm.ED25519,
+  });
 }
 
 export function createCast(server: MockServer, clock: Clock): Cast {
