@@ -14,7 +14,7 @@ import type { AppConfig } from './config.js';
 import { makeImagePreview } from './platform/imagePreview.js';
 
 /*
- * The app's start, as `main.tsx` runs it: the engine for the configured API,
+ * The app's start, as `startPage.tsx` runs it: the engine for the configured API,
  * and the page's life the engine follows. The in-tab demo (`src/mock`) is
  * reached from here only, by a dynamic import that a build for a real API
  * leaves out.
@@ -115,19 +115,27 @@ async function createDemo(
  * in; and, as the page goes away, leaving them, so the API closes an empty
  * clipboard at once and marks the owner gone in one with members. A page
  * the browser brings back from its back/forward cache left them as it went:
- * it reloads, so it shows what it's in. Returns the function that stops it.
+ * it reloads, with no warning, so it shows what it's in. Returns the
+ * function that stops it.
  */
 export function followPage(engine: Engine, win: Window = window): () => void {
   const { document } = win;
   const onVisibility = () =>
     engine.setVisible(document.visibilityState === 'visible');
+  // Once the page has gone (pagehide), it has left every clipboard, though
+  // the state still lists them: nothing is left to warn about.
+  let left = false;
   const onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (left) return;
     if (clipboardsIn(engine.getState().clipboards).length === 0) return;
     event.preventDefault();
     // Browsers that predate preventDefault() here.
     event.returnValue = true;
   };
-  const onPageHide = () => engine.leaveAllOnUnload();
+  const onPageHide = () => {
+    left = true;
+    engine.leaveAllOnUnload();
+  };
   const onPageShow = (event: PageTransitionEvent) => {
     if (event.persisted) win.location.reload();
   };

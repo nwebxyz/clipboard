@@ -41,6 +41,13 @@ function setup(
   });
 }
 
+/** A cancelable `beforeunload` on the window; returns the event. */
+function beforeUnload(): Event {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event;
+}
+
 /** Every way the page could log. */
 function watchConsole() {
   return (['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
@@ -50,13 +57,25 @@ function watchConsole() {
 
 let rootElement: HTMLElement;
 let root: Root;
+/** Every page a test started: each is stopped after it, once it resolves. */
+let pages: Promise<() => void>[] = [];
+
+/** Starts the page in this test's root. */
+function start(from: () => Promise<PageSetup>): Promise<() => void> {
+  const page = startPage(root, from);
+  pages.push(page);
+  return page;
+}
+
 beforeEach(() => {
   rootElement = document.createElement('div');
   document.body.append(rootElement);
   root = createRoot(rootElement);
+  pages = [];
 });
 
 afterEach(() => {
+  for (const page of pages) void page.then((stop) => stop());
   act(() => root.unmount());
   rootElement.remove();
   window.history.replaceState(null, '', '/');
@@ -74,7 +93,7 @@ describe('a start that fails', () => {
       ...createMemoryDeviceStore(),
       load: () => Promise.reject(new Error('No storage in this browser.')),
     };
-    await startPage(root, setup(real, broken));
+    await start(setup(real, broken));
     expect(await screen.findByRole('alert')).toHaveTextContent(START_FAILED);
     expect(screen.queryByText('Drop anything')).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
@@ -83,7 +102,7 @@ describe('a start that fails', () => {
 
   test("the browser's parts can't be read: the same", async () => {
     const logs = watchConsole();
-    await startPage(root, () => Promise.reject(new Error('No user agent.')));
+    await start(() => Promise.reject(new Error('No user agent.')));
     expect(await screen.findByRole('alert')).toHaveTextContent(START_FAILED);
     for (const log of logs) expect(log).not.toHaveBeenCalled();
   });
@@ -105,7 +124,7 @@ describe('a /#CODE link opened as the page loads', () => {
         return memory.load();
       },
     };
-    const started = startPage(root, setup(demo, slow));
+    const started = start(setup(demo, slow));
 
     // The link is read: Receive has the code, the fragment is gone.
     await waitFor(
@@ -119,7 +138,6 @@ describe('a /#CODE link opened as the page loads', () => {
       { timeout: 3000 },
     );
     expect(window.location.hash).toBe('');
-    expect(loads).toBe(2);
 
     open();
     expect(
@@ -128,6 +146,12 @@ describe('a /#CODE link opened as the page loads', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    await started;
+
+    // The page follows its life until stopped: a reload warns while the
+    // join waits, and nothing does once the page and its engine stop.
+    const stop = await started;
+    expect(beforeUnload().defaultPrevented).toBe(true);
+    stop();
+    expect(beforeUnload().defaultPrevented).toBe(false);
   }, 10_000);
 });

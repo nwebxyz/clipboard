@@ -22,13 +22,22 @@ export interface PageSetup {
  * If anything on the way fails (`setup`, or the engine's start, as when the
  * browser can't keep the device), the page says so in place of the app, and
  * the engine stops. Nothing is logged.
+ *
+ * Resolves once the engine has started, or the page says it couldn't, with
+ * the function that stops the engine and its following the page. The page
+ * itself runs until it goes; tests stop it.
  */
 export async function startPage(
   root: Root,
   setup: () => Promise<PageSetup>,
-): Promise<void> {
+): Promise<() => void> {
   let engine: Engine | undefined;
   let unfollow: (() => void) | undefined;
+  const stop = () => {
+    unfollow?.();
+    unfollow = undefined;
+    engine?.stop();
+  };
   try {
     const { config, page } = await setup();
     const app = await createApp(config, page);
@@ -48,12 +57,12 @@ export async function startPage(
     );
     await engine.start();
   } catch {
-    unfollow?.();
-    engine?.stop();
+    stop();
     root.render(
       <StrictMode>
         <StartFailed />
       </StrictMode>,
     );
   }
+  return stop;
 }

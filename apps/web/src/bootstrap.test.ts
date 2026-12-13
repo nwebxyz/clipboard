@@ -219,25 +219,41 @@ describe('createApp with the demo', () => {
   });
 });
 
+/** A cancelable `beforeunload` on `target`; returns the event. */
+function beforeUnload(target: EventTarget = window): Event {
+  const event = new Event('beforeunload', { cancelable: true });
+  target.dispatchEvent(event);
+  return event;
+}
+
 /**
- * A window whose reload is a spy (jsdom's own location can't be changed),
- * with the page's document.
+ * A window with the page's document whose reload is a spy (jsdom's own
+ * location can't be changed). Like a browser's, a reload first fires
+ * `beforeunload`: `asked` says whether the page asked to stay.
  */
 function fakeWindow() {
-  const reload = vi.fn();
-  const win = Object.assign(new EventTarget(), {
+  const target = new EventTarget();
+  const page = { asked: false };
+  const reload = vi.fn(() => {
+    page.asked = beforeUnload(target).defaultPrevented;
+  });
+  const win = Object.assign(target, {
     document,
     location: { reload },
   }) as unknown as Window;
-  return { win, reload };
+  return Object.assign(page, { win, reload });
 }
 
-/** The `pageshow` event: `persisted` when the page comes from the cache. */
-function pageShow(persisted: boolean): Event {
-  const event = new Event('pageshow');
+/**
+ * A `pagehide` or `pageshow` event: `persisted` when the page goes into, or
+ * comes from, the back/forward cache.
+ */
+function transition(type: 'pagehide' | 'pageshow', persisted: boolean): Event {
+  const event = new Event(type);
   Object.defineProperty(event, 'persisted', { value: persisted });
   return event;
 }
+const pageShow = (persisted: boolean) => transition('pageshow', persisted);
 
 describe('followPage', () => {
   let visibility: DocumentVisibilityState = 'visible';
@@ -247,12 +263,6 @@ describe('followPage', () => {
       () => visibility,
     );
   });
-
-  const beforeUnload = () => {
-    const event = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(event);
-    return event;
-  };
 
   test('tells the engine whether the page is visible: at once, and on each change', async () => {
     const { followPage } = await bootstrap();
@@ -311,6 +321,25 @@ describe('followPage', () => {
     expect(page.reload).not.toHaveBeenCalled();
     page.win.dispatchEvent(pageShow(true));
     expect(page.reload).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  test('back from the cache after it left its clipboards: it reloads with no warning', async () => {
+    const { followPage } = await bootstrap();
+    // The state still lists the clipboards it left as the page went.
+    const engine = createFakeEngine({
+      clipboards: [ownerClipboard(), memberClipboard()],
+    });
+    const page = fakeWindow();
+    const stop = followPage(engine, page.win);
+    expect(beforeUnload(page.win).defaultPrevented).toBe(true);
+
+    page.win.dispatchEvent(transition('pagehide', true));
+    expect(engine.leaveAllOnUnload).toHaveBeenCalledTimes(1);
+    page.win.dispatchEvent(pageShow(true));
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    expect(page.asked).toBe(false);
+    expect(beforeUnload(page.win).defaultPrevented).toBe(false);
     stop();
   });
 
