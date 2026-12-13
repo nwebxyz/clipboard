@@ -10,6 +10,7 @@ import { Faq } from './layout/Faq.js';
 import { Footer } from './layout/Footer.js';
 import { Header } from './layout/Header.js';
 import { Hero } from './layout/Hero.js';
+import { CodeLink } from './start/CodeLink.js';
 import { ReceiveProvider } from './start/Receive.js';
 import { StartArea } from './start/StartArea.js';
 import { theme } from './theme.js';
@@ -34,7 +35,8 @@ export function AppProviders({ children }: { children?: ReactNode }) {
 
 /**
  * The home page, the app's only page. It renders inside an EngineProvider.
- * `.viewport` is the container its narrow (mobile) layout queries.
+ * `.viewport` is the container its narrow (mobile) layout queries. A
+ * `/#CODE` link joins its code (`CodeLink`).
  */
 export function App() {
   return (
@@ -53,6 +55,7 @@ export function App() {
         </main>
         <Footer />
       </div>
+      <CodeLink />
     </AppProviders>
   );
 }
