@@ -155,9 +155,9 @@ Every way in is the same exchange, in the same order:
    the signatures are checked and nobody needs to). For an invite, the owner then lets the device in too.
 7. The owner wraps every item's content key to the new member's public key, and only to that key.
 
-Each device runs steps 3 to 5 by itself, so the user sees no extra step. The order is what makes a short code safe:
-a dishonest server has to choose every fake key before it can see what the codes will be. See
-[what a dishonest server can try](#what-a-dishonest-server-can-try).
+Each device runs steps 3 to 5 by itself, so the user sees no extra step. The order is what makes a short code work:
+a dishonest server has to choose every fake key before it can see what the codes will be, so it can't pick keys whose
+codes match, only retry. See [what a dishonest server can try](#what-a-dishonest-server-can-try).
 
 ### The confirmation code
 
@@ -236,24 +236,15 @@ A commitment can't be opened as anything other than the key it was made from, so
 answers. When everything is revealed, the server can no longer change anything on either screen, and both codes
 came out of values it fixed blind. They match by luck: about 1 in a million (32⁴). A miss shows two different codes.
 
-**Retries are counted by the devices, not the server.** The server could still start an attempt, see from the
-values whether the codes will match, drop it and start another. It doesn't respect its own rate limits, so each
-device keeps the count:
+**The commitment doesn't stop retries.** It stops the server from choosing a fake key that makes both codes match,
+but not from retrying: the server can drop an attempt and start another, and each try is a fresh chance of about 1
+in a million. About a million tries make a match likely, which a server could manage while a clipboard is open (up
+to 24 hours). The devices don't count attempts: the owner's tab answers every request by itself, and invites and
+own devices start by themselves. A join with a code, link or QR starts with a click, and the joining tab never
+retries one by itself, but the server can retry on the owner's side instead. The API's waiting limit
+(`CLIPBOARD_MAX_PENDING`) is the only bound, and a dishonest server doesn't have to keep to it.
 
-- **The owner's tab** answers commitments by itself only while fewer than 3 answered requests in the clipboard are
-  still undecided by its user (waiting, or dropped before its user approved or rejected them). Past that, each new
-  request shows _Show check code_, and the owner's tab answers it when that's pressed. The owner's tab knows which
-  clipboards it owns, so the server can't make up more.
-- **A joining tab** takes part in only one attempt at a time without a click, counted **across all clipboards**: the
-  server names the clipboards, so it could make up a new one for every try. An attempt stops counting once the
-  tab's own user acts on it (accepts, declines, cancels or trusts); one that ends any other way keeps counting. Past
-  that, an invite or a new own device's card shows _Show check code_, and the tab runs the exchange when it's
-  pressed. A join with a code, link or QR always starts with a click, and the tab never retries one by itself.
-
-Joins checked by signatures (trusted own devices) don't depend on the code and don't count. Honest attempts rarely
-end without the user acting, so these limits rarely show. With them, the server gets at most 3 codes from the owner
-for a clipboard and 1 from a joining tab without anyone clicking, so a forged match succeeds about 3 times in a
-million. Every further try needs a person to click, and shows them that an attempt failed.
+Joins checked by signatures (trusted own devices) don't depend on the code.
 
 Someone who approves without comparing the codes is trusting the server for that join.
 

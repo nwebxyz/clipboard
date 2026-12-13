@@ -1,6 +1,5 @@
 import { type ClipboardKeyPair, toBase64Url } from '@clipboard/crypto';
 import type { Member_Via } from '@clipboard/proto-gen';
-import type { Attempt } from '@clipboard/protocol';
 
 /*
  * What a tab sent and received in each join (docs/joining.md, "What each tab
@@ -49,10 +48,8 @@ export interface OwnerEntryRecord {
    * JOINED again). `approvedKey` stays, to read what it sent before.
    */
   revoked: boolean;
-  /** Its user approved, rejected or let it in. An end the API reports isn't. */
-  decidedByUser: boolean;
-  /** Checked by a trusted own device's signature instead of the code. */
-  checkedBySignature: boolean;
+  /** Its user pressed Trust & accept: the tab no longer accepts it by itself. */
+  trustedByUser: boolean;
   /** An own device's: the keys its check code was made with. Set once. */
   signingKeys?: SigningKeys;
 }
@@ -66,10 +63,6 @@ export interface JoinRecord {
   readonly ownerPublicKey: Uint8Array;
   /** The owner's answer, taken from the first snapshot that has one. Set once. */
   nonce?: Uint8Array;
-  /** Its user started or acted on it (a code join starts with a click). */
-  decidedByUser: boolean;
-  /** An own-device join to a trusted owner whose signature checked out. */
-  readonly checkedBySignature: boolean;
   /** An own-device join's: the keys its check code is made with. */
   readonly signingKeys?: SigningKeys;
 }
@@ -81,9 +74,7 @@ export interface Records {
   /** This tab's running attempt at joining `clipboardId`. */
   join(clipboardId: string): JoinRecord | undefined;
   startJoin(record: JoinRecord): void;
-  /** Its user acted on the attempt: it stops counting. */
-  decideJoin(record: JoinRecord): void;
-  /** The attempt ended: its key pair goes, and it keeps counting. */
+  /** The attempt ended: its key pair goes. */
   endJoin(record: JoinRecord): void;
   /**
    * Holds an owner key for `clipboardId` while a join of it is decided, from
@@ -96,18 +87,6 @@ export interface Records {
     clipboardId: string,
     ownerPublicKey: Uint8Array,
   ): (() => void) | undefined;
-  /**
-   * Every attempt this tab took part in, across all clipboards, ended ones
-   * included, and the starts reserved but not begun yet.
-   */
-  joinAttempts(): readonly Attempt[];
-  /**
-   * Holds a place for an attempt no click starts while its key pair is made,
-   * so two starts can't both pass the joiner limit. Returns the release.
-   */
-  reserve(): () => void;
-  /** Calls `fn` each time a user decides an attempt: the joiner limit may allow more. */
-  onDecided(fn: () => void): void;
   /** The clipboard is gone: what this tab answered in it goes too. */
   forgetAnswers(clipboardId: string): void;
 }
@@ -115,11 +94,6 @@ export interface Records {
 export function createRecords(): Records {
   const answered = new Map<string, Map<string, OwnerEntryRecord>>();
   const joins = new Map<string, JoinRecord>();
-  // What the joiner limit counts outlives each attempt's key pair.
-  const attempts: Attempt[] = [];
-  const attemptOf = new WeakMap<JoinRecord, Attempt>();
-  const reserved = new Set<Attempt>();
-  const decidedListeners = new Set<() => void>();
   // Owner keys by the clipboard ID that holds them: claimed while a join is
   // decided, and every join's key, kept while the tab lives.
   const claimed = new Map<string, string>();
@@ -147,19 +121,6 @@ export function createRecords(): Records {
       joins.set(record.clipboardId, record);
       const key = toBase64Url(record.ownerPublicKey);
       if (!joinedUnder.has(key)) joinedUnder.set(key, record.clipboardId);
-      const attempt: Attempt = {
-        decidedByUser: record.decidedByUser,
-        checkedBySignature: record.checkedBySignature,
-      };
-      attempts.push(attempt);
-      attemptOf.set(record, attempt);
-    },
-
-    decideJoin(record) {
-      record.decidedByUser = true;
-      const attempt = attemptOf.get(record);
-      if (attempt) attempt.decidedByUser = true;
-      for (const fn of [...decidedListeners]) fn();
     },
 
     endJoin(record) {
@@ -176,19 +137,6 @@ export function createRecords(): Records {
       claimed.set(key, clipboardId);
       return () => void claimed.delete(key);
     },
-
-    joinAttempts: () => [...attempts, ...reserved],
-
-    reserve() {
-      const place: Attempt = {
-        decidedByUser: false,
-        checkedBySignature: false,
-      };
-      reserved.add(place);
-      return () => void reserved.delete(place);
-    },
-
-    onDecided: (fn) => void decidedListeners.add(fn),
 
     forgetAnswers(clipboardId) {
       answered.delete(clipboardId);

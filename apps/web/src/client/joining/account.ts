@@ -1,6 +1,5 @@
 import { verifyOwnerKey } from '@clipboard/crypto';
 import { type Clipboard, MemberState } from '@clipboard/proto-gen';
-import { joinerMayAutoStart } from '@clipboard/protocol';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { ClipboardState, JoinView } from '../types.js';
 import {
@@ -20,25 +19,24 @@ import { type Account, standingOf } from './trust.js';
  *
  * - The owner device is trusted, and its signature on the clipboard key checks
  *   out against the trusted key (never one the API lists): it joins with no
- *   click. Checked by signature, it doesn't count toward the joiner limit.
+ *   click.
  * - The trusted list has another key for that device ID, or the signature
  *   doesn't check out: the card shows the `key-changed` warning, and nothing
- *   starts by itself. Show check code runs the exchange the way a new device
- *   does (docs/transfer-protocol.md, "A changed key").
- * - Not trusted: it requests within the joiner limit (`joinerMayAutoStart`,
- *   shared with invites), else on Show check code. The code covers both
- *   long-term signing keys: the owner's as the account's device list has it,
- *   and its own. Trust <owner device> trusts that kept key, only on its
- *   user's press, and leaves the code shown.
+ *   starts by itself (docs/transfer-protocol.md, "A changed key").
+ * - Not trusted: it requests by itself. The code covers both long-term
+ *   signing keys: the owner's as the account's device list has it, and its
+ *   own. Trust <owner device> trusts that kept key, only on its user's press,
+ *   and leaves the code shown.
  * - One clipboard ID per owner key: a key held or joined under another ID
- *   (a replay; the owner's signature doesn't cover the ID) waits for a click.
+ *   (a replay; the owner's signature doesn't cover the ID) doesn't join by
+ *   itself.
  *
  * Whichever way it starts, it signs its key at the reveal and shows the code
  * for as long as the clipboard is open (attempts.ts).
  *
  * The owner inactive, the card waits ("Open clipboard.now on <device>") and
  * tries again once it's active. Any other ending (rejected, removed, another
- * tab) never starts again by itself, only on its user's click.
+ * tab, a request that failed) never starts again by itself.
  */
 
 export interface AccountJoinsDeps {
@@ -51,26 +49,19 @@ export interface AccountJoinsDeps {
 export interface AccountJoins {
   /** What a card shows before its attempt starts, if anything. */
   viewOf(id: string): JoinView | undefined;
-  /** Whether Show check code on this card is an own-device join's. */
-  handles(id: string): boolean;
   onSnapshot(s: ClipboardState): void;
-  /** Decides every card again: the trusted list, device list or limit changed. */
+  /** Decides every card again: the trusted list or the device list changed. */
   reconsider(): void;
   forget(id: string): void;
-  /** Starts the exchange on its user's click. */
-  showCheckCode(id: string): Promise<void>;
   /** Trust <owner device>: trusts the owner key the code was made with. */
   trustOwner(id: string): Promise<void>;
 }
-
-const NOT_LISTED_MESSAGE =
-  "The owner device isn't in My devices yet. Try again in a moment.";
 
 export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
   const { records, view, attempts, account } = deps;
   /** Cards of the account's clipboards this tab saw. */
   const seen = new Set<string>();
-  /** What a card shows before an attempt: waiting, a warning, or a click. */
+  /** What a card shows before an attempt: waiting, or a warning. */
   const before = new Map<string, JoinView>();
   /** One decision per card at a time; one asked for meanwhile runs after. */
   const running = new Map<string, Promise<void>>();
@@ -97,52 +88,43 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     a.view.error === 'owner-inactive';
 
   async function start(id: string, c: Clipboard, how: How) {
-    const counted = !how.signed && !how.clicked;
-    // A start no click began holds its place while its key pair is made.
-    const release = counted ? records.reserve() : () => {};
-    const attempt = await prepare(starting, id, c, how).finally(release);
+    const attempt = await prepare(starting, id, c, how);
     // Changed meanwhile: decided again from what it shows now.
     if (attempt === undefined) return void again.add(id);
     view.refresh(id);
     try {
       await attempts.commit(id, attempt);
     } catch (err) {
-      // Not a refusal the card shows: it starts again on a click.
-      attempts.setView(id, attempt, { phase: 'needs-click' });
+      // Not a refusal the card shows: it ended, and stays so.
+      attempts.setView(id, attempt, { phase: 'ended' });
       throw err;
     }
   }
 
-  async function decide(id: string, clicked: boolean): Promise<void> {
+  async function decide(id: string): Promise<void> {
     const s = view.find(id);
-    if (!eligible(s)) {
-      show(id, undefined);
-      if (clicked) throw new Error('Nothing to join here.');
-      return;
-    }
+    if (!eligible(s)) return show(id, undefined);
     const c = s.clipboard;
     const attempt = attempts.get(id);
     if (attempt?.record) return;
-    if (attempt && !clicked && !restarts(attempt)) return;
+    if (attempt && !restarts(attempt)) return;
     if (c.ownerState !== MemberState.ACTIVE) {
       return show(id, { phase: 'ended', error: 'owner-inactive' });
     }
     // An owner key held or joined under another ID: the owner's signature
-    // doesn't cover the ID, so it may be replayed. A click, not by itself.
-    // Held from here, before any wait, so replays that come together can't
-    // all pass; a join it starts keeps it held.
+    // doesn't cover the ID, so it may be replayed. Not by itself. Held from
+    // here, before any wait, so replays that come together can't all pass;
+    // a join it starts keeps it held.
     const release = records.claimOwnerKey(id, c.ownerPublicKey);
-    if (release === undefined && !clicked) {
-      return show(id, { phase: 'needs-click' });
-    }
+    if (release === undefined) return show(id, undefined);
     try {
-      await decideHeld(id, c, clicked);
+      await decideHeld(id, c);
     } finally {
-      release?.();
+      release();
     }
   }
 
-  async function decideHeld(id: string, c: Clipboard, clicked: boolean) {
+  async function decideHeld(id: string, c: Clipboard) {
     const ownerId = c.owner?.deviceId ?? '';
     const standing = standingOf(account, ownerId);
     if (standing.state === 'trusted') {
@@ -152,37 +134,20 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
         ownerId,
         c.ownerPublicKey,
       );
-      if (signed) {
-        return start(id, c, { signed: true, ownerKey: standing.key, clicked });
-      }
+      if (signed) return start(id, c, { signed: true, ownerKey: standing.key });
     }
-    // Another key, or a signature that didn't check out: trusted again only
-    // the way a new device is, on a click.
-    const changed = standing.state !== 'new';
-    if (changed && !clicked) {
-      return show(id, { phase: 'needs-click', warning: 'key-changed' });
+    // Another key, or a signature that didn't check out: not by itself.
+    if (standing.state !== 'new') {
+      return show(id, { phase: 'ended', warning: 'key-changed' });
     }
     // Not listed yet: decided again when "My devices" comes.
-    if (standing.key === undefined) {
-      if (clicked) throw new Error(NOT_LISTED_MESSAGE);
-      return;
-    }
-    if (!clicked && !joinerMayAutoStart(records.joinAttempts())) {
-      return show(id, { phase: 'needs-click' });
-    }
-    await start(id, c, {
-      signed: false,
-      ownerKey: standing.key,
-      clicked,
-      changed,
-    });
+    if (standing.key === undefined) return;
+    await start(id, c, { signed: false, ownerKey: standing.key });
   }
 
   function reconsider() {
     for (const id of seen) consider(id);
   }
-  // A decision anywhere (an invite's included) may free the limit.
-  records.onDecided(reconsider);
 
   /** Runs a decision; one asked for meanwhile runs after it. */
   function track(id: string, run: Promise<void>): Promise<void> {
@@ -198,16 +163,11 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
 
   function consider(id: string) {
     if (running.has(id)) return void again.add(id);
-    void track(id, decide(id, false));
+    void track(id, decide(id));
   }
 
   return {
     viewOf: (id) => before.get(id),
-
-    handles: (id) =>
-      before.has(id) ||
-      attempts.get(id)?.kind === 'account' ||
-      eligible(view.find(id)),
 
     onSnapshot(s) {
       const id = s.clipboard.id;
@@ -221,11 +181,6 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     forget(id) {
       seen.delete(id);
       before.delete(id);
-    },
-
-    async showCheckCode(id) {
-      await running.get(id);
-      await track(id, decide(id, true));
     },
 
     async trustOwner(id) {
@@ -243,9 +198,6 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
       const next: JoinView = { ...attempt.view };
       delete next.trustOwnerPrompt;
       attempts.setView(id, attempt, next);
-      // Its user acted: it no longer counts, and other cards may join now.
-      if (attempt.record) records.decideJoin(attempt.record);
-      else reconsider();
     },
   };
 }

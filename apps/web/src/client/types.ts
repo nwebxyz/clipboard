@@ -58,20 +58,14 @@ export interface ClipboardState {
 export interface MemberView {
   member: Member;
   checkCode?: string;
-  needsClick: boolean;
   awaitingLetIn: boolean;
   newDevice: boolean;
   warning?: 'key-mismatch' | 'not-approved' | 'key-changed';
 }
 
 export interface JoinView {
-  phase:
-    | 'committing'
-    | 'waiting-answer'
-    | 'revealed'
-    | 'joined'
-    | 'ended'
-    | 'needs-click';
+  /** `ended`: no join runs. It ended, or, with a warning, never started. */
+  phase: 'committing' | 'waiting-answer' | 'revealed' | 'joined' | 'ended';
   checkCode?: string;
   trustOwnerPrompt?: { deviceId: string; name: string };
   warning?: 'key-changed';
@@ -125,7 +119,6 @@ export interface Engine {
   approve(id: string, memberId: string): Promise<void>;
   reject(id: string, memberId: string): Promise<void>;
   letIn(id: string, memberId: string): Promise<void>;
-  showCheckCode(id: string, memberId?: string): Promise<void>;
   removeMember(id: string, memberId: string): Promise<void>;
   invite(deviceId: string, clipboardId: string | 'new'): Promise<void>;
   cancelInvite(id: string, memberId: string): Promise<void>;

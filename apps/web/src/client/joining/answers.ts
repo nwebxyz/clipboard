@@ -12,7 +12,6 @@ import {
   Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import { ownerMayAutoAnswer } from '@clipboard/protocol';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import { isFinal } from './outcomes.js';
@@ -24,12 +23,9 @@ import type { Standing } from './trust.js';
  * What the owner tab does by itself (docs/joining.md, "What each tab checks
  * itself"):
  *
- * - It answers each entry once, with 32 fresh random bytes, and keeps the
- *   commitment it answered and the value it sent (OwnerEntryRecord). A failed
- *   send goes again with the same value.
- * - It answers by itself only while `ownerMayAutoAnswer` allows, over every
- *   entry it answered in the clipboard. An own device accepted by its
- *   signature stops counting once accepted (records.ts).
+ * - It answers each waiting entry once, at once, with 32 fresh random bytes,
+ *   and keeps the commitment it answered and the value it sent
+ *   (OwnerEntryRecord). A failed send goes again with the same value.
  * - It checks each revealed key against the kept commitment, and works out the
  *   check code from that key, the kept nonce and its own key pair: while the
  *   entry waits, and for an accepted invite until Let in. A key that doesn't
@@ -90,14 +86,12 @@ export interface Answers {
   /** The clipboard's tracking, if any. */
   peek(id: string): Tracking | undefined;
   forget(id: string): void;
-  /** Answers an entry now (Show check code). */
-  answer(id: string, m: Member): Promise<void>;
   /** Answers, sends again and checks what a snapshot of an owned clipboard shows. */
   onSnapshot(id: string, c: Clipboard): void;
 }
 
 /** A waiting entry with a commitment: one the owner tab answers. */
-export const isWaiting = (m: Member) =>
+const isWaiting = (m: Member) =>
   m.status === Member_Status.PENDING &&
   m.keyCommitment.length === COMMITMENT_BYTES;
 
@@ -129,8 +123,6 @@ export function createAnswers(deps: AnswersDeps): Answers {
     return t;
   }
 
-  const answeredIn = (id: string) => [...records.answered(id).values()];
-
   /** Sends the record's answer. Resolves once the call is done. */
   async function send(id: string, record: OwnerEntryRecord): Promise<void> {
     const { answers } = trackingOf(id);
@@ -158,8 +150,7 @@ export function createAnswers(deps: AnswersDeps): Answers {
       deviceId: m.deviceId,
       nonce: generateOwnerNonce(),
       revoked: false,
-      decidedByUser: false,
-      checkedBySignature: false,
+      trustedByUser: false,
     };
     records.addAnswer(id, record);
     return send(id, record);
@@ -239,10 +230,8 @@ export function createAnswers(deps: AnswersDeps): Answers {
     trackingOf,
     peek: (id) => tracking.get(id),
     forget: (id) => void tracking.delete(id),
-    answer,
 
     onSnapshot(id, c) {
-      let answered = false;
       for (const m of c.members) {
         const record = records.answered(id).get(m.id);
         // An accepted invite's key is checked for Let in.
@@ -252,11 +241,7 @@ export function createAnswers(deps: AnswersDeps): Answers {
         }
         if (!isWaiting(m)) continue;
         if (record === undefined) {
-          // An own device too: the API names the device, so a trusted ID
-          // alone gets no more answers than anyone else.
-          if (!ownerMayAutoAnswer(answeredIn(id))) continue;
           answer(id, m).catch(() => undefined);
-          answered = true;
           continue;
         }
         const sent = trackingOf(id).answers.get(m.id);
@@ -265,8 +250,6 @@ export function createAnswers(deps: AnswersDeps): Answers {
         }
         if (m.publicKey.length > 0) check(id, record, m);
       }
-      // Rows past the limit now show Show check code.
-      if (answered) view.refresh(id);
     },
   };
 }

@@ -61,21 +61,13 @@ const guest = (i: number): FakeDevice => ({
   ip: ELSEWHERE_IP,
 });
 
-/**
- * Approves every request to clipboard `id` once its check code shows, `ms`
- * later. Past its limit of unfinished attempts (requests that were cancelled,
- * say), it clicks Show check code first.
- */
+/** Approves every request to clipboard `id` once its check code shows, `ms` later. */
 function letsIn(cast: Cast, owner: Engine, id: string, ms: number) {
-  const clicked = new Set<string>();
   const approved = new Set<string>();
   watch(owner, (s) => {
     const c = s.clipboards.find((x) => x.clipboard.id === id);
-    for (const { member: m, needsClick, checkCode } of c?.members ?? []) {
+    for (const { member: m, checkCode } of c?.members ?? []) {
       if (m.status !== Member_Status.PENDING) continue;
-      if (needsClick && firstTime(clicked, m.id)) {
-        after(cast.clock, 0, () => owner.showCheckCode(id, m.id));
-      }
       if (checkCode && firstTime(approved, m.id)) {
         after(cast.clock, ms, () => owner.approve(id, m.id));
       }

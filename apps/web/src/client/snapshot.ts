@@ -40,7 +40,7 @@ export function roleOf(
 
 /** A member row as the snapshot has it; joining/owner.ts adds what the tab knows. */
 export function memberView(member: Member): MemberView {
-  return { member, needsClick: false, awaitingLetIn: false, newDevice: false };
+  return { member, awaitingLetIn: false, newDevice: false };
 }
 
 /** Whose log this is, or undefined for a tab that isn't in the clipboard. */

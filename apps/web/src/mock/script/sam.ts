@@ -7,7 +7,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { TrustedDevice } from '@clipboard/protocol';
 import type { Identity } from '../../client/identity.js';
-import type { Engine, EngineState } from '../../client/types.js';
+import type { Engine } from '../../client/types.js';
 import { SAM } from '../user.js';
 import {
   after,
@@ -31,9 +31,9 @@ import { link, photo } from './samples.js';
  *   and the page shows a waiting card. The mock leaves presence expiry out,
  *   so it stays that way until the clipboard closes on its idle TTL.
  * - Home PC is trusted by nobody. It comes online the first time the page
- *   starts a clipboard while logged in, and asks to join each one as a new
- *   device. Once the page's user trusted and let it in, it trusts the page
- *   back.
+ *   starts a clipboard while logged in, and asks to join each of the
+ *   account's clipboards as a new device. Once the page's user trusted and
+ *   let it in, it trusts the page back.
  *
  * They are on another network than the page: logged in, the page lists them
  * under "My devices" whatever the network.
@@ -73,8 +73,11 @@ const HOME_PC: FakeDevice = {
 };
 
 export interface SamsDevices {
-  /** Home PC comes online, if it isn't yet, and asks to join the page's clipboard `id`. */
-  homePcAsks(id: string): void;
+  /**
+   * Home PC comes online, if it isn't yet. It asks to join every clipboard of
+   * the account by itself, the page's too.
+   */
+  homePcComesOnline(): void;
 }
 
 /** The page's device as another device's trusted list holds it. */
@@ -118,50 +121,29 @@ export async function startSamsDevices(
   await macbook.startClipboard([]);
   macbook.stop();
 
-  let homePc: Promise<HomePc> | undefined;
+  let homePc: Promise<void> | undefined;
   return {
-    homePcAsks(id) {
-      homePc ??= cast.device(HOME_PC).then((pc) => homePcScript(cast, pc));
-      homePc.then((pc) => pc.ask(id)).catch(() => undefined);
+    homePcComesOnline() {
+      homePc ??= cast.device(HOME_PC).then((pc) => trustsBack(cast, pc));
+      homePc.catch(() => undefined);
     },
   };
 }
 
-interface HomePc {
-  ask(id: string): void;
-}
-
 /**
- * Home PC's user, for the page's clipboards: it asks to join each one, with
- * a click when its limit of unfinished attempts says so (its own request to
- * the iPhone's clipboard waits for good). Once the page let it in, it
+ * Home PC's user: once the page let Home PC into one of its clipboards, it
  * presses Trust <page>: both trust each other then.
  */
-function homePcScript(cast: Cast, pc: Engine): HomePc {
-  const asked = new Set<string>();
-  const clicked = new Set<string>();
+function trustsBack(cast: Cast, pc: Engine) {
   const trusted = new Set<string>();
-  const react = (s: EngineState) => {
+  watch(pc, (s) => {
     for (const c of s.clipboards) {
       const id = c.clipboard.id;
-      const { join } = c;
-      if (asked.has(id) && join?.phase === 'needs-click' && !join.warning) {
-        if (firstTime(clicked, id)) {
-          after(cast.clock, 0, () => pc.showCheckCode(id));
-        }
-      }
-      if (join?.phase === 'joined' && join.trustOwnerPrompt) {
+      if (c.join?.phase === 'joined' && c.join.trustOwnerPrompt) {
         if (firstTime(trusted, id)) {
           after(cast.clock, 0, () => pc.trustOwner(id));
         }
       }
     }
-  };
-  watch(pc, react);
-  return {
-    ask(id) {
-      asked.add(id);
-      react(pc.getState());
-    },
-  };
+  });
 }

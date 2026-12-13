@@ -74,8 +74,7 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     doesn't. Not shown once the member has joined, except for one of the account's own devices: there it's on the
     owner's row for that device and on the device's card, in normal weight, for as long as the clipboard is open,
     also after joining and when the devices trust each other. The commit, answer and reveal steps run by themselves,
-    with no UI. After too many unfinished attempts, a request row, an invite or a new own device's card shows _Show
-    check code_ instead, and the exchange runs on that click. See
+    with no UI and no click, for every request, invite and own device. See
     [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code) and
     [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself).
   - **Invite accepted**: the owner's row says "Kiwi accepted · check code K7Q2" with _Let in_. The owner tab sends

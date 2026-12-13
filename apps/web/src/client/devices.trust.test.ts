@@ -113,7 +113,7 @@ describe('an own-device join', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toHaveLength(64);
     expect(world.server.debug.calls('AcceptJoin')).toBe(1);
-    expect(row).toMatchObject({ newDevice: false, needsClick: false });
+    expect(row.newDevice).toBe(false);
     expect(clipboardOf(device, id).join?.trustOwnerPrompt).toBeUndefined();
     // Made with both long-term signing keys, as in every own-device join.
     expect(

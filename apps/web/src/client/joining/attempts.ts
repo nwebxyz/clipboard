@@ -77,7 +77,7 @@ export interface Attempts {
   delete(id: string): void;
   /** Shows the attempt's new view, if it's still the card's. */
   setView(id: string, attempt: Attempt, next: JoinView): void;
-  /** Starts an attempt: it counts from now, and its key pair is kept. */
+  /** Starts an attempt: its key pair is kept. */
   begin(id: string, attempt: Attempt, record: JoinRecord): void;
   /**
    * Sends the commitment (RequestJoin). A refusal the card can show ends the
@@ -86,7 +86,7 @@ export interface Attempts {
    * rethrows.
    */
   commit(id: string, attempt: Attempt, code?: string): Promise<boolean>;
-  /** The attempt is over: its key pair goes; it still counts as one. */
+  /** The attempt is over: its key pair goes. */
   end(id: string, attempt: Attempt): void;
   /** This tab's entry in a snapshot: the one with its commitment. */
   ownEntry(c: Clipboard, attempt: Attempt): Member | undefined;

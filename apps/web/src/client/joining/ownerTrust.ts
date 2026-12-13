@@ -44,12 +44,11 @@ import {
  *   It's shown for every own device, trusted or not, while the entry waits
  *   and once it's in (rows.ts), so the device's Trust <owner device> always
  *   has a code here to compare.
- * - A trusted device whose signature checked out is accepted with no click:
- *   `checkedBySignature`, so it doesn't count toward the limit. Right before
- *   AcceptJoin, with no wait in between, the device must still be trusted with
- *   the key its signature checked out against. Its key is approved
- *   (`approvedKey`, items/keys.ts wraps only to it) only once AcceptJoin went
- *   through.
+ * - A trusted device whose signature checked out is accepted with no click.
+ *   Right before AcceptJoin, with no wait in between, the device must still
+ *   be trusted with the key its signature checked out against. Its key is
+ *   approved (`approvedKey`, items/keys.ts wraps only to it) only once
+ *   AcceptJoin went through.
  * - Trust & accept is its user's action on a device a code was shown for: it
  *   trusts the kept device ID with the member signing key the code was made
  *   with, never later ones, then accepts. A device whose key changed is
@@ -166,7 +165,7 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
         bytesEqual(m.publicKey, key) &&
         m.deviceId === record.deviceId &&
         record.approvedKey === undefined &&
-        !record.decidedByUser &&
+        !record.trustedByUser &&
         !record.revoked &&
         !t.refused.has(memberId) &&
         !t.approving.has(memberId) &&
@@ -179,7 +178,6 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
     // No wait between this check and the call: removed or untrusted
     // meanwhile, it isn't accepted.
     if (!may()) return;
-    record.checkedBySignature = true;
     await approve(id, record, key, t, streamId);
   }
 
@@ -229,7 +227,7 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
         throw new ApproveError('not-new-device');
       }
       // Its user's now: the tab no longer accepts it by itself.
-      record.decidedByUser = true;
+      record.trustedByUser = true;
       const name = listedName(account, record.deviceId, m.info?.name ?? '');
       await account.trust({
         deviceId: record.deviceId,

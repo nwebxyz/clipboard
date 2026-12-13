@@ -76,10 +76,6 @@ export function engineActions(
     joinByCode: async (input) => joiner().joinByCode(input),
     approve: async (id, memberId) => owner().approve(id, memberId),
     reject: async (id, memberId) => owner().reject(id, memberId),
-    showCheckCode: async (id, memberId) =>
-      memberId === undefined
-        ? joiner().showCheckCode(id)
-        : owner().showCheckCode(id, memberId),
     removeMember: async (id, memberId) => owner().removeMember(id, memberId),
     cancelJoin: async (id) => joiner().cancelJoin(id),
 

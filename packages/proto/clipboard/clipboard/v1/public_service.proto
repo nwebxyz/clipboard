@@ -70,9 +70,8 @@ service PublicClipboardService {
   // Rate limited per public IP (RATE_LIMIT_JOINS_PER_IP). Not activity: it doesn't move the idle close time.
   rpc RequestJoin(RequestJoinRequest) returns (Clipboard);
   // The owner tab answers a PENDING entry's key_commitment with 32 random bytes (owner_nonce), by itself, without a
-  // click (unless too many attempts in the clipboard went unfinished; see docs/joining.md). Owner tab only, for an
-  // entry with a commitment. owner_nonce is set once: a repeat with the same value returns the entry unchanged,
-  // another value is bare failed_precondition.
+  // click, for every entry (see docs/joining.md). Owner tab only, for an entry with a commitment. owner_nonce is set
+  // once: a repeat with the same value returns the entry unchanged, another value is bare failed_precondition.
   rpc AnswerJoin(AnswerJoinRequest) returns (Clipboard);
   // The joining tab reveals its public key (and, for an own device, key_signature), once owner_nonce is set. The tab
   // holding the entry only. The key must match key_commitment (invalid_argument); before owner_nonce, bare

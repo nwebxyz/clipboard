@@ -1,8 +1,7 @@
 import { bytesEqual } from '@clipboard/crypto';
 import { type Member, Member_Status, Member_Via } from '@clipboard/proto-gen';
-import { ownerMayAutoAnswer } from '@clipboard/protocol';
 import type { MemberView } from '../types.js';
-import { awaitsLetIn, isWaiting, type Tracking } from './answers.js';
+import { awaitsLetIn, type Tracking } from './answers.js';
 import type { OwnerEntryRecord } from './records.js';
 import type { Standing } from './trust.js';
 
@@ -25,12 +24,7 @@ export interface RowContext {
 }
 
 export function ownerRow(m: Member, ctx: RowContext): MemberView {
-  const row: MemberView = {
-    member: m,
-    needsClick: false,
-    awaitingLetIn: false,
-    newDevice: false,
-  };
+  const row: MemberView = { member: m, awaitingLetIn: false, newDevice: false };
   const record = ctx.answered.get(m.id);
   const c = ctx.tracking?.checks.get(m.id);
   const result = c && bytesEqual(c.key, m.publicKey) ? c.result : undefined;
@@ -77,9 +71,7 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
     row.newDevice = trust !== 'trusted';
     if (trust === 'key-changed') row.warning = 'key-changed';
   }
-  if (isWaiting(m) && record === undefined) {
-    row.needsClick = !ownerMayAutoAnswer([...ctx.answered.values()]);
-  } else if (m.status === Member_Status.PENDING && code !== undefined) {
+  if (m.status === Member_Status.PENDING && code !== undefined) {
     row.checkCode = code;
   }
   return row;

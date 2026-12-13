@@ -44,7 +44,7 @@ describe('own devices', () => {
     );
     const { row, shown } = await codesShown(owner, device, id);
     expect(row.member.via).toBe(Member_Via.ACCOUNT);
-    expect(row).toMatchObject({ newDevice: false, needsClick: false });
+    expect(row.newDevice).toBe(false);
     expect(row.checkCode).toBe(shown);
     expect(row.warning).toBeUndefined();
     expect(world.server.debug.calls('AcceptJoin')).toBe(1);

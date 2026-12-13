@@ -64,7 +64,6 @@ describe('joining with a code', () => {
     await vi.waitFor(() =>
       expect(rowOf(owner, id, kiwi).checkCode).toBe(shown),
     );
-    expect(rowOf(owner, id, kiwi).needsClick).toBe(false);
 
     await owner.approve(id, rowOf(owner, id, kiwi).member.id);
     await vi.waitFor(() =>
@@ -290,41 +289,24 @@ describe('a dishonest server', () => {
   });
 });
 
-describe("the owner tab's limit", () => {
-  test('past three undecided answers, a request waits for Show check code', async () => {
+describe('the owner tab answers every request', () => {
+  test('a 4th and a 5th request get their codes at once, with no click', async () => {
     const { world, owner, joiners, id, code } = await clipboardWith(
       'Kiwi',
       'Lychee',
       'Papaya',
       'Plum',
+      'Fig',
     );
-    const [a, b, c, plum] = joiners as [Engine, Engine, Engine, Engine];
-    for (const j of [a, b, c]) await joinAndReveal(j, id, code);
-
-    await plum.joinByCode(formatCode(code));
-    await vi.waitFor(() =>
-      expect(rowOf(owner, id, plum).needsClick).toBe(true),
-    );
-    await world.clock.advance(SECOND);
-    expect(rowOf(owner, id, plum).member.ownerNonce).toHaveLength(0);
-    expect(rowOf(owner, id, plum).checkCode).toBeUndefined();
-    expect(clipboardOf(plum, id).join?.phase).toBe('waiting-answer');
-    expect(world.server.debug.calls('AnswerJoin')).toBe(3);
-
-    await owner.showCheckCode(id, rowOf(owner, id, plum).member.id);
-    await vi.waitFor(() =>
-      expect(clipboardOf(plum, id).join?.phase).toBe('revealed'),
-    );
-    await vi.waitFor(() =>
-      expect(rowOf(owner, id, plum).checkCode).toBe(
-        clipboardOf(plum, id).join?.checkCode,
-      ),
-    );
-    expect(rowOf(owner, id, plum).needsClick).toBe(false);
-    expect(world.server.debug.calls('AnswerJoin')).toBe(4);
+    // None decided by the owner: every one waits, and every one is answered.
+    for (const j of joiners) {
+      const shown = await joinAndReveal(j, id, code);
+      await vi.waitFor(() => expect(rowOf(owner, id, j).checkCode).toBe(shown));
+    }
+    expect(world.server.debug.calls('AnswerJoin')).toBe(5);
   });
 
-  test('a request the joiner gave up still counts; one the owner rejected does not', async () => {
+  test('requests that ended without its user deciding hold back none after them', async () => {
     const { world, owner, joiners, id, code } = await clipboardWith(
       'Kiwi',
       'Lychee',
@@ -337,27 +319,19 @@ describe("the owner tab's limit", () => {
       Engine,
       Engine,
     ];
-    for (const j of [kiwi, lychee, papaya]) await joinAndReveal(j, id, code);
-
-    // Ended by the API, as far as the owner tab knows: still undecided.
-    await kiwi.cancelJoin(id);
+    for (const j of [kiwi, lychee, papaya]) {
+      await joinAndReveal(j, id, code);
+      await j.cancelJoin(id);
+    }
     await vi.waitFor(() =>
-      expect(rowOf(owner, id, kiwi).member.status).toBe(
+      expect(rowOf(owner, id, papaya).member.status).toBe(
         Member_Status.CANCELLED,
       ),
     );
-    await plum.joinByCode(formatCode(code));
+    const shown = await joinAndReveal(plum, id, code);
     await vi.waitFor(() =>
-      expect(rowOf(owner, id, plum).needsClick).toBe(true),
+      expect(rowOf(owner, id, plum).checkCode).toBe(shown),
     );
-    expect(world.server.debug.calls('AnswerJoin')).toBe(3);
-
-    // The owner's own decision frees a place, and Plum is answered by itself.
-    await owner.reject(id, rowOf(owner, id, lychee).member.id);
-    await vi.waitFor(() =>
-      expect(clipboardOf(plum, id).join?.phase).toBe('revealed'),
-    );
-    expect(rowOf(owner, id, plum).needsClick).toBe(false);
     expect(world.server.debug.calls('AnswerJoin')).toBe(4);
   });
 });

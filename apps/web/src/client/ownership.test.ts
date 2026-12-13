@@ -125,9 +125,6 @@ describe('a server that says this tab owns a clipboard it joins', () => {
     await expect(kiwi.reject(id, memberId)).rejects.toMatchObject({
       reason: 'not-owner',
     });
-    await expect(kiwi.showCheckCode(id, memberId)).rejects.toMatchObject({
-      reason: 'not-owner',
-    });
     expect(world.server.debug.calls('AcceptJoin')).toBe(0);
     expect(t.declined).toEqual([]);
 
@@ -167,11 +164,11 @@ describe('a server that says this tab owns a clipboard it joins', () => {
     const card = clipboardOf(kiwi, id);
     expect(card.role).toBe('member');
     for (const row of card.members) {
-      expect(row.needsClick).toBe(false);
+      expect(row.newDevice).toBe(false);
       expect(row.checkCode).toBeUndefined();
       expect(row.warning).toBeUndefined();
     }
-    await expect(kiwi.showCheckCode(id, 'made-up-1')).rejects.toMatchObject({
+    await expect(kiwi.approve(id, 'made-up-1')).rejects.toMatchObject({
       reason: 'not-owner',
     });
   });

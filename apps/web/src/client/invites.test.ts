@@ -15,9 +15,9 @@ import type { Engine } from './types.js';
 
 /*
  * Inviting a device on this network (docs/joining.md): the owner invites, the
- * invited tab commits, reveals and accepts, and the owner tab lets it in. The
- * joining tab runs one attempt at a time without a click, across all
- * clipboards, and commits to an invite only while it's visible.
+ * invited tab commits, reveals and accepts, and the owner tab lets it in.
+ * Every invite starts by itself, however many are waiting, but only while
+ * the tab is visible.
  */
 
 const SECOND = 1000;
@@ -263,7 +263,7 @@ describe('the invited tab', () => {
     );
   });
 
-  test('a commit that failed on its way waits for Show check code, then runs', async () => {
+  test('a commit that failed on its way does not start again by itself; Decline still works', async () => {
     const world = createTestWorld();
     const owner = await open(world, 'Mango');
     let failed = false;
@@ -278,11 +278,18 @@ describe('the invited tab', () => {
     const id = await owner.startClipboard([]);
     await owner.invite(deviceIdOf(kiwi), id);
     await vi.waitFor(() =>
-      expect(clipboardOf(kiwi, id).join?.phase).toBe('needs-click'),
+      expect(clipboardOf(kiwi, id).join).toEqual({ phase: 'ended' }),
     );
+    // Later snapshots of the open invite don't start it again.
+    await owner.extend(id);
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(0);
     expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.INVITED);
-    await kiwi.showCheckCode(id);
-    await revealedOn(owner, kiwi, id);
+
+    await kiwi.declineInvite(id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.DECLINED),
+    );
   });
 });
 
@@ -328,7 +335,7 @@ describe("the owner tab's Let in", () => {
   });
 });
 
-describe("the joining tab's limit", () => {
+describe('several invites at once', () => {
   /** Two owners on Kiwi's network, each with a clipboard. */
   async function twoOwners() {
     const world = createTestWorld();
@@ -340,26 +347,18 @@ describe("the joining tab's limit", () => {
     return { world, mango, papaya, kiwi, first, second };
   }
 
-  test('the first invite runs by itself; the second waits for Show check code', async () => {
-    const { world, mango, papaya, kiwi, first, second } = await twoOwners();
+  test('a second invite while the first is undecided starts by itself and shows its code', async () => {
+    const { mango, papaya, kiwi, first, second } = await twoOwners();
     await mango.invite(deviceIdOf(kiwi), first);
     await revealedOn(mango, kiwi, first);
     await papaya.invite(deviceIdOf(kiwi), second);
-    await vi.waitFor(() =>
-      expect(clipboardOf(kiwi, second).join?.phase).toBe('needs-click'),
-    );
-    await world.clock.advance(MINUTE);
-    expect(world.server.debug.calls('RequestJoin')).toBe(1);
-    expect(rowOf(papaya, second, kiwi).member.status).toBe(
-      Member_Status.INVITED,
-    );
-
-    await kiwi.showCheckCode(second);
     await revealedOn(papaya, kiwi, second);
+    // The first still waits for its user, with its code.
+    expect(clipboardOf(kiwi, first).join?.phase).toBe('revealed');
   });
 
-  test('a first attempt the API ended still counts', async () => {
-    const { world, mango, papaya, kiwi, first, second } = await twoOwners();
+  test('one the API ended holds back none after it', async () => {
+    const { mango, papaya, kiwi, first, second } = await twoOwners();
     await mango.invite(deviceIdOf(kiwi), first);
     await revealedOn(mango, kiwi, first);
     await mango.cancelInvite(first, rowOf(mango, first, kiwi).member.id);
@@ -367,52 +366,26 @@ describe("the joining tab's limit", () => {
       expect(clipboardOf(kiwi, first).join?.error).toBe('cancelled'),
     );
     await papaya.invite(deviceIdOf(kiwi), second);
-    await vi.waitFor(() =>
-      expect(clipboardOf(kiwi, second).join?.phase).toBe('needs-click'),
-    );
-    await world.clock.advance(MINUTE);
-    expect(world.server.debug.calls('RequestJoin')).toBe(1);
-  });
-
-  test('one its user declined does not count', async () => {
-    const { mango, papaya, kiwi, first, second } = await twoOwners();
-    await mango.invite(deviceIdOf(kiwi), first);
-    await revealedOn(mango, kiwi, first);
-    await kiwi.declineInvite(first);
-    await papaya.invite(deviceIdOf(kiwi), second);
     await revealedOn(papaya, kiwi, second);
   });
 
-  test('of two invites that came while hidden, one starts by itself', async () => {
+  test('two that came while hidden both start once visible', async () => {
     const { world, mango, papaya, kiwi, first, second } = await twoOwners();
     kiwi.setVisible(false);
     await mango.invite(deviceIdOf(kiwi), first);
     await papaya.invite(deviceIdOf(kiwi), second);
     await vi.waitFor(() => {
-      expect(clipboardOf(kiwi, first).join).toBeDefined();
-      expect(clipboardOf(kiwi, second).join).toBeDefined();
+      expect(clipboardOf(kiwi, first).join?.phase).toBe('committing');
+      expect(clipboardOf(kiwi, second).join?.phase).toBe('committing');
     });
+    expect(world.server.debug.calls('RequestJoin')).toBe(0);
     kiwi.setVisible(true);
-    await vi.waitFor(() =>
-      expect(world.server.debug.calls('RequestJoin')).toBe(1),
-    );
-    await world.clock.advance(MINUTE);
-    expect(world.server.debug.calls('RequestJoin')).toBe(1);
-    const phases = [first, second].map(
-      (id) => clipboardOf(kiwi, id).join?.phase,
-    );
-    expect(phases).toContain('needs-click');
+    await revealedOn(mango, kiwi, first);
+    await revealedOn(papaya, kiwi, second);
   });
 
-  test('a waiting invite starts by itself once its user decides the first', async () => {
-    const { mango, papaya, kiwi, first, second } = await twoOwners();
-    await mango.invite(deviceIdOf(kiwi), first);
-    await revealedOn(mango, kiwi, first);
-    await papaya.invite(deviceIdOf(kiwi), second);
-    await vi.waitFor(() =>
-      expect(clipboardOf(kiwi, second).join?.phase).toBe('needs-click'),
-    );
-    await kiwi.acceptInvite(first);
-    await revealedOn(papaya, kiwi, second);
+  test('the engine has no Show check code', async () => {
+    const { kiwi } = await twoOwners();
+    expect('showCheckCode' in kiwi).toBe(false);
   });
 });

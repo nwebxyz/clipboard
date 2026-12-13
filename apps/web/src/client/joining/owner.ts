@@ -10,7 +10,7 @@ import {
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState } from '../types.js';
-import { createAnswers, isWaiting } from './answers.js';
+import { createAnswers } from './answers.js';
 import { ApproveError } from './outcomes.js';
 import { ownerInvites } from './ownerInvites.js';
 import { createOwnerTrust } from './ownerTrust.js';
@@ -66,7 +66,6 @@ export interface OwnerJoining {
   /** Trust & accept: trusts a new own device, then accepts it. */
   trustAndAccept(id: string, memberId: string): Promise<void>;
   reject(id: string, memberId: string): Promise<void>;
-  showCheckCode(id: string, memberId: string): Promise<void>;
   removeMember(id: string, memberId: string): Promise<void>;
   /** Let in: the tab's own approval of an invite its tab accepted. No call. */
   letIn(id: string, memberId: string): Promise<void>;
@@ -113,7 +112,7 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
     }
   }
 
-  /** Its user decided an entry: the rows change, and a waiting one may be answered. */
+  /** Its user decided an entry: the rows change. */
   function decided(id: string) {
     view.refresh(id);
     const s = view.find(id);
@@ -123,8 +122,6 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
   /** The user's decision, kept even when the API later shows it otherwise. */
   function refuse(id: string, memberId: string) {
     answers.trackingOf(id).refused.add(memberId);
-    const record = records.answered(id).get(memberId);
-    if (record) record.decidedByUser = true;
     decided(id);
   }
 
@@ -192,7 +189,6 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
         throw err;
       }
       record.approvedKey = key;
-      record.decidedByUser = true;
       t.approving.delete(memberId);
       decided(id);
       deps.onApproved?.(id, memberId);
@@ -208,18 +204,6 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       ownerOf(id);
       refuse(id, memberId);
       await client.declineJoin(await streamCall(id, memberId));
-    },
-
-    async showCheckCode(id, memberId) {
-      const s = ownerOf(id);
-      const m = s.clipboard.members.find((x) => x.id === memberId);
-      if (m === undefined || !isWaiting(m)) {
-        throw new Error('Nothing to answer for this request.');
-      }
-      if (records.answered(id).has(memberId)) return;
-      const sent = answers.answer(id, m);
-      view.refresh(id);
-      await sent;
     },
 
     async removeMember(id, memberId) {

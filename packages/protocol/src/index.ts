@@ -6,13 +6,6 @@ export {
   activityEntries,
 } from './activity.js';
 export {
-  type Attempt,
-  JOINER_AUTO_ATTEMPT_LIMIT,
-  OWNER_AUTO_ANSWER_LIMIT,
-  joinerMayAutoStart,
-  ownerMayAutoAnswer,
-} from './attempts.js';
-export {
   CODE_LENGTH,
   codeFromLink,
   codeLink,

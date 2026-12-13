@@ -20,8 +20,9 @@ own devices. It builds on [clipboards.md](clipboards.md) (the stream, the owner 
   the joining tab reveal the key (`RevealJoin`). The check code is computed on both devices from the **clipboard
   ID**, both keys and that random value; the API never sends it. A dishonest server has to fix its fake keys before
   it can see the codes ([why](transfer-protocol.md#what-a-dishonest-server-can-try)).
-- **The tabs count unfinished attempts.** Without a click, an owner tab leaves at most 3 answered requests undecided
-  per clipboard, and a joining tab takes part in one undecided attempt at a time across all clipboards.
+- **No tab counts attempts.** The owner tab answers every request at once, and invites and own devices start by
+  themselves. The API's waiting limit is the only bound, so a dishonest server can retry
+  ([what that allows](#what-each-tab-checks-itself)).
 - **Each tab gets its own view.** The owner tab sees every member and every waiting join. A member sees only the
   owner and itself: not the other members, nor how many there are.
 - **The API doesn't know about trust.** Trusted own devices join without a click because the owner tab's own code
@@ -307,19 +308,16 @@ The API can't be trusted with any of this, so the tabs do it, whatever the snaps
 - **It wraps keys only to a key it approved:** the revealed key of an entry its user approved (code), let in
   (invite) or trusted (_Trust & accept_), or whose signature it checked against its trusted list (a trusted own
   device). A member the API shows as joined with any other key, or that it never approved, gets nothing.
-- **It answers by itself only while fewer than 3 answered entries in the clipboard are undecided:** still waiting, or
-  ended without its user approving, rejecting or letting them in (an end the API reports doesn't count as a
-  decision). Past that, each new request shows _Show check code_ and is answered on that click.
 - **A joining tab uses the owner key it received** and the random value it received, and never changes them during an
   attempt.
-- **A joining tab runs one attempt at a time without a click, across all clipboards**, because the API names the
-  clipboards and could make up new ones. An attempt stops counting once the tab's user acts on it (accept, decline,
-  cancel, trust); one the API ends keeps counting. Past that, an invite or a new own device's card shows _Show check
-  code_ and runs the exchange on that click. A code, link or QR join starts with a click and is never retried by
-  itself. Joins checked by signatures don't count.
+- **Nobody counts attempts.** The owner tab answers every request by itself, at once, and a joining tab starts every
+  invite and own-device join by itself. A code, link or QR join starts with a click and is never retried by itself.
+  The API's waiting limit (`CLIPBOARD_MAX_PENDING`) is the only bound.
 
-Why these limits: a dishonest server could otherwise start attempts, see whether the codes would match, and drop
-them, until one does. With them it gets about 3 chances in a million before a person has to click ([the walk-through](transfer-protocol.md#what-a-dishonest-server-can-try)).
+What that leaves a dishonest server: the commitment stops it from choosing a fake key that makes both codes match,
+but not from retrying. It can drop an attempt and start another, and each try is a fresh chance of about 1 in a
+million. About a million tries make a match likely, which a server could manage while a clipboard is open (up to 24
+hours). See [the walk-through](transfer-protocol.md#what-a-dishonest-server-can-try).
 
 ## Leaving and removing
 

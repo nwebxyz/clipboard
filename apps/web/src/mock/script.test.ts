@@ -60,7 +60,7 @@ describe('the mock script', () => {
     });
   });
 
-  test("logged in, starting a clipboard: Sam's iPhone joins with no click, and Home PC asks to be trusted", async () => {
+  test("logged in, starting clipboards: Sam's iPhone joins with no click, and Home PC asks to be trusted in each", async () => {
     const { clock, page } = await openPage();
     const id = await page.startClipboard([]);
 
@@ -69,13 +69,17 @@ describe('the mock script', () => {
       expect(phone.member.status).toBe(Member_Status.JOINED);
       expect(phone.member.via).toBe(Member_Via.ACCOUNT);
       expect(phone.warning).toBeUndefined();
-      expect(phone.needsClick).toBe(false);
     });
+    // Another clipboard while the first request waits: Home PC asks to join
+    // that one too, by itself.
+    const next = await page.startClipboard([]);
     await until(clock, () => {
-      const pc = present(rowNamed(page, id, 'Home PC'));
-      expect(pc.member.status).toBe(Member_Status.PENDING);
-      expect(pc.newDevice).toBe(true);
-      expect(pc.checkCode).toMatch(CHECK_CODE);
+      for (const c of [id, next]) {
+        const pc = present(rowNamed(page, c, 'Home PC'));
+        expect(pc.member.status).toBe(Member_Status.PENDING);
+        expect(pc.newDevice).toBe(true);
+        expect(pc.checkCode).toMatch(CHECK_CODE);
+      }
     });
     const pc = page
       .getState()

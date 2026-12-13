@@ -63,7 +63,7 @@ export async function createScript(
           const open = c.clipboard.state === Clipboard_State.OPEN;
           if (c.role !== 'owner' || !open || !firstTime(started, id)) continue;
           if (s.user === null) lychee(id);
-          else sam.homePcAsks(id);
+          else sam.homePcComesOnline();
         }
       });
     },

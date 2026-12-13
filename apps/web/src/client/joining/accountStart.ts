@@ -35,11 +35,13 @@ export function eligible(
   );
 }
 
-/** How an attempt starts. `changed`: the owner's key changed or didn't check out. */
+/**
+ * How an attempt starts. `signed`: the owner device is trusted and signed its
+ * clipboard key. `changed`: the owner's key changed or didn't check out.
+ */
 export interface How {
   signed: boolean;
   ownerKey: Uint8Array;
-  clicked: boolean;
   changed?: boolean;
 }
 
@@ -82,8 +84,6 @@ export async function prepare(
     clipboardId: id,
     keyPair: made,
     ownerPublicKey: new Uint8Array(c.ownerPublicKey),
-    decidedByUser: how.clicked,
-    checkedBySignature: how.signed,
     signingKeys: keys,
   };
   const attempt: Attempt = {

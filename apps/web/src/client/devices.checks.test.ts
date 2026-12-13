@@ -12,6 +12,7 @@ import { createTestWorld } from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
 import {
   CHECK_CODE,
+  codesShown,
   deviceIdOf,
   joinAndReveal,
   rowOf,
@@ -21,8 +22,7 @@ import type { Engine } from './types.js';
 /*
  * What each tab checks itself for own devices (docs/joining.md): the key a
  * signature is checked against comes from the tab's trusted list, never from
- * the API; the signing keys a code was made with are kept; joins checked by
- * signatures don't count toward the limits.
+ * the API; the signing keys a code was made with are kept.
  */
 
 const SECOND = 1000;
@@ -187,41 +187,23 @@ describe('the signing keys a code was made with', () => {
   });
 });
 
-describe('joins checked by signatures', () => {
-  test("don't count toward the joining tab's limit", async () => {
+describe('several own-device joins at once', () => {
+  test('a device joins every clipboard of the account by itself, however many wait', async () => {
     const world = createTestWorld();
-    const { owner, device } = await ownDevices(world, { trusted: true });
-    const first = await owner.startClipboard([]);
-    await vi.waitFor(() =>
-      expect(clipboardOf(device, first).join?.phase).toBe('joined'),
-    );
-    // A third device of the account that the device doesn't trust yet.
+    const { owner, device } = await ownDevices(world);
+    // A third device of the account; nobody trusts anybody.
     const desk = await startDevice(world, await prepareDevice('Desk'));
+    const first = await owner.startClipboard([]);
     const second = await desk.startClipboard([]);
 
-    // Started by itself: the signature join left the one attempt free.
-    await vi.waitFor(() =>
-      expect(clipboardOf(device, second).join?.checkCode).toMatch(CHECK_CODE),
-    );
-  });
-
-  test("don't count toward the owner's limit", async () => {
-    const world = createTestWorld();
-    const { owner, device } = await ownDevices(world, { trusted: true });
-    const id = await owner.startClipboard([]);
-    await vi.waitFor(() =>
-      expect(clipboardOf(device, id).join?.phase).toBe('joined'),
-    );
-    const code = clipboardOf(owner, id).clipboard.code;
-
-    // Three code joins, each answered by itself.
-    for (const name of ['Kiwi', 'Lychee', 'Plum']) {
-      const joiner = await world.device({ name });
-      const shown = await joinAndReveal(joiner, id, code);
-      await vi.waitFor(() =>
-        expect(rowOf(owner, id, joiner).checkCode).toBe(shown),
-      );
-      expect(rowOf(owner, id, joiner).needsClick).toBe(false);
+    // Both wait for Trust & accept, each with its code.
+    for (const [by, id] of [
+      [owner, first],
+      [desk, second],
+    ] as const) {
+      const { row, shown } = await codesShown(by, device, id);
+      expect(row.checkCode).toBe(shown);
+      expect(clipboardOf(device, id).join?.phase).toBe('revealed');
     }
   });
 });

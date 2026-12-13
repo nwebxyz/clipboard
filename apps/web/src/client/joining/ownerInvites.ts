@@ -60,7 +60,6 @@ export function ownerInvites(
       }
       if (deps.refused(id, memberId)) throw new ApproveError('rejected');
       record.approvedKey = key;
-      record.decidedByUser = true;
       deps.decided(id);
       deps.onApproved?.(id, memberId);
     },

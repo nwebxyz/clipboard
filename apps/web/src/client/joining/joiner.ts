@@ -39,7 +39,6 @@ export interface Joiner {
   setVisible(visible: boolean): void;
   joinByCode(input: string): Promise<string>;
   cancelJoin(id: string): Promise<void>;
-  showCheckCode(id: string): Promise<void>;
   /** Trust <owner device> on an own device's card. */
   trustOwner(id: string): Promise<void>;
   /** The trusted list, the account's devices or login changed. */
@@ -49,7 +48,7 @@ export interface Joiner {
 }
 
 export function createJoiner(deps: JoinerDeps): Joiner {
-  const { client, ready, records, view } = deps;
+  const { client, ready, view } = deps;
   const attempts = createAttempts(deps);
   const codes = createCodeJoins({ client, ready, view, attempts });
   const invites = createInvites({ ...deps, attempts });
@@ -86,11 +85,6 @@ export function createJoiner(deps: JoinerDeps): Joiner {
     reopens: (c) => invites.reopens(c),
     setVisible: (visible) => invites.onVisible(visible),
     joinByCode: (input) => codes.joinByCode(input),
-    // An invite's card is the invite's, whoever owns the clipboard.
-    showCheckCode: (id) =>
-      invites.viewOf(id) === undefined && accounts.handles(id)
-        ? accounts.showCheckCode(id)
-        : invites.showCheckCode(id),
     trustOwner: (id) => accounts.trustOwner(id),
     reconsider: () => accounts.reconsider(),
     acceptInvite: (id) => invites.acceptInvite(id),
@@ -99,9 +93,7 @@ export function createJoiner(deps: JoinerDeps): Joiner {
     async cancelJoin(id) {
       const attempt = attempts.get(id);
       if (attempt === undefined) throw new Error('No join to cancel here.');
-      const record = attempt.record;
-      if (record !== undefined) {
-        records.decideJoin(record);
+      if (attempt.record !== undefined) {
         const c = view.find(id)?.clipboard;
         const m = c && attempts.ownEntry(c, attempt);
         const streamId = await ready.streamId();

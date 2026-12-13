@@ -86,7 +86,6 @@ const entryOf = (c: ClipboardState) =>
 /** Kiwi: accepts, then downloads and sends back. */
 export async function startKiwi(cast: Cast): Promise<void> {
   const kiwi = await cast.device(KIWI);
-  const clicked = new Set<string>();
   const accepting = new Set<string>();
   const fetched = new Set<string>();
   const replied = new Set<string>();
@@ -113,11 +112,6 @@ export async function startKiwi(cast: Cast): Promise<void> {
   watch(kiwi, (s) => {
     for (const c of s.clipboards) {
       const id = c.clipboard.id;
-      // Past its limit of unfinished attempts (invites withdrawn before it
-      // answered, say), it starts with a click.
-      if (c.join?.phase === 'needs-click' && firstTime(clicked, entryOf(c))) {
-        after(cast.clock, 0, () => kiwi.showCheckCode(id));
-      }
       if (c.join?.phase === 'revealed' && firstTime(accepting, entryOf(c))) {
         after(cast.clock, INVITE_ANSWER_MS, () => accept(id));
       }

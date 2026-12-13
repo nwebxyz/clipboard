@@ -22,7 +22,7 @@ import type { Engine } from './types.js';
  * An owner key replayed under another clipboard ID (docs/joining.md, "The
  * signatures"). The owner's signature covers its clipboard key, not the ID,
  * so a dishonest server can show it again under any ID. A tab joins by itself
- * under one ID per owner key, while it lives; any other waits for a click.
+ * under one ID per owner key, while it lives; any other doesn't join by itself.
  */
 
 /**
@@ -83,13 +83,15 @@ async function joinedOwnDevice(burst = 0) {
 const phaseOf = (e: Engine, id: string) => clipboardOf(e, id).join?.phase;
 
 describe('a replayed owner key', () => {
-  test('shown under another clipboard ID while joined, it waits for a click', async () => {
+  test('shown under another clipboard ID while joined, it does not join by itself', async () => {
     const { world, device, replays, nudge } = await joinedOwnDevice();
     replays.push('replayed');
     await nudge();
     await vi.waitFor(() =>
-      expect(phaseOf(device, 'replayed')).toBe('needs-click'),
+      expect(clipboardOf(device, 'replayed').role).toBe('none'),
     );
+    await world.clock.advance(1000);
+    expect(phaseOf(device, 'replayed')).toBeUndefined();
     expect(world.server.debug.calls('RequestJoin')).toBe(1);
   });
 
@@ -97,12 +99,12 @@ describe('a replayed owner key', () => {
     const { world, device } = await joinedOwnDevice(3);
     await world.clock.advance(1000);
     for (const id of ['burst-1', 'burst-2', 'burst-3']) {
-      expect(phaseOf(device, id)).toBe('needs-click');
+      expect(phaseOf(device, id)).toBeUndefined();
     }
     expect(world.server.debug.calls('RequestJoin')).toBe(1);
   });
 
-  test('after its join ended, it still waits for a click', async () => {
+  test('after its join ended, it still does not join by itself', async () => {
     const { world, owner, device, id, replays, nudge } =
       await joinedOwnDevice();
     const row = clipboardOf(owner, id).members.find(
@@ -114,9 +116,10 @@ describe('a replayed owner key', () => {
     replays.push('replayed');
     await nudge();
     await vi.waitFor(() =>
-      expect(phaseOf(device, 'replayed')).toBe('needs-click'),
+      expect(clipboardOf(device, 'replayed').role).toBe('none'),
     );
     await world.clock.advance(1000);
+    expect(phaseOf(device, 'replayed')).toBeUndefined();
     expect(world.server.debug.calls('RequestJoin')).toBe(1);
   });
 });

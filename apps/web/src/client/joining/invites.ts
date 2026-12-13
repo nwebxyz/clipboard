@@ -9,13 +9,12 @@ import {
   Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import { joinerMayAutoStart } from '@clipboard/protocol';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState, JoinView } from '../types.js';
 import type { Attempt, Attempts } from './attempts.js';
 import { ENDINGS } from './outcomes.js';
-import type { JoinRecord, Records } from './records.js';
+import type { JoinRecord } from './records.js';
 
 /*
  * The invited tab's side (docs/joining.md, "Inviting a device on this
@@ -23,16 +22,12 @@ import type { JoinRecord, Records } from './records.js';
  *
  * - An invite (this device's INVITED entry, in a MEMBER view) is an offer
  *   until the tab commits to it, with the owner key it came with.
- * - The tab commits by itself only while the page is visible and
- *   `joinerMayAutoStart` allows, over every attempt it took part in across
- *   all clipboards, and the starts on their way (records.ts reserves their
- *   places, own-device joins' included). Past that the card shows
- *   `needs-click`, and Show check code starts it. A start by click is its
- *   user's, like a code join, so it doesn't count.
+ * - The tab commits to every invite by itself, however many wait, but only
+ *   while the page is visible.
+ * - A start that failed (the commitment lost or refused) doesn't start again
+ *   by itself: the card shows how it ended, and Decline still works.
  * - It accepts (AcceptJoin) only on its user's click, once the check code
- *   shows. Accepting or declining decides the attempt: it stops counting, and
- *   a waiting invite may then start by itself. One the API ends keeps
- *   counting.
+ *   shows.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -42,7 +37,6 @@ const KEY_BYTES = 32;
 export interface InvitesDeps {
   client: ClipboardClient;
   ready: StreamReady;
-  records: Records;
   view: ClipboardsView;
   attempts: Attempts;
   /** Whether the page is visible: only then does an invite start by itself. */
@@ -56,8 +50,6 @@ interface Offer {
   ownerPublicKey: Uint8Array;
   /** Its key pair is being made. */
   starting: boolean;
-  /** Started by its user's click. */
-  clicked: boolean;
 }
 
 /** This device's open invite in a snapshot, if it has one. */
@@ -70,8 +62,10 @@ function openInvite(c: Clipboard): Member | undefined {
 }
 
 export function createInvites(deps: InvitesDeps) {
-  const { client, ready, records, view, attempts, visible } = deps;
+  const { client, ready, view, attempts, visible } = deps;
   const offers = new Map<string, Offer>();
+  /** Invites the tab committed to, by entry: none is offered again. */
+  const started = new Set<string>();
   /**
    * Each attempt's AcceptJoin: a second click joins the first, and once one
    * went through nothing undoes it. A failed one may be clicked again.
@@ -79,19 +73,14 @@ export function createInvites(deps: InvitesDeps) {
   const accepts = new WeakMap<Attempt, Promise<void>>();
   /** Invites its user declined: a dismissed card comes back for another only. */
   const declined = new Set<string>();
-  // A decision anywhere (an own-device trust included) may free the limit.
-  records.onDecided(() => reconsider());
-
-  /** The limit, counting the starts on their way that no click began. */
-  const mayAutoStart = () => joinerMayAutoStart(records.joinAttempts());
 
   function maybeStart(id: string) {
     const offer = offers.get(id);
-    if (!offer || offer.starting || !visible() || !mayAutoStart()) return;
-    start(id, offer, false).catch(() => undefined);
+    if (!offer || offer.starting || !visible()) return;
+    start(id, offer).catch(() => undefined);
   }
 
-  /** The limit or the page changed: waiting invites may start, and show it. */
+  /** The page is visible again: waiting invites start. */
   function reconsider() {
     for (const id of [...offers.keys()]) {
       maybeStart(id);
@@ -99,11 +88,8 @@ export function createInvites(deps: InvitesDeps) {
     }
   }
 
-  async function start(id: string, offer: Offer, clicked: boolean) {
+  async function start(id: string, offer: Offer) {
     offer.starting = true;
-    offer.clicked = clicked;
-    // A start no click began holds its place while its key pair is made.
-    const release = clicked ? () => {} : records.reserve();
     view.refresh(id);
     let made: Awaited<ReturnType<typeof generateClipboardKeyPair>>;
     let commitment: Uint8Array;
@@ -113,26 +99,23 @@ export function createInvites(deps: InvitesDeps) {
       commitment = await keyCommitment(id, made.publicKey);
     } catch (err) {
       offer.starting = false;
-      release();
       throw err;
     }
     // Declined, ended or gone meanwhile: nothing starts.
-    if (offers.get(id) !== offer) return release();
-    // Hidden meanwhile: a start no click began sends nothing while hidden.
-    // The key pair, never sent, goes; the start begins again once visible.
-    if (!clicked && !visible()) {
+    if (offers.get(id) !== offer) return;
+    // Hidden meanwhile: it sends nothing while hidden. The key pair, never
+    // sent, goes; the start begins again once visible.
+    if (!visible()) {
       offer.starting = false;
-      release();
       view.refresh(id);
       return;
     }
     offers.delete(id);
+    started.add(offer.memberId);
     const record: JoinRecord = {
       clipboardId: id,
       keyPair: made,
       ownerPublicKey: offer.ownerPublicKey,
-      decidedByUser: clicked,
-      checkedBySignature: false,
     };
     const attempt: Attempt = {
       kind: 'invite',
@@ -143,14 +126,12 @@ export function createInvites(deps: InvitesDeps) {
       accepting: false,
     };
     attempts.begin(id, attempt, record);
-    release();
     view.refresh(id);
     try {
       await attempts.commit(id, attempt);
     } catch (err) {
-      // Not sent, or cancelled by leaving: the invite may still be open.
-      const s = view.find(id);
-      if (s) onSnapshot(s);
+      // Not sent, or cancelled by leaving: it ended, and stays so.
+      attempts.setView(id, attempt, { phase: 'ended' });
       throw err;
     }
   }
@@ -181,13 +162,14 @@ export function createInvites(deps: InvitesDeps) {
       reconsider();
       return;
     }
+    // One the tab committed to already: its start failed, and stays so.
+    if (started.has(invite.id)) return;
     if (offer?.memberId !== invite.id) {
       if (s.clipboard.ownerPublicKey.length !== KEY_BYTES) return;
       offers.set(id, {
         memberId: invite.id,
         ownerPublicKey: new Uint8Array(s.clipboard.ownerPublicKey),
         starting: false,
-        clicked: false,
       });
     }
     maybeStart(id);
@@ -199,10 +181,7 @@ export function createInvites(deps: InvitesDeps) {
 
     /** What an invite's card shows before its attempt runs. */
     viewOf(id: string): JoinView | undefined {
-      const offer = offers.get(id);
-      if (offer === undefined) return undefined;
-      const auto = offer.starting || mayAutoStart();
-      return { phase: auto ? 'committing' : 'needs-click' };
+      return offers.has(id) ? { phase: 'committing' } : undefined;
     },
 
     forget: (id: string) => void offers.delete(id),
@@ -215,15 +194,6 @@ export function createInvites(deps: InvitesDeps) {
 
     onVisible(isVisible: boolean) {
       if (isVisible) reconsider();
-    },
-
-    async showCheckCode(id: string): Promise<void> {
-      const offer = offers.get(id);
-      if (offer === undefined) {
-        throw new Error('No join here waits for a click.');
-      }
-      if (offer.starting) return;
-      await start(id, offer, true);
     },
 
     async acceptInvite(id: string): Promise<void> {
@@ -252,8 +222,6 @@ export function createInvites(deps: InvitesDeps) {
           attempt.accepting = false;
           throw err;
         }
-        records.decideJoin(record);
-        reconsider();
       })();
       accepts.set(attempt, call);
       return call;
@@ -261,34 +229,27 @@ export function createInvites(deps: InvitesDeps) {
 
     async declineInvite(id: string): Promise<void> {
       const attempt = attempts.get(id);
+      const invite = attempt?.kind === 'invite' ? attempt : undefined;
       const offer = offers.get(id);
-      let memberId: string | undefined;
-      if (attempt?.kind === 'invite' && attempt.record) {
-        records.decideJoin(attempt.record);
-        memberId = attempt.memberId;
-      } else if (offer) {
-        memberId = offer.memberId;
-      } else {
-        throw new Error('No invite to decline here.');
-      }
+      // The running attempt, else a waiting invite, else one whose start
+      // failed, which may still be open.
+      const memberId = invite?.record
+        ? invite.memberId
+        : (offer?.memberId ?? invite?.memberId);
+      if (memberId === undefined) throw new Error('No invite to decline here.');
       offers.delete(id);
-      if (memberId !== undefined) {
-        declined.add(memberId);
-        try {
-          await client.declineJoin({
-            clipboardId: id,
-            streamId: await ready.streamId(),
-            memberId,
-          });
-        } catch (err) {
-          // Ended already: nothing left to decline.
-          if (ConnectError.from(err).code !== Code.FailedPrecondition) {
-            throw err;
-          }
-        }
+      declined.add(memberId);
+      try {
+        await client.declineJoin({
+          clipboardId: id,
+          streamId: await ready.streamId(),
+          memberId,
+        });
+      } catch (err) {
+        // Ended already: nothing left to decline.
+        if (ConnectError.from(err).code !== Code.FailedPrecondition) throw err;
       }
       view.dismiss(id);
-      reconsider();
     },
   };
 }

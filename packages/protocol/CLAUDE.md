@@ -1,8 +1,8 @@
 # @clipboard/protocol — transfer protocol logic
 
 > Status: partly built. Built: clipboard codes and links, clipboard timing, state transitions, trusted devices,
-> attempt limits, item headers, activity log entries, fruit names and device-info parsing. Waiting for the API: the
-> code cool-down, clipboard limits and the API-side state machines. Each item under "Owns" says which it is.
+> item headers, activity log entries, fruit names and device-info parsing. Waiting for the API: the code cool-down,
+> clipboard limits and the API-side state machines. Each item under "Owns" says which it is.
 
 ## Purpose
 
@@ -26,13 +26,9 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
 - **Join order** (not built here: the apps and the API run the steps in this order) — the joining device takes the
   owner's public key **before** it creates its own fresh key pair, sends a commitment to the key, takes the owner's
   random value, and only then reveals the key. The owner tab answers each entry once and checks the reveal against
-  the commitment. That order is what keeps the 4-character confirmation code safe (see
+  the commitment. That order stops a dishonest server from choosing a key that makes both codes match (see
   [what a dishonest server can try](../../docs/transfer-protocol.md#what-a-dishonest-server-can-try)); the code
   itself comes from `@clipboard/crypto`.
-- **Unfinished attempts** (built) — without a click, an owner tab leaves at most 3 answered entries undecided per
-  clipboard, and a joining tab takes part in one undecided attempt at a time across all clipboards. Only the tab's own user
-  decides an attempt; an end the API reports doesn't (see
-  [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself)).
 - **Trusted devices** (built) — when the owner device accepts a join between the account's devices by itself (it
   trusts the device, and the device's signature checks out), when it becomes a _Trust & accept_ request (otherwise),
   and when to warn (a known device's key changed). The check code of every join between the account's devices
