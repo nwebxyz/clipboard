@@ -1,5 +1,6 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
+import { PRESENCE_TTL } from '@clipboard/config';
 import {
   generateClipboardKeyPair,
   generateOwnerNonce,
@@ -18,7 +19,6 @@ import {
 import { formatCode } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import { rejection, setup } from '../testing/raw.js';
-import { PRESENCE_TTL_MS } from './stream.js';
 
 /* The mock's joining RPCs, called directly: their order, checks and errors. */
 
@@ -397,7 +397,7 @@ describe('ending entries', () => {
         id: c.id,
         streamId: ownerTab.streamId,
       });
-    await clock.advance(PRESENCE_TTL_MS - 1);
+    await clock.advance(PRESENCE_TTL - 1);
     expect((await extend()).members).toHaveLength(1);
     await clock.advance(1);
     expect((await extend()).members).toEqual([]);

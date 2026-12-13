@@ -2,7 +2,6 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { bytesEqual, type ClipboardKeyPair } from '@clipboard/crypto';
 import type { Clipboard } from '@clipboard/proto-gen';
 import type { Clock } from './clock.js';
-import { PRESENCE_TTL_MS } from './stream.js';
 
 /*
  * The key pairs of clipboards this tab may own but doesn't know yet
@@ -10,9 +9,10 @@ import { PRESENCE_TTL_MS } from './stream.js';
  * CreateClipboard that failed may still have made the clipboard: then its
  * snapshot comes on the stream, and the tab recognises it by its
  * owner_public_key. So a failed call's key pair stays until a snapshot
- * matches it, PRESENCE_TTL passes, or a new stream connects (one that can't
- * bring it, as a reconnect names only the clipboards the tab knows). Calls the
- * server refused outright, and the oldest past the clipboard limit, go at once.
+ * matches it, the presence TTL passes, or a new stream connects (one that
+ * can't bring it, as a reconnect names only the clipboards the tab knows).
+ * Calls the server refused outright, and the oldest past the clipboard limit,
+ * go at once.
  *
  * A reconnect names every clipboard the tab owns, so it first waits a while
  * for the calls still on their way. Past that wait a call is given up: the
@@ -39,6 +39,8 @@ export interface PendingCreatesDeps {
   clock: Clock;
   /** How many failed calls to keep: the server can't have made more. */
   max(): number;
+  /** How long a failed call's key pair stays: the presence TTL. */
+  presenceTtlMs(): number;
 }
 
 export interface PendingCreates {
@@ -97,7 +99,7 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
   }
 
   function failed(entry: Entry) {
-    entry.expiry = clock.setTimeout(() => drop(entry), PRESENCE_TTL_MS);
+    entry.expiry = clock.setTimeout(() => drop(entry), deps.presenceTtlMs());
     const failures = [...pending].filter((e) => e.expiry !== undefined);
     const over = failures.length - deps.max();
     for (const old of failures.slice(0, Math.max(0, over))) drop(old);

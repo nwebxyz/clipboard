@@ -1,4 +1,5 @@
 import { Code } from '@connectrpc/connect';
+import { PRESENCE_TTL } from '@clipboard/config';
 import {
   generateClipboardKeyPair,
   generateOwnerNonce,
@@ -20,7 +21,6 @@ import {
   rejection,
   setup,
 } from '../testing/raw.js';
-import { PRESENCE_TTL_MS } from './stream.js';
 
 /* The mock's InviteDevice and the invite's way in, called directly. */
 
@@ -281,14 +281,14 @@ describe("the invite's way in", () => {
     // Back within PRESENCE_TTL: the invite stays.
     kiwiTab.abort.abort();
     await offline();
-    await clock.advance(PRESENCE_TTL_MS - 1);
+    await clock.advance(PRESENCE_TTL - 1);
     const back = await kiwi.tab();
-    await clock.advance(PRESENCE_TTL_MS);
+    await clock.advance(PRESENCE_TTL);
     expect(await statusOf()).toBe(Member_Status.INVITED);
 
     back.abort.abort();
     await offline();
-    await clock.advance(PRESENCE_TTL_MS - 1);
+    await clock.advance(PRESENCE_TTL - 1);
     expect(await statusOf()).toBe(Member_Status.INVITED);
     await clock.advance(1);
     expect(await statusOf()).toBe(Member_Status.CANCELLED);

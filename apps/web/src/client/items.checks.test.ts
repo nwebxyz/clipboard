@@ -444,6 +444,24 @@ describe('a lost CreateItem response', () => {
     expect(world.server.debug.calls('CancelItem')).toBe(1);
   });
 
+  test('its header is looked for during a 3-minute presence TTL from Limits', async () => {
+    const world = createTestWorld({ presenceTtlMs: 3 * 60 * SECOND });
+    const owner = await open(world, 'Mango', loseFirstResponse());
+    const id = await owner.startClipboard([]);
+    world.server.debug.holdEvents(true);
+    await owner.addItems(id, [{ kind: 'text', text: 'lost' }]);
+    expect(itemsOf(owner, id)[0]?.upload?.failed).toBe('network');
+    // Its event comes two minutes later: still inside the window.
+    await world.clock.advance(2 * 60 * SECOND);
+    world.server.debug.holdEvents(false);
+    await until(world.clock, () => {
+      expect(itemsOf(owner, id)).toHaveLength(1);
+      expect(itemsOf(owner, id)[0]?.item.state).toBe(Item_State.CANCELLED);
+    });
+    expect(world.server.debug.calls('CreateItem')).toBe(1);
+    expect(world.server.debug.calls('CancelItem')).toBe(1);
+  });
+
   test('also when its event comes only after the call failed', async () => {
     const world = createTestWorld();
     const owner = await open(world, 'Mango', loseFirstResponse());

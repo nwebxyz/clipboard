@@ -20,7 +20,6 @@ import {
   type OpenStream,
   type ServerState,
 } from './state.js';
-import { HEARTBEAT_MS } from './timing.js';
 import { closedStub, countsTowardLimit, viewFor } from './views.js';
 
 /*
@@ -28,8 +27,6 @@ import { closedStub, countsTowardLimit, viewFor } from './views.js';
  * every clipboard the tab sees (docs/clipboards.md, "One stream per tab"),
  * with its heartbeat and the takeover on a reconnect.
  */
-
-export { HEARTBEAT_MS, PRESENCE_TTL_MS } from './timing.js';
 
 /** One stream's events, in order, with its heartbeat. */
 export interface StreamQueue {
@@ -45,7 +42,9 @@ const heartbeat = (): Event =>
   create(EventSchema, { event: { case: 'heartbeat', value: {} } });
 
 function createStreamQueue(state: ServerState): StreamQueue {
-  const { clock } = state.opts;
+  const { clock, presenceTtlMs } = state.opts;
+  // A heartbeat after a third of PRESENCE_TTL with nothing else sent.
+  const heartbeatMs = presenceTtlMs / 3;
   const buffer: Event[] = [];
   let closed = false;
   let closeError: unknown;
@@ -59,7 +58,7 @@ function createStreamQueue(state: ServerState): StreamQueue {
       if (closed) return;
       if (state.heartbeatsPaused) arm();
       else push(heartbeat());
-    }, HEARTBEAT_MS);
+    }, heartbeatMs);
   }
 
   function notify() {

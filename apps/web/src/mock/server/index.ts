@@ -44,6 +44,8 @@ export interface MockServerOptions {
   clock: Clock;
   idleTtlMs: number;
   lifetimeMs: number;
+  /** PRESENCE_TTL: sent in Limits, and the heartbeat comes after a third of it. */
+  presenceTtlMs: number;
   partSize: number;
   /** The mock storage's delay per 256 KB transferred, on `clock`. */
   storageDelayMs: number;

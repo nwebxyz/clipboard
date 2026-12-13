@@ -15,9 +15,9 @@ import {
   MemberState,
 } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
+import { PRESENCE_TTL } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { PRESENCE_TTL_MS } from './stream.js';
 import { clipboardOf } from './testing/engine.js';
 import {
   CHECK_CODE,
@@ -521,7 +521,7 @@ describe('leaving and removing', () => {
     expect(clipboardOf(kiwi, id).log).toEqual([]);
     expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.REMOVED);
 
-    await world.clock.advance(PRESENCE_TTL_MS - 1);
+    await world.clock.advance(PRESENCE_TTL - 1);
     expect(clipboardOf(owner, id).members).toHaveLength(1);
     await world.clock.advance(1);
     await vi.waitFor(() => expect(clipboardOf(owner, id).members).toEqual([]));
@@ -534,7 +534,7 @@ describe('leaving and removing', () => {
     await vi.waitFor(() =>
       expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.LEFT),
     );
-    await world.clock.advance(PRESENCE_TTL_MS);
+    await world.clock.advance(PRESENCE_TTL);
     await vi.waitFor(() => expect(clipboardOf(owner, id).members).toEqual([]));
   });
 

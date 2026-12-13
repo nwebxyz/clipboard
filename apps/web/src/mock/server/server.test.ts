@@ -1,5 +1,6 @@
-import { timestampMs } from '@bufbuild/protobuf/wkt';
+import { durationMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
+import { PRESENCE_TTL } from '@clipboard/config';
 import {
   Clipboard_CloseReason,
   Clipboard_State,
@@ -8,6 +9,7 @@ import {
   ClipboardErrorSchema,
   DeviceError_Reason,
   DeviceErrorSchema,
+  type Event,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { rejection, setup } from '../testing/raw.js';
@@ -60,6 +62,31 @@ describe('the mock server', () => {
     expect(closed.findDetails(ClipboardErrorSchema)[0]?.reason).toBe(
       ClipboardError_Reason.CLOSED,
     );
+  });
+
+  test('Limits carries the presence TTL, and a heartbeat comes after a third of it', async () => {
+    const limitsOf = (events: Event[]) => {
+      const e = events[1]?.event;
+      return e?.case === 'limits' ? e.value : undefined;
+    };
+    const heartbeats = (events: Event[]) =>
+      events.filter((e) => e.event.case === 'heartbeat').length;
+
+    // The default: PRESENCE_TTL (docs/devices.md).
+    const plain = setup();
+    const tab = await plain.device().tab();
+    const ttl = limitsOf(tab.events)?.presenceTtl;
+    expect(ttl && durationMs(ttl)).toBe(PRESENCE_TTL);
+
+    // The mock's option: 3 minutes, so a heartbeat after 1 minute of quiet.
+    const slow = setup({ presenceTtlMs: 3 * MINUTE });
+    const slowTab = await slow.device().tab();
+    const slowTtl = limitsOf(slowTab.events)?.presenceTtl;
+    expect(slowTtl && durationMs(slowTtl)).toBe(3 * MINUTE);
+    await slow.clock.advance(MINUTE - 1);
+    expect(heartbeats(slowTab.events)).toBe(0);
+    await slow.clock.advance(1);
+    await vi.waitFor(() => expect(heartbeats(slowTab.events)).toBe(1));
   });
 
   test('extending never goes past the maximum lifetime, which closes it', async () => {

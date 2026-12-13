@@ -17,7 +17,6 @@ import {
   type OpenStream,
   type ServerState,
 } from './state.js';
-import { PRESENCE_TTL_MS } from './timing.js';
 
 /*
  * An item's life, shared by every handler that touches one (docs/items.md):
@@ -246,5 +245,5 @@ export function expireUploads(state: ServerState, streamId: string): void {
       const entry = state.clipboards.get(rec.clipboardId);
       if (entry) endItem(state, entry, rec, Item_State.FAILED);
     }
-  }, PRESENCE_TTL_MS);
+  }, state.opts.presenceTtlMs);
 }

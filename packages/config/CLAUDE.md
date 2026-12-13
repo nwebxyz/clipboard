@@ -62,7 +62,8 @@ through env vars.
 
 ## Browser values
 
-Not limits the API sets and not env vars: how the web app itself behaves.
+Not limits the API sets and not env vars: how the web app itself behaves. Until the stream's `Limits` event
+arrives, the web app also uses `PRESENCE_TTL`'s default; after it, the presence TTL the event carries.
 
 | Value                                              | Default                   | Meaning                                                                    |
 | -------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------- |

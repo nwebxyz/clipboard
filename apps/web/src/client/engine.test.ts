@@ -1,4 +1,5 @@
-import { timestampMs } from '@bufbuild/protobuf/wkt';
+import { durationMs, timestampMs } from '@bufbuild/protobuf/wkt';
+import { PRESENCE_TTL } from '@clipboard/config';
 import {
   AccessError_Reason,
   AccessErrorSchema,
@@ -246,6 +247,51 @@ describe('reconnecting', () => {
     await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
     // Two devices opened one stream each, then Mango opened another.
     expect(world.server.debug.calls('Subscribe')).toBe(3);
+  });
+
+  test('a presence TTL of 3 minutes from Limits: no reopen after 60 seconds of silence', async () => {
+    // One device, so no other device's presence breaks the silence.
+    const world = createTestWorld({ presenceTtlMs: 3 * MINUTE });
+    const mango = await world.device({ name: 'Mango' });
+    await vi.waitFor(() => {
+      const ttl = mango.getState().limits?.presenceTtl;
+      expect(ttl && durationMs(ttl)).toBe(3 * MINUTE);
+    });
+    // Heartbeats a minute apart keep it open.
+    await world.clock.advance(5 * MINUTE);
+    expect(mango.getState().connection).toBe('open');
+    expect(world.server.debug.calls('Subscribe')).toBe(1);
+    // Silent: open well past 60 seconds, reopened after 3 minutes.
+    world.server.debug.pauseHeartbeats(true);
+    await world.clock.advance(3 * MINUTE - SECOND);
+    expect(mango.getState().connection).toBe('open');
+    expect(world.server.debug.calls('Subscribe')).toBe(1);
+    await world.clock.advance(SECOND);
+    await vi.waitFor(() =>
+      expect(mango.getState().connection).toBe('reconnecting'),
+    );
+  });
+
+  test('before the first Limits arrives, the silence check uses the default PRESENCE_TTL', async () => {
+    const world = createTestWorld({ presenceTtlMs: 3 * MINUTE });
+    // Nothing reaches the tab, not even Connected or Limits.
+    world.server.debug.holdEvents(true);
+    const started = world.device({ name: 'Mango' });
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('Subscribe')).toBe(1),
+    );
+    await world.clock.advance(PRESENCE_TTL - 1);
+    expect(world.server.debug.calls('Subscribe')).toBe(1);
+    // Taken as dead at PRESENCE_TTL, then opened again after the first back-off.
+    await world.clock.advance(1);
+    const mango = await started;
+    expect(mango.getState().connection).toBe('reconnecting');
+    await world.clock.advance(SECOND);
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('Subscribe')).toBe(2),
+    );
+    world.server.debug.holdEvents(false);
+    await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
   });
 
   test('heartbeats keep a quiet stream open', async () => {

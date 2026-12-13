@@ -23,7 +23,6 @@ import {
   type OpenStream,
   type ServerState,
 } from './state.js';
-import { PRESENCE_TTL_MS } from './timing.js';
 import { isLive, ownerStateOf } from './views.js';
 
 /*
@@ -125,7 +124,7 @@ function scheduleExpiry(
     if (i < 0) return;
     entry.members.splice(i, 1);
     publishClipboard(state, entry);
-  }, PRESENCE_TTL_MS);
+  }, state.opts.presenceTtlMs);
 }
 
 /**

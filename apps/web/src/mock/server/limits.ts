@@ -1,4 +1,6 @@
 import { clone, create } from '@bufbuild/protobuf';
+import { durationFromMs } from '@bufbuild/protobuf/wkt';
+import { PRESENCE_TTL } from '@clipboard/config';
 import { Code } from '@connectrpc/connect';
 import {
   Clipboard_State,
@@ -64,6 +66,7 @@ export function defaultOptions(): Omit<MockServerOptions, 'clock'> {
   return {
     idleTtlMs: 10 * MINUTE,
     lifetimeMs: 24 * 60 * MINUTE,
+    presenceTtlMs: PRESENCE_TTL,
     // The spec's mock storage: 256 KB parts, each taking a moment, so
     // progress bars move.
     partSize: 256 * 1024,
@@ -88,13 +91,17 @@ export const TIER_ENUM: Record<TierName, Tier> = {
   paid: Tier.PAID,
 };
 
-/** The Limits event for a caller of `tier`, with `create_disabled` for anonymous callers. */
+/**
+ * The Limits event for a caller of `tier`, with `create_disabled` for
+ * anonymous callers and the presence TTL.
+ */
 export function limitsFor(
   opts: MockServerOptions,
   tier: TierName,
 ): Event_Limits {
   const l = clone(Event_LimitsSchema, opts.limits[tier]);
   l.createDisabled = tier === 'anonymous' && opts.createDisabled === true;
+  l.presenceTtl = durationFromMs(opts.presenceTtlMs);
   return l;
 }
 

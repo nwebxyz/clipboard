@@ -319,7 +319,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@clipboard/config@workspace:packages/config":
+"@clipboard/config@workspace:*, @clipboard/config@workspace:packages/config":
   version: 0.0.0-use.local
   resolution: "@clipboard/config@workspace:packages/config"
   dependencies:
@@ -380,6 +380,7 @@ __metadata:
   resolution: "@clipboard/web@workspace:apps/web"
   dependencies:
     "@bufbuild/protobuf": "npm:^2.17.0"
+    "@clipboard/config": "workspace:*"
     "@clipboard/crypto": "workspace:*"
     "@clipboard/proto-gen": "workspace:*"
     "@clipboard/protocol": "workspace:*"

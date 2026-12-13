@@ -1,7 +1,13 @@
 import { create } from '@bufbuild/protobuf';
+import { durationFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { type Event, EventSchema } from '@clipboard/proto-gen';
+import {
+  type Event,
+  type Event_Limits,
+  EventSchema,
+} from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
+import { presenceTtlMs } from './presenceTtl.js';
 import {
   type Connection,
   createStreamRunner,
@@ -14,7 +20,20 @@ const SECOND = 1000;
 const connected = (streamId: string): Event =>
   create(EventSchema, { event: { case: 'connected', value: { streamId } } });
 
-type Attempt = 'fail' | 'connect-then-drop' | 'connect-then-hang';
+/** Limits with a presence TTL of 3 minutes. */
+const slowLimits = (): Event =>
+  create(EventSchema, {
+    event: {
+      case: 'limits',
+      value: { presenceTtl: durationFromMs(3 * 60 * SECOND) },
+    },
+  });
+
+type Attempt =
+  | 'fail'
+  | 'connect-then-drop'
+  | 'connect-then-hang'
+  | 'connect-limits-then-hang';
 
 /**
  * A runner whose stream opens behave as `script` says, one entry per attempt
@@ -31,6 +50,8 @@ function setup(
   const opens: { atMs: number; previousStreamId: string | undefined }[] = [];
   const connections: Connection[] = [];
   let n = 0;
+  // The last Limits, as the engine keeps it.
+  let limits: Event_Limits | null = null;
   const deps: StreamRunnerDeps = {
     clock,
     request,
@@ -40,6 +61,7 @@ function setup(
       opens.push({ atMs: clock.now(), previousStreamId: req.previousStreamId });
       if (attempt === 'fail') throw new ConnectError('down', Code.Unavailable);
       yield connected(`s${n}`);
+      if (attempt === 'connect-limits-then-hang') yield slowLimits();
       if (attempt === 'connect-then-drop') {
         throw new ConnectError('dropped', Code.Unavailable);
       }
@@ -48,12 +70,15 @@ function setup(
       );
       throw new ConnectError('cancelled', Code.Canceled);
     },
-    onEvent: () => {},
+    onEvent: (e) => {
+      if (e.event.case === 'limits') limits = e.event.value;
+    },
     onConnection: (c) => connections.push(c),
     blocked,
+    silenceMs: () => presenceTtlMs(limits),
   };
   const runner = createStreamRunner(deps);
-  return { clock, opens, connections, runner };
+  return { clock, opens, connections, runner, limits: () => limits };
 }
 
 describe('the stream runner', () => {
@@ -139,6 +164,20 @@ describe('the stream runner', () => {
     expect(opens).toHaveLength(1);
     await clock.advance(1 + SECOND);
     expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 61]);
+    runner.stop();
+  });
+
+  test('reopens a stream silent for the presence TTL Limits carries, from the event on', async () => {
+    const { clock, opens, runner, limits } = setup([
+      'connect-limits-then-hang',
+    ]);
+    await runner.start();
+    await vi.waitFor(() => expect(limits()).not.toBeNull());
+    // Not at 60 seconds: Limits said 3 minutes.
+    await clock.advance(3 * 60 * SECOND - 1);
+    expect(opens).toHaveLength(1);
+    await clock.advance(1 + SECOND);
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 181]);
     runner.stop();
   });
 

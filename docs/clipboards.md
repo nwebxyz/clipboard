@@ -67,7 +67,7 @@ sequenceDiagram
   else Under the cap
     A->>R: Write PresenceRecord (stream_id, TTL PRESENCE_TTL)
     A-->>T: Event: connected(stream_id)
-    A-->>T: Event: limits (this caller's tier limits)
+    A-->>T: Event: limits (this caller's tier limits, PRESENCE_TTL)
     A-->>T: Event: presence snapshot (nearby + my devices)
     A-->>T: Event: clipboard, once for each clipboard this tab can see
     loop While the stream is open
@@ -80,7 +80,7 @@ sequenceDiagram
 ```
 
 - **What's on it.** `Event` is one of: `connected` (the tab's `stream_id`, always first), `limits` (the caller's tier
-  limits, right after `connected`), `presence` (the same `PresenceEvent` snapshot as before), `clipboard` (one
+  limits and the API's `PRESENCE_TTL`, right after `connected`), `presence` (the same `PresenceEvent` snapshot as before), `clipboard` (one
   clipboard's full state) or `heartbeat`. Joining shows up in
   the `clipboard` snapshots (members, `viewer`), with no event of its own; items add item events. Each one names its clipboard, so the tab routes it by ID.
 - **Which clipboards a tab sees:** the ones it owns, and, when signed in, every open clipboard **on its account**:
@@ -93,7 +93,10 @@ sequenceDiagram
   API sends at most one event per clipboard per second per stream, merging changes that arrive faster.
 - **Heartbeats.** Proxies and load balancers cut responses that stay idle for about a minute, and a dead
   connection can look open to one side. So the API sends a `heartbeat` whenever nothing else was sent for
-  `PRESENCE_TTL / 3`, and a tab that receives nothing at all for `PRESENCE_TTL` reconnects.
+  `PRESENCE_TTL / 3`, and a tab that receives nothing at all for `PRESENCE_TTL` reconnects. The tab takes
+  `PRESENCE_TTL` from the `limits` event (`presence_ttl`), so an operator can change it without tabs reconnecting
+  in a loop; until the first `limits` arrives, it uses the default from `@clipboard/config`. It waits as long for
+  the stream to bring what a lost `CreateClipboard` or `CreateItem` response made.
 - **The activity log** is the client's: it writes lines from what changes between two states of a clipboard and
   from its own actions. The API sends nothing just for the log.
 - **Why one stream.** Browsers allow only 6 connections to a host over HTTP/1.1, and a self-hosted server behind
@@ -352,7 +355,8 @@ packages/proto/clipboard/
   stream of the caller's device, and owner calls check it's the clipboard's owner stream. `LeaveClipboards` also
   lists the tab's clipboards, because its stream may already be gone.
 - `Event.heartbeat` keeps the stream alive through proxies; `Event.connected` resets the tab's list;
-  `Event.limits` tells the tab its limits, so it checks before starting and words its messages with real numbers.
+  `Event.limits` tells the tab its limits, so it checks before starting and words its messages with real numbers,
+  and the presence TTL its silence check uses.
 - **`PRESENCE_MAX_PER_IP` becomes `STREAM_MAX_PER_IP`** (default `1000`, was `100`): it caps every tab's stream,
   not just presence. Its error moves with it, from `DeviceError` `REASON_PRESENCE_LIMIT` to `StreamError`
   `REASON_STREAM_LIMIT`.

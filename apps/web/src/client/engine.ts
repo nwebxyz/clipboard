@@ -18,6 +18,7 @@ import { createItems, type Items } from './items/items.js';
 import { createJoiner, type Joiner } from './joining/joiner.js';
 import { createOwnerJoining, type OwnerJoining } from './joining/owner.js';
 import { createRecords } from './joining/records.js';
+import { presenceTtlMs } from './presenceTtl.js';
 import { createStreamReady } from './ready.js';
 import { createStore } from './store.js';
 import { createStreamRunner, type StreamRunner } from './stream.js';
@@ -209,6 +210,7 @@ export function createEngine(deps: EngineDeps): Engine {
       onEvent,
       onConnection: setConnection,
       blocked: () => gate.blocked,
+      silenceMs: () => presenceTtlMs(store.get().limits),
     });
     // IP_BLOCKED stops everything: the stream and every call after it.
     const stopRunner = runner;

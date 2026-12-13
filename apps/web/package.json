@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.17.0",
+    "@clipboard/config": "workspace:*",
     "@clipboard/crypto": "workspace:*",
     "@clipboard/proto-gen": "workspace:*",
     "@clipboard/protocol": "workspace:*",

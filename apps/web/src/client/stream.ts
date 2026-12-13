@@ -20,19 +20,6 @@ import type { EngineState } from './types.js';
  */
 
 /**
- * `PRESENCE_TTL` (docs/devices.md): a device stays online this long after its
- * last heartbeat. The API doesn't send it, so the client assumes the default
- * (the spec's "Known gaps").
- */
-export const PRESENCE_TTL_MS = 60_000;
-
-/**
- * A stream that sends nothing at all for this long is taken as dead and
- * reopened. The API sends a heartbeat after `PRESENCE_TTL / 3` of quiet.
- */
-export const STREAM_SILENCE_MS = PRESENCE_TTL_MS;
-
-/**
  * The wait before each reconnect, by how many attempts in a row have failed;
  * the last one repeats. A stream that connected starts the ladder again.
  */
@@ -68,6 +55,13 @@ export interface StreamRunnerDeps {
   onConnection(c: Connection): void;
   /** Once true, the runner stops and never reconnects. */
   blocked(): boolean;
+  /**
+   * A stream that sends nothing at all for this long is taken as dead and
+   * reopened: the presence TTL (presenceTtl.ts), as the API sends a heartbeat
+   * after a third of it. Read again after every event, so a Limits event's
+   * value counts from the silence right after it.
+   */
+  silenceMs(): number;
 }
 
 export interface StreamRunner {
@@ -114,7 +108,7 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
 
   function arm(abort: AbortController) {
     disarm();
-    watchdog = clock.setTimeout(() => abort.abort(), STREAM_SILENCE_MS);
+    watchdog = clock.setTimeout(() => abort.abort(), deps.silenceMs());
   }
 
   function sleep(ms: number): Promise<void> {
@@ -146,12 +140,14 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
       arm(abort);
       for await (const e of deps.open(req, abort.signal)) {
         if (stopped) break;
-        arm(abort);
         if (e.event.case === 'connected') {
           connected = true;
           streamId = e.event.value.streamId;
         }
         deps.onEvent(e);
+        // After the event is taken, so a Limits event's presence TTL already
+        // counts for the silence that follows it.
+        arm(abort);
         if (e.event.case === 'connected') {
           report('open');
           settle();

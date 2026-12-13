@@ -10,12 +10,13 @@ package clipboard.stream.v1;
 import "clipboard/clipboard/v1/clipboard.proto";
 import "clipboard/device/v1/presence.proto";
 import "clipboard/item/v1/item.proto";
+import "google/protobuf/duration.proto";
 
 // What Subscribe sends. In order: connected, limits, a presence snapshot, then for each clipboard the tab can see, one
 // clipboard event followed by one item event for each of that clipboard's items the tab sees. After that, a new
 // presence snapshot, a clipboard's or an item's new full state whenever one changes (at most one presence event per
 // second, one event per clipboard per second and one event per item per second), and a heartbeat whenever nothing
-// else was sent for PRESENCE_TTL / 3.
+// else was sent for PRESENCE_TTL / 3 (Limits.presence_ttl).
 message Event {
   oneof event {
     Connected connected = 1;
@@ -45,9 +46,9 @@ message Event {
     string stream_id = 1;
   }
 
-  // The caller's limits, by its tier (anonymous when not logged in). Sent right after Connected. Logging in or out
-  // reopens the stream, so a new tier arrives with the new stream. The API enforces every limit itself: these only
-  // let the client check first. An absent value is unlimited.
+  // The caller's limits, by its tier (anonymous when not logged in), and the API's presence TTL. Sent right after
+  // Connected. Logging in or out reopens the stream, so a new tier arrives with the new stream. The API enforces
+  // every limit itself: these only let the client check first. An absent limit is unlimited.
   message Limits {
     // Largest item this caller may upload, in encrypted bytes (LIMIT_<TIER>_MAX_ITEM_SIZE).
     optional uint64 max_item_size = 1;
@@ -64,9 +65,14 @@ message Event {
     // AccessError REASON_LOGIN_REQUIRED. The client says so before the user starts, so it never encrypts a file only
     // to have it refused.
     bool create_disabled = 6;
+    // PRESENCE_TTL: how long a device stays online after its last heartbeat. The API sends a heartbeat whenever
+    // nothing else was sent for a third of it, and the tab reopens a stream that sends nothing at all for this
+    // long. It also bounds the tab's wait for a lost response (CreateClipboard, CreateItem). Until the first
+    // Limits arrives, the tab uses the default (1 minute).
+    google.protobuf.Duration presence_ttl = 7;
   }
 
   // Keeps the connection busy through proxies that cut idle responses. When nothing at all arrives for
-  // PRESENCE_TTL, the tab treats the stream as dead and reconnects.
+  // PRESENCE_TTL (Limits.presence_ttl), the tab treats the stream as dead and reconnects.
   message Heartbeat {}
 }

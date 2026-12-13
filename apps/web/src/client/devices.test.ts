@@ -8,6 +8,7 @@ import {
   MemberState,
 } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
+import { PRESENCE_TTL } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
 import {
   ownDevices,
@@ -20,7 +21,6 @@ import {
   MOCK_LOGIN_DELAY_MS,
   SAM,
 } from '../mock/testing/world.js';
-import { PRESENCE_TTL_MS } from './stream.js';
 import { clipboardOf } from './testing/engine.js';
 import { itemOf, itemsOf, until } from './testing/items.js';
 import {
@@ -269,7 +269,7 @@ describe('own devices', () => {
       expect(clipboardOf(device, id).join?.error).toBe('rejected'),
     );
     // The ended entry goes after PRESENCE_TTL; the clipboard is still there.
-    await world.clock.advance(PRESENCE_TTL_MS + MINUTE);
+    await world.clock.advance(PRESENCE_TTL + MINUTE);
     await vi.waitFor(() =>
       expect(clipboardOf(owner, id).clipboard.members).toEqual([]),
     );

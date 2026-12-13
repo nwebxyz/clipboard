@@ -21,6 +21,7 @@ import type {
 } from './clipboardsView.js';
 import { createKeyring } from './keyring.js';
 import { createPendingCreates } from './pending.js';
+import { presenceTtlMs } from './presenceTtl.js';
 import type { StreamReady } from './ready.js';
 import { memberView } from './snapshot.js';
 import type { Store } from './store.js';
@@ -102,6 +103,7 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   const creates = createPendingCreates({
     clock,
     max: () => store.get().limits?.maxClipboards ?? Number.POSITIVE_INFINITY,
+    presenceTtlMs: () => presenceTtlMs(store.get().limits),
   });
   /** Clipboards this tab left: later snapshots of them are ignored. */
   const left = new Set<string>();

@@ -22,7 +22,6 @@ import {
   moveMember,
 } from './members.js';
 import { newId, now, nowMs, type ServerState } from './state.js';
-import { PRESENCE_TTL_MS } from './timing.js';
 import { isLive, ownerView } from './views.js';
 
 /*
@@ -69,7 +68,7 @@ export function deviceOffline(state: ServerState, deviceId: string): void {
       moveMember(state, entry, invite, Member_Status.CANCELLED);
       publishClipboard(state, entry);
     }
-  }, PRESENCE_TTL_MS);
+  }, state.opts.presenceTtlMs);
 }
 
 export function inviteService(

@@ -10,8 +10,8 @@ import {
   WrapAlgorithm,
 } from '@clipboard/proto-gen';
 import type { Clock } from '../clock.js';
+import { presenceTtlMs } from '../presenceTtl.js';
 import type { StreamReady } from '../ready.js';
-import { PRESENCE_TTL_MS } from '../stream.js';
 import type { NewItem } from '../types.js';
 import type { ItemKeys } from './keys.js';
 import {
@@ -34,8 +34,9 @@ import { runUpload } from './transfer.js';
  * uploads then run one at a time (transfer.ts).
  *
  * A lost CreateItem response isn't retried: the item may exist, so the tab
- * keeps its encrypted header for PRESENCE_TTL and, if the stream brings an
- * item with exactly that header, takes it for its own and cancels it.
+ * keeps its encrypted header for the presence TTL (presenceTtl.ts) and, if
+ * the stream brings an item with exactly that header, takes it for its own
+ * and cancels it.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -127,7 +128,7 @@ export function createSender(deps: SendDeps): Sender {
       timers.delete(timer);
       k.lost = false;
       k.sealedHeader = undefined;
-    }, PRESENCE_TTL_MS);
+    }, presenceTtlMs(deps.limits()));
     timers.add(timer);
   }
 
