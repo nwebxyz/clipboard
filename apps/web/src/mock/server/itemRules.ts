@@ -1,6 +1,11 @@
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ITEM_HEADER_MAX_SIZE, ITEM_UPLOAD_URL_TTL } from '@clipboard/config';
+import {
+  ITEM_HEADER_MAX_SIZE,
+  ITEM_UPLOAD_URL_TTL,
+  UPLOAD_URLS_PER_CALL_MAX,
+  WRAPPED_KEY_MAX_SIZE,
+} from '@clipboard/config';
 import {
   AccessError_Reason,
   AccessErrorSchema,
@@ -32,11 +37,6 @@ import {
  * The item service's rules (docs/items.md): who may act on an item, what a
  * CreateItem may carry, the item limits, and the signed part URLs.
  */
-
-/** A wrapped content key, at most (item.proto). */
-export const WRAPPED_KEY_MAX_BYTES = 128;
-/** Upload URLs per call, at most (the contract's bound). */
-export const MAX_URLS = 100;
 
 export const invalid = (message: string) =>
   new ConnectError(message, Code.InvalidArgument);
@@ -127,7 +127,10 @@ export function uploadUrls(
   count: number,
 ) {
   const expiresAtMs = nowMs(state) + ITEM_UPLOAD_URL_TTL;
-  const last = Math.min(rec.partCount, first + Math.min(count, MAX_URLS) - 1);
+  const last = Math.min(
+    rec.partCount,
+    first + Math.min(count, UPLOAD_URLS_PER_CALL_MAX) - 1,
+  );
   const urls = [];
   for (let part = first; part <= last; part++) {
     urls.push({
@@ -146,14 +149,14 @@ export function uploadUrls(
 
 /**
  * CreateItem's keys: the owner one per JOINED member at most, a member exactly
- * one, for the owner. Every wrapped key at most 128 bytes.
+ * one, for the owner. Every wrapped key at most WRAPPED_KEY_MAX_SIZE bytes.
  */
 function checkKeys(
   entry: ClipboardEntry,
   owner: boolean,
   keys: readonly CreateItemRequest_Key[],
 ): void {
-  if (keys.some((k) => k.wrappedKey.length > WRAPPED_KEY_MAX_BYTES)) {
+  if (keys.some((k) => k.wrappedKey.length > WRAPPED_KEY_MAX_SIZE)) {
     throw invalid('A wrapped key is too long.');
   }
   if (!owner) {

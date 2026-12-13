@@ -11,8 +11,9 @@ open-source defaults. Validation and defaults live in [`@clipboard/config`](../p
 | Free         | 100 MB        | 10                    | 10                 |
 | Paid (later) | 10 GB         | 1000                  | 100                |
 
-That table holds the **suggested hosted values**. **Open-source defaults:** all unlimited (item sizes up to 10 GB),
-except that anonymous users are in one clipboard at a time (a product rule, not a capacity limit).
+That table holds the **suggested hosted values**. **Open-source defaults:** items of up to 10 GB (the largest item),
+and no limit on devices per clipboard or clipboards at once, except that anonymous users are in one clipboard at a
+time (a product rule, not a capacity limit).
 
 - **Max item size** applies to every item, including items for devices on the same network, because every item is
   uploaded. It uses the tier of the device that uploads the item. The largest item is 10 GB: the API refuses a
@@ -61,13 +62,13 @@ to 10 GB). Device counts are a number or `unlimited`. Durations are values such 
 | Variable                                | Open-source default | Suggested hosted value |
 | --------------------------------------- | ------------------- | ---------------------- |
 | `DEFAULT_TIER`                          | `free`              | `free`                 |
-| `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`         | `unlimited`         | `10MB`                 |
+| `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`         | `10GB`              | `10MB`                 |
 | `LIMIT_ANONYMOUS_CLIPBOARD_MAX_DEVICES` | `unlimited`         | `3`                    |
 | `LIMIT_ANONYMOUS_MAX_CLIPBOARDS`        | `1`                 | `1`                    |
-| `LIMIT_FREE_MAX_ITEM_SIZE`              | `unlimited`         | `100MB`                |
+| `LIMIT_FREE_MAX_ITEM_SIZE`              | `10GB`              | `100MB`                |
 | `LIMIT_FREE_CLIPBOARD_MAX_DEVICES`      | `unlimited`         | `10`                   |
 | `LIMIT_FREE_MAX_CLIPBOARDS`             | `unlimited`         | `10`                   |
-| `LIMIT_PAID_MAX_ITEM_SIZE`              | `unlimited`         | `10GB`                 |
+| `LIMIT_PAID_MAX_ITEM_SIZE`              | `10GB`              | `10GB`                 |
 | `LIMIT_PAID_CLIPBOARD_MAX_DEVICES`      | `unlimited`         | `1000`                 |
 | `LIMIT_PAID_MAX_CLIPBOARDS`             | `unlimited`         | `100`                  |
 | `CLIPBOARD_IDLE_TTL`                    | `10m`               | `10m`                  |
@@ -87,15 +88,16 @@ When a clipboard closes, or its owner replaces its code, the code isn't given to
 
 ## Web app (`apps/web`, build time)
 
-| Variable                    | Default                                | Description                                                                                    |
-| --------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `VITE_API_URL`              | `http://localhost:8080`                | API base URL                                                                                   |
-| `VITE_GITHUB_URL`           | `https://github.com/nwebxyz/clipboard` | Source code link in the header and footer. Empty hides it                                      |
-| `VITE_AUTH_PROVIDER`        | `none`                                 | `firebase` or `none`. Shows or hides login in the web app. Keep it the same as `AUTH_PROVIDER` |
-| `VITE_FIREBASE_API_KEY`     | —                                      | Needed when `VITE_AUTH_PROVIDER=firebase` (as are the three below)                             |
-| `VITE_FIREBASE_AUTH_DOMAIN` | —                                      |                                                                                                |
-| `VITE_FIREBASE_PROJECT_ID`  | —                                      |                                                                                                |
-| `VITE_FIREBASE_APP_ID`      | —                                      |                                                                                                |
+| Variable                    | Default                                | Description                                                                                                                                                                                                                                                                                    |
+| --------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`              | —                                      | The API the web app talks to: its URL (`https://api.example.com`), or a path on the web app's own origin (`/`, `/api`) that a reverse proxy sends to the API, so one build works behind any hostname. `mock`: the in-tab demo, with no API. Unset: the demo in `vite` dev; a build requires it |
+| `VITE_GITHUB_URL`           | `https://github.com/nwebxyz/clipboard` | Source code link in the header and footer. Empty hides it                                                                                                                                                                                                                                      |
+| `VITE_CONTACT_EMAIL`        | —                                      | The header's _Contact_ link is `mailto:` this address. Empty hides it                                                                                                                                                                                                                          |
+| `VITE_AUTH_PROVIDER`        | `none`                                 | `firebase` or `none`. Keep it the same as `AUTH_PROVIDER`. `firebase` has no effect yet: the web app runs anonymous-only and logs one warning                                                                                                                                                  |
+| `VITE_FIREBASE_API_KEY`     | —                                      | Needed when `VITE_AUTH_PROVIDER=firebase` (as are the three below)                                                                                                                                                                                                                             |
+| `VITE_FIREBASE_AUTH_DOMAIN` | —                                      |                                                                                                                                                                                                                                                                                                |
+| `VITE_FIREBASE_PROJECT_ID`  | —                                      |                                                                                                                                                                                                                                                                                                |
+| `VITE_FIREBASE_APP_ID`      | —                                      |                                                                                                                                                                                                                                                                                                |
 
 ## Running without login
 

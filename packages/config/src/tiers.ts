@@ -3,8 +3,8 @@ import { type Bytes, GiB, MiB } from './units.js';
 /*
  * The tier table (docs/configuration.md, "Tiers and limits"). These are the
  * suggested values for the hosted clipboard.now, which the mock API uses too.
- * The open-source defaults are unlimited, with items of at most ITEM_MAX_SIZE
- * (items.ts), except one clipboard at a time for anonymous users; the API's
+ * The open-source defaults are items of up to ITEM_MAX_SIZE (items.ts) and no
+ * other limit, except one clipboard at a time for anonymous users; the API's
  * env schema brings them.
  */
 

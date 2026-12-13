@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { SIGNATURE_MAX_SIZE } from '@clipboard/config';
 import {
   AccessError_Reason,
   AccessErrorSchema,
@@ -41,7 +42,6 @@ import { closedStub, ownerView, viewFor } from './views.js';
  */
 
 const KEY_BYTES = 32;
-const SIGNATURE_MAX_BYTES = 128;
 
 function newCode(state: ServerState): string {
   for (;;) {
@@ -96,7 +96,7 @@ export function clipboardService(
       if (
         req.ownerKeyAlgorithm !== Clipboard_KeyAlgorithm.X25519 ||
         req.ownerPublicKey.length !== KEY_BYTES ||
-        (req.ownerKeySignature?.length ?? 0) > SIGNATURE_MAX_BYTES
+        (req.ownerKeySignature?.length ?? 0) > SIGNATURE_MAX_SIZE
       ) {
         throw new ConnectError('Malformed owner key.', Code.InvalidArgument);
       }

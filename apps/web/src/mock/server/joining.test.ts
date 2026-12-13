@@ -1,10 +1,11 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
-import { PRESENCE_TTL } from '@clipboard/config';
+import { PRESENCE_TTL, SIGNATURE_MAX_SIZE } from '@clipboard/config';
 import {
   generateClipboardKeyPair,
   generateOwnerNonce,
   keyCommitment,
+  randomBytes,
 } from '@clipboard/crypto';
 import {
   type Clipboard,
@@ -225,6 +226,44 @@ describe('the three steps', () => {
       }),
     );
     expect(err.code).toBe(Code.PermissionDenied);
+  });
+});
+
+describe('signatures', () => {
+  test('of at most SIGNATURE_MAX_SIZE bytes, from @clipboard/config, at CreateClipboard and RevealJoin', async () => {
+    const { device, c, joiner, answer } = await scene();
+    const other = device();
+    const otherTab = await other.tab();
+    const { publicKey } = await generateClipboardKeyPair();
+    const createWith = (ownerKeySignature: Uint8Array) =>
+      other.clipboards.createClipboard({
+        streamId: otherTab.streamId,
+        ownerPublicKey: publicKey,
+        ownerKeyAlgorithm: Clipboard_KeyAlgorithm.X25519,
+        ownerKeySignature,
+      });
+    expect(
+      (await rejection(createWith(randomBytes(SIGNATURE_MAX_SIZE + 1)))).code,
+    ).toBe(Code.InvalidArgument);
+    const created = await createWith(randomBytes(SIGNATURE_MAX_SIZE));
+    expect(created.ownerKeySignature).toHaveLength(SIGNATURE_MAX_SIZE);
+
+    const j = await joiner();
+    const memberId = idOf(await j.request());
+    await answer(memberId);
+    const revealWith = (keySignature: Uint8Array) =>
+      j.device.clipboards.revealJoin({
+        streamId: j.tab.streamId,
+        clipboardId: c.id,
+        memberId,
+        publicKey: j.keyPair.publicKey,
+        keySignature,
+      });
+    expect(
+      (await rejection(revealWith(randomBytes(SIGNATURE_MAX_SIZE + 1)))).code,
+    ).toBe(Code.InvalidArgument);
+    const shown = await revealWith(randomBytes(SIGNATURE_MAX_SIZE));
+    expect(shown.members[0]?.keySignature).toHaveLength(SIGNATURE_MAX_SIZE);
   });
 });
 

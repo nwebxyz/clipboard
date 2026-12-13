@@ -14,6 +14,11 @@ export {
   UPLOAD_URL_MARGIN,
 } from './browser.js';
 export {
+  SIGNATURE_MAX_SIZE,
+  UPLOAD_URLS_PER_CALL_MAX,
+  WRAPPED_KEY_MAX_SIZE,
+} from './contracts.js';
+export {
   CLIPBOARD_IDLE_TTL,
   CLIPBOARD_MAX_LIFETIME,
   CLIPBOARD_MAX_PENDING,

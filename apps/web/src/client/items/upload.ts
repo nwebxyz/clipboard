@@ -4,6 +4,7 @@ import {
   PART_SIZE_ACCEPTED_MAX,
   PROGRESS_INTERVAL,
   UPLOAD_URL_MARGIN,
+  UPLOAD_URLS_PER_CALL_MAX,
 } from '@clipboard/config';
 import type { PublicItemService, UploadUrl } from '@clipboard/proto-gen';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
@@ -19,9 +20,6 @@ import type { Clock } from '../clock.js';
  */
 
 type ItemClient = Client<typeof PublicItemService>;
-
-/** Upload URLs one GetUploadUrls returns at most (the contract's bound). */
-const URLS_PER_CALL = 100;
 
 /**
  * Whether CreateItem's parts fit the size this tab declared (docs/items.md):
@@ -189,8 +187,8 @@ export interface PartUrls {
 
 /**
  * The upload URLs of one item: those CreateItem returned, then more from
- * GetUploadUrls, up to 100 at a time, for parts not signed yet or whose URL
- * is about to expire.
+ * GetUploadUrls, up to UPLOAD_URLS_PER_CALL_MAX at a time, for parts not
+ * signed yet or whose URL is about to expire.
  */
 export function createPartUrls(o: {
   client: ItemClient;
@@ -222,7 +220,7 @@ export function createPartUrls(o: {
       itemId: o.itemId,
       streamId,
       firstPart: part,
-      count: Math.min(URLS_PER_CALL, o.partCount - part + 1),
+      count: Math.min(UPLOAD_URLS_PER_CALL_MAX, o.partCount - part + 1),
     });
     keep(res.uploadUrls);
   }

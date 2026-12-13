@@ -1,5 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { SIGNATURE_MAX_SIZE } from '@clipboard/config';
 import { bytesEqual, commitmentMatches } from '@clipboard/crypto';
 import {
   type Clipboard,
@@ -53,7 +54,6 @@ import { closedStub, lookupView, ownerView, viewFor } from './views.js';
 const KEY_BYTES = 32;
 const COMMITMENT_BYTES = 32;
 const NONCE_BYTES = 32;
-const SIGNATURE_MAX_BYTES = 128;
 
 function invalid(message: string): ConnectError {
   return new ConnectError(message, Code.InvalidArgument);
@@ -209,7 +209,7 @@ export function joiningService(
       }
       if (
         req.publicKey.length !== KEY_BYTES ||
-        (req.keySignature?.length ?? 0) > SIGNATURE_MAX_BYTES
+        (req.keySignature?.length ?? 0) > SIGNATURE_MAX_SIZE
       ) {
         throw invalid('Malformed public key.');
       }

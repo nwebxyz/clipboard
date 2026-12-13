@@ -15,7 +15,12 @@ import {
   ItemErrorSchema,
   WrapAlgorithm,
 } from '@clipboard/proto-gen';
-import { ITEM_MAX_PARTS, ITEM_MAX_SIZE } from '@clipboard/config';
+import {
+  ITEM_MAX_PARTS,
+  ITEM_MAX_SIZE,
+  UPLOAD_URLS_PER_CALL_MAX,
+  WRAPPED_KEY_MAX_SIZE,
+} from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
 import { partsFit } from '../../client/items/upload.js';
 import { rejection, setup } from '../testing/raw.js';
@@ -143,7 +148,7 @@ describe('the mock item service and storage', () => {
     expect(res.partSize).toBe(
       BigInt(Math.ceil(ITEM_MAX_SIZE / ITEM_MAX_PARTS)),
     );
-    expect(res.uploadUrls).toHaveLength(100);
+    expect(res.uploadUrls).toHaveLength(UPLOAD_URLS_PER_CALL_MAX);
     // The web app takes these parts.
     expect(partsFit(ITEM_MAX_SIZE, res.partSize, res.partCount)).toBe(true);
   });
@@ -250,7 +255,11 @@ describe('the mock item service and storage', () => {
     expect(
       (
         await rejection(
-          create({ keys: [{ memberId, wrappedKey: randomBytes(129) }] }),
+          create({
+            keys: [
+              { memberId, wrappedKey: randomBytes(WRAPPED_KEY_MAX_SIZE + 1) },
+            ],
+          }),
         )
       ).code,
     ).toBe(Code.InvalidArgument);
@@ -275,6 +284,55 @@ describe('the mock item service and storage', () => {
       }),
     );
     expect(err.code).toBe(Code.PermissionDenied);
+  });
+
+  test("the contract's bounds come from @clipboard/config: wrapped keys and upload URLs", async () => {
+    // Parts small enough for an anonymous item to need more URLs than a call gives.
+    const partSize = 16 * KiB;
+    const { owner, ownerTab, c, memberId, create } = await scene({ partSize });
+    const at = { streamId: ownerTab.streamId };
+
+    // A wrapped key of WRAPPED_KEY_MAX_SIZE bytes is taken; one byte more isn't.
+    const big = await create({
+      size: BigInt((UPLOAD_URLS_PER_CALL_MAX + 1) * partSize),
+      keys: [{ memberId, wrappedKey: randomBytes(WRAPPED_KEY_MAX_SIZE) }],
+    });
+    const tooLong = randomBytes(WRAPPED_KEY_MAX_SIZE + 1);
+    expect(
+      (await rejection(create({ keys: [{ memberId, wrappedKey: tooLong }] })))
+        .code,
+    ).toBe(Code.InvalidArgument);
+    const addKey = (wrappedKey: Uint8Array) =>
+      owner.items.addItemKeys({
+        ...at,
+        clipboardId: c.id,
+        memberId,
+        keys: [{ itemId: big.item!.id, wrappedKey }],
+      });
+    await addKey(randomBytes(WRAPPED_KEY_MAX_SIZE));
+    expect((await rejection(addKey(tooLong))).code).toBe(Code.InvalidArgument);
+
+    // CreateItem gives at most UPLOAD_URLS_PER_CALL_MAX URLs, and so does
+    // GetUploadUrls, which refuses to be asked for more.
+    expect(big.partCount).toBe(UPLOAD_URLS_PER_CALL_MAX + 1);
+    expect(big.uploadUrls).toHaveLength(UPLOAD_URLS_PER_CALL_MAX);
+    const urls = (firstPart: number, count: number) =>
+      owner.items.getUploadUrls({
+        ...at,
+        itemId: big.item!.id,
+        firstPart,
+        count,
+      });
+    expect((await urls(1, UPLOAD_URLS_PER_CALL_MAX)).uploadUrls).toHaveLength(
+      UPLOAD_URLS_PER_CALL_MAX,
+    );
+    expect(
+      (await urls(UPLOAD_URLS_PER_CALL_MAX + 1, UPLOAD_URLS_PER_CALL_MAX))
+        .uploadUrls,
+    ).toHaveLength(1);
+    expect((await rejection(urls(1, UPLOAD_URLS_PER_CALL_MAX + 1))).code).toBe(
+      Code.InvalidArgument,
+    );
   });
 
   test('cancel, delete and download: only the right side, in the right state', async () => {

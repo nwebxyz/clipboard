@@ -5,6 +5,8 @@ import {
   CLIPBOARD_MAX_ITEMS,
   ITEM_DOWNLOAD_URL_TTL,
   ITEM_MAX_PARTS,
+  UPLOAD_URLS_PER_CALL_MAX,
+  WRAPPED_KEY_MAX_SIZE,
 } from '@clipboard/config';
 import {
   Item_State,
@@ -31,13 +33,11 @@ import {
   itemAt,
   itemError,
   itemOf,
-  MAX_URLS,
   outOfTurn,
   partBytes,
   readerOf,
   uploaderAt,
   uploadUrls,
-  WRAPPED_KEY_MAX_BYTES,
 } from './itemRules.js';
 import {
   assertOpen,
@@ -119,7 +119,7 @@ export function itemService(
         item: itemViewFor(entry, rec, stream),
         partSize: rec.partSize,
         partCount: rec.partCount,
-        uploadUrls: uploadUrls(state, rec, 1, MAX_URLS),
+        uploadUrls: uploadUrls(state, rec, 1, UPLOAD_URLS_PER_CALL_MAX),
       };
     },
 
@@ -130,7 +130,7 @@ export function itemService(
       if (req.firstPart < 1 || req.firstPart > rec.partCount) {
         throw invalid('No such part.');
       }
-      if (req.count < 1 || req.count > MAX_URLS)
+      if (req.count < 1 || req.count > UPLOAD_URLS_PER_CALL_MAX)
         throw invalid('Too many parts.');
       return { uploadUrls: uploadUrls(state, rec, req.firstPart, req.count) };
     },
@@ -250,7 +250,7 @@ export function itemService(
         if (rec.clipboardId !== entry.record.id || rec.memberId !== undefined) {
           throw denied("Not one of the owner's items.");
         }
-        if (k.wrappedKey.length > WRAPPED_KEY_MAX_BYTES) {
+        if (k.wrappedKey.length > WRAPPED_KEY_MAX_SIZE) {
           throw invalid('A wrapped key is too long.');
         }
         return rec;

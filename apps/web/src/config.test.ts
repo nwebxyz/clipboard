@@ -36,26 +36,58 @@ describe('readConfig', () => {
     expect(() => readConfig({ VITE_API_URL: 'not a url' }, 'build')).toThrow();
   });
 
-  test('anything but an absolute http(s) URL is refused, without echoing it', () => {
+  test("a path is the API on the page's own origin, so one build works behind any hostname", () => {
+    // The build's check has no page: the path stays as it is.
+    expect(readConfig({ VITE_API_URL: '/' }, 'build').api).toEqual({
+      kind: 'url',
+      url: '/',
+    });
+    expect(readConfig({ VITE_API_URL: ' /api/ ' }, 'build').api).toEqual({
+      kind: 'url',
+      url: '/api',
+    });
+    // In the page, it resolves against the page's origin.
+    const origin = 'https://clip.example.test';
+    expect(readConfig({ VITE_API_URL: '/' }, 'build', origin).api).toEqual({
+      kind: 'url',
+      url: 'https://clip.example.test',
+    });
+    expect(
+      readConfig({ VITE_API_URL: '/api/v1/' }, 'dev', `${origin}/`).api,
+    ).toEqual({ kind: 'url', url: 'https://clip.example.test/api/v1' });
+    // An absolute URL ignores the page's origin.
+    expect(
+      readConfig({ VITE_API_URL: 'https://api.example.test' }, 'build', origin)
+        .api,
+    ).toEqual({ kind: 'url', url: 'https://api.example.test' });
+  });
+
+  test('anything but "mock", an absolute http(s) URL or a same-origin path is refused, without echoing it', () => {
     const secret = 'hunter2';
     for (const bad of [
       'ftp://example.test',
-      '/relative/path',
+      'relative/path',
       'example.test',
       'javascript:alert(1)',
       `https://user:${secret}@`,
       'MOCK',
+      // Paths that would leave the page's origin.
+      '//evil.example.test',
+      '/\\evil.example.test',
+      `//${secret}@evil.example.test`,
     ]) {
       for (const mode of ['dev', 'build'] as const) {
-        let message = '';
-        try {
-          readConfig({ VITE_API_URL: bad }, mode);
-        } catch (error) {
-          message = (error as Error).message;
+        for (const origin of [undefined, 'https://clip.example.test']) {
+          let message = '';
+          try {
+            readConfig({ VITE_API_URL: bad }, mode, origin);
+          } catch (error) {
+            message = (error as Error).message;
+          }
+          expect(message, `${bad} in ${mode} at ${origin}`).not.toBe('');
+          expect(message).not.toContain(secret);
+          expect(message).not.toContain(bad);
         }
-        expect(message, `${bad} in ${mode}`).not.toBe('');
-        expect(message).not.toContain(secret);
-        expect(message).not.toContain(bad);
       }
     }
   });
@@ -71,6 +103,19 @@ describe('readConfig', () => {
       readConfig({ VITE_GITHUB_URL: 'https://git.example.test/clip' }, 'dev')
         .githubUrl,
     ).toBe('https://git.example.test/clip');
+  });
+
+  test('Contact link: mailto: VITE_CONTACT_EMAIL, hidden when it is unset or empty', () => {
+    expect(readConfig({}, 'dev').contactEmail).toBeUndefined();
+    for (const blank of ['', '  ']) {
+      expect(
+        readConfig({ VITE_CONTACT_EMAIL: blank }, 'dev').contactEmail,
+      ).toBeUndefined();
+    }
+    expect(
+      readConfig({ VITE_CONTACT_EMAIL: ' hello@example.test ' }, 'dev')
+        .contactEmail,
+    ).toBe('hello@example.test');
   });
 
   test('login is off unless the provider is firebase', () => {

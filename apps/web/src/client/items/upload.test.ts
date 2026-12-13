@@ -7,6 +7,7 @@ import {
   ITEM_MAX_PARTS,
   ITEM_MAX_SIZE,
   PART_SIZE_ACCEPTED_MAX,
+  UPLOAD_URLS_PER_CALL_MAX,
 } from '@clipboard/config';
 import { createPartUrls, partsFit, uploadParts } from './upload.js';
 
@@ -288,5 +289,44 @@ describe('createPartUrls', () => {
     });
     expect(await urls.get(2, 'stream-7')).toBe('https://s.invalid/2');
     expect(asked).toEqual([{ streamId: 'stream-7', firstPart: 2 }]);
+  });
+
+  test('asks for at most UPLOAD_URLS_PER_CALL_MAX URLs a call, and none past the last part', async () => {
+    const partCount = 2 * UPLOAD_URLS_PER_CALL_MAX + 50;
+    const asked: { firstPart: number; count: number }[] = [];
+    const client = {
+      getUploadUrls: async (req: { firstPart: number; count: number }) => {
+        asked.push({ firstPart: req.firstPart, count: req.count });
+        return {
+          uploadUrls: Array.from({ length: req.count }, (_, i) => ({
+            part: req.firstPart + i,
+            url: `https://s.invalid/${req.firstPart + i}`,
+            expiresAt: timestampFromMs(HOUR),
+          })),
+        };
+      },
+    };
+    const urls = createPartUrls({
+      client: client as unknown as Parameters<
+        typeof createPartUrls
+      >[0]['client'],
+      clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
+      itemId: 'item-1',
+      partCount,
+      first: [],
+    });
+    for (let part = 1; part <= partCount; part++) {
+      expect(await urls.get(part, 'stream-7')).toBe(
+        `https://s.invalid/${part}`,
+      );
+    }
+    expect(asked).toEqual([
+      { firstPart: 1, count: UPLOAD_URLS_PER_CALL_MAX },
+      {
+        firstPart: UPLOAD_URLS_PER_CALL_MAX + 1,
+        count: UPLOAD_URLS_PER_CALL_MAX,
+      },
+      { firstPart: 2 * UPLOAD_URLS_PER_CALL_MAX + 1, count: 50 },
+    ]);
   });
 });

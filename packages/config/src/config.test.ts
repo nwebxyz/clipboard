@@ -31,10 +31,13 @@ import {
   PROGRESS_INTERVAL,
   RECONNECT_BACKOFF,
   SECOND,
+  SIGNATURE_MAX_SIZE,
   STREAM_OPEN_WAIT,
   SUGGESTED_HOSTED_MAX_DEVICES,
   SUGGESTED_HOSTED_TIER_LIMITS,
   UPLOAD_URL_MARGIN,
+  UPLOAD_URLS_PER_CALL_MAX,
+  WRAPPED_KEY_MAX_SIZE,
 } from './index.js';
 
 /*
@@ -116,6 +119,14 @@ describe('items (docs/items.md)', () => {
     expect(Number.isInteger(ITEM_MAX_PARTS)).toBe(true);
     // Under the 10,000 parts S3 allows.
     expect(ITEM_MAX_PARTS).toBeLessThan(10_000);
+  });
+});
+
+describe('contract bounds (packages/proto)', () => {
+  test('at most 100 upload URLs per call; wrapped keys and signatures of at most 128 bytes', () => {
+    expect(UPLOAD_URLS_PER_CALL_MAX).toBe(100);
+    expect(WRAPPED_KEY_MAX_SIZE).toBe(128);
+    expect(SIGNATURE_MAX_SIZE).toBe(128);
   });
 });
 

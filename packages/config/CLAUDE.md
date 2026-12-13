@@ -1,7 +1,8 @@
 # @clipboard/config — limits, tiers and feature flags
 
-> Status: partly built. Built: typed defaults (the tier table and the clipboard, item, presence and device limits)
-> and the browser's values. Waiting for the API: the env schema, which reads and validates the env vars.
+> Status: partly built. Built: typed defaults (the tier table and the clipboard, item, presence and device limits),
+> the browser's values and the contracts' bounds. Waiting for the API: the env schema, which reads and validates
+> the env vars.
 
 ## Purpose
 
@@ -15,14 +16,15 @@ is a bug.
 ## Owns
 
 - The config schema (validated at startup; a bad value fails fast with a clear message). Waiting for the API.
-- Defaults for the open-source build. Built where they agree with the suggested hosted values; the tier and
-  device-count defaults (unlimited) come with the config schema.
+- Defaults for the open-source build. Built where they agree with the suggested hosted values; the tier defaults
+  (items of up to 10 GB, unlimited counts) and the device-count defaults (unlimited) come with the config schema.
 - The tier table and how a tier maps to limits.
 - Typed defaults (built): the values of the docs' tables, durations in milliseconds and sizes in bytes (powers of
   1024). Where the open-source default and the suggested hosted value differ, the code has the suggested hosted
   value under a `SUGGESTED_HOSTED_` name (`SUGGESTED_HOSTED_TIER_LIMITS`, `SUGGESTED_HOSTED_MAX_DEVICES`), which
   the mock API uses.
 - [The browser's values](#browser-values) (built).
+- [The contracts' bounds](#contract-bounds) (built).
 
 ## Tiers
 
@@ -35,9 +37,9 @@ is a bug.
 These are the **suggested values for the hosted clipboard.now**, set there through env vars
 (`LIMIT_<TIER>_MAX_ITEM_SIZE`, `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`, `LIMIT_<TIER>_MAX_CLIPBOARDS`).
 
-**Open-source defaults:** everything **unlimited** (item sizes up to 10 GB), except `LIMIT_ANONYMOUS_MAX_CLIPBOARDS=1`
-(anonymous users are in one clipboard at a time; a product rule, not a capacity limit). Self-hosters change them
-through env vars.
+**Open-source defaults:** items of up to 10 GB (`LIMIT_<TIER>_MAX_ITEM_SIZE=10GB`, the largest item), and everything
+else **unlimited**, except `LIMIT_ANONYMOUS_MAX_CLIPBOARDS=1` (anonymous users are in one clipboard at a time; a
+product rule, not a capacity limit). Self-hosters change them through env vars.
 
 - Max item size applies to every item (every item is uploaded) and uses the uploader's tier. The largest item is
   10 GB: the API refuses a larger `LIMIT_<TIER>_MAX_ITEM_SIZE` at startup, and operators can set lower values per
@@ -81,6 +83,20 @@ arrives, the web app also uses `PRESENCE_TTL`'s default; after it, the presence 
 | `UPLOAD_URL_MARGIN`                                | 30 s                      | An upload URL this close to its expiry is signed again first                                                                                                                                                                                                                                                                  |
 | `DOWNLOAD_IN_MEMORY_MAX`                           | 100 MB                    | The largest download kept in memory; a larger one streams to disk                                                                                                                                                                                                                                                             |
 | `DEVICE_NAME_MIN_LENGTH`, `DEVICE_NAME_MAX_LENGTH` | 1, 64                     | Characters in a device name                                                                                                                                                                                                                                                                                                   |
+
+## Contract bounds
+
+Not env vars either: the most a contract field may hold, as the `.proto` comments in
+[`packages/proto`](../proto/CLAUDE.md) give them. The API refuses more, and the web app and its mock read them from
+here. Changing one changes the contract.
+
+| Value                      | Default   | Meaning                                                                                                    |
+| -------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| `UPLOAD_URLS_PER_CALL_MAX` | 100       | Upload URLs a `GetUploadUrls` call asks for, and a `CreateItem` or `GetUploadUrls` answer holds, at most   |
+| `WRAPPED_KEY_MAX_SIZE`     | 128 bytes | A wrapped content key (`CreateItem`, `AddItemKeys`)                                                        |
+| `SIGNATURE_MAX_SIZE`       | 128 bytes | A signature on a clipboard key (`CreateClipboard`'s `owner_key_signature`, `RevealJoin`'s `key_signature`) |
+
+Lengths the crypto algorithms fix (32-byte keys) aren't bounds a contract chooses, so they aren't here.
 
 ## Login
 

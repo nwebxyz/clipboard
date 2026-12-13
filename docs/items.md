@@ -149,9 +149,9 @@ sequenceDiagram
   part S3 and GCS accept, or above 16 MiB: the web app holds up to four parts in memory (about 64 MB) and refuses
   parts larger than 16 MiB, so a server can't make it allocate more. The API refuses a larger `ITEM_PART_SIZE` at
   startup (sizes in this document are powers of 1024).
-- **The largest item is 10 GB.** The API refuses a larger `LIMIT_<TIER>_MAX_ITEM_SIZE` at startup, and operators
-  can set lower values per tier. At 16 MiB parts a 10 GB item has at most about 640 parts, well under the 10,000
-  S3 allows.
+- **The largest item is 10 GB,** which is also the open-source default for every tier's
+  `LIMIT_<TIER>_MAX_ITEM_SIZE`. The API refuses a larger value at startup, and operators can set lower values per
+  tier. At 16 MiB parts a 10 GB item has at most about 640 parts, well under the 10,000 S3 allows.
 - **Each part's size is signed into its URL,** so storage refuses a bigger one, and the API only signs URLs for
   parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If
   parts are missing, it returns `REASON_UPLOAD_INCOMPLETE` with their numbers in `missing_parts`, and the uploader

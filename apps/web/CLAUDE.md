@@ -99,8 +99,9 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 - **My devices**: the user's own devices, each with its status and _Rename_ (names are saved through the API).
   No _Add_: they join the account's clipboards on their own. Logged out, a "Log in" prompt instead. Hidden
   entirely when login is off. Device cards never show which clipboards a device is in.
-- **About and Q&A** below, then the footer. The header menu is Home, Contact and a GitHub link
-  (`VITE_GITHUB_URL`; hidden when empty, and on mobile, where the menu is Home and Contact only).
+- **About and Q&A** below, then the footer. The header menu is Home, Contact (`mailto:` `VITE_CONTACT_EMAIL`; hidden
+  when empty) and a GitHub link (`VITE_GITHUB_URL`; hidden when empty, and on mobile, where the menu is Home and
+  Contact only).
 - **Anonymous users are in one clipboard at a time.** Dropping, pasting, entering a code or accepting an invite
   while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
 - **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard
@@ -142,15 +143,16 @@ yarn workspace @clipboard/web test
 
 ## Env vars (planned)
 
-| Var                         | Notes                                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------------------------ |
-| `VITE_API_URL`              | Base URL of `services/api`                                                                       |
-| `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it |
-| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`                                  |
-| `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                        |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Optional                                                                                         |
-| `VITE_FIREBASE_PROJECT_ID`  | Optional                                                                                         |
-| `VITE_FIREBASE_APP_ID`      | Optional                                                                                         |
+| Var                         | Notes                                                                                                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`              | No default. The URL of `services/api`, a path on the page's own origin (`/`, resolved there, so one build works behind any hostname), or `mock` for the in-tab demo. Unset: the demo in `vite` dev; a build fails |
+| `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it                                                                                                                  |
+| `VITE_CONTACT_EMAIL`        | The header's _Contact_ link is `mailto:` this address; empty (the default) hides it                                                                                                                               |
+| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`. `firebase` has no effect yet: the app runs anonymous-only and logs one warning                                                                   |
+| `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
+| `VITE_FIREBASE_PROJECT_ID`  | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
+| `VITE_FIREBASE_APP_ID`      | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
 
 ## Conventions
 
