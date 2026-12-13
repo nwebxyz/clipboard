@@ -1,7 +1,7 @@
 # Joining a clipboard
 
-> **Status:** the contracts exist (`clipboard.clipboard.v1`, in [packages/proto](../packages/proto/CLAUDE.md));
-> the API and clients aren't built yet. The product rules are in
+> **Status:** the contracts exist (`clipboard.clipboard.v1`, in [packages/proto](../packages/proto/CLAUDE.md)).
+> The web client and its in-tab mock implement this; the API doesn't yet. The product rules are in
 > [transfer-protocol.md](transfer-protocol.md#joining); this document is how the API and clients carry them out.
 
 How a device gets into a clipboard: an invite on this network, the code (or link, or QR), or one of the account's
@@ -183,7 +183,12 @@ sequenceDiagram
 - **The owner lets an accepted device in.** Only the invited device calls `AcceptJoin`, so the API alone decides that
   it accepted. The owner tab wraps no key to it until its user presses _Let in_ on "Kiwi accepted · check code K7Q2".
   That's the owner's side of the check; without it, a dishonest server could report a fake acceptance. _Let in_ is
-  not an API call.
+  not an API call. The check code stays shown on the owner's row until _Let in_, and the invited device keeps it
+  after _Accept_.
+- **A refused _Accept_** (the clipboard is full, the owner is inactive, or the invited tab is at its clipboard limit)
+  shows on the invite's card, with the code still shown, and _Accept_ can be pressed again.
+- **The API's checks in the diagrams' notes are a list, not an order.** Inviting a device already in the clipboard
+  (invited, waiting or joined) changes nothing and returns the clipboard.
 - An invite doesn't show the number or kinds of items: the mockup doesn't use it (see [items.md](items.md)).
 
 ## Joining with the code, link or QR
@@ -211,8 +216,11 @@ sequenceDiagram
 ```
 
 - `LookupClipboard` takes the code as typed; the API uppercases it and drops the dash. It returns the same
-  `Clipboard` message with only what a stranger may see: ID, code, owner device, owner public key, state and the
-  device count. It doesn't add the tab to anything.
+  `Clipboard` message with only what a stranger may see: ID, code, owner device, owner public key, the owner's
+  state, the state and the device limit (`max_devices`), not how many devices are in it. It doesn't add the tab to
+  anything.
+- **The check code goes once the device has joined** a code join: it's shown on both screens only while the join
+  waits.
 - **_New code_ doesn't disturb a waiting join.** The check code is made from the clipboard ID, which never
   changes, so both screens still match.
 - Several devices can use the same code at once, each approved separately, up to `CLIPBOARD_MAX_PENDING` waiting.
@@ -403,20 +411,20 @@ per stream or per public IP, and expires.
 
 ## Errors the client acts on
 
-| Case                                          | Code                  | Reason                                          | The client                                                       |
-| --------------------------------------------- | --------------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
-| Too many lookups or requests                  | `resource_exhausted`  | none                                            | Backs off and retries                                            |
-| The code is unknown                           | `not_found`           | none                                            | "No clipboard with this code"                                    |
-| The code or clipboard has closed              | `failed_precondition` | `ClipboardError` `REASON_CLOSED`                | "This clipboard has closed. Ask for a new code."                 |
-| The clipboard is full                         | `resource_exhausted`  | `ClipboardError` `REASON_FULL`                  | "This clipboard is full"                                         |
-| The owner is inactive (or gone)               | `failed_precondition` | `ClipboardError` `REASON_OWNER_INACTIVE`        | "Open clipboard.now on <owner device> so this device can join"   |
-| Another tab of this device is in it           | `already_exists`      | `ClipboardError` `REASON_JOINED_ON_ANOTHER_TAB` | "Open in another tab"                                            |
-| Too many waiting joins on this clipboard      | `resource_exhausted`  | `ClipboardError` `REASON_TOO_MANY_REQUESTS`     | "Too many requests to join. Try again later."                    |
-| The invited device isn't on this network now  | `failed_precondition` | `ClipboardError` `REASON_NOT_ON_NETWORK`        | Removes it from "On this network"                                |
-| At the joining tab's clipboard limit          | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT`       | "You're already in a clipboard" (anonymous) or the limit message |
-| A step out of order (answer, reveal, accept)  | `failed_precondition` | none                                            | Refreshes the clipboard                                          |
-| The revealed key doesn't match the commitment | `invalid_argument`    | none                                            | Starts again only when the user asks                             |
-| Not the side that may do this                 | `permission_denied`   | none                                            | Hides the action                                                 |
+| Case                                          | Code                  | Reason                                          | The client                                                                                                |
+| --------------------------------------------- | --------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Too many lookups or requests                  | `resource_exhausted`  | none                                            | The person retries a code join; the tab's own answer and reveal steps are sent again on the next snapshot |
+| The code is unknown                           | `not_found`           | none                                            | "No clipboard with this code"                                                                             |
+| The code or clipboard has closed              | `failed_precondition` | `ClipboardError` `REASON_CLOSED`                | "This clipboard has closed. Ask for a new code."                                                          |
+| The clipboard is full                         | `resource_exhausted`  | `ClipboardError` `REASON_FULL`                  | "This clipboard is full"                                                                                  |
+| The owner is inactive (or gone)               | `failed_precondition` | `ClipboardError` `REASON_OWNER_INACTIVE`        | "Open clipboard.now on <owner device> so this device can join"                                            |
+| Another tab of this device is in it           | `already_exists`      | `ClipboardError` `REASON_JOINED_ON_ANOTHER_TAB` | "Open in another tab"                                                                                     |
+| Too many waiting joins on this clipboard      | `resource_exhausted`  | `ClipboardError` `REASON_TOO_MANY_REQUESTS`     | "Too many requests to join. Try again later."                                                             |
+| The invited device isn't on this network now  | `failed_precondition` | `ClipboardError` `REASON_NOT_ON_NETWORK`        | Removes it from "On this network"                                                                         |
+| At the joining tab's clipboard limit          | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT`       | "You're already in a clipboard" (anonymous) or the limit message                                          |
+| A step out of order (answer, reveal, accept)  | `failed_precondition` | none                                            | Refreshes the clipboard                                                                                   |
+| The revealed key doesn't match the commitment | `invalid_argument`    | none                                            | Starts again only when the user asks                                                                      |
+| Not the side that may do this                 | `permission_denied`   | none                                            | Hides the action                                                                                          |
 
 ## Contracts
 

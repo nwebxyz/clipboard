@@ -1,4 +1,4 @@
-import type { Interceptor } from '@connectrpc/connect';
+import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import {
   checkCode,
   generateClipboardKeyPair,
@@ -9,6 +9,8 @@ import {
   type Clipboard,
   Clipboard_CloseReason,
   Clipboard_State,
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
   Member_Status,
   MemberState,
 } from '@clipboard/proto-gen';
@@ -124,6 +126,53 @@ describe('joining with a code', () => {
         clipboardOf(kiwi, id).join?.checkCode,
       ),
     );
+  });
+});
+
+describe('the check code of a code join', () => {
+  test('is shown while it waits, and gone once joined', async () => {
+    const { owner, joiners, id, code } = await clipboardWith('Kiwi');
+    const kiwi = first(joiners);
+    await joinAndReveal(kiwi, id, code);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).checkCode).toMatch(CHECK_CODE),
+    );
+    await owner.approve(id, rowOf(owner, id, kiwi).member.id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join).toEqual({ phase: 'joined' }),
+    );
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.JOINED),
+    );
+    expect(rowOf(owner, id, kiwi).checkCode).toBeUndefined();
+  });
+});
+
+describe('refusals on the card', () => {
+  test('too many requests to join: the card shows it, and nothing is retried', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    // The API's answer past CLIPBOARD_MAX_PENDING.
+    const refuse: Interceptor = (next) => async (req) => {
+      if (req.method.name !== 'RequestJoin') return next(req);
+      throw new ConnectError('Too many.', Code.ResourceExhausted, undefined, [
+        {
+          desc: ClipboardErrorSchema,
+          value: { reason: ClipboardError_Reason.TOO_MANY_REQUESTS },
+        },
+      ]);
+    };
+    const kiwi = await open(world, 'Kiwi', refuse);
+    const id = await owner.startClipboard([]);
+    const code = clipboardOf(owner, id).clipboard.code;
+
+    expect(await kiwi.joinByCode(formatCode(code))).toBe(id);
+    expect(clipboardOf(kiwi, id).join).toEqual({
+      phase: 'ended',
+      error: 'too-many-requests',
+    });
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(0);
   });
 });
 

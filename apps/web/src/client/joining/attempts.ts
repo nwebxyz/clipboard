@@ -23,9 +23,11 @@ import type { Account } from './trust.js';
  * itself"). The owner key, the answer and an own device's signing keys kept in
  * the JoinRecord never change during the attempt; the code comes from them.
  *
- * An own device signs the key it reveals, and its code covers both long-term
- * signing keys. It shows the code for as long as the clipboard is open, once
- * joined too, as the owner device does (docs/joining.md, "My devices").
+ * The code shows while the join waits. A code join's goes once joined; an
+ * invite keeps it (the owner still has to let it in). An own device signs the
+ * key it reveals, and its code covers both long-term signing keys. It shows
+ * the code for as long as the clipboard is open, once joined too, as the
+ * owner device does (docs/joining.md, "My devices").
  *
  * A JOINED is believed only once this tab could have reached it: after its
  * reveal went out and, for an invite, after its own user accepted. Before
@@ -101,6 +103,13 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
   const ownEntry = (c: Clipboard, attempt: Attempt) =>
     c.members.find((m) => bytesEqual(m.keyCommitment, attempt.commitment));
 
+  /** Joined: a code join's check code goes. */
+  function joined(attempt: Attempt, v: JoinView): JoinView {
+    const next: JoinView = { ...v, phase: 'joined' };
+    if (attempt.kind === 'code') delete next.checkCode;
+    return next;
+  }
+
   /** Reveals the key once the answer is in, and works out the code. */
   function reveal(id: string, attempt: Attempt, record: JoinRecord, m: Member) {
     const nonce = record.nonce;
@@ -131,13 +140,14 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
             }))(),
         ]);
         attempt.reveal = 'sent';
-        const waiting = attempt.view.phase !== 'joined';
-        const next: JoinView = {
-          ...attempt.view,
-          phase: waiting ? 'revealed' : 'joined',
-          checkCode: code,
-        };
-        setView(id, attempt, next);
+        const next: JoinView = { ...attempt.view, checkCode: code };
+        setView(
+          id,
+          attempt,
+          next.phase === 'joined'
+            ? joined(attempt, next)
+            : { ...next, phase: 'revealed' },
+        );
       } catch (err) {
         attempt.reveal = isFinal(err) ? 'refused' : 'failed';
       }
@@ -172,7 +182,7 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
       // A JOINED this tab couldn't have reached yet isn't believed.
       if (!mayBeJoined(attempt, record)) return;
       if (attempt.view.phase !== 'joined') {
-        setView(id, attempt, { ...attempt.view, phase: 'joined' });
+        setView(id, attempt, joined(attempt, attempt.view));
       }
       return;
     }

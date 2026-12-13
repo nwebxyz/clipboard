@@ -75,6 +75,7 @@ export interface JoinView {
     | 'clipboard-limit'
     | 'owner-inactive'
     | 'other-tab'
+    | 'too-many-requests'
     | 'rejected'
     | 'declined'
     | 'cancelled';
@@ -121,6 +122,7 @@ export interface Engine {
   removeMember(id: string, memberId: string): Promise<void>;
   invite(deviceId: string, clipboardId: string | 'new'): Promise<void>;
   cancelInvite(id: string, memberId: string): Promise<void>;
+  /** A refusal the card can show (full, owner inactive, clipboard limit) goes there. */
   acceptInvite(id: string): Promise<void>;
   declineInvite(id: string): Promise<void>;
   cancelJoin(id: string): Promise<void>;

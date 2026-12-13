@@ -13,7 +13,7 @@ import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState, JoinView } from '../types.js';
 import type { Attempt, Attempts } from './attempts.js';
-import { ENDINGS } from './outcomes.js';
+import { ENDINGS, joinErrorOf } from './outcomes.js';
 import type { JoinRecord } from './records.js';
 
 /*
@@ -27,7 +27,9 @@ import type { JoinRecord } from './records.js';
  * - A start that failed (the commitment lost or refused) doesn't start again
  *   by itself: the card shows how it ended, and Decline still works.
  * - It accepts (AcceptJoin) only on its user's click, once the check code
- *   shows.
+ *   shows. A refusal the card can show (full, owner inactive, the tab's
+ *   clipboard limit) goes on the card, the code still shown, and Accept may
+ *   be pressed again.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -210,6 +212,11 @@ export function createInvites(deps: InvitesDeps) {
         throw new Error("The check code isn't ready yet.");
       }
       attempt.accepting = true;
+      if (attempt.view.error !== undefined) {
+        const next: JoinView = { ...attempt.view };
+        delete next.error;
+        attempts.setView(id, attempt, next);
+      }
       const call = (async () => {
         try {
           await client.acceptJoin({
@@ -220,7 +227,15 @@ export function createInvites(deps: InvitesDeps) {
         } catch (err) {
           accepts.delete(attempt);
           attempt.accepting = false;
-          throw err;
+          const error = joinErrorOf(err);
+          const shown =
+            error === 'full' ||
+            error === 'owner-inactive' ||
+            error === 'clipboard-limit';
+          if (!shown) throw err;
+          // Ended meanwhile: the card shows that instead.
+          if (attempt.view.phase !== 'revealed') return;
+          attempts.setView(id, attempt, { ...attempt.view, error });
         }
       })();
       accepts.set(attempt, call);

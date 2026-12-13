@@ -182,7 +182,8 @@ whether or not they trust each other (see [trusting a new device](#my-devices-tr
   waiting card for a code, link or QR, and on the request row, the _Trust & accept_ pop-up and the new device's
   waiting card for a new own device. On the owner's side it sits on the request line ("Lychee asks to join · check
   code 9HXW"); on the joining device it's the most prominent thing on the waiting card. Once the member has joined,
-  it's no longer shown.
+  it's no longer shown. For an invite, "waits" lasts until the owner presses _Let in_: the code stays on the owner's
+  row until then, and the invited device keeps it after _Accept_.
 - **Except between the account's own devices.** For a join between two of the account's devices, both sides show
   the code in normal weight, never highlighted, for as long as the clipboard is open: while the join waits, after
   joining, and also when the owner accepted the device by itself. The owner shows it on that device's row, the

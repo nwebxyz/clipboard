@@ -15,7 +15,12 @@ import {
 import { PRESENCE_TTL_MS } from './stream.js';
 import { clipboardOf } from './testing/engine.js';
 import { itemOf, itemsOf, until } from './testing/items.js';
-import { codesShown, deviceIdOf, rowOf } from './testing/joining.js';
+import {
+  CHECK_CODE,
+  codesShown,
+  deviceIdOf,
+  rowOf,
+} from './testing/joining.js';
 import type { Engine } from './types.js';
 
 /*
@@ -231,6 +236,34 @@ describe('own devices', () => {
       member: macbook.signingPublicKey,
     };
     expect(await checkCode({ ...values, signingKeys })).toBe(shown);
+  });
+
+  test('a signed-in device lists the clipboards newest first, by when each started', async () => {
+    const world = createTestWorld();
+    const papaya = await world.device({ name: 'Papaya' });
+    const { owner, device } = await ownDevices(world, { trusted: true });
+    const stranger = await papaya.startClipboard([]);
+    await world.clock.advance(MINUTE);
+    const account = await owner.startClipboard([]);
+    await vi.waitFor(() =>
+      expect(clipboardOf(device, account).join?.phase).toBe('joined'),
+    );
+    await world.clock.advance(MINUTE);
+    const own = await device.startClipboard([]);
+    await world.clock.advance(MINUTE);
+
+    // Joined last, started first: it goes last once the stream says when.
+    const code = formatCode(clipboardOf(papaya, stranger).clipboard.code);
+    expect(await device.joinByCode(code)).toBe(stranger);
+    await vi.waitFor(() =>
+      expect(rowOf(papaya, stranger, device).checkCode).toMatch(CHECK_CODE),
+    );
+    await papaya.approve(stranger, rowOf(papaya, stranger, device).member.id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(device, stranger).join?.phase).toBe('joined'),
+    );
+    const ids = device.getState().clipboards.map((c) => c.clipboard.id);
+    expect(ids).toEqual([own, account, stranger]);
   });
 
   test('the engine has no Trust <owner device>', async () => {

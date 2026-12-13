@@ -51,8 +51,10 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   always **starts a new clipboard** (see [transfer protocol](../../docs/transfer-protocol.md)) and starts
   encrypting and uploading. Several files chosen or dropped at once become one item each; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
   start area is how you start or join one.
-- **Clipboards**: every clipboard this device is in, on a full-width grey band, each a folding card. Live ones
-  open on their own; waiting ones and those started before login ("This device only") are folded.
+- **Clipboards**: every clipboard this device is in, on a full-width grey band, each a folding card. Signed in,
+  also every open clipboard of the account, whichever device started it. Newest first, by when each clipboard
+  started. Live ones open on their own; waiting ones and those started before login ("This device only") are
+  folded.
   - **Owner card** — left: _Add more_ (a drop target of its own, "goes to everyone"), the items, the code with
     link and QR (_Copy_), the idle countdown with _Extend_. Right: "In this clipboard", one collapsible row per
     member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
@@ -71,10 +73,12 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **Confirmation code** (4 characters, such as `K7Q2`), only while a join waits: on the request line in the
     owner card, in normal weight ("Lychee asks to join · check code 9HXW"), and highlighted on the member's waiting
     card and on invites. A tooltip says the other screen shows the same code and to reject or cancel if it
-    doesn't. Not shown once the member has joined, except for one of the account's own devices: there it's on the
-    owner's row for that device and on the device's card, in normal weight, for as long as the clipboard is open,
-    also after joining and when the devices trust each other. The commit, answer and reveal steps run by themselves,
-    with no UI and no click, for every request, invite and own device. See
+    doesn't. For an invite it stays on the owner's row until _Let in_, and on the invited device after _Accept_. A
+    refused _Accept_ (full, owner inactive, clipboard limit) shows on the invite's card. Not shown once the member
+    has joined, except for one of the account's own devices: there it's on the owner's row for that device and on
+    the device's card, in normal weight, for as long as the clipboard is open, also after joining and when the
+    devices trust each other. The commit, answer and reveal steps run by themselves, with no UI and no click, for
+    every request, invite and own device. See
     [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code) and
     [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself).
   - **Invite accepted**: the owner's row says "Kiwi accepted · check code K7Q2" with _Let in_. The owner tab sends

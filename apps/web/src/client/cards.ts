@@ -5,8 +5,9 @@ import type { ClipboardState, EngineState } from './types.js';
 
 /*
  * The clipboards the engine state shows, newest first: each sorts by when it
- * started, or when this tab first saw it. clipboards.ts decides what they
- * hold; here they're only kept in order.
+ * started, or, until a snapshot says when (a lookup doesn't), when this tab
+ * first saw it. clipboards.ts decides what they hold; here they're only kept
+ * in order.
  */
 
 export interface Cards {
@@ -29,10 +30,9 @@ export function createCards(store: Store<EngineState>, clock: Clock): Cards {
 
     put(next) {
       const id = next.clipboard.id;
-      if (!order.has(id)) {
-        const created = next.clipboard.createdAt;
-        order.set(id, created ? timestampMs(created) : clock.now());
-      }
+      const created = next.clipboard.createdAt;
+      if (created) order.set(id, timestampMs(created));
+      else if (!order.has(id)) order.set(id, clock.now());
       store.update((s) => ({
         ...s,
         clipboards: [

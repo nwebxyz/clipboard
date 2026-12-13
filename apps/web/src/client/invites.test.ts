@@ -293,6 +293,57 @@ describe('the invited tab', () => {
   });
 });
 
+describe('Accept refused by the API', () => {
+  test("at the invited tab's clipboard limit: the card shows it, keeps the code, and Accept works once it's free", async () => {
+    const { owner, kiwi, id } = await scene();
+    const own = await kiwi.startClipboard([]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    const shown = await revealedOn(owner, kiwi, id);
+
+    await expect(kiwi.acceptInvite(id)).resolves.toBeUndefined();
+    expect(clipboardOf(kiwi, id).join).toEqual({
+      phase: 'revealed',
+      checkCode: shown,
+      error: 'clipboard-limit',
+    });
+
+    await kiwi.close(own);
+    await kiwi.acceptInvite(id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join).toEqual({
+        phase: 'joined',
+        checkCode: shown,
+      }),
+    );
+  });
+
+  test.each([
+    [ClipboardError_Reason.FULL, 'full'],
+    [ClipboardError_Reason.OWNER_INACTIVE, 'owner-inactive'],
+    [ClipboardError_Reason.CLIPBOARD_LIMIT, 'clipboard-limit'],
+  ] as const)('refused with reason %i: the card shows %s', async (r, error) => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    const refuse: Interceptor = (next) => async (req) => {
+      if (req.method.name !== 'AcceptJoin') return next(req);
+      throw new ConnectError('Refused.', Code.FailedPrecondition, undefined, [
+        { desc: ClipboardErrorSchema, value: { reason: r } },
+      ]);
+    };
+    const kiwi = await open(world, 'Kiwi', { intercept: refuse });
+    const id = await owner.startClipboard([]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+
+    await kiwi.acceptInvite(id);
+    expect(clipboardOf(kiwi, id).join).toMatchObject({
+      phase: 'revealed',
+      error,
+    });
+    expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.PENDING);
+  });
+});
+
 describe("the owner tab's Let in", () => {
   test('only for an accepted invite: not before, and approve never takes an invite', async () => {
     const { owner, kiwi, id } = await scene();

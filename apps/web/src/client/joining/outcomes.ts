@@ -26,6 +26,8 @@ export function joinErrorOf(err: unknown): JoinView['error'] {
       return 'owner-inactive';
     case ClipboardError_Reason.JOINED_ON_ANOTHER_TAB:
       return 'other-tab';
+    case ClipboardError_Reason.TOO_MANY_REQUESTS:
+      return 'too-many-requests';
     case undefined:
       return e.code === Code.NotFound ? 'not-found' : undefined;
     default:
