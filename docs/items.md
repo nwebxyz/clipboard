@@ -144,12 +144,13 @@ sequenceDiagram
 - **The size is known up front.** Each chunk adds a fixed overhead, so the uploader works out the exact encrypted
   size before it starts and declares it in `CreateItem`. The API checks it against the uploader's tier and works
   out the parts.
-- **The part size grows for very large items.** S3 allows at most 10,000 parts, so `part_size` is the larger of
-  `ITEM_PART_SIZE` and `size / 10000`, rounded up. At the default 16 MiB that only changes items over about
-  160 GiB. `ITEM_PART_SIZE` can't be set below 5 MiB, the smallest part S3 and GCS accept, or above 64 MiB: the
-  web app holds up to four parts in memory, about 256 MB at the maximum, and refuses larger parts so a server
-  can't make it allocate more. The API refuses a larger `ITEM_PART_SIZE` at startup (sizes in this document are
-  powers of 1024).
+- **Every part is `ITEM_PART_SIZE`** except the last. `ITEM_PART_SIZE` can't be set below 5 MiB, the smallest
+  part S3 and GCS accept, or above 16 MiB: the web app holds up to four parts in memory (about 64 MB) and refuses
+  parts larger than 16 MiB, so a server can't make it allocate more. The API refuses a larger `ITEM_PART_SIZE` at
+  startup (sizes in this document are powers of 1024).
+- **The largest item is 10 GB.** The API refuses a larger `LIMIT_<TIER>_MAX_ITEM_SIZE` at startup, and operators
+  can set lower values per tier. At 16 MiB parts a 10 GB item has at most about 640 parts, well under the 10,000
+  S3 allows.
 - **Each part's size is signed into its URL,** so storage refuses a bigger one, and the API only signs URLs for
   parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If a
   part is missing, it returns `REASON_UPLOAD_INCOMPLETE` and the uploader sends the parts storage hasn't confirmed.
@@ -336,7 +337,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | `CLIPBOARD_MAX_ITEMS`              | `100`               | `100`                  | Items each uploader has in a clipboard at once                             |
 | `CLIPBOARD_MAX_UPLOADED_ITEMS`     | `300`               | `300`                  | Items each uploader ever creates in a clipboard, ended ones included       |
 | `ITEM_HEADER_MAX_SIZE`             | `8KB`               | `8KB`                  | The encrypted header: file name, type, a small preview                     |
-| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (5MB to 64MB), raised for items over 10,000 parts         |
+| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (5MB to 16MB)                                             |
 | `ITEM_UPLOAD_URL_TTL`              | `15m`               | `15m`                  | How long an upload URL is valid                                            |
 | `ITEM_DOWNLOAD_URL_TTL`            | `5m`                | `5m`                   | How long a download URL is valid (a download already under way may finish) |
 | `RATE_LIMIT_UPLOAD_BYTES_PER_IP`   | `10GB/1h`           | `10GB/1h`              | Bytes anonymous tabs may declare per public IP                             |

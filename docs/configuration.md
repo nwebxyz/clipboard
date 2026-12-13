@@ -9,13 +9,14 @@ open-source defaults. Validation and defaults live in [`@clipboard/config`](../p
 | ------------ | ------------- | --------------------- | ------------------ |
 | Anonymous    | 10 MB         | 3                     | 1                  |
 | Free         | 100 MB        | 10                    | 10                 |
-| Paid (later) | 1 TB          | 1000                  | 100                |
+| Paid (later) | 10 GB         | 1000                  | 100                |
 
-That table holds the **suggested hosted values**. **Open-source defaults:** all unlimited, except that anonymous
-users are in one clipboard at a time (a product rule, not a capacity limit).
+That table holds the **suggested hosted values**. **Open-source defaults:** all unlimited (item sizes up to 10 GB),
+except that anonymous users are in one clipboard at a time (a product rule, not a capacity limit).
 
 - **Max item size** applies to every item, including items for devices on the same network, because every item is
-  uploaded. It uses the tier of the device that uploads the item.
+  uploaded. It uses the tier of the device that uploads the item. The largest item is 10 GB: the API refuses a
+  larger `LIMIT_<TIER>_MAX_ITEM_SIZE` at startup, and operators can set lower values per tier.
 - **Devices per clipboard** is how many members can be in one clipboard. Every member counts, including the
   account's other devices; only the owner device doesn't. It uses the owner's tier.
 - **Clipboards at once** is how many clipboards one user is in at the same time, as owner or member. A clipboard
@@ -54,8 +55,8 @@ isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone 
 
 ## Tiers and limits (`packages/config`)
 
-Sizes are a number of bytes or a value with a unit (`10MB`, `100MB`, `1TB`), or `unlimited`. Device counts are a
-number or `unlimited`. Durations are values such as `10m`, `1h`, `24h` or `7d`.
+Sizes are a number of bytes or a value with a unit (`10MB`, `100MB`, `10GB`), or `unlimited` (for an item size: up
+to 10 GB). Device counts are a number or `unlimited`. Durations are values such as `10m`, `1h`, `24h` or `7d`.
 
 | Variable                                | Open-source default | Suggested hosted value |
 | --------------------------------------- | ------------------- | ---------------------- |
@@ -66,7 +67,7 @@ number or `unlimited`. Durations are values such as `10m`, `1h`, `24h` or `7d`.
 | `LIMIT_FREE_MAX_ITEM_SIZE`              | `unlimited`         | `100MB`                |
 | `LIMIT_FREE_CLIPBOARD_MAX_DEVICES`      | `unlimited`         | `10`                   |
 | `LIMIT_FREE_MAX_CLIPBOARDS`             | `unlimited`         | `10`                   |
-| `LIMIT_PAID_MAX_ITEM_SIZE`              | `unlimited`         | `1TB`                  |
+| `LIMIT_PAID_MAX_ITEM_SIZE`              | `unlimited`         | `10GB`                 |
 | `LIMIT_PAID_CLIPBOARD_MAX_DEVICES`      | `unlimited`         | `1000`                 |
 | `LIMIT_PAID_MAX_CLIPBOARDS`             | `unlimited`         | `100`                  |
 | `CLIPBOARD_IDLE_TTL`                    | `10m`               | `10m`                  |

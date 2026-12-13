@@ -73,5 +73,5 @@ IP. "On this network" groups devices by public IP, so getting it wrong groups ev
 
 ## Limits
 
-Self-hosted defaults are unlimited item sizes, unlimited devices per clipboard, and one clipboard at a time for
+Self-hosted defaults are item sizes up to 10 GB, unlimited devices per clipboard, and one clipboard at a time for
 anonymous users. Items are kept until their clipboard closes. See [configuration.md](configuration.md).

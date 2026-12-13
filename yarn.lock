@@ -319,6 +319,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@clipboard/config@workspace:packages/config":
+  version: 0.0.0-use.local
+  resolution: "@clipboard/config@workspace:packages/config"
+  dependencies:
+    typescript: "npm:~6.0.0"
+    vite: "npm:^8.4.2"
+    vitest: "npm:^5.1.2"
+  languageName: unknown
+  linkType: soft
+
 "@clipboard/crypto@workspace:*, @clipboard/crypto@workspace:packages/crypto":
   version: 0.0.0-use.local
   resolution: "@clipboard/crypto@workspace:packages/crypto"

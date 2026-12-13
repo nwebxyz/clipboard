@@ -58,10 +58,14 @@ export default [
       },
     },
   ].map((config) => ({ ...config, files: ['apps/**/*.{js,jsx,ts,tsx}'] })),
-  // The crypto and protocol packages run in the browser as well as in Node, so
-  // their source (tests excepted) uses web platform APIs only.
+  // The crypto, protocol and config packages run in the browser as well as in
+  // Node, so their source (tests excepted) uses web platform APIs only.
   {
-    files: ['packages/crypto/src/**', 'packages/protocol/src/**'],
+    files: [
+      'packages/crypto/src/**',
+      'packages/protocol/src/**',
+      'packages/config/src/**',
+    ],
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-imports': [

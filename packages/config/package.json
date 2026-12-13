@@ -1,0 +1,19 @@
+{
+  "name": "@clipboard/config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed configuration for clipboard.now: limits, lifetimes and TTLs, and the browser's own values.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
