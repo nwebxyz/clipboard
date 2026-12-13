@@ -1,5 +1,5 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
-import { ITEM_REBUILD_WAIT } from '@clipboard/config';
+import { ITEM_REBUILD_WAIT, RECONNECT_BACKOFF } from '@clipboard/config';
 import {
   Clipboard_State,
   ClipboardError_Reason,
@@ -11,6 +11,7 @@ import { describe, expect, test, vi } from 'vitest';
 import {
   createTestWorld,
   reconnected,
+  streamLasts,
   type TestWorld,
 } from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
@@ -72,6 +73,9 @@ function hideClosed() {
   };
   return { hide, intercept };
 }
+
+/** Lets the promise chains under way settle: one real macrotask. */
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function closedOf(engine: Engine): ClosedClipboard[] {
   const closed: ClosedClipboard[] = [];
@@ -236,6 +240,59 @@ describe('the owner calls on a clipboard the API says is gone', () => {
     expect(clipboardOf(owner, id).role).toBe('owner');
   });
 
+  test('a bare not_found on a stream a check just opened is checked too, after the back-off step; on a stream open a heartbeat interval, at once', async () => {
+    const world = createTestWorld();
+    const opened: number[] = [];
+    const owner = await open(world, 'Mango', (next) => (req) => {
+      if (req.method.name === 'Subscribe') opened.push(world.clock.now());
+      return req.method.name === 'ExtendClipboard'
+        ? Promise.reject(notFound())
+        : next(req);
+    });
+    const id = await owner.startClipboard([]);
+    await streamLasts(world, owner);
+    const from = world.clock.now();
+    const before = opened.length;
+    /** The stream after `old`, once open; the clock doesn't move. */
+    const next = async (old: string) => {
+      await vi.waitFor(() => {
+        expect(streamOf(world, owner).previousStreamId).toBe(old);
+        expect(owner.getState().connection).toBe('open');
+      });
+      return streamOf(world, owner).id;
+    };
+
+    // Open a heartbeat interval: checked at once.
+    let stream = streamOf(world, owner).id;
+    await expect(owner.extend(id)).rejects.toThrow();
+    stream = await next(stream);
+    // Just opened: each check waits the next step, 1 s, then 2 s.
+    for (const step of RECONNECT_BACKOFF.slice(0, 2)) {
+      const count = opened.length;
+      await expect(owner.extend(id)).rejects.toThrow();
+      await settled();
+      await world.clock.advance(step - 1);
+      await settled();
+      expect(opened).toHaveLength(count);
+      await world.clock.advance(1);
+      stream = await next(stream);
+    }
+    // Open a heartbeat interval again: at once.
+    await streamLasts(world, owner);
+    const lasted = world.clock.now();
+    await expect(owner.extend(id)).rejects.toThrow();
+    await next(stream);
+
+    const [first = 0, second = 0] = RECONNECT_BACKOFF;
+    expect(opened.slice(before).map((t) => t - from)).toEqual([
+      0,
+      first,
+      first + second,
+      lasted - from,
+    ]);
+    expect(clipboardOf(owner, id).role).toBe('owner');
+  });
+
   test('a not_found that comes once the stream it named has dropped keeps the card, and reopens nothing more', async () => {
     const world = createTestWorld();
     const tab: { engine?: Engine; drop: () => void } = { drop: () => {} };
@@ -253,11 +310,12 @@ describe('the owner calls on a clipboard the API says is gone', () => {
     tab.engine = owner;
     const id = await owner.startClipboard([]);
     const subscribes = world.server.debug.calls('Subscribe');
-    tab.drop = () => world.server.debug.dropStream(streamOf(world, owner).id);
+    const old = streamOf(world, owner);
+    tab.drop = () => world.server.debug.dropStream(old.id);
 
     await expect(owner.extend(id)).rejects.toThrow();
     world.server.debug.holdEvents(false);
-    await vi.waitFor(() => expect(owner.getState().connection).toBe('open'));
+    await reconnected(world, owner, old.id);
     expect(clipboardOf(owner, id).role).toBe('owner');
     // Only the reconnect after the drop.
     expect(world.server.debug.calls('Subscribe')).toBe(subscribes + 1);

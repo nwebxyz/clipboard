@@ -9,6 +9,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { Clock } from '../../client/clock.js';
 import { createEngine } from '../../client/engine.js';
+import { heartbeatMs } from '../../client/presenceTtl.js';
 import {
   createMemoryDeviceStore,
   type DeviceStore,
@@ -135,19 +136,43 @@ export function createTestWorld(
   return { server, clock, keepalive, device };
 }
 
+/** How far `reconnected` moves the clock at a time. */
+const STEP_MS = 250;
+
+/**
+ * Lets `engine`'s open stream stay open one heartbeat interval: one that
+ * ends after that is reopened at once, a younger one only after the
+ * back-off step (docs/clipboards.md, "Reconnecting").
+ */
+export async function streamLasts(
+  world: TestWorld,
+  engine: Engine,
+): Promise<void> {
+  await world.clock.advance(heartbeatMs(engine.getState().limits));
+}
+
 /**
  * Resolves once `engine` is open again on a stream that took `oldStreamId`
- * over: after a drop, it reconnects at once.
+ * over, moving the clock on meanwhile: after a drop, it reconnects at once,
+ * or after the back-off step when the stream was younger than a heartbeat
+ * interval.
  */
 export async function reconnected(
   world: TestWorld,
   engine: Engine,
   oldStreamId: string,
 ): Promise<void> {
-  await vi.waitFor(() => {
-    const deviceId = engine.getState().self.deviceId;
-    const streams = world.server.debug.streams(deviceId);
-    expect(streams.map((s) => s.previousStreamId)).toContain(oldStreamId);
-    expect(engine.getState().connection).toBe('open');
-  });
+  await vi.waitFor(
+    async () => {
+      const deviceId = engine.getState().self.deviceId;
+      const streams = world.server.debug.streams(deviceId);
+      const open = engine.getState().connection === 'open';
+      if (!open || !streams.some((s) => s.previousStreamId === oldStreamId)) {
+        await world.clock.advance(STEP_MS);
+      }
+      expect(streams.map((s) => s.previousStreamId)).toContain(oldStreamId);
+      expect(open).toBe(true);
+    },
+    { interval: 2 },
+  );
 }

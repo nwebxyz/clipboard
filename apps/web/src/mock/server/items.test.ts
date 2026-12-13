@@ -379,23 +379,27 @@ describe('the mock item service and storage', () => {
       itemId,
       streamId: ownerTab.streamId,
     });
+    // One at a time: each is awaited as it's made, so no rejection waits
+    // unhandled.
     const calls = [
-      owner.items.getUploadUrls({ ...asOwner(uploading), firstPart: 1 }),
-      owner.items.updateUploadProgress({
-        ...asOwner(uploading),
-        uploadedSize: 1n,
-      }),
-      owner.items.completeItem(asOwner(uploading)),
-      owner.items.cancelItem(asOwner(uploading)),
-      owner.items.deleteItem(asOwner(readyId)),
-      member.items.getDownloadUrl({
-        itemId: readyId,
-        streamId: memberTab.streamId,
-      }),
-      create({ size: 100n }),
+      () => owner.items.getUploadUrls({ ...asOwner(uploading), firstPart: 1 }),
+      () =>
+        owner.items.updateUploadProgress({
+          ...asOwner(uploading),
+          uploadedSize: 1n,
+        }),
+      () => owner.items.completeItem(asOwner(uploading)),
+      () => owner.items.cancelItem(asOwner(uploading)),
+      () => owner.items.deleteItem(asOwner(readyId)),
+      () =>
+        member.items.getDownloadUrl({
+          itemId: readyId,
+          streamId: memberTab.streamId,
+        }),
+      () => create({ size: 100n }),
     ];
     for (const call of calls) {
-      const err = await rejection(call);
+      const err = await rejection(call());
       expect(err.code).toBe(Code.FailedPrecondition);
       expect(err.findDetails(ClipboardErrorSchema)[0]?.reason).toBe(
         ClipboardError_Reason.CLOSED,

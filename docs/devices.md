@@ -107,17 +107,18 @@ sequenceDiagram
 ### Errors the client acts on
 
 Errors that need a different reaction carry a `DeviceError` detail with a reason. A bare `resource_exhausted`,
-with no detail, always means "rate limited: back off and retry".
+with no detail, always means "rate limited": the person retries what they asked for, and the tab sends its own
+background steps again later.
 
-| Case                                    | Code                  | Reason                              | The client                   |
-| --------------------------------------- | --------------------- | ----------------------------------- | ---------------------------- |
-| Too many calls from this IP             | `resource_exhausted`  | none                                | Backs off and retries        |
-| Too many streams on this IP             | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT` | Says the network is busy     |
-| The account has too many devices        | `resource_exhausted`  | `REASON_DEVICE_LIMIT`               | Stays unregistered, says why |
-| Device ID registered to another account | `permission_denied`   | `REASON_REGISTERED_TO_ANOTHER_USER` | Makes a new identity         |
-| Same device ID, different signing key   | `failed_precondition` | `REASON_SIGNING_KEY_CHANGED`        | Makes a new identity         |
-| Missing or malformed device secret      | `unauthenticated`     | `REASON_DEVICE_SECRET_INVALID`      | Makes a new identity         |
-| Login token missing, invalid or expired | `unauthenticated`     | none                                | Refreshes its login          |
+| Case                                    | Code                  | Reason                              | The client                                             |
+| --------------------------------------- | --------------------- | ----------------------------------- | ------------------------------------------------------ |
+| Too many calls from this IP             | `resource_exhausted`  | none                                | The person retries; the tab's own steps go again later |
+| Too many streams on this IP             | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT` | Says the network is busy                               |
+| The account has too many devices        | `resource_exhausted`  | `REASON_DEVICE_LIMIT`               | Stays unregistered, says why                           |
+| Device ID registered to another account | `permission_denied`   | `REASON_REGISTERED_TO_ANOTHER_USER` | Makes a new identity                                   |
+| Same device ID, different signing key   | `failed_precondition` | `REASON_SIGNING_KEY_CHANGED`        | Makes a new identity                                   |
+| Missing or malformed device secret      | `unauthenticated`     | `REASON_DEVICE_SECRET_INVALID`      | Makes a new identity                                   |
+| Login token missing, invalid or expired | `unauthenticated`     | none                                | Refreshes its login                                    |
 
 ## Presence: "On this network" and "My devices"
 

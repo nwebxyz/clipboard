@@ -7,10 +7,11 @@ import { type Bytes, MiB, type Milliseconds, SECOND } from './units.js';
 
 /**
  * The wait before a stream reconnect once an attempt has failed, by how many
- * attempts in a row have failed (a stream that had connected is opened again
- * at once), and before a dropped upload or download call goes again, by how
- * many drops in a row it has had (a download try that received bytes starts
- * them again); the last one repeats.
+ * attempts in a row have failed (a stream that stayed open at least one
+ * heartbeat interval, PRESENCE_TTL / 3, is opened again at once; one that
+ * ended sooner counts as a failed attempt), and before a dropped upload or
+ * download call goes again, by how many drops in a row it has had (a
+ * download try that received bytes starts them again); the last one repeats.
  */
 export const RECONNECT_BACKOFF: readonly Milliseconds[] = [
   1 * SECOND,

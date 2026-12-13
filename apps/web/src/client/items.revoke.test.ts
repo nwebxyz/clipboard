@@ -7,7 +7,11 @@ import {
   Member_Status,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
+import {
+  createTestWorld,
+  streamLasts,
+  type TestWorld,
+} from '../mock/testing/world.js';
 import type { Clock } from './clock.js';
 import { watchTimers } from './testing/clock.js';
 import { clipboardOf } from './testing/engine.js';
@@ -227,6 +231,8 @@ describe('a member this tab revoked gets no key again', () => {
     const { world, watched, keys, owner, joiner, id, memberId } =
       await joined();
     const [stream] = world.server.debug.streams(deviceIdOf(owner));
+    // Open a heartbeat interval, so it's reopened at once once dropped.
+    await streamLasts(world, owner);
     // The new stream's events wait: the tab stays reconnecting meanwhile.
     world.server.debug.holdEvents(true);
     world.server.debug.dropStream(stream!.id);
@@ -273,6 +279,8 @@ describe('a member this tab revoked gets no key again', () => {
     const item = await send(world, owner, id, 'for Kiwi, later');
 
     const [stream] = world.server.debug.streams(deviceIdOf(owner));
+    // Open a heartbeat interval, so it's reopened at once once dropped.
+    await streamLasts(world, owner);
     // The new stream's events wait: the tab stays reconnecting meanwhile.
     world.server.debug.holdEvents(true);
     world.server.debug.dropStream(stream!.id);

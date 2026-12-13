@@ -34,12 +34,17 @@ const slowLimits = (): Event =>
     },
   });
 
+/** One heartbeat interval at the default presence TTL: a third of it. */
+const HEARTBEAT = presenceTtlMs(null) / 3;
+
 type Attempt =
   | 'fail'
   | 'busy'
   | 'refuse'
   | 'connect-then-drop'
   | 'connect-then-end'
+  | 'connect-stay-then-drop'
+  | 'connect-stay-then-end'
   | 'connect-then-hang'
   | 'connect-limits-then-hang';
 
@@ -94,6 +99,19 @@ function setup(
       }
       yield connected(`s${n}`);
       if (attempt === 'connect-then-end') return;
+      if (attempt?.startsWith('connect-stay-')) {
+        // Open for one heartbeat interval, then it ends.
+        await new Promise<void>((resolve) => {
+          const timer = clock.setTimeout(resolve, presenceTtlMs(limits) / 3);
+          signal.addEventListener('abort', () => {
+            clock.clearTimeout(timer);
+            resolve();
+          });
+        });
+        if (signal.aborted) throw new ConnectError('cancelled', Code.Canceled);
+        if (attempt === 'connect-stay-then-end') return;
+        throw new ConnectError('dropped', Code.Unavailable);
+      }
       if (attempt === 'connect-limits-then-hang') yield slowLimits();
       if (attempt === 'connect-then-drop') {
         throw new ConnectError('dropped', Code.Unavailable);
@@ -109,6 +127,7 @@ function setup(
     onConnection: (c) => connections.push(c),
     blocked,
     silenceMs: () => presenceTtlMs(limits),
+    heartbeatMs: () => presenceTtlMs(limits) / 3,
   };
   const runner = createStreamRunner(deps);
   return { clock, opens, connections, runner, limits: () => limits };
@@ -125,18 +144,27 @@ describe('the stream runner', () => {
     runner.stop();
   });
 
-  test('reconnects at once after a stream that connected, and backs off only after failed attempts', async () => {
+  test('reconnects at once after a stream that stayed open a heartbeat interval, and backs off only after failed attempts', async () => {
     const { clock, opens, connections, runner } = setup([
       'fail',
       'fail',
-      'connect-then-drop',
+      'connect-stay-then-drop',
       'fail',
     ]);
     await runner.start();
-    await clock.advance(10 * SECOND);
-    // 0 fails, 1 fails, 3 connects and drops: again at once, at 3, which
-    // fails, then 1 s, 2 s and 4 s again.
-    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 1, 3, 3, 4, 6, 10]);
+    await clock.advance(3 * SECOND + HEARTBEAT + 7 * SECOND);
+    // 0 fails, 1 fails, 3 connects and drops a heartbeat later: again at
+    // once, which fails, then 1 s, 2 s and 4 s again.
+    const end = 3 + HEARTBEAT / SECOND;
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([
+      0,
+      1,
+      3,
+      end,
+      end + 1,
+      end + 3,
+      end + 7,
+    ]);
     expect(connections.slice(0, 4)).toEqual([
       'connecting',
       'reconnecting',
@@ -146,22 +174,43 @@ describe('the stream runner', () => {
     runner.stop();
   });
 
-  test('a stream the API ends cleanly is opened again at once, each time', async () => {
+  test('a stream that stayed open a heartbeat interval is opened again at once when it ends', async () => {
     const { clock, opens, runner } = setup([
-      'connect-then-end',
-      'connect-then-end',
+      'connect-stay-then-end',
+      'connect-stay-then-end',
       'connect-then-hang',
     ]);
     await runner.start();
+    await clock.advance(2 * HEARTBEAT);
     await vi.waitFor(() => expect(opens).toHaveLength(3));
-    expect(opens.map((o) => o.atMs)).toEqual([0, 0, 0]);
+    expect(opens.map((o) => o.atMs)).toEqual([0, HEARTBEAT, 2 * HEARTBEAT]);
     expect(opens.map((o) => o.previousStreamId)).toEqual([
       undefined,
       's1',
       's2',
     ]);
-    await clock.advance(10 * SECOND);
-    expect(opens).toHaveLength(3);
+    runner.stop();
+  });
+
+  test('a stream that ends sooner is a failed attempt: the next ones wait the back-off steps', async () => {
+    const { clock, opens, connections, runner } = setup(['connect-then-end']);
+    await runner.start();
+    await vi.waitFor(() => expect(connections.at(-1)).toBe('reconnecting'));
+    await clock.advance(15 * SECOND);
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 1, 3, 7, 15]);
+    // Each still takes the last one over.
+    expect(opens.map((o) => o.previousStreamId)).toEqual([
+      undefined,
+      's1',
+      's2',
+      's3',
+      's4',
+    ]);
+    expect(connections.slice(0, 3)).toEqual([
+      'connecting',
+      'open',
+      'reconnecting',
+    ]);
     runner.stop();
   });
 
@@ -184,29 +233,35 @@ describe('the stream runner', () => {
 
   test('a reconnect the API refuses goes fresh, and the request names the stream it gave up', async () => {
     const { clock, opens, runner } = setup([
-      'connect-then-drop',
+      'connect-stay-then-drop',
       'refuse',
       'connect-then-hang',
     ]);
     await runner.start();
+    await clock.advance(HEARTBEAT);
     await vi.waitFor(() => expect(opens).toHaveLength(2));
     await clock.advance(SECOND);
     expect(opens).toEqual([
       { atMs: 0, previousStreamId: undefined, refusedStreamId: undefined },
-      { atMs: 0, previousStreamId: 's1', refusedStreamId: undefined },
-      { atMs: SECOND, previousStreamId: undefined, refusedStreamId: 's1' },
+      { atMs: HEARTBEAT, previousStreamId: 's1', refusedStreamId: undefined },
+      {
+        atMs: HEARTBEAT + SECOND,
+        previousStreamId: undefined,
+        refusedStreamId: 's1',
+      },
     ]);
     runner.stop();
   });
 
   test('a paced reopen during a back-off waits it out, then opens a fresh stream', async () => {
     const { clock, opens, runner } = setup([
-      'connect-then-drop',
+      'connect-stay-then-drop',
       'fail',
       'connect-then-hang',
     ]);
     await runner.start();
     // s1 dropped; the reconnect at once failed: a 1 s back-off runs.
+    await clock.advance(HEARTBEAT);
     await vi.waitFor(() => expect(opens).toHaveLength(2));
     runner.reopen(true, { paced: true });
     // Whatever the reopen started has gone by then.
@@ -217,26 +272,52 @@ describe('the stream runner', () => {
     await clock.advance(1);
     await vi.waitFor(() => expect(opens).toHaveLength(3));
     expect(opens[2]).toMatchObject({
-      atMs: SECOND,
+      atMs: HEARTBEAT + SECOND,
       previousStreamId: undefined,
     });
     runner.stop();
   });
 
-  test('a paced reopen of a stream that connected opens a fresh one at once', async () => {
+  test('a paced reopen of a stream open a heartbeat interval opens the next at once; of a younger one, after the back-off step', async () => {
+    const { clock, opens, runner } = setup(['connect-then-hang']);
+    await runner.start();
+    await clock.advance(HEARTBEAT);
+    runner.reopen(false, { paced: true });
+    await vi.waitFor(() => expect(opens).toHaveLength(2));
+    expect(opens[1]).toMatchObject({ atMs: HEARTBEAT, previousStreamId: 's1' });
+    // s2 is new: its paced reopen waits 1 s.
+    runner.reopen(false, { paced: true });
+    await settled();
+    await clock.advance(SECOND - 1);
+    await settled();
+    expect(opens).toHaveLength(2);
+    await clock.advance(1);
+    await vi.waitFor(() => expect(opens).toHaveLength(3));
+    expect(opens[2]).toMatchObject({
+      atMs: HEARTBEAT + SECOND,
+      previousStreamId: 's2',
+    });
+    runner.stop();
+  });
+
+  test('a reopen that is not paced opens the next at once, however young the stream', async () => {
     const { opens, runner } = setup(['connect-then-hang']);
     await runner.start();
-    runner.reopen(true, { paced: true });
+    runner.reopen(true);
     await vi.waitFor(() => expect(opens).toHaveLength(2));
     expect(opens[1]).toMatchObject({ atMs: 0, previousStreamId: undefined });
     runner.stop();
   });
 
   test('names the last connected stream when it reconnects', async () => {
-    const { clock, opens, runner } = setup(['connect-then-drop', 'fail']);
+    const { clock, opens, connections, runner } = setup([
+      'connect-then-drop',
+      'fail',
+    ]);
     await runner.start();
-    await vi.waitFor(() => expect(opens).toHaveLength(2));
-    await clock.advance(SECOND);
+    await vi.waitFor(() => expect(connections.at(-1)).toBe('reconnecting'));
+    await clock.advance(3 * SECOND);
+    await vi.waitFor(() => expect(opens).toHaveLength(3));
     expect(opens.map((o) => o.previousStreamId)).toEqual([
       undefined,
       's1',

@@ -109,7 +109,9 @@ sequenceDiagram
 ### Reconnecting
 
 A stream lasts as long as the platform allows (some hosts end streams after an hour), and networks drop. The tab
-reconnects at once, naming its previous stream and the clipboards it still holds keys for:
+reconnects at once if the stream stayed open at least one heartbeat interval (`PRESENCE_TTL / 3`; one that ended
+sooner counts as a failed attempt, and the next waits the `RECONNECT_BACKOFF` steps), naming its previous stream and
+the clipboards it still holds keys for:
 
 ```mermaid
 sequenceDiagram
@@ -138,6 +140,8 @@ sequenceDiagram
 - A listed clipboard that has closed comes back in its closed state, with the reason, and the tab drops it. If
   its record is already gone (the tab slept for hours), it comes back with only its ID, closed, reason unknown:
   the tab still deletes its keys and log.
+- If a request to start a clipboard is still on its way, the reconnect first waits for it, up to `CREATE_WAIT`
+  (10 seconds), so it can name that clipboard too.
 - A tab back within `PRESENCE_TTL` never looked inactive to anyone.
 
 ## Starting a clipboard
@@ -300,14 +304,14 @@ The existing `LIMIT_<TIER>_MAX_CLIPBOARDS`, `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`
 
 ## Errors the client acts on
 
-| Case                                      | Code                  | Reason                                    | The client                                                          |
-| ----------------------------------------- | --------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
-| Too many calls, or too many codes         | `resource_exhausted`  | none                                      | Backs off and retries                                               |
-| Too many streams on this IP               | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT`       | Says the network is busy, retries later                             |
-| At the clipboard limit                    | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT` | "You're already in a clipboard" (anonymous) or the limit message    |
-| The clipboard has closed                  | `failed_precondition` | `ClipboardError` `REASON_CLOSED`          | Drops it                                                            |
-| Not the owner tab (or not its owner user) | `permission_denied`   | none                                      | Hides the action                                                    |
-| Unknown clipboard or stream               | `not_found`           | none                                      | Reopens its stream, and drops it once the stream confirms it's gone |
+| Case                                      | Code                  | Reason                                    | The client                                                                                                   |
+| ----------------------------------------- | --------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Too many calls, or too many codes         | `resource_exhausted`  | none                                      | Says it's busy, and the person retries; the tab's own steps are sent again on the next snapshot or reconnect |
+| Too many streams on this IP               | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT`       | Says the network is busy, retries later                                                                      |
+| At the clipboard limit                    | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT` | "You're already in a clipboard" (anonymous) or the limit message                                             |
+| The clipboard has closed                  | `failed_precondition` | `ClipboardError` `REASON_CLOSED`          | Drops it                                                                                                     |
+| Not the owner tab (or not its owner user) | `permission_denied`   | none                                      | Hides the action                                                                                             |
+| Unknown clipboard or stream               | `not_found`           | none                                      | Reopens its stream, and drops it once the stream confirms it's gone                                          |
 
 ## Contracts
 

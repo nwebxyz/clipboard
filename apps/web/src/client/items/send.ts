@@ -11,6 +11,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { Clock } from '../clock.js';
 import { presenceTtlMs } from '../presenceTtl.js';
+import { isRateLimited } from '../rateLimit.js';
 import type { StreamReady } from '../ready.js';
 import type { EngineDeps, NewItem } from '../types.js';
 import type { ItemKeys } from './keys.js';
@@ -37,13 +38,17 @@ import { runUpload, type UploadBody } from './transfer.js';
  * A lost CreateItem response isn't retried: the item may exist, so the tab
  * keeps its encrypted header for the presence TTL (presenceTtl.ts) and, if
  * the stream brings an item with exactly that header, takes it for its own
- * and cancels it.
+ * and cancels it. A rate-limited CreateItem (a bare resource_exhausted)
+ * isn't retried either: the upload fails as busy, and the person sends it
+ * again.
  *
  * A CancelItem that may not have reached the API goes again once the stream
  * is back, or when the item shows as uploading again, so no item stays
- * uploading for its readers after its uploader cancelled it. One the API
- * answers not_found while the stream it named is open finds the item gone:
- * the item is dropped, and nothing goes again.
+ * uploading for its readers after its uploader cancelled it. A bare
+ * not_found counts among those: it may be about the stream the call named.
+ * The tab reopens that stream (items.ts, `answered`); the cancel goes again
+ * if the new stream shows the item uploading, and an item it doesn't send
+ * again is swept after ITEM_REBUILD_WAIT.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -166,7 +171,9 @@ export function createSender(deps: SendDeps): Sender {
   function createFailed(k: Known, err: unknown) {
     const e = ConnectError.from(err);
     const reason = e.findDetails(ItemErrorSchema)[0]?.reason;
-    const failure = (reason !== undefined && FAILURES[reason]) || 'network';
+    const failure =
+      (reason !== undefined && FAILURES[reason]) ||
+      (isRateLimited(e) ? 'busy' : 'network');
     fail(k, failure);
     if (k.bound) {
       // The stream brought it while the call failed: it goes.

@@ -13,7 +13,11 @@ import {
 } from '@clipboard/proto-gen';
 import { remainingMs } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, DEFAULT_IP } from '../mock/testing/world.js';
+import {
+  createTestWorld,
+  DEFAULT_IP,
+  streamLasts,
+} from '../mock/testing/world.js';
 import { clipboardOf, rejection } from './testing/engine.js';
 import type { ClosedClipboard } from './types.js';
 
@@ -207,8 +211,10 @@ describe('reconnecting', () => {
     const before = clipboardOf(mango, id);
     const [old] = world.server.debug.streams(deviceId);
     if (!old) throw new Error('no stream');
+    await streamLasts(world, mango);
 
-    // No time passes: "The tab reconnects at once".
+    // It stayed open a heartbeat interval, so no time passes: "The tab
+    // reconnects at once".
     world.server.debug.dropStream(old.id);
     await vi.waitFor(() => {
       const streams = world.server.debug.streams(deviceId);
@@ -242,6 +248,7 @@ describe('reconnecting', () => {
     });
     const deviceId = mango.getState().self.deviceId;
     const [old] = world.server.debug.streams(deviceId);
+    await streamLasts(world, mango);
     net.offline = true;
     world.server.debug.dropStream(old?.id ?? '');
     // The reconnect at once fails.

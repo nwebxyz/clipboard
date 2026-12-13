@@ -13,8 +13,10 @@ import type { EngineState } from './types.js';
 /*
  * The tab's one live stream (docs/clipboards.md, "One stream per tab" and
  * "Reconnecting"): opens it, and reopens it when it ends or goes silent. A
- * stream that had connected is reopened at once ("The tab reconnects at
- * once"); only attempts that fail back off, by RECONNECT_BACKOFF.
+ * stream that stayed open at least one heartbeat interval is reopened at
+ * once ("The tab reconnects at once"); an attempt that fails, or a stream
+ * that ends sooner, backs off, by RECONNECT_BACKOFF, so an API that ends
+ * every stream at once isn't asked again in a loop.
  *
  * Too many streams on this IP (resource_exhausted with StreamError
  * REASON_STREAM_LIMIT) is a failed attempt like any other, backed off and
@@ -30,8 +32,9 @@ import type { EngineState } from './types.js';
  * `reopen` ends the stream and opens the next one at once, with no back-off:
  * after a login (the same stream, now with the token) or a logout (a fresh
  * stream for a new device). A `paced` reopen (a new identity after a
- * refusal) doesn't cut a back-off short: after an attempt that never
- * connected, the next one still waits its RECONNECT_BACKOFF step.
+ * refusal, a check after a bare not_found) is taken like the stream ending:
+ * at once after a stream open a heartbeat interval, else after the next
+ * RECONNECT_BACKOFF step, and it doesn't cut a back-off under way short.
  */
 
 export type Connection = EngineState['connection'];
@@ -66,6 +69,11 @@ export interface StreamRunnerDeps {
    * value counts from the silence right after it.
    */
   silenceMs(): number;
+  /**
+   * The heartbeat interval: a stream that stayed open this long is reopened
+   * at once when it ends. Read when the stream ends.
+   */
+  heartbeatMs(): number;
 }
 
 export interface StreamRunner {
@@ -78,8 +86,9 @@ export interface StreamRunner {
   stop(): void;
   /**
    * Ends the stream and opens the next at once: taking this one over, or,
-   * `fresh`, a new one that names no previous stream. With `paced`, a
-   * back-off under way runs out first.
+   * `fresh`, a new one that names no previous stream. With `paced`, as
+   * when the stream ends: a stream younger than a heartbeat interval waits
+   * the next back-off step, and a back-off under way runs out first.
    */
   reopen(fresh: boolean, opts?: { paced?: boolean }): void;
   /** The ID of the last stream that connected. */
@@ -97,7 +106,7 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
   // Ends a back-off wait early, when the runner stops or reopens.
   let wake: (() => void) | undefined;
   // A reopen asked for: the next attempt goes at once (fresh: with no
-  // previous stream), or, paced, once the back-off under way runs out.
+  // previous stream), or, paced, as when the stream ends.
   let reopening: { fresh: boolean; paced: boolean } | undefined;
   // The stream whose takeover the API refused, until the next request.
   let refused: string | undefined;
@@ -133,16 +142,20 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
   }
 
   /**
-   * One stream, from opening to its end. Resolves whether it connected, and
-   * whether the API refused it for too many streams on this IP.
+   * One stream, from opening to its end. Resolves whether it stayed open a
+   * heartbeat interval, and whether the API refused it for too many streams
+   * on this IP.
    */
   async function attempt(
     settle: () => void,
-  ): Promise<{ connected: boolean; busy: boolean }> {
+  ): Promise<{ lasted: boolean; busy: boolean }> {
     const abort = new AbortController();
     current = abort;
     let connected = false;
+    let openedAt = 0;
     let busy = false;
+    const lasted = () =>
+      connected && clock.now() - openedAt >= deps.heartbeatMs();
     if (reopening?.fresh) streamId = undefined;
     reopening = undefined;
     const previous = streamId;
@@ -151,12 +164,13 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
     try {
       const req = await deps.request(previous, gaveUp);
       // Stopped while the request was being made.
-      if (abort.signal.aborted) return { connected, busy };
+      if (abort.signal.aborted) return { lasted: false, busy };
       arm(abort);
       for await (const e of deps.open(req, abort.signal)) {
         if (stopped) break;
         if (e.event.case === 'connected') {
           connected = true;
+          openedAt = clock.now();
           streamId = e.event.value.streamId;
         }
         deps.onEvent(e);
@@ -189,19 +203,19 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
       disarm();
       current = undefined;
     }
-    return { connected, busy };
+    return { lasted: lasted(), busy };
   }
 
   async function loop(settle: () => void) {
     let failures = 0;
     while (!stopped && !deps.blocked()) {
-      const { connected, busy } = await attempt(settle);
+      const { lasted, busy } = await attempt(settle);
       if (stopped || deps.blocked()) break;
       report(busy ? 'busy' : 'reconnecting');
-      // Reopened, or a stream that had connected ended: the next stream goes
-      // at once, and the back-off starts again. A paced reopen after an
-      // attempt that never connected waits its step like any retry.
-      if ((reopening !== undefined && !reopening.paced) || connected) {
+      // Reopened, or a stream that stayed open a heartbeat interval ended:
+      // the next stream goes at once, and the back-off starts again. A
+      // paced reopen of a younger stream waits its step like any retry.
+      if ((reopening !== undefined && !reopening.paced) || lasted) {
         failures = 0;
         continue;
       }

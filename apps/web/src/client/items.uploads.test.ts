@@ -1,9 +1,9 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import {
   COMPLETE_ITEM_RETRIES,
-  ITEM_REBUILD_WAIT,
   PART_RETRIES,
   PART_UPLOADS_AT_ONCE,
+  RECONNECT_BACKOFF,
 } from '@clipboard/config';
 import {
   type Event,
@@ -48,6 +48,8 @@ import type { Engine } from './types.js';
  */
 
 const SECOND = 1000;
+/** How far the clock moves at a time while watching streams open. */
+const STEP = 250;
 
 async function open(
   world: TestWorld,
@@ -252,7 +254,7 @@ describe('a cancel that never reached the API', () => {
     expect(world.server.debug.calls('CancelItem')).toBe(1);
   });
 
-  test('a bare not_found again on the reopened stream reopens nothing more; the item goes once the stream leaves it out', async () => {
+  test('a bare not_found that comes again on each reopened stream: each check waits the next back-off step, and they end once the item is swept', async () => {
     // Once `forgotten` names it, the API knows the item no more: CancelItem
     // answers not_found, and no stream sends it.
     const forgotten = { itemId: '' };
@@ -286,18 +288,28 @@ describe('a cancel that never reached the API', () => {
       expect(itemOf(owner, id, up.item.id)?.item.id).not.toMatch(/^local:/),
     );
     const itemId = lastMine(owner, id).item.id;
-    const [old] = world.server.debug.streams(deviceIdOf(owner));
-    const subscribes = world.server.debug.calls('Subscribe');
+    let count = world.server.debug.calls('Subscribe');
     forgotten.itemId = itemId;
     await owner.cancelItem(itemId);
 
-    await reconnected(world, owner, old!.id);
-    await world.clock.advance(ITEM_REBUILD_WAIT);
-    await until(world.clock, () =>
-      expect(itemOf(owner, id, itemId)).toBe(undefined),
-    );
-    await world.clock.advance(5 * SECOND);
-    expect(world.server.debug.calls('Subscribe')).toBe(subscribes + 1);
+    // Each new stream sends the cancel again, which finds nothing: the
+    // stream is checked again, paced, until the item, which no stream sends,
+    // is swept ITEM_REBUILD_WAIT after a stream opened.
+    const opened: number[] = [];
+    const end = world.clock.now() + 2 * 60 * SECOND;
+    while (world.clock.now() < end) {
+      await world.clock.advance(STEP);
+      const now = world.server.debug.calls('Subscribe');
+      if (now !== count) opened.push(world.clock.now());
+      count = now;
+    }
+    const gaps = opened.slice(1).map((t, i) => t - opened[i]!);
+    expect(gaps.length).toBeGreaterThan(0);
+    // Never closer than the first step; a minute and more of quiet at the end.
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(RECONNECT_BACKOFF[0]!);
+    expect(end - opened.at(-1)!).toBeGreaterThan(60 * SECOND);
+    expect(itemOf(owner, id, itemId)).toBe(undefined);
+    expect(opened.length).toBeLessThanOrEqual(RECONNECT_BACKOFF.length + 2);
   });
 });
 

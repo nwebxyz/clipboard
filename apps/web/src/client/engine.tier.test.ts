@@ -9,7 +9,7 @@ import {
   Tier,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld } from '../mock/testing/world.js';
+import { createTestWorld, streamLasts } from '../mock/testing/world.js';
 import { createMemoryDeviceStore } from './identity.js';
 import { clipboardOf } from './testing/engine.js';
 
@@ -82,6 +82,7 @@ describe('a reconnect the API refuses for naming too many clipboards', () => {
     });
     tiers.anonymous.maxClipboards = 1;
     const [old] = world.server.debug.streams(deviceId);
+    await streamLasts(world, mango);
     world.server.debug.dropStream(old?.id ?? '');
     // The reconnect, at once, is refused.
     await vi.waitFor(() =>

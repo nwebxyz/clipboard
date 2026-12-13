@@ -18,6 +18,7 @@ import {
   createTestWorld,
   MOCK_LOGIN_DELAY_MS,
   SAM,
+  streamLasts,
   type TestWorld,
 } from '../mock/testing/world.js';
 import { deviceIdOf } from './testing/joining.js';
@@ -99,6 +100,7 @@ describe('the API refuses this device', () => {
     const closed = closedOf(world);
     const [old] = world.server.debug.streams(before);
 
+    await streamLasts(world, mango);
     armed.on = true;
     world.server.debug.dropStream(old?.id ?? '');
     await vi.waitFor(() => expect(deviceIdOf(mango)).not.toBe(before));
@@ -154,6 +156,7 @@ describe('the API refuses this device', () => {
       const id = await mango.startClipboard([]);
       const created = world.server.debug.calls('CreateDevice');
 
+      await streamLasts(world, mango);
       armed.on = true;
       if (method === 'Subscribe') {
         const [old] = world.server.debug.streams(prepared.deviceId);
@@ -207,6 +210,7 @@ describe('the API refuses this device', () => {
     try {
       const created = world.server.debug.calls('CreateDevice');
       const [old] = world.server.debug.streams(prepared.deviceId);
+      await streamLasts(world, mango);
       armed.on = true;
       const from = world.clock.now();
       world.server.debug.dropStream(old?.id ?? '');
@@ -244,6 +248,62 @@ describe('the API refuses this device', () => {
     }
   });
 
+  test('backed off on a refusal that repeats, it connects with the new identity once the refusal stops', async () => {
+    const world = createTestWorld();
+    const prepared = await prepareDevice('Mango');
+    const armed = { on: false };
+    const sent: (string | null)[] = [];
+    const mango = await startDevice(world, prepared, {
+      intercept: (next) => (req) => {
+        if (req.method.name !== 'Subscribe') return next(req);
+        sent.push(req.header.get('x-device-secret'));
+        if (!armed.on) return next(req);
+        return Promise.reject(
+          deviceError(
+            Code.Unauthenticated,
+            DeviceError_Reason.DEVICE_SECRET_INVALID,
+          ),
+        );
+      },
+    });
+    try {
+      await streamLasts(world, mango);
+      const [old] = world.server.debug.streams(prepared.deviceId);
+      const before = sent.length;
+      armed.on = true;
+      world.server.debug.dropStream(old?.id ?? '');
+      await vi.waitFor(() =>
+        expect(deviceIdOf(mango)).not.toBe(prepared.deviceId),
+      );
+      const renewed = deviceIdOf(mango);
+      // Refused again with the new secret after the first step.
+      const [first = 0, second = 0] = RECONNECT_BACKOFF;
+      await world.clock.advance(first);
+      await vi.waitFor(() => expect(sent).toHaveLength(before + 2));
+
+      // The refusal stops: the next step connects, as the same new device.
+      armed.on = false;
+      await world.clock.advance(second);
+      await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
+      expect(deviceIdOf(mango)).toBe(renewed);
+      expect(world.server.debug.streams(renewed)).toHaveLength(1);
+      const [refused, ...after] = sent.slice(before);
+      expect(after).toHaveLength(2);
+      expect(new Set(after).size).toBe(1);
+      expect(after[0]).not.toBe(refused);
+
+      // Connected as it: a later refusal makes a new identity again.
+      await streamLasts(world, mango);
+      armed.on = true;
+      world.server.debug.dropStream(
+        world.server.debug.streams(renewed)[0]?.id ?? '',
+      );
+      await vi.waitFor(() => expect(deviceIdOf(mango)).not.toBe(renewed));
+    } finally {
+      mango.stop();
+    }
+  });
+
   test('once a stream of the new identity connects, a later refusal renews again', async () => {
     const world = createTestWorld();
     const prepared = await prepareDevice('Mango');
@@ -257,6 +317,7 @@ describe('the API refuses this device', () => {
     const ids = [deviceIdOf(mango)];
     for (let i = 0; i < 2; i++) {
       const id = await mango.startClipboard([]);
+      await streamLasts(world, mango);
       armed.on = true;
       await expect(mango.extend(id)).rejects.toThrow();
       await vi.waitFor(() => {
@@ -297,6 +358,7 @@ describe('the API refuses this device', () => {
     const a = await mango.startClipboard([]);
     const b = await mango.startClipboard([]);
 
+    await streamLasts(world, mango);
     armed.on = true;
     await expect(mango.extend(a)).rejects.toThrow();
     await vi.waitFor(() =>
@@ -331,6 +393,7 @@ describe('the API refuses this device', () => {
     const b = await mango.startClipboard([]);
     const created = world.server.debug.calls('CreateDevice');
 
+    await streamLasts(world, mango);
     armed.on = true;
     await Promise.all([
       expect(mango.extend(a)).rejects.toThrow(),

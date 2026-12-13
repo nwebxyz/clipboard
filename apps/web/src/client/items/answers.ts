@@ -3,8 +3,10 @@ import { ConnectError, type Interceptor } from '@connectrpc/connect';
 /*
  * Every item call's error answer, shown to the items before the caller sees
  * it (docs/items.md, "Errors the client acts on"): whatever made the call
- * (an action, an upload, a download, a key), the clipboard that has closed
- * goes, and so does the item that's gone (items.ts, `answered`).
+ * (an action, an upload, a download, a key), a clipboard that has closed
+ * (REASON_CLOSED) goes at once, and a bare not_found has the tab reopen the
+ * stream the call named, which drops what it shows gone (items.ts,
+ * `answered`).
  */
 
 /** The call an error answered: what its request named. */

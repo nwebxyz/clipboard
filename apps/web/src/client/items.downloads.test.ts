@@ -1,3 +1,4 @@
+import { Code, ConnectError } from '@connectrpc/connect';
 import { Item_State } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import {
@@ -5,6 +6,7 @@ import {
   type DeviceOptions,
   type TestWorld,
 } from '../mock/testing/world.js';
+import { isRateLimited } from './rateLimit.js';
 import { clipboardOf } from './testing/engine.js';
 import {
   digest,
@@ -22,7 +24,8 @@ import type { Engine } from './types.js';
  * A download whose connection drops starts again from the first byte with a
  * fresh URL (docs/items.md, "Downloading": the web app doesn't resume), after
  * the back-off, uncounted. What the dropped try got is thrown away. An error
- * answer ends it, and so does the user's cancel.
+ * answer ends it, a rate-limited one too (the person tries again), and so
+ * does the user's cancel.
  */
 
 const SECOND = 1000;
@@ -196,6 +199,37 @@ describe('a download whose connection drops', () => {
     expect(gets.count).toBe(1);
     expect(world.server.debug.calls('GetDownloadUrl')).toBe(urls + 1);
     expect(itemOf(joiner, id, itemId)?.download).toBe(undefined);
+  });
+
+  test('rate limited (a bare resource_exhausted): it ends at once, says so, and nothing goes again by itself', async () => {
+    const armed = { on: false, tries: 0 };
+    const { world, joiner, id, itemId } = await sentToKiwi({
+      intercept: (next) => (req) => {
+        if (!armed.on || req.method.name !== 'GetDownloadUrl') return next(req);
+        armed.tries++;
+        return Promise.reject(
+          new ConnectError('Too many downloads.', Code.ResourceExhausted),
+        );
+      },
+    });
+
+    armed.on = true;
+    const err = await settle(
+      world.clock,
+      joiner.download(itemId, { kind: 'memory' }),
+    ).catch((e: unknown) => e);
+    // The card says it's busy; the person tries again.
+    expect(isRateLimited(err)).toBe(true);
+    expect(itemOf(joiner, id, itemId)?.download).toBe(undefined);
+    await world.clock.advance(60 * SECOND);
+    expect(armed.tries).toBe(1);
+
+    armed.on = false;
+    const blob = await settle(
+      world.clock,
+      joiner.download(itemId, { kind: 'memory' }),
+    );
+    expect(blob).toBeInstanceOf(Blob);
   });
 
   test('an error answer from storage ends it, as before', async () => {

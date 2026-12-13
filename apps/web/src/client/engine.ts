@@ -19,7 +19,7 @@ import { createItems, type Items } from './items/items.js';
 import { createJoiner, type Joiner } from './joining/joiner.js';
 import { createOwnerJoining, type OwnerJoining } from './joining/owner.js';
 import { createRecords } from './joining/records.js';
-import { presenceTtlMs } from './presenceTtl.js';
+import { heartbeatMs, presenceTtlMs } from './presenceTtl.js';
 import { createStreamReady } from './ready.js';
 import { createStore } from './store.js';
 import { createStreamRunner, type StreamRunner } from './stream.js';
@@ -76,16 +76,13 @@ export function createEngine(deps: EngineDeps): Engine {
   });
 
   // A bare not_found can't tell an unknown clipboard or item from an unknown
-  // stream: the stream it named is reopened, taking its clipboards over, and
-  // what the new stream shows closed or leaves out goes then. Once per
-  // stream; a stream reopened this way stands on its answers, so a call the
-  // tab sends again on every new stream can't reopen streams in a loop.
-  let rechecking = false;
-  let rechecked = false;
+  // stream: the stream it named, if it's still the open one, is reopened,
+  // taking its clipboards over, and what the new stream shows closed or
+  // leaves out goes then. Paced: a stream younger than a heartbeat interval
+  // is reopened only after the next RECONNECT_BACKOFF step, so a call the tab
+  // sends again on every new stream can't reopen streams in a loop.
   function recheck(streamId: string) {
-    if (rechecking || rechecked || !ready.isOpen(streamId)) return;
-    rechecking = true;
-    runner?.reopen(false);
+    if (ready.isOpen(streamId)) runner?.reopen(false, { paced: true });
   }
 
   function setConnection(connection: EngineState['connection']) {
@@ -99,8 +96,6 @@ export function createEngine(deps: EngineDeps): Engine {
     const { event } = e;
     switch (event.case) {
       case 'connected':
-        rechecked = rechecking;
-        rechecking = false;
         devices?.onConnected();
         clipboards?.onConnected(unnamed);
         items?.onConnected();
@@ -256,6 +251,7 @@ export function createEngine(deps: EngineDeps): Engine {
       onConnection: setConnection,
       blocked: () => gate.blocked,
       silenceMs: () => presenceTtlMs(store.get().limits),
+      heartbeatMs: () => heartbeatMs(store.get().limits),
     });
     // IP_BLOCKED stops everything: the stream and every call after it.
     const stopRunner = runner;

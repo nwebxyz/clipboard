@@ -132,9 +132,18 @@ export interface ItemState {
     /**
      * Why it failed. `changed`: the file changed on disk before a part
      * storage lost could go again, and the item was cancelled; the card says
-     * "This file changed while it was sending. Send it again."
+     * "This file changed while it was sending. Send it again." `busy`: the
+     * API rate limited CreateItem (a bare resource_exhausted, say past the
+     * bytes it lets this network declare); the card says it's busy, and the
+     * person sends it again.
      */
-    failed?: 'too-large' | 'item-limit' | 'owner-gone' | 'network' | 'changed';
+    failed?:
+      | 'too-large'
+      | 'item-limit'
+      | 'owner-gone'
+      | 'network'
+      | 'changed'
+      | 'busy';
   };
   download?: { received: number; total: number };
   secret?: string;
