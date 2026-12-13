@@ -240,6 +240,24 @@ describe('the countdown', () => {
     expect(chip()).toHaveTextContent('Open');
   });
 
+  test('a snapshot that moves the idle close counts from now, not from the last tick', () => {
+    vi.useFakeTimers({ now: at(10, 0) });
+    const { engine } = renderCards(
+      [closingIn(5 * MINUTE, 10 * MINUTE)],
+      {},
+      { fakeTimers: true },
+    );
+    // Between two ticks, activity or Extend moves the idle close a full idle
+    // TTL from now: it never shows more than that.
+    act(() => vi.advanceTimersByTime(600));
+    act(() =>
+      engine.set({ clipboards: [closingIn(10 * MINUTE, 10 * MINUTE)] }),
+    );
+    expect(timer()!.querySelector('.t')).toHaveTextContent(
+      'Closes in 10:00 if idle',
+    );
+  });
+
   test('at 0 it says "Closing" while the clipboard is still open', () => {
     vi.useFakeTimers({ now: at(10, 0) });
     const { engine } = renderCards(

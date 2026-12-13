@@ -33,13 +33,24 @@ export interface Timing {
   extendTo?: number;
 }
 
-/** Now, once a second. */
-function useNow(): number {
+/**
+ * Now, once a second, and at once when `of` changes: a snapshot that just
+ * moved the close (activity, Extend) would otherwise count from a clock up
+ * to a second old, and show more than the clipboard has.
+ */
+function useNow(of: unknown): number {
   const [now, setNow] = useState(() => Date.now());
+  const [seen, setSeen] = useState(of);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), SECOND);
     return () => clearInterval(timer);
   }, []);
+  if (seen !== of) {
+    const fresh = Date.now();
+    setSeen(of);
+    setNow(fresh);
+    return fresh;
+  }
   return now;
 }
 
@@ -65,7 +76,7 @@ function timingOf(
 
 /** The clipboard's timing, kept up to date. */
 export function useTiming(c: Clipboard, idleTtlMs?: number) {
-  return timingOf(c, useNow(), idleTtlMs);
+  return timingOf(c, useNow(c), idleTtlMs);
 }
 
 /** The card's chip: Open, Closing soon, or Closing. */
