@@ -4,8 +4,10 @@ import type { NewItem } from '../client/types.js';
 /*
  * Where a paste (⌘V / Ctrl+V) or a drop goes. The whole page listens: in a
  * text field it types as usual; over a card that takes items
- * (`data-drop-clipboard`, set by the card) it goes to that clipboard;
- * anywhere else it starts a new clipboard, as the start area does.
+ * (`data-drop-clipboard`, set by the card) it goes to that clipboard; over
+ * one that doesn't (`data-no-drop`: closed, waiting, an invite, its owner
+ * gone) it's refused; anywhere else it starts a new clipboard, as the start
+ * area does.
  */
 
 export type PasteTarget = { clipboardId: string } | 'new' | 'ignore';
@@ -26,8 +28,8 @@ function elementOf(target: EventTarget | null): Element | null {
 
 /**
  * Where a paste or drop aimed at `target` goes: `'ignore'` inside a text
- * field (or a pop-up), the card's clipboard inside an element with
- * `data-drop-clipboard`, otherwise `'new'`.
+ * field (or a pop-up) or an element with `data-no-drop`, the card's
+ * clipboard inside an element with `data-drop-clipboard`, otherwise `'new'`.
  */
 export function pasteTarget(target: EventTarget | null): PasteTarget {
   const el = elementOf(target);
@@ -35,10 +37,10 @@ export function pasteTarget(target: EventTarget | null): PasteTarget {
   if (el.closest(TEXT_FIELD) !== null || el.closest(POP_UP) !== null) {
     return 'ignore';
   }
-  const id = el
-    .closest<HTMLElement>('[data-drop-clipboard]')
-    ?.getAttribute('data-drop-clipboard');
-  return id ? { clipboardId: id } : 'new';
+  const zone = el.closest<HTMLElement>('[data-drop-clipboard], [data-no-drop]');
+  if (zone === null) return 'new';
+  const id = zone.getAttribute('data-drop-clipboard');
+  return id ? { clipboardId: id } : 'ignore';
 }
 
 /** A file as an item: an image item for an image, else a file item. */
@@ -81,8 +83,9 @@ function sameDestination(a: Destination | null, b: Destination | null) {
  * goes somewhere, with its items, to `onItems`. Returns where a drag over
  * the page would drop now, for the drop zone under it to light up.
  *
- * A file dragged over a text field is refused there: dropped, the browser
- * would open it in place of the page, and the tab's clipboards with it.
+ * A file dragged over a text field, or a card that takes no items, is
+ * refused there: dropped, the browser would open it in place of the page,
+ * and the tab's clipboards with it.
  * A drag that began on the page (a selection, a link, the logo) is left to
  * the browser: only what comes from outside it is sent.
  */

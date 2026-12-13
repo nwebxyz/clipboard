@@ -6,7 +6,12 @@ import {
 import { ConnectError } from '@connectrpc/connect';
 import { useCallback, useRef, useState } from 'react';
 import { accessReasonOf } from '../../client/access.js';
-import type { EngineState, NewItem } from '../../client/types.js';
+import { allTooLarge } from '../../client/starting.js';
+import {
+  type EngineState,
+  type NewItem,
+  StartError,
+} from '../../client/types.js';
 import {
   pasteShortcut,
   readSystemClipboard,
@@ -20,6 +25,7 @@ import {
   clipboardLimitMessage,
   CREATE_DISABLED_MESSAGE,
   failureMessage,
+  tooLargeMessage,
 } from '../messages.js';
 import { newItemOf, usePasteAndDrop } from '../paste.js';
 import { CreationDisabled } from './CreationDisabled.js';
@@ -49,6 +55,8 @@ function startFailure(err: unknown, s: EngineState): string {
     return CREATE_DISABLED_MESSAGE;
   }
   if (isClipboardLimit(err)) return clipboardLimitMessage(s);
+  // Nothing in it could be sent: no clipboard was made.
+  if (err instanceof StartError) return tooLargeMessage(s);
   return failureMessage(err, "Couldn't start a clipboard. Try again.");
 }
 
@@ -89,6 +97,10 @@ export function StartArea() {
       if (s.blocked) return { sent: false };
       if (s.createDisabled) {
         return { sent: false, error: CREATE_DISABLED_MESSAGE };
+      }
+      // The engine would refuse it: nothing to leave a clipboard for.
+      if (allTooLarge(items, s.limits)) {
+        return { sent: false, error: tooLargeMessage(s) };
       }
       try {
         const sent = await withRoom(() => engine.startClipboard(items));

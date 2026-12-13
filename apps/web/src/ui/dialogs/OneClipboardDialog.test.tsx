@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { create } from '@bufbuild/protobuf';
 import {
   Clipboard_Viewer,
+  Event_LimitsSchema,
   Member_Status,
   Member_Via,
   Tier,
@@ -112,6 +114,26 @@ describe('one clipboard at a time', () => {
     expect(engine.startClipboard).not.toHaveBeenCalled();
     expect(engine.close).not.toHaveBeenCalled();
     expect(engine.login).not.toHaveBeenCalled();
+  });
+
+  test('a drop whose every item is too large asks nothing and leaves nothing: it says why in the start area', async () => {
+    const { engine } = renderStart(
+      inOne([ownerClipboard()], {
+        limits: create(Event_LimitsSchema, {
+          maxClipboards: 1,
+          maxItemSize: 1024n,
+        }),
+      }),
+    );
+    const big = new File([new Uint8Array(2048)], 'big.bin');
+    fireEvent.drop(document.body, { dataTransfer: transferOf([big]) });
+    expect(
+      await screen.findByText('Files over 1 KB need an account'),
+    ).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(engine.startClipboard).not.toHaveBeenCalled();
+    expect(engine.close).not.toHaveBeenCalled();
+    expect(engine.leave).not.toHaveBeenCalled();
   });
 
   test('Close and continue closes the clipboard, then starts the new one', async () => {

@@ -2,6 +2,7 @@ import './styles/home.css';
 import { ThemeProvider } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { Clipboards } from './cards/Clipboards.js';
+import { ConnectionNotice } from './ConnectionNotice.js';
 import { OneClipboardProvider } from './dialogs/OneClipboardProvider.js';
 import { Devices } from './devices/Devices.js';
 import { DropZonesProvider } from './dropZones.js';
@@ -47,6 +48,7 @@ export function App() {
           <div className="wrap">
             <Hero />
             <StartArea />
+            <ConnectionNotice />
             <Clipboards />
             <Devices />
           </div>

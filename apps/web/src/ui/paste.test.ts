@@ -68,6 +68,15 @@ describe('pasteTarget', () => {
     });
   });
 
+  test('inside a card that takes no items (data-no-drop): refused', () => {
+    const html =
+      '<div data-no-drop><p><button id="t">Dismiss</button></p></div>';
+    expect(pasteTarget(place(html, 't'))).toBe('ignore');
+    const card = place('<div id="t" data-no-drop>some text</div>', 't');
+    expect(pasteTarget(card)).toBe('ignore');
+    expect(pasteTarget(card.firstChild)).toBe('ignore');
+  });
+
   test('a text field inside a card still types', () => {
     const html =
       '<div data-drop-clipboard="clipboard-7q4kx9"><input id="t" /></div>';

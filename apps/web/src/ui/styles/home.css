@@ -1225,6 +1225,10 @@ details.clip:not([open]) {
   nav .burger {
     display: inline-flex;
   }
+  /* the demo label would clip next to the user chip */
+  header .demo-label {
+    display: none;
+  }
   .hero h1 {
     font-size: 1.6rem;
   }

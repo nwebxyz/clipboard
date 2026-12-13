@@ -155,3 +155,18 @@ describe('a /#CODE link opened as the page loads', () => {
     expect(beforeUnload().defaultPrevented).toBe(false);
   }, 10_000);
 });
+
+describe('the demo on a busy network', () => {
+  test('?network=busy: the page says the network is busy', async () => {
+    vi.stubEnv('VITE_API_URL', 'mock');
+    window.history.replaceState(null, '', '/?network=busy');
+    await start(setup(demo, createMemoryDeviceStore()));
+    expect(
+      await screen.findByText(
+        'This network is busy. Trying again in a moment.',
+        undefined,
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument();
+  });
+});

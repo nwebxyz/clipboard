@@ -412,6 +412,19 @@ describe('home.css', () => {
     );
     expect(declarationsOf(narrow, 'nav .gh')).toContain('display: none;');
   });
+
+  test('no demo label on mobile, where the nav links go too: it would clip next to the user chip', () => {
+    renderApp({}, { demoLabel: 'Demo · nothing leaves this tab' });
+    expect(
+      within(header()).getByText('Demo · nothing leaves this tab'),
+    ).toHaveClass('chip', 'demo-label');
+    expect(declarationsOf(narrow, 'header .demo-label')).toContain(
+      'display: none;',
+    );
+    // Nothing on desktop hides it, and .chip sets no display to outrank.
+    expect(declarationsOf(wide, 'header .demo-label')).toEqual([]);
+    expect(declarationsOf(wide, '.chip').join(' ')).not.toContain('display');
+  });
 });
 
 describe('icons', () => {

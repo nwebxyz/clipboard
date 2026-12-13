@@ -6,7 +6,8 @@ import { Icon } from '../icons.js';
  * `details.paper.clip`): a summary with its heading and a chip, and the body
  * under it. Live ones open on their own; waiting ones are folded. A card
  * that takes items is a drop target (`data-drop-clipboard`): pastes and
- * drops over it go to its clipboard (paste.ts).
+ * drops over it go to its clipboard (paste.ts). Any other card refuses them
+ * (`data-no-drop`): they start no new clipboard either.
  */
 
 export interface ClipboardCardProps {
@@ -17,7 +18,7 @@ export interface ClipboardCardProps {
   chip?: ReactNode;
   /** Starts folded. */
   folded?: boolean;
-  /** Pastes and drops over it add to this clipboard. */
+  /** Pastes and drops over it add to this clipboard; else they're refused. */
   takesItems?: boolean;
   children?: ReactNode;
 }
@@ -36,6 +37,7 @@ export function ClipboardCard({
       open={!folded}
       data-clipboard={id}
       data-drop-clipboard={takesItems ? id : undefined}
+      data-no-drop={takesItems ? undefined : ''}
     >
       <summary className="sec-head">
         {heading}

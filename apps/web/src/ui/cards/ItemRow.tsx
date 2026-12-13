@@ -5,7 +5,7 @@ import type { EngineState, ItemState } from '../../client/types.js';
 import { useEngineState } from '../EngineContext.js';
 import { formatSize, formatTime } from '../format.js';
 import { Icon, type IconName } from '../icons.js';
-import { BUSY_MESSAGE } from '../messages.js';
+import { BUSY_MESSAGE, tooLargeMessage } from '../messages.js';
 import { useHideWhenFolded, useJustUploaded } from './itemRowHooks.js';
 import { ReceivedActions } from './ReceivedActions.js';
 import { useAction } from './useAction.js';
@@ -93,14 +93,8 @@ function uploadFailure(
       return BUSY_MESSAGE;
     case 'item-limit':
       return "You've added as many items as this clipboard allows.";
-    case 'too-large': {
-      const max = s.limits?.maxItemSize;
-      if (max === undefined) return 'This file is too big to send.';
-      const size = formatSize(max);
-      return s.user === null && s.loginAvailable
-        ? `Files over ${size} need an account`
-        : `Files over ${size} can't be sent.`;
-    }
+    case 'too-large':
+      return tooLargeMessage(s);
     case 'owner-gone':
       return "This wasn't sent: the owner has left.";
     default:

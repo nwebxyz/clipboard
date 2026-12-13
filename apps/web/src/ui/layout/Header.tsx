@@ -21,8 +21,9 @@ function goHome(e: MouseEvent<HTMLElement>) {
 /**
  * The page header. On desktop: Home, Contact, GitHub and Log in, or the
  * user's chip with Log out (UserMenu.tsx) once logged in. On mobile
- * (home.css hides the nav links and shows the menu button): a menu with Home
- * and Contact only. Contact and GitHub show only when configured.
+ * (home.css hides the nav links and the demo label, and shows the menu
+ * button): a menu with Home and Contact only. Contact and GitHub show only
+ * when configured.
  */
 export function Header() {
   const engine = useEngine();
@@ -67,7 +68,7 @@ export function Header() {
           </a>
           {demoLabel !== undefined && (
             <span
-              className="chip"
+              className="chip demo-label"
               title={demoLabel}
               style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}
             >
