@@ -184,9 +184,13 @@ describe('own devices', () => {
     const mango = await prepareDevice('Mango');
     const macbook = await prepareDevice('Work MacBook');
     const owner = await startDevice(world, mango);
+    // Only the first request fails: a second one would reach the server.
+    let requests = 0;
     const device = await startDevice(world, macbook, {
       intercept: (next) => async (req) => {
         if (req.method.name !== 'RequestJoin') return next(req);
+        requests++;
+        if (requests > 1) return next(req);
         throw new ConnectError('The call dropped.', Code.Unavailable);
       },
     });
@@ -198,9 +202,11 @@ describe('own devices', () => {
         error: 'failed',
       }),
     );
+    // Later snapshots of the open clipboard don't start it again.
     await owner.extend(id);
     await world.clock.advance(MINUTE);
     expect(clipboardOf(device, id).join?.error).toBe('failed');
+    expect(requests).toBe(1);
     expect(world.server.debug.calls('RequestJoin')).toBe(0);
   });
 

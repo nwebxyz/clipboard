@@ -6,8 +6,24 @@ import {
 } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { toBase64Url } from '@clipboard/crypto';
-import { AccessError_Reason, AccessErrorSchema } from '@clipboard/proto-gen';
+import {
+  AccessError_Reason,
+  AccessErrorSchema,
+  DeviceError_Reason,
+  DeviceErrorSchema,
+} from '@clipboard/proto-gen';
 import { type AccessGate, accessReasonOf } from './access.js';
+
+/**
+ * The DeviceError reasons that refuse the device itself, whichever call they
+ * answer (docs/devices.md, "Errors the client acts on"): the client makes a
+ * new identity.
+ */
+const REFUSED_DEVICE = new Set([
+  DeviceError_Reason.DEVICE_SECRET_INVALID,
+  DeviceError_Reason.REGISTERED_TO_ANOTHER_USER,
+  DeviceError_Reason.SIGNING_KEY_CHANGED,
+]);
 
 export interface ClientInterceptorDeps {
   /** The device secret, read on every call. Never logged or put in an error. */
@@ -20,6 +36,13 @@ export interface ClientInterceptorDeps {
   gate: AccessGate;
   /** Called once per `REASON_LOGIN_REQUIRED` error. Must not throw. */
   onLoginRequired: () => void;
+  /**
+   * Called once per error that refuses the device itself (DeviceError
+   * `REASON_DEVICE_SECRET_INVALID`, `REASON_REGISTERED_TO_ANOTHER_USER` or
+   * `REASON_SIGNING_KEY_CHANGED`), with the secret the call was sent with:
+   * the device may have changed since. Must not throw.
+   */
+  onDeviceRefused: (sentSecret: Uint8Array) => void;
 }
 
 /**
@@ -32,9 +55,10 @@ export interface ClientInterceptorDeps {
  *
  * `REASON_IP_BLOCKED` blocks the gate. From then on every call is refused
  * without reaching the server, with a PermissionDenied that carries the same
- * `AccessError` detail. `REASON_LOGIN_REQUIRED` calls `onLoginRequired`. In both
- * cases, and for any other error, the caller gets the very error the transport
- * threw: the interceptor only looks at it.
+ * `AccessError` detail. `REASON_LOGIN_REQUIRED` calls `onLoginRequired`. A
+ * `DeviceError` that refuses the device itself calls `onDeviceRefused`. In
+ * every case, and for any other error, the caller gets the very error the
+ * transport threw: the interceptor only looks at it.
  *
  * It handles unary and server-streaming calls alike. A stream is gated when it
  * opens. Over fetch, Connect carries a stream's errors, details included, in
@@ -48,27 +72,39 @@ export interface ClientInterceptorDeps {
 export function clientInterceptors(deps: ClientInterceptorDeps): Interceptor[] {
   const { gate } = deps;
 
-  // Acts on an AccessError, then hands the same error back.
-  const classify = (err: unknown): unknown => {
+  // Acts on an AccessError, or a DeviceError that refuses the device sent
+  // as `sent`, then hands the same error back.
+  const classify = (err: unknown, sent: Uint8Array): unknown => {
     const reason = accessReasonOf(err);
     if (reason === AccessError_Reason.IP_BLOCKED) {
       gate.markBlocked();
     } else if (reason === AccessError_Reason.LOGIN_REQUIRED) {
       deps.onLoginRequired();
+    } else if (err instanceof ConnectError) {
+      const device = err.findDetails(DeviceErrorSchema)[0]?.reason;
+      if (device !== undefined && REFUSED_DEVICE.has(device)) {
+        deps.onDeviceRefused(sent);
+      }
     }
     return err;
   };
 
   const access: Interceptor = (next) => async (req) => {
     if (gate.blocked) throw blockedError();
+    // The secret the identity interceptor sends: it reads it in this same
+    // turn, before its first await.
+    const sent = deps.secret();
     let res;
     try {
       res = await next(req);
     } catch (err) {
-      throw classify(err);
+      throw classify(err, sent);
     }
     if (!res.stream) return res;
-    return { ...res, message: classifyIteration(res.message, classify) };
+    return {
+      ...res,
+      message: classifyIteration(res.message, (err) => classify(err, sent)),
+    };
   };
 
   const identify: Interceptor = (next) => async (req) => {

@@ -147,6 +147,16 @@ describe('Identity', () => {
     expect((await store.load())?.trusted).toEqual([trustedDevice(1)]);
   });
 
+  test('reset with a name makes a new device with that name', async () => {
+    const store = createMemoryDeviceStore();
+    const identity = await loadIdentity(store, () => 'Mango');
+    const before = identity.deviceId;
+    await identity.reset('Lychee');
+    expect(identity.deviceId).not.toBe(before);
+    expect(identity.name).toBe('Lychee');
+    expect((await store.load())?.name).toBe('Lychee');
+  });
+
   test('reset makes a new device, keeps the name and clears trusted', async () => {
     const store = createMemoryDeviceStore();
     const identity = await loadIdentity(store, () => 'Mango');

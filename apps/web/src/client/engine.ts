@@ -44,6 +44,8 @@ export function createEngine(deps: EngineDeps): Engine {
     createDisabled: false,
     self: { deviceId: '', name: '', info: deps.deviceInfo('') },
     user: deps.login.current(),
+    unregistered: null,
+    notRemoved: null,
     loginAvailable: deps.login.available,
     limits: null,
     nearby: [],
@@ -148,6 +150,8 @@ export function createEngine(deps: EngineDeps): Engine {
         store.update((s) =>
           s.createDisabled ? s : { ...s, createDisabled: true },
         ),
+      // Whichever call it answers: a new identity.
+      onDeviceRefused: (sent) => void devices?.refused(sent),
     });
     const transport = deps.makeTransport(interceptors);
     const keepalive = deps.makeTransport(interceptors, { keepalive: true });
@@ -185,8 +189,9 @@ export function createEngine(deps: EngineDeps): Engine {
       devices: createClient(AuthDeviceService, transport),
       presence: createClient(PublicDeviceService, transport),
       deviceInfo: deps.deviceInfo,
+      makeName: deps.makeName,
       reopen: (fresh) => runner?.reopen(fresh),
-      leaveAll: () => leaving.leaveAll(),
+      leaveAll: (now) => leaving.leaveAll(now),
     });
     const { account } = devices;
     const records = createRecords();

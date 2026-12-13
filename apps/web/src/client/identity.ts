@@ -96,8 +96,11 @@ export interface Identity {
   trust(d: TrustedDevice): Promise<void>;
   /** Does nothing for a device ID that isn't trusted. */
   untrust(deviceId: string): Promise<void>;
-  /** A new secret, signing key and device ID. Keeps the name, clears `trusted`. */
-  reset(): Promise<void>;
+  /**
+   * A new secret, signing key and device ID, and clears `trusted`. Keeps the
+   * name unless given a new one.
+   */
+  reset(name?: string): Promise<void>;
 }
 
 interface State {
@@ -184,12 +187,17 @@ export async function loadIdentity(
           trusted: c.trusted.filter((t) => t.deviceId !== deviceId),
         })),
       ),
-    reset: () =>
+    reset: (name) =>
       inTurn(async () => {
         // The new keys are made first: `update`'s function can't be async.
         const secret = generateDeviceSecret();
         const signing = await generateSigningKeyPair();
-        await commit((c) => ({ secret, signing, name: c.name, trusted: [] }));
+        await commit((c) => ({
+          secret,
+          signing,
+          name: name ?? c.name,
+          trusted: [],
+        }));
       }),
   };
 }

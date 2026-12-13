@@ -3,7 +3,7 @@ import {
   DEVICE_NAME_MAX_LENGTH,
   DEVICE_NAME_MIN_LENGTH,
 } from '@clipboard/config';
-import { signMemberKey, signOwnerKey } from '@clipboard/crypto';
+import { bytesEqual, signMemberKey, signOwnerKey } from '@clipboard/crypto';
 import {
   type AuthDeviceService,
   type Device,
@@ -28,8 +28,18 @@ import type { EngineState } from './types.js';
  *   idempotent) and takes its stream over with the token: a clipboard started
  *   before stays this device's only (`localOnly`).
  * - Logging out leaves every clipboard, deletes the device on the API, and
- *   makes a new device: new secret, new signing key, an empty trusted list,
- *   on a fresh stream.
+ *   makes a new device: new secret, new signing key, an empty trusted list
+ *   and a new name, on a fresh stream. A DeleteDevice that fails doesn't
+ *   stop it: `notRemoved` says which device stays on the account.
+ * - A call the API answers by refusing the device itself (an invalid
+ *   secret, its ID registered to another account, another signing key) makes
+ *   a new identity the same way, keeping the name: its clipboards are left
+ *   (a clipboard can't survive a device ID change), and it's registered when
+ *   logged in. Past the account's device limit it stays unregistered, and
+ *   `unregistered` says why.
+ * - This device is renamed through UpdateDevice only while it's registered
+ *   (in the last "My devices" list); otherwise through UpdatePresence, even
+ *   when logged in.
  * - A device missing from the account's list leaves the trusted list: one
  *   the list showed before (removed, or logged out), and a trusted one the
  *   tab never saw listed (removed while it was closed). Only the trusted
@@ -46,10 +56,15 @@ export interface DevicesDeps {
   devices: Client<typeof AuthDeviceService>;
   presence: Client<typeof PublicDeviceService>;
   deviceInfo(name: string): DeviceInfo;
+  /** A random name for a new device. */
+  makeName(): string;
   /** Reopens the stream at once: taken over, or fresh for a new device. */
   reopen(fresh: boolean): void;
-  /** Leaves every clipboard the tab holds (best effort) and drops every card. */
-  leaveAll(): Promise<void>;
+  /**
+   * Leaves every clipboard the tab holds (best effort) and drops every card.
+   * With `now`, it names the last stream rather than wait for one to open.
+   */
+  leaveAll(now?: boolean): Promise<void>;
 }
 
 export interface Devices {
@@ -63,6 +78,11 @@ export interface Devices {
   removeDevice(deviceId: string): Promise<void>;
   /** The account's devices, from a presence event. */
   onMyDevices(devices: readonly Device[]): void;
+  /**
+   * The API refused the device a call was sent as (`sentSecret`): a new
+   * identity, unless this device is another one already. Never rejects.
+   */
+  refused(sentSecret: Uint8Array): Promise<void>;
 }
 
 function reasonOf(err: unknown): DeviceError_Reason | undefined {
@@ -169,34 +189,75 @@ export function createDevices(deps: DevicesDeps): Devices {
     store.update((s) => ({ ...s, myDevices: [] }));
   }
 
-  /** A new device: new secret and signing key, nothing trusted. */
-  async function renew() {
-    await identity.reset();
-    showRenewed();
+  function showUnregistered(unregistered: EngineState['unregistered']) {
+    store.update((s) =>
+      s.unregistered === unregistered ? s : { ...s, unregistered },
+    );
   }
 
   /**
-   * Registers this device. Its ID taken by another account, or with another
-   * signing key, it becomes a new device (`renewed`). Past the account's
-   * device limit it stays unregistered.
+   * CreateDevice for this device. Past the account's device limit it stays
+   * unregistered, and says why. Rejects on any other error.
+   */
+  async function create(): Promise<void> {
+    try {
+      await createDevice();
+      showUnregistered(null);
+    } catch (err) {
+      if (reasonOf(err) !== DeviceError_Reason.DEVICE_LIMIT) throw err;
+      showUnregistered('device-limit');
+    }
+  }
+
+  /** The new identity being made, so several refusals make one. */
+  let renewing: Promise<void> | undefined;
+
+  /**
+   * A new identity for the device that was sent as `sent`: new secret and
+   * signing key, nothing trusted, the same name. Its clipboards are left
+   * first, registered when logged in, on a fresh stream. Nothing to do when
+   * this device is another one already (renewed here, or in another tab).
+   */
+  function renewFor(sent: Uint8Array): Promise<void> {
+    if (renewing) return renewing;
+    if (!bytesEqual(sent, identity.secret)) return Promise.resolve();
+    renewing = (async () => {
+      // The stream may be the call refused: the last one is named.
+      await deps.leaveAll(true);
+      await identity.reset();
+      showRenewed();
+      showUnregistered(null);
+      if (loggedIn()) await create().catch(() => undefined);
+      deps.reopen(true);
+    })().finally(() => {
+      renewing = undefined;
+    });
+    return renewing;
+  }
+
+  /**
+   * Registers this device. Refused as a device (its ID taken by another
+   * account, another signing key), it becomes a new device (`renewed`), on a
+   * fresh stream. Past the account's device limit it stays unregistered.
    */
   async function register(): Promise<{ renewed: boolean }> {
     if (!loggedIn()) return { renewed: false };
+    const sent = identity.secret;
     try {
-      await createDevice();
+      await create();
       return { renewed: false };
     } catch (err) {
       const reason = reasonOf(err);
       if (
         reason !== DeviceError_Reason.REGISTERED_TO_ANOTHER_USER &&
-        reason !== DeviceError_Reason.SIGNING_KEY_CHANGED
+        reason !== DeviceError_Reason.SIGNING_KEY_CHANGED &&
+        reason !== DeviceError_Reason.DEVICE_SECRET_INVALID
       ) {
         return { renewed: false };
       }
     }
-    await deps.leaveAll();
-    await renew();
-    await createDevice().catch(() => undefined);
+    // The transport told `refused` already: this waits for the same renewal.
+    await renewFor(sent);
     return { renewed: true };
   }
 
@@ -209,24 +270,27 @@ export function createDevices(deps: DevicesDeps): Devices {
 
     async login() {
       await login.login();
-      store.update((s) => ({ ...s, user: login.current() }));
+      // "My devices" lists a device a logout couldn't remove.
+      store.update((s) => ({ ...s, user: login.current(), notRemoved: null }));
       const { renewed } = await register().catch(() => ({ renewed: false }));
-      // The same stream, now with the token; a new device needs a new one.
-      deps.reopen(renewed);
+      // The same stream, now with the token; a new device opened its own.
+      if (!renewed) deps.reopen(false);
     },
 
     async logout() {
       if (!loggedIn()) return;
       await deps.leaveAll();
+      const old = { deviceId: identity.deviceId, name: identity.name };
       // Its own entry goes from "My devices" while the token still works.
-      await devices
-        .deleteDevice({ id: identity.deviceId })
-        .catch(() => undefined);
+      const removed = await devices.deleteDevice({ id: old.deviceId }).then(
+        () => true,
+        () => false,
+      );
       // The new device first: if it can't be made, this tab stays logged in
       // as the old one, never logged out with the old keys and trusted list,
       // and registered again (its entry was deleted above).
       try {
-        await identity.reset();
+        await identity.reset(deps.makeName());
       } catch (err) {
         await register().catch(() => undefined);
         throw err;
@@ -240,7 +304,12 @@ export function createDevices(deps: DevicesDeps): Devices {
         deps.reopen(true);
         throw err;
       }
-      store.update((s) => ({ ...s, user: null }));
+      store.update((s) => ({
+        ...s,
+        user: null,
+        unregistered: null,
+        notRemoved: removed ? null : old,
+      }));
       showRenewed();
       deps.reopen(true);
     },
@@ -252,10 +321,12 @@ export function createDevices(deps: DevicesDeps): Devices {
         await devices.updateDevice({ id: deviceId, name });
         return;
       }
+      // Registered: in the last "My devices" list, read before the rename.
+      const registered = store.get().myDevices.some((d) => d.id === deviceId);
       await identity.rename(name);
       showSelf();
       // Saved through the API when registered; else only presence shows it.
-      if (loggedIn()) {
+      if (registered) {
         await devices.updateDevice({ id: deviceId, name });
       } else {
         await deps.presence.updatePresence({ info: deps.deviceInfo(name) });
@@ -292,6 +363,10 @@ export function createDevices(deps: DevicesDeps): Devices {
       );
       for (const id of gone) prune(id);
       for (const id of now) listed.add(id);
+    },
+
+    async refused(sent) {
+      await renewFor(sent).catch(() => undefined);
     },
   };
 }

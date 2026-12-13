@@ -32,8 +32,13 @@ export interface ClipboardActions {
   close(id: string): Promise<void>;
   leave(id: string): Promise<void>;
   leaveAllOnUnload(): void;
-  /** Logging out: leaves every clipboard it holds (best effort), drops every card. */
-  leaveAll(): Promise<void>;
+  /**
+   * Logging out, or a new identity: leaves every clipboard it holds (best
+   * effort), drops every card. With `now`, it doesn't wait for the stream to
+   * open: it names the last one that connected (a refused device's stream may
+   * never open again).
+   */
+  leaveAll(now?: boolean): Promise<void>;
   /**
    * The API wouldn't let a reconnect take `ids` over from `streamId`: they're
    * left on the way out, best effort, as a tab going away leaves them.
@@ -93,15 +98,17 @@ export function createClipboardActions(
         .catch(() => undefined);
     },
 
-    async leaveAll() {
+    async leaveAll(now = false) {
       const clipboardIds = clipboards.heldIds();
       if (clipboardIds.length > 0) {
-        await ready
-          .streamId()
-          .then((streamId) =>
-            client.leaveClipboards({ streamId, clipboardIds }),
-          )
-          .catch(() => undefined);
+        const streamId = now
+          ? deps.streamId()
+          : await ready.streamId().catch(() => undefined);
+        if (streamId !== undefined) {
+          await client
+            .leaveClipboards({ streamId, clipboardIds })
+            .catch(() => undefined);
+        }
       }
       clipboards.dropAll();
     },

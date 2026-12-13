@@ -54,6 +54,7 @@ function setup(
   const onBlocked = vi.fn();
   gate.onBlocked(onBlocked);
   const onLoginRequired = vi.fn();
+  const onDeviceRefused = vi.fn();
   const token = vi.fn(opts.token ?? (async () => null));
   const secret = vi.fn(() => SECRET);
   const interceptors = clientInterceptors({
@@ -61,6 +62,7 @@ function setup(
     token,
     gate,
     onLoginRequired,
+    onDeviceRefused,
   });
   const transport = createRouterTransport(
     ({ service }) => {
@@ -105,9 +107,16 @@ function setup(
     gate,
     onBlocked,
     onLoginRequired,
+    onDeviceRefused,
     token,
     secret,
   };
+}
+
+function deviceError(code: Code, reason: DeviceError_Reason): ConnectError {
+  return new ConnectError('refused', code, undefined, [
+    { desc: DeviceErrorSchema, value: { reason } },
+  ]);
 }
 
 // Resolves when `signal` aborts: the handler's way to wait for the client to
@@ -255,6 +264,7 @@ describe('clientInterceptors access errors', () => {
       token: async () => null,
       gate,
       onLoginRequired,
+      onDeviceRefused: () => {},
     });
     const req = { stream: false, header: new Headers() } as Parameters<
       ReturnType<Interceptor>
@@ -279,6 +289,7 @@ describe('clientInterceptors access errors', () => {
       token: async () => null,
       gate,
       onLoginRequired,
+      onDeviceRefused: () => {},
     });
     const req = { stream: false, header: new Headers() } as Parameters<
       ReturnType<Interceptor>
@@ -288,6 +299,63 @@ describe('clientInterceptors access errors', () => {
       failure,
     );
     expect(onLoginRequired).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a call that refuses the device itself', () => {
+  test.each([
+    [Code.Unauthenticated, DeviceError_Reason.DEVICE_SECRET_INVALID],
+    [Code.PermissionDenied, DeviceError_Reason.REGISTERED_TO_ANOTHER_USER],
+    [Code.FailedPrecondition, DeviceError_Reason.SIGNING_KEY_CHANGED],
+  ])(
+    '%s with DeviceError %s calls onDeviceRefused with the secret it was sent with, and rethrows',
+    async (code, reason) => {
+      const t = setup({ failWith: () => deviceError(code, reason) });
+      const err = await failureOf(t.device.updatePresence({}));
+      expect(err.code).toBe(code);
+      expect(t.onDeviceRefused).toHaveBeenCalledTimes(1);
+      expect(t.onDeviceRefused).toHaveBeenCalledWith(SECRET);
+      expect(t.gate.blocked).toBe(false);
+    },
+  );
+
+  test('a refusal that ends a stream is told too', async () => {
+    const t = setup({
+      streamFirst: true,
+      streamFailWith: () =>
+        deviceError(
+          Code.PermissionDenied,
+          DeviceError_Reason.REGISTERED_TO_ANOTHER_USER,
+        ),
+    });
+    await failureOf(drain(t.stream.subscribe({})));
+    expect(t.onDeviceRefused).toHaveBeenCalledWith(SECRET);
+  });
+
+  test('the secret told is the one the call went with, even if the device changed since', async () => {
+    const t = setup({
+      failWith: () => {
+        // Another tab made a new device while the call was on its way.
+        t.secret.mockReturnValue(new Uint8Array(32));
+        return deviceError(
+          Code.Unauthenticated,
+          DeviceError_Reason.DEVICE_SECRET_INVALID,
+        );
+      },
+    });
+    await failureOf(t.device.updatePresence({}));
+    expect(t.onDeviceRefused).toHaveBeenCalledWith(SECRET);
+  });
+
+  test('other DeviceErrors, and a bare unauthenticated, are not refusals of the device', async () => {
+    for (const failure of [
+      deviceError(Code.ResourceExhausted, DeviceError_Reason.DEVICE_LIMIT),
+      new ConnectError('Invalid login token.', Code.Unauthenticated),
+    ]) {
+      const t = setup({ failWith: () => failure });
+      await failureOf(t.device.updatePresence({}));
+      expect(t.onDeviceRefused).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -413,6 +481,7 @@ describe('createHttpTransport', () => {
       token: async () => 't',
       gate: createAccessGate(),
       onLoginRequired: () => {},
+      onDeviceRefused: () => {},
     });
     const client = createClient(
       PublicDeviceService,

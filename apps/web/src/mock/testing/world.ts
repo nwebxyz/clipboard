@@ -52,6 +52,11 @@ export interface TestWorld {
 export interface DeviceOptions {
   name: string;
   /**
+   * Names a new device: the first run's and each new one after. Left out,
+   * every new device is named `name`.
+   */
+  makeName?: () => string;
+  /**
    * The mock login (`createMockLogin`), logged in as this user, or logged out
    * but able to log in when null. Left out, login is off for the device.
    */
@@ -121,7 +126,7 @@ export function createTestWorld(
           os: DeviceInfo_Os.MACOS,
           client: DeviceInfo_Client.CHROME,
         }),
-      makeName: () => o.name,
+      makeName: o.makeName ?? (() => o.name),
     });
     await engine.start();
     return engine;

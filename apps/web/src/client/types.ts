@@ -50,6 +50,20 @@ export interface EngineState {
   createDisabled: boolean;
   self: { deviceId: string; name: string; info: DeviceInfo };
   user: LoginUser | null;
+  /**
+   * Why this logged-in device stays unregistered: `device-limit` when the
+   * API refused CreateDevice for the account's device limit
+   * (DeviceError REASON_DEVICE_LIMIT), so the UI says why. Null otherwise,
+   * and whenever logged out.
+   */
+  unregistered: 'device-limit' | null;
+  /**
+   * The device a logout couldn't remove from the account (DeleteDevice
+   * failed): it stays in "My devices" until it's removed from another
+   * device, and the UI tells the user. Null until then, and again from the
+   * next login.
+   */
+  notRemoved: { deviceId: string; name: string } | null;
   loginAvailable: boolean;
   limits: Event_Limits | null;
   nearby: NearbyDevice[];
