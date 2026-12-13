@@ -288,10 +288,16 @@ describe('sending and receiving items', () => {
     await until(world.clock, () =>
       expect(itemOf(kiwi, id, sent.item.id)?.item.state).toBe(Item_State.READY),
     );
-    // Held: the owner tab opens nothing from a key it hasn't let in.
+    // Held: the owner tab has the item, and opens nothing from a key it
+    // hasn't let in.
+    await until(world.clock, () =>
+      expect(itemOf(owner, id, sent.item.id)?.item.state).toBe(
+        Item_State.READY,
+      ),
+    );
     await world.clock.advance(5 * SECOND);
     const before = itemOf(owner, id, sent.item.id);
-    expect(before?.readable ?? false).toBe(false);
+    expect(before?.readable).toBe(false);
     expect(before?.header).toBe(undefined);
 
     await owner.letIn(id, rowOf(owner, id, kiwi).member.id);

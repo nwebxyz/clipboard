@@ -109,6 +109,12 @@ export interface MemberView {
 export interface JoinView {
   /** `ended`: no join runs. It ended, or, with a warning, never started. */
   phase: 'committing' | 'waiting-answer' | 'revealed' | 'joined' | 'ended';
+  /**
+   * How this tab joins, as it started the join: with the code (link or
+   * QR), from an invite, or as one of the account's devices. Set on every
+   * join the state shows.
+   */
+  how?: 'code' | 'invite' | 'account';
   checkCode?: string;
   warning?: 'key-changed';
   /** `failed`: the request didn't get through (no refusal the card names). */

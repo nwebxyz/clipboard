@@ -50,12 +50,17 @@ describe('the mock script', () => {
 
     const macbook = present(ownedBy(page, 'Work MacBook'));
     expect(macbook.clipboard.ownerState).toBe(MemberState.INACTIVE);
-    expect(macbook.join).toEqual({ phase: 'ended', error: 'owner-inactive' });
+    expect(macbook.join).toEqual({
+      phase: 'ended',
+      error: 'owner-inactive',
+      how: 'account',
+    });
     // It stays that way: nothing ends an inactive owner in the mock.
     await clock.advance(5 * 60 * SECOND);
     expect(ownedBy(page, 'Work MacBook')?.join).toEqual({
       phase: 'ended',
       error: 'owner-inactive',
+      how: 'account',
     });
   });
 

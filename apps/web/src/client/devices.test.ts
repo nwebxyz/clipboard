@@ -163,6 +163,7 @@ describe('own devices', () => {
       expect(clipboardOf(device, id).join).toEqual({
         phase: 'ended',
         warning: 'key-changed',
+        how: 'account',
       }),
     );
     await world.clock.advance(MINUTE);
@@ -200,6 +201,7 @@ describe('own devices', () => {
       expect(clipboardOf(device, id).join).toEqual({
         phase: 'ended',
         error: 'failed',
+        how: 'account',
       }),
     );
     // Later snapshots of the open clipboard don't start it again.
@@ -260,6 +262,7 @@ describe('own devices', () => {
         phase: 'ended',
         error,
         warning: 'key-changed',
+        how: 'account',
       });
     },
   );

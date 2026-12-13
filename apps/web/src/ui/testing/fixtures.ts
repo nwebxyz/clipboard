@@ -261,9 +261,11 @@ export const ACCOUNT_CLIPBOARD_ID = 'clipboard-m2p8rt';
 
 /**
  * A clipboard another device of the account started, that this tab sees but
- * isn't in yet (viewer NONE): open, its owner active, no join running.
+ * isn't in yet (viewer NONE): open, its owner active, no join running. A
+ * join given is an own-device join unless it says how.
  */
 export function accountClipboard(o: ClipboardOverrides = {}): ClipboardState {
+  if (o.join !== undefined) o = { ...o, join: { how: 'account', ...o.join } };
   return clipboardState(
     {
       id: ACCOUNT_CLIPBOARD_ID,

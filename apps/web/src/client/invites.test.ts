@@ -74,6 +74,11 @@ describe('inviting a device on this network', () => {
       expect(clipboardOf(kiwi, id).join?.phase).toBe('committing'),
     );
     expect(clipboardOf(kiwi, id).role).toBe('member');
+    // Not started while hidden: the card still says it's an invite.
+    expect(clipboardOf(kiwi, id).join).toEqual({
+      phase: 'committing',
+      how: 'invite',
+    });
 
     kiwi.setVisible(true);
     const shown = await revealedOn(owner, kiwi, id);
@@ -178,6 +183,7 @@ describe('inviting a device on this network', () => {
       expect(clipboardOf(kiwi, id).join).toMatchObject({
         phase: 'ended',
         error: 'cancelled',
+        how: 'invite',
       }),
     );
     expect(clipboardOf(kiwi, id).role).toBe('none');
@@ -281,6 +287,7 @@ describe('the invited tab', () => {
       expect(clipboardOf(kiwi, id).join).toEqual({
         phase: 'ended',
         error: 'failed',
+        how: 'invite',
       }),
     );
     // Later snapshots of the open invite don't start it again.
@@ -308,6 +315,7 @@ describe('Accept refused by the API', () => {
       phase: 'revealed',
       checkCode: shown,
       error: 'clipboard-limit',
+      how: 'invite',
     });
 
     await kiwi.close(own);
@@ -316,6 +324,7 @@ describe('Accept refused by the API', () => {
       expect(clipboardOf(kiwi, id).join).toEqual({
         phase: 'joined',
         checkCode: shown,
+        how: 'invite',
       }),
     );
   });

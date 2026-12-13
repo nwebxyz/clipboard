@@ -318,13 +318,14 @@ describe('about and questions', () => {
     ).toBeInTheDocument();
   });
 
-  test('with login off, nothing in About or the FAQ is about logging in or accounts', () => {
+  test('with login off, About says nothing of logging in (its "No account needed" card stays) and the FAQ nothing of logging in or accounts', () => {
     renderApp({ loginAvailable: false });
     const about = sectionOf('What is clipboard.now?');
     const faq = sectionOf('Common questions');
-    expect(about.textContent).not.toMatch(/log(ged|ging)? in/i);
+    expect(about.textContent).not.toMatch(/log(ged|ging)? ?in/i);
+    expect(within(about).getByText('No account needed')).toBeInTheDocument();
     expect(faq.textContent).not.toMatch(
-      /log(ged|ging)? in|account|my devices/i,
+      /log(ged|ging)? ?in|account|my devices/i,
     );
     // The rest stays as written.
     expect(

@@ -2,7 +2,7 @@ import { type Client, Code, ConnectError } from '@connectrpc/connect';
 import type { Clipboard, PublicClipboardService } from '@clipboard/proto-gen';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
-import type { ClipboardState } from '../types.js';
+import type { ClipboardState, JoinView } from '../types.js';
 import { createAccountJoins } from './account.js';
 import { createAttempts } from './attempts.js';
 import { createCodeJoins } from './code.js';
@@ -52,17 +52,24 @@ export function createJoiner(deps: JoinerDeps): Joiner {
   const codes = createCodeJoins({ client, ready, view, attempts, accounts });
   const invites = createInvites({ ...deps, attempts });
 
+  /**
+   * What the card shows of this tab's join, with how it started: a running
+   * attempt, else an invite or own-device card not started, else how one
+   * ended.
+   */
+  function joinOf(id: string): JoinView | undefined {
+    const attempt = attempts.get(id);
+    if (attempt?.record) return { ...attempt.view, how: attempt.kind };
+    const invite = invites.viewOf(id);
+    if (invite) return { ...invite, how: 'invite' };
+    const account = accounts.viewOf(id);
+    if (account) return { ...account, how: 'account' };
+    return attempt && { ...attempt.view, how: attempt.kind };
+  }
+
   return {
     decorate(s) {
-      const id = s.clipboard.id;
-      const attempt = attempts.get(id);
-      // A running attempt, else an invite or own-device card not started,
-      // else how one ended.
-      const join =
-        (attempt?.record && attempt.view) ??
-        invites.viewOf(id) ??
-        accounts.viewOf(id) ??
-        attempt?.view;
+      const join = joinOf(s.clipboard.id);
       return join ? { ...s, join } : s;
     },
 

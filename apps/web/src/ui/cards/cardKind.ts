@@ -17,7 +17,8 @@ import type { ClipboardState, JoinView } from '../../client/types.js';
  * - `own-device`: one of the account's clipboards this device isn't in, and
  *   no join runs: its owner inactive, a changed key, or a request that ended.
  * - `ended`: a code join or an invite that's over: the code found nothing
- *   open, it was refused (another tab holding it too), or it ended.
+ *   open, it was refused (another tab holding it too), or it ended. An
+ *   invite whose start failed while it's still open keeps its card.
  * - `other-tab`: another tab of this browser is in it.
  *
  * A join that ended goes to a card with a way out (Dismiss, Close
@@ -57,15 +58,38 @@ export function ownEntry(c: Clipboard): Member | undefined {
 }
 
 /**
- * How this tab joins it: its entry's `Via`, or, before there is one, an
- * account clipboard (the stream shows it `on_account`) or a code.
+ * How this tab joins it: its entry's `Via`, or, before there is one, how
+ * this tab started its join (the engine says), never `on_account`: a
+ * stranger's code join of a logged-in owner's clipboard may see it too.
+ * With no join at all, it's one of the account's clipboards the stream
+ * shows (`on_account`, nothing started in it yet), else a code lookup.
  */
 export function joinHow(s: ClipboardState): JoinHow {
   const via = ownEntry(s.clipboard)?.via;
   if (via === Member_Via.INVITE) return 'invite';
   if (via === Member_Via.ACCOUNT) return 'account';
   if (via === Member_Via.CODE) return 'code';
+  if (s.join !== undefined) return s.join.how ?? 'code';
   return s.clipboard.onAccount ? 'account' : 'code';
+}
+
+/** An invite ended by someone: nothing on its card works any more. */
+const ENDINGS = new Set<JoinView['error']>([
+  'rejected',
+  'declined',
+  'cancelled',
+]);
+
+/**
+ * An invite whose join ended: over once it was ended (declined, cancelled,
+ * rejected) or its entry is; a start that failed or was refused while the
+ * invite is still open keeps the invite card, where Decline still works.
+ */
+function inviteOver(entry: Member | undefined, join: JoinView): boolean {
+  const open =
+    entry?.status === Member_Status.INVITED ||
+    entry?.status === Member_Status.PENDING;
+  return !open || ENDINGS.has(join.error);
 }
 
 export function cardKind(s: ClipboardState): CardKind {
@@ -75,10 +99,15 @@ export function cardKind(s: ClipboardState): CardKind {
   const how = joinHow(s);
   const over = how === 'account' ? 'own-device' : 'ended';
   if (s.role === 'member') {
-    if (how === 'invite') return join?.phase === 'joined' ? 'member' : 'invite';
+    const entry = ownEntry(s.clipboard);
+    if (how === 'invite') {
+      if (join?.phase === 'joined') return 'member';
+      return join?.phase === 'ended' && inviteOver(entry, join)
+        ? 'ended'
+        : 'invite';
+    }
     if (join?.phase === 'ended') return over;
     const joined = join === undefined || join.phase === 'joined';
-    const entry = ownEntry(s.clipboard);
     return entry?.status === Member_Status.JOINED && joined
       ? 'member'
       : 'waiting';

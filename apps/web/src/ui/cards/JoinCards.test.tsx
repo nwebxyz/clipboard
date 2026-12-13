@@ -413,6 +413,24 @@ describe('an invite', () => {
     expect(engine.declineInvite).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
   });
 
+  test('an invite that ended while shown as a member: the closed card, with Dismiss and no Accept or Decline', async () => {
+    const { engine, user } = renderCards([
+      invited(
+        { phase: 'ended', error: 'cancelled', how: 'invite' },
+        Member_Status.CANCELLED,
+      ),
+    ]);
+    expect(card().querySelector('.timer.warn')).toHaveTextContent(
+      'The invite was cancelled',
+    );
+    expect(within(card()).queryByRole('button', { name: 'Accept' })).toBeNull();
+    expect(
+      within(card()).queryByRole('button', { name: 'Decline' }),
+    ).toBeNull();
+    await user.click(within(card()).getByRole('button', { name: 'Dismiss' }));
+    expect(engine.cancelJoin).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
+  });
+
   test('an invite the owner cancelled: "The invite was cancelled", and Dismiss', async () => {
     const { engine, user } = renderCards([
       memberClipboard({

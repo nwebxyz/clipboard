@@ -143,7 +143,10 @@ describe('the check code of a code join', () => {
     );
     await owner.approve(id, rowOf(owner, id, kiwi).member.id);
     await vi.waitFor(() =>
-      expect(clipboardOf(kiwi, id).join).toEqual({ phase: 'joined' }),
+      expect(clipboardOf(kiwi, id).join).toEqual({
+        phase: 'joined',
+        how: 'code',
+      }),
     );
     await vi.waitFor(() =>
       expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.JOINED),
@@ -174,6 +177,7 @@ describe('refusals on the card', () => {
     expect(clipboardOf(kiwi, id).join).toEqual({
       phase: 'ended',
       error: 'too-many-requests',
+      how: 'code',
     });
     await world.clock.advance(MINUTE);
     expect(world.server.debug.calls('RequestJoin')).toBe(0);
