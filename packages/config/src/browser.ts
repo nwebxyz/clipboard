@@ -7,7 +7,8 @@ import { type Bytes, MiB, type Milliseconds, SECOND } from './units.js';
 
 /**
  * The wait before each stream reconnect, by how many attempts in a row have
- * failed; the last one repeats.
+ * failed, and before a dropped upload or download call goes again, by how
+ * many drops in a row it has had; the last one repeats.
  */
 export const RECONNECT_BACKOFF: readonly Milliseconds[] = [
   1 * SECOND,
