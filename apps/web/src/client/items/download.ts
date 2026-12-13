@@ -5,8 +5,10 @@ import {
   Item_State,
   type PublicItemService,
 } from '@clipboard/proto-gen';
+import type { Clock } from '../clock.js';
 import type { StreamReady } from '../ready.js';
 import type { DownloadSink } from '../types.js';
+import { rideOut } from './drops.js';
 import { downloadEnded, type Known } from './memory.js';
 
 /*
@@ -16,9 +18,15 @@ import { downloadEnded, type Known } from './memory.js';
  *
  * The decrypt stream hands out each chunk once it checks out, so a body that
  * fails late has already given authentic early chunks. Then everything goes:
- * a memory sink gets no Blob, and a writable sink is aborted, which tells it
- * to throw away what it wrote. The same happens when the tab leaves the
- * clipboard while the download runs.
+ * a memory sink gets no Blob, and the stream a writable sink opened is
+ * aborted, which tells it to throw away what it wrote. The same happens when
+ * the tab leaves the clipboard or the user cancels while the download runs.
+ *
+ * A download whose connection drops (drops.ts) doesn't resume: what it got
+ * goes as above, and it starts again from the first byte with a fresh URL,
+ * after the next RECONNECT_BACKOFF step, uncounted. An error answer from
+ * storage or the API ends it. It doesn't start again once the item, its
+ * clipboard or the tab has ended, or the user cancelled.
  *
  * A download already under way when its item is deleted or its clipboard
  * closes may finish (docs/transfer-protocol.md, "When a clipboard closes"):
@@ -35,6 +43,7 @@ type ItemClient = Client<typeof PublicItemService>;
 export interface DownloadDeps {
   client: ItemClient;
   ready: StreamReady;
+  clock: Clock;
   fetch: typeof fetch;
   /** Its progress or secret changed: show it. */
   changed(k: Known): void;
@@ -56,10 +65,11 @@ function readable(k: Known): Uint8Array {
 async function fetchBody(
   deps: DownloadDeps,
   k: Known,
+  streamId: string,
   signal: AbortSignal,
 ): Promise<Response> {
   const { url } = await deps.client.getDownloadUrl(
-    { itemId: k.item.id, streamId: await deps.ready.streamId() },
+    { itemId: k.item.id, streamId },
     { signal },
   );
   deps.started(k);
@@ -100,45 +110,62 @@ async function collect(stream: ReadableStream<Uint8Array>) {
   }
 }
 
+/** A signal that aborts once any of `signals` does; `done` stops listening. */
+function either(...signals: (AbortSignal | undefined)[]) {
+  const all = new AbortController();
+  const offs = signals.map((s) => {
+    if (s === undefined) return () => undefined;
+    const abort = () => all.abort(s.reason);
+    if (s.aborted) abort();
+    else s.addEventListener('abort', abort, { once: true });
+    return () => s.removeEventListener('abort', abort);
+  });
+  return { signal: all.signal, done: () => offs.forEach((off) => off()) };
+}
+
 export async function downloadItem(
   deps: DownloadDeps,
   k: Known,
   sink: DownloadSink,
 ): Promise<Blob | void> {
-  let piping = false;
+  const key = readable(k);
+  const mimeType = k.header?.mimeType ?? '';
+  const progress = { received: 0, total: Number(k.item.size) };
+  // A try stops when the item is wiped or the user cancels: one whose item
+  // ends meanwhile may finish.
+  const reading = either(k.reads.signal, sink.signal);
+  // Between tries, the item's end stops it too.
+  const between = either(reading.signal, k.life.signal);
+  k.download = progress;
+  k.downloads++;
+  deps.changed(k);
+  let tries = 0;
   try {
-    const key = readable(k);
-    const mimeType = k.header?.mimeType ?? '';
-    const progress = { received: 0, total: Number(k.item.size) };
-    // Stopped only when the item is wiped: one that ends lets it finish.
-    const signal = k.reads.signal;
-    k.download = progress;
-    k.downloads++;
-    deps.changed(k);
-    try {
-      const res = await fetchBody(deps, k, signal);
+    return await rideOut(deps, between.signal, async (streamId) => {
+      if (tries++ > 0) {
+        // From the first byte again: nothing of the try before is kept.
+        progress.received = 0;
+        deps.changed(k);
+      }
+      const res = await fetchBody(deps, k, streamId, reading.signal);
       const plain = res
         .body!.pipeThrough(counter(deps, k))
         .pipeThrough(createDecryptStream(key));
       if (sink.kind === 'writable') {
-        piping = true;
-        // On any failure or abort, pipeTo aborts the sink.
-        await plain.pipeTo(sink.stream, { signal });
+        // On any failure, drop or abort, pipeTo aborts what it opened.
+        await plain.pipeTo(await sink.open(), { signal: reading.signal });
         return;
       }
       return new Blob(await collect(plain), { type: mimeType });
-    } finally {
-      downloadEnded(k);
-      if (k.download === progress) {
-        k.download = undefined;
-        deps.changed(k);
-      }
+    });
+  } finally {
+    reading.done();
+    between.done();
+    downloadEnded(k);
+    if (k.download === progress) {
+      k.download = undefined;
+      deps.changed(k);
     }
-  } catch (err) {
-    if (sink.kind === 'writable' && !piping) {
-      await sink.stream.abort(err).catch(() => undefined);
-    }
-    throw err;
   }
 }
 
@@ -151,7 +178,8 @@ export async function revealSecret(
   if (k.item.kind !== Item_Kind.SECRET) throw new Error('Not a secret.');
   const key = readable(k);
   const reveal = (async () => {
-    const res = await fetchBody(deps, k, k.life.signal);
+    const streamId = await deps.ready.streamId();
+    const res = await fetchBody(deps, k, streamId, k.life.signal);
     const plain = await decryptBytes(
       key,
       new Uint8Array(await res.arrayBuffer()),

@@ -317,14 +317,8 @@ export function createItems(deps: ItemsDeps): Items {
     },
 
     async download(itemId, sink) {
-      const k = registry.get(itemId);
-      if (k === undefined) {
-        const err = new Error('Unknown item.');
-        if (sink.kind === 'writable') {
-          await sink.stream.abort(err).catch(() => undefined);
-        }
-        throw err;
-      }
+      // Unknown: nothing opened, nothing asked.
+      const k = find(itemId);
       return downloadItem(reading.downloads, k, sink).finally(() =>
         settle(k.clipboardId),
       );

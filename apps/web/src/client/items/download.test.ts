@@ -11,6 +11,7 @@ import {
   ItemSchema,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
+import { createTestClock } from '../testing/clock.js';
 import { type DownloadDeps, downloadItem, revealSecret } from './download.js';
 import { newKnown, retire, wipe } from './memory.js';
 import { createItemSeal } from './seal.js';
@@ -57,7 +58,12 @@ async function scene(
         return { url: 'https://storage.invalid/item-1' };
       },
     },
-    ready: { streamId: async () => 'stream-1' },
+    ready: {
+      streamId: async () => 'stream-1',
+      gone: () => false,
+      isOpen: () => true,
+    },
+    clock: createTestClock(),
     // A body in pieces, as storage streams it.
     fetch: async (_url: string, init?: RequestInit) =>
       new Response(
@@ -85,9 +91,9 @@ async function scene(
   return { k, deps, calls };
 }
 
-/** A writable sink that records what it got, and whether it was aborted. */
+/** A writable sink that records what it got, whether it was aborted, and how often it was opened. */
 function recordingSink() {
-  const got = { bytes: 0, aborted: false, closed: false };
+  const got = { bytes: 0, aborted: false, closed: false, opened: 0 };
   const stream = new WritableStream<Uint8Array>({
     write(chunk) {
       got.bytes += chunk.length;
@@ -99,7 +105,11 @@ function recordingSink() {
       got.aborted = true;
     },
   });
-  return { got, sink: { kind: 'writable' as const, stream } };
+  const open = async () => {
+    got.opened++;
+    return stream;
+  };
+  return { got, sink: { kind: 'writable' as const, open } };
 }
 
 describe('downloadItem', () => {
@@ -132,12 +142,12 @@ describe('downloadItem', () => {
     expect(got.closed).toBe(false);
   });
 
-  test('an item it cannot read aborts a writable sink and asks for no URL', async () => {
+  test('an item it cannot read opens no writable sink and asks for no URL', async () => {
     const { k, deps, calls } = await scene(false);
     k.contentKey = undefined;
     const { got, sink } = recordingSink();
     await expect(downloadItem(deps, k, sink)).rejects.toThrow();
-    expect(got.aborted).toBe(true);
+    expect(got.opened).toBe(0);
     expect(calls.urls).toBe(0);
   });
 

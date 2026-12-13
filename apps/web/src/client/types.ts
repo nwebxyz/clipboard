@@ -125,8 +125,21 @@ export type NewItem =
   | { kind: 'file' | 'image'; file: File }
   | { kind: 'text' | 'secret'; text: string };
 
+/**
+ * Where a download goes. `memory`: a Blob, once the last chunk opened.
+ * `writable`: a file the platform opens, empty, with `open`; a download that
+ * drops starts over from the first byte and opens it again, which starts the
+ * file over (docs/items.md, "Downloading"). A download that fails aborts the
+ * stream it opened, which tells it to throw away what it wrote. `signal`:
+ * the user cancels the download.
+ */
 export type DownloadSink =
-  { kind: 'memory' } | { kind: 'writable'; stream: WritableStream<Uint8Array> };
+  | { kind: 'memory'; signal?: AbortSignal }
+  | {
+      kind: 'writable';
+      open(): Promise<WritableStream<Uint8Array>>;
+      signal?: AbortSignal;
+    };
 
 /**
  * A clipboard that closed and left the state: its ID and why, nothing of its

@@ -67,7 +67,10 @@ export interface Known {
    * download still running.
    */
   ended: boolean;
-  /** Aborts its upload and a reveal when it ends. */
+  /**
+   * Aborts its upload and a reveal when it ends, and keeps a dropped download
+   * from starting again.
+   */
   readonly life: AbortController;
   /** Aborts its downloads: only when it's wiped. */
   readonly reads: AbortController;

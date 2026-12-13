@@ -4,14 +4,16 @@ import type { Clock } from '../clock.js';
 import type { StreamReady } from '../ready.js';
 
 /*
- * An upload's calls ride out dropped connections (docs/items.md, "A dropped
- * connection doesn't fail anything"): parts, GetUploadUrls, progress and
- * CompleteItem. A call that got no answer, or found the stream away, goes
- * again after the next RECONNECT_BACKOFF step, once the stream is open again,
- * for as long as it takes. Such a drop isn't counted: PART_RETRIES and
- * COMPLETE_ITEM_RETRIES count only error answers from storage or the API.
- * It stops when the call's signal aborts (the item ended) or the stream is
- * gone for good (the engine stopped, or the API blocked it).
+ * Calls that ride out dropped connections (docs/items.md, "A dropped
+ * connection doesn't fail anything"): an upload's parts, GetUploadUrls,
+ * progress and CompleteItem, and a download, which starts again from the
+ * first byte (download.ts). A call that got no answer, or found the stream
+ * away, goes again after the next RECONNECT_BACKOFF step, once the stream is
+ * open again, for as long as it takes. Such a drop isn't counted:
+ * PART_RETRIES and COMPLETE_ITEM_RETRIES count only error answers from
+ * storage or the API. It stops when the call's signal aborts (the item ended,
+ * the user cancelled) or the stream is gone for good (the engine stopped, or
+ * the API blocked it).
  */
 
 /** Answers that, once the stream they named is gone, mean only that. */

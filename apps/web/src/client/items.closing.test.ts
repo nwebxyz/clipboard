@@ -104,7 +104,10 @@ function recordingSink() {
       got.aborted = true;
     },
   });
-  return { got, sink: { kind: 'writable' as const, stream } };
+  return {
+    got,
+    sink: { kind: 'writable' as const, open: async () => stream },
+  };
 }
 
 /** The state as text, so a test can say no plaintext is left in it. */

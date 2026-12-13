@@ -68,6 +68,7 @@ export function createReading(deps: ReadingDeps): Reading {
   const downloads: DownloadDeps = {
     client: deps.client,
     ready: deps.ready,
+    clock: deps.clock,
     fetch: deps.fetch,
     changed: (k) => changed(k.clipboardId),
     started(k) {
