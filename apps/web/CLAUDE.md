@@ -75,17 +75,17 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   start area is how you start or join one.
 - **Clipboards**: every clipboard this device is in, on a full-width grey band, each a folding card. Signed in,
   also every open clipboard of the account, whichever device started it. Newest first, by when each clipboard
-  started. Live ones open on their own; waiting ones and those started before login ("This device only") are
-  folded.
+  started. Live ones open on their own; waiting ones whose owner is inactive, and those started before login
+  ("This device only"), are folded.
   - **Owner card** — left: _Add more_ (a drop target of its own, "goes to everyone"), the items, the code with
-    link and QR (_Copy_), the idle countdown with _Extend_. Right: "In this clipboard", one collapsible row per
-    member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
+    link and QR (_Copy_, _New code_), the idle countdown with _Extend_. Right: "In this clipboard", one collapsible
+    row per member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
     progress); join requests with _Approve_ / _Reject_; the device count against the owner's limit; Activity
     (folded); _Close clipboard_.
   - **Member card** — left: "From <owner>", the owner's items with _Download_, or _Reveal_ and _Copy_ for a
     secret, then the countdown. Right: "Sent to <owner>", _Send something back_ (a drop target that sends to the
-    owner only) and what this device sent, Activity (folded), _Leave clipboard_ (and _Close clipboard_ when the
-    owner is one of the account's devices).
+    owner only) and what this device sent, Activity (folded), _Leave clipboard_ (_Leave_ and _Close clipboard_
+    when the owner is one of the account's devices).
   - **Waiting card** — an own device's clipboard whose owner is inactive: "Open clipboard.now on <device> so this
     device can join", and _Close clipboard_.
   - A code, link or QR join shows a waiting card ("Waiting for <owner> to let you in", "You appear to them as …",
@@ -129,9 +129,10 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 - **On this network**: other devices online from the same public IP, each with its status and _Invite_.
   Signed in, _Invite_ opens a menu of the clipboards this device owns plus "+ New clipboard". This device's own
   card has _Rename_.
-- **My devices**: the user's own devices, each with its status and _Rename_ (names are saved through the API).
-  No _Add_: they join the account's clipboards on their own. Logged out, a "Log in" prompt instead. Hidden
-  entirely when login is off. Device cards never show which clipboards a device is in.
+- **My devices**: the account's other devices (this one is under "On this network"), each with its status and
+  _Rename_ (names are saved through the API). No _Add_: they join the account's clipboards on their own. Logged
+  out, a "Log in" prompt instead. Hidden entirely when login is off. Device cards never show which clipboards a
+  device is in.
   Signed in, _Manage_ opens a pop-up of the account's other devices, each with _Remove_, which asks first. Removing
   one, such as a lost phone, takes it off the account, and the other devices stop trusting it (see
   [logging in and out](../../docs/devices.md#logging-in-and-out)). A removal that fails says "No longer trusted on
@@ -145,10 +146,11 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   started before login stays on this device only.
 - **Logging out**: the user chip in the header opens a menu with _Log out_ (also on mobile). When this device is in
   a clipboard, a pop-up asks first: "Logging out leaves every clipboard you're in."
-- A clipboard lives only in its owner tab's memory: warn before a reload or close ends the owner's part, and tell
-  the API when the tab goes away. An empty clipboard closes; one with members stays open for them to download, and
-  their cards say "<owner> has left. You can still download what they shared until it closes." with _Send
-  something back_ hidden. Two tabs are two separate owners.
+- A clipboard lives only in its owner tab's memory: warn before a reload or close takes the tab out of the
+  clipboards it's in (it ends the owner's part; a member would need letting in again), and tell the API when the
+  tab goes away. An empty clipboard closes; one with members stays open for them to download, and their cards say
+  "<owner> has left. You can still download what they shared until it closes." with _Send something back_
+  hidden. Two tabs are two separate owners.
 - Only existing design tokens, styles and icons from the mockup. Text buttons show a border on hover.
 - Code that touches the OS clipboard is named `systemClipboard`, never `clipboard`.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random
@@ -182,7 +184,7 @@ yarn workspace @clipboard/web test       # vitest
 yarn workspace @clipboard/web typecheck
 ```
 
-## Env vars (planned)
+## Env vars
 
 | Var                         | Notes                                                                                                                                                                                                             |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
