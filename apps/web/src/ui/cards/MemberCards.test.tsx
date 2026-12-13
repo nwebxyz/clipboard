@@ -8,6 +8,7 @@ import {
   DeviceInfo_Os,
   DeviceInfo_Type,
   DeviceInfoSchema,
+  DeviceSchema,
   Item_Kind,
   Item_State,
   Member_Status,
@@ -109,6 +110,13 @@ const member = (o: Parameters<typeof memberClipboard>[0] = {}) =>
 const card = () => cardOf(MEMBER_CLIPBOARD_ID);
 const itemRow = (name: string) =>
   within(card()).getByText(name).closest<HTMLElement>('li')!;
+
+/** Papaya, the owner device, in My devices. */
+const papayaDevice = () =>
+  create(DeviceSchema, {
+    id: 'device-papaya',
+    info: { name: 'Papaya', type: DeviceInfo_Type.MOBILE },
+  });
 
 /** This device joined Papaya's clipboard as one of the account's devices. */
 const ownDevice = (o: Parameters<typeof memberClipboard>[0] = {}) =>
@@ -227,6 +235,31 @@ describe('the member card', () => {
     expect(engine.leave).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
   });
 
+  test.each([
+    ['Text', 'Send text', 'textbox', 'text'],
+    ['Secret', 'Send a secret', 'Secret', 'secret'],
+  ] as const)(
+    'a %s from Send something back goes to this clipboard only, the owner’s',
+    async (title, dialogName, field, kind) => {
+      // This tab's own clipboard is on the page too: nothing goes there.
+      const { engine, user } = renderCards([ownerClipboard(), member()]);
+      await user.click(within(card()).getByTitle(title));
+      const dialog = await screen.findByRole('dialog', { name: dialogName });
+      const input =
+        field === 'textbox'
+          ? within(dialog).getByRole('textbox')
+          : within(dialog).getByLabelText(field);
+      await user.type(input, 'hello');
+      await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(engine.addItems).toHaveBeenCalledExactlyOnceWith(
+        MEMBER_CLIPBOARD_ID,
+        [{ kind, text: 'hello' }],
+      );
+      expect(engine.startClipboard).not.toHaveBeenCalled();
+    },
+  );
+
   test('Leave rate limited: the busy message, and Leave stays usable', async () => {
     const { engine, user } = renderCards([member()]);
     engine.leave.mockRejectedValueOnce(rateLimited());
@@ -256,6 +289,34 @@ describe('the member card', () => {
     expect(engine.close).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
     expect(await within(c).findByRole('alert')).toHaveTextContent(BUSY);
     expect(close).toBeEnabled();
+  });
+
+  test('an own device the owner invited: Leave and Close clipboard too', () => {
+    renderCards(
+      [
+        member({
+          clipboard: { onAccount: true },
+          members: [selfMember({ via: Member_Via.INVITE })],
+          join: { phase: 'joined', checkCode: 'K7Q2' },
+        }),
+      ],
+      { user: SAM, myDevices: [papayaDevice()] },
+    );
+    expect(within(card()).getByRole('button', { name: 'Leave' })).toBeEnabled();
+    expect(
+      within(card()).getByRole('button', { name: 'Close clipboard' }),
+    ).toBeEnabled();
+  });
+
+  test('someone else’s account clipboard, joined with the code: no Close clipboard', () => {
+    // The owner was logged in (on its account), but not to this account.
+    renderCards([member({ clipboard: { onAccount: true } })], { user: SAM });
+    expect(
+      within(card()).getByRole('button', { name: 'Leave clipboard' }),
+    ).toBeEnabled();
+    expect(
+      within(card()).queryByRole('button', { name: 'Close clipboard' }),
+    ).toBeNull();
   });
 
   test('creation disabled: the message in place of Send something back, and no drop target', () => {
@@ -430,6 +491,7 @@ describe('a new own device', () => {
         name: 'Waiting for Mango to trust this device',
       }),
     ).toBeInTheDocument();
+    expect(c).toHaveAttribute('open');
     expect(c.querySelector('.check-big')).toBeNull();
     expect(c.querySelector('.check')).toHaveTextContent('check code K7Q2');
     expect(within(c).queryByRole('button')).toBeNull();

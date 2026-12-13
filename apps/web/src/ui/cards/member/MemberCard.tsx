@@ -43,6 +43,7 @@ const tip = (owner: string, where: string) =>
 
 export function MemberCard({ state }: { state: ClipboardState }) {
   const createDisabled = useEngineState((s) => s.createDisabled);
+  const myDevices = useEngineState((s) => s.myDevices);
   const c = state.clipboard;
   const id = c.id;
   const owner = ownerName(c);
@@ -52,17 +53,23 @@ export function MemberCard({ state }: { state: ClipboardState }) {
   const received = state.items.filter((i) => !i.mine && isListed(i));
   const sent = state.items.filter((i) => i.mine && isListed(i));
 
+  // The owner is one of the account's devices, so this device may close it
+  // too: on the account (`on_account`), and the API took this device's join
+  // as the owner user's (via ACCOUNT) or its owner is in My devices (an
+  // invite). `on_account` alone isn't enough: anyone who joins a logged-in
+  // owner's clipboard with the code sees it.
+  const ownersAccount =
+    c.onAccount &&
+    (how === 'account' || myDevices.some((d) => d.id === c.owner?.deviceId));
   const leave = (label: string): CardButton => ({
     label,
-    danger: how !== 'account',
+    danger: !ownersAccount,
     work: (engine) => engine.leave(id),
     failed: "Couldn't leave this clipboard. Try again.",
   });
-  // The owner is one of the account's devices: this device may close it too.
-  const buttons =
-    how === 'account'
-      ? [leave('Leave'), closeButton(id)]
-      : [leave('Leave clipboard')];
+  const buttons = ownersAccount
+    ? [leave('Leave'), closeButton(id)]
+    : [leave('Leave clipboard')];
 
   return (
     <ClipboardCard

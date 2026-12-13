@@ -19,7 +19,7 @@ import { closeButton } from './SessionActions.js';
  * - The owner device's key changed: the warning, and no join by itself; its
  *   user can still join with the code.
  * - A request that ended ("Couldn't ask to join. Try again.", rejected, …):
- *   it doesn't start again by itself.
+ *   it doesn't start again by itself. With a changed key too, both show.
  */
 
 export function OwnDeviceCard({ state }: { state: ClipboardState }) {
@@ -30,15 +30,17 @@ export function OwnDeviceCard({ state }: { state: ClipboardState }) {
   const owner = ownerName(c);
   const join = state.join;
 
-  let icon: IconName | undefined;
-  let text: ReactNode;
   const inactive = join?.error === 'owner-inactive';
-  if (join?.warning === 'key-changed') {
-    icon = 'lock';
-    text = `${owner}'s key has changed. This device doesn't join it by itself. You can still join with the code.`;
-  } else if (inactive) {
-    icon = 'clock';
-    text = (
+  const changed = join?.warning === 'key-changed';
+  const icon: IconName | undefined = inactive
+    ? 'clock'
+    : changed
+      ? 'lock'
+      : undefined;
+  // What went wrong, unless a changed key is all there is to say.
+  let error: ReactNode = null;
+  if (inactive) {
+    error = (
       <>
         Open clipboard.now on <b>{owner}</b> so this device can join.
         {timing !== undefined && timing.remaining > 0 && (
@@ -49,8 +51,8 @@ export function OwnDeviceCard({ state }: { state: ClipboardState }) {
         )}
       </>
     );
-  } else {
-    text = joinMessage(join?.error, {
+  } else if (join?.error !== undefined || !changed) {
+    error = joinMessage(join?.error, {
       owner,
       how: joinHow(state),
       state: { user, limits },
@@ -66,7 +68,13 @@ export function OwnDeviceCard({ state }: { state: ClipboardState }) {
       icon={icon}
       buttons={[closeButton(c.id)]}
     >
-      {text}
+      {error !== null && <div>{error}</div>}
+      {changed && (
+        <div>
+          {owner}&apos;s key has changed. This device doesn&apos;t join it by
+          itself. You can still join with the code.
+        </div>
+      )}
     </NoticeCard>
   );
 }

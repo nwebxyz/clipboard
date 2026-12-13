@@ -20,6 +20,10 @@ import { useAction } from './useAction.js';
  *   trust this device", with its check code in normal weight next to the
  *   clipboard's code, where it stays once joined, and no button: it never
  *   trusts the owner device. A changed-key warning stays shown.
+ *
+ * A join that ended, refused or not, goes to the card with a way out
+ * instead (cardKind.ts): Dismiss for a code, Close clipboard for one of the
+ * account's clipboards.
  */
 
 const BIG = { fontSize: '1.35rem' };

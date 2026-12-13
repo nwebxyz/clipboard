@@ -17,8 +17,11 @@ import type { ClipboardState, JoinView } from '../../client/types.js';
  * - `own-device`: one of the account's clipboards this device isn't in, and
  *   no join runs: its owner inactive, a changed key, or a request that ended.
  * - `ended`: a code join or an invite that's over: the code found nothing
- *   open, it was refused, or it ended.
+ *   open, it was refused (another tab holding it too), or it ended.
  * - `other-tab`: another tab of this browser is in it.
+ *
+ * A join that ended goes to a card with a way out (Dismiss, Close
+ * clipboard), even while the stream still shows its entry.
  */
 
 export type CardKind =
@@ -67,14 +70,14 @@ export function joinHow(s: ClipboardState): JoinHow {
 
 export function cardKind(s: ClipboardState): CardKind {
   if (s.role === 'owner') return 'owner';
+  if (s.role === 'other-tab') return 'other-tab';
   const join = s.join;
-  if (s.role === 'other-tab' || join?.error === 'other-tab') {
-    return 'other-tab';
-  }
   const how = joinHow(s);
-  const joined = join === undefined || join.phase === 'joined';
+  const over = how === 'account' ? 'own-device' : 'ended';
   if (s.role === 'member') {
     if (how === 'invite') return join?.phase === 'joined' ? 'member' : 'invite';
+    if (join?.phase === 'ended') return over;
+    const joined = join === undefined || join.phase === 'joined';
     const entry = ownEntry(s.clipboard);
     return entry?.status === Member_Status.JOINED && joined
       ? 'member'
@@ -84,5 +87,5 @@ export function cardKind(s: ClipboardState): CardKind {
   if (join !== undefined && RUNNING.has(join.phase)) return 'waiting';
   // A lookup's card, or an account clipboard nothing started in yet.
   if (join === undefined && s.clipboard.members.length === 0) return 'waiting';
-  return how === 'account' ? 'own-device' : 'ended';
+  return over;
 }

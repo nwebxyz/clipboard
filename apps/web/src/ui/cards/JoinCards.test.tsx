@@ -97,9 +97,33 @@ describe('a join that ended, or was refused', () => {
     ).toBeVisible();
   });
 
-  test('another tab took it: "Open in another tab"', () => {
-    renderCards([ended({ phase: 'ended', error: 'other-tab' })]);
-    expect(within(card()).getByText('Open in another tab')).toBeVisible();
+  test('another tab took it: "Open in another tab", open, with Dismiss', async () => {
+    const { engine, user } = renderCards([
+      ended({ phase: 'ended', error: 'other-tab' }),
+    ]);
+    expect(card()).toHaveAttribute('open');
+    expect(card().querySelector('.timer.warn')).toHaveTextContent(
+      'Open in another tab',
+    );
+    await user.click(within(card()).getByRole('button', { name: 'Dismiss' }));
+    expect(engine.cancelJoin).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
+  });
+
+  test('a code lookup another tab holds: the message, with Dismiss', async () => {
+    const { engine, user } = renderCards([
+      memberClipboard({
+        role: 'none',
+        members: [],
+        clipboard: { id: 'code:7Q4KX9', code: '7Q4KX9', owner: undefined },
+        join: { phase: 'ended', error: 'other-tab' },
+      }),
+    ]);
+    const lookup = cardOf('code:7Q4KX9');
+    expect(lookup.querySelector('.timer.warn')).toHaveTextContent(
+      'Open in another tab',
+    );
+    await user.click(within(lookup).getByRole('button', { name: 'Dismiss' }));
+    expect(engine.cancelJoin).toHaveBeenCalledWith('code:7Q4KX9');
   });
 });
 
@@ -172,6 +196,67 @@ describe('one of the account’s clipboards', () => {
       within(account()).getByRole('button', { name: 'Close clipboard' }),
     ).toBeEnabled();
     expect(engine.joinByCode).not.toHaveBeenCalled();
+  });
+
+  test('another tab took it: "Open in another tab", with Close clipboard', () => {
+    renderCards(
+      [accountClipboard({ join: { phase: 'ended', error: 'other-tab' } })],
+      { user: SAM },
+    );
+    expect(account().querySelector('.timer.warn')).toHaveTextContent(
+      'Open in another tab',
+    );
+    expect(
+      within(account()).getByRole('button', { name: 'Close clipboard' }),
+    ).toBeEnabled();
+  });
+
+  test('a code join that failed with the key warning: both show', () => {
+    renderCards(
+      [
+        accountClipboard({
+          join: { phase: 'ended', error: 'failed', warning: 'key-changed' },
+        }),
+      ],
+      { user: SAM },
+    );
+    const box = account().querySelector('.timer.warn');
+    expect(box).toHaveTextContent("Couldn't ask to join. Try again.");
+    expect(box).toHaveTextContent("Work MacBook's key has changed.");
+    expect(
+      within(account()).getByRole('button', { name: 'Close clipboard' }),
+    ).toBeEnabled();
+  });
+
+  test('a request whose answer was lost, its entry still shown: the error and Close clipboard', async () => {
+    const { engine, user } = renderCards(
+      [
+        accountClipboard({
+          role: 'member',
+          clipboard: { viewer: Clipboard_Viewer.MEMBER },
+          members: [
+            selfMember({
+              via: Member_Via.ACCOUNT,
+              status: Member_Status.PENDING,
+            }),
+          ],
+          join: { phase: 'ended', error: 'failed' },
+        }),
+      ],
+      { user: SAM },
+    );
+    expect(
+      within(account()).queryByRole('heading', {
+        name: 'Waiting for Work MacBook to trust this device',
+      }),
+    ).toBeNull();
+    expect(account().querySelector('.timer.warn')).toHaveTextContent(
+      "Couldn't ask to join. Try again.",
+    );
+    await user.click(
+      within(account()).getByRole('button', { name: 'Close clipboard' }),
+    );
+    expect(engine.close).toHaveBeenCalledWith(ACCOUNT_CLIPBOARD_ID);
   });
 
   test('Close clipboard rate limited: the busy message, Close stays usable', async () => {
@@ -251,6 +336,29 @@ describe('an invite', () => {
       expect(engine.acceptInvite).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID),
     );
     expect(engine.leave).toHaveBeenCalledWith(ACCOUNT_CLIPBOARD_ID);
+  });
+
+  test('Accept cancelled in the pop-up: nothing accepted, nothing said', async () => {
+    const other = accountClipboard({
+      role: 'member',
+      clipboard: { onAccount: false, viewer: Clipboard_Viewer.MEMBER },
+      members: [selfMember()],
+      join: { phase: 'joined' },
+    });
+    const { engine, user } = renderCards([invited(), other], {
+      limits: limitsOf(1),
+    });
+    const accept = within(card()).getByRole('button', { name: 'Accept' });
+    await user.click(accept);
+    const dialog = await screen.findByRole('dialog', {
+      name: "You're already in a clipboard",
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(engine.acceptInvite).not.toHaveBeenCalled();
+    expect(engine.leave).not.toHaveBeenCalled();
+    expect(within(card()).queryByRole('alert')).toBeNull();
+    expect(accept).toBeEnabled();
   });
 
   test.each<[JoinView['error'], string]>([
