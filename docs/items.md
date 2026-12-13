@@ -17,7 +17,8 @@ parts, its content key wrapped for each reader, downloaded and decrypted on the 
   and go through the same calls. A text or a secret is just a small blob, uploaded in one part. Only the encrypted
   header differs: a text's carries a short preview, a secret's carries none.
 - **One file per item.** Choosing or dropping several files adds one item for each, each with its own key, blob
-  and progress. The API never learns how many files went together.
+  and progress. The API never learns how many files went together. The web app uploads several items one after
+  another.
 - **An item exists from the moment its upload starts**, with its wrapped keys and its encrypted header (file name,
   type, a small preview). Readers see "IMG_2041.HEIC · uploading 40%" before the upload finishes.
 - **Each tab gets its own view.** A tab sees an item only if it uploaded it or holds a wrapped key for it: the
@@ -216,9 +217,10 @@ sequenceDiagram
 
 - **One object, one URL.** Storage joined the parts when the upload completed, so the reader downloads a single
   stream and never joins anything by hand.
-- **Byte ranges are for resuming.** If the connection drops at 60%, the reader asks for a fresh URL and carries on
-  from the last whole chunk: chunk `i` starts at byte `1 + i × 65 552` and opens with IV `i`. The result is trusted
-  only once the last chunk opens, and a chunk that fails to decrypt discards the whole download
+- **Byte ranges allow resuming.** If the connection drops at 60%, the reader may ask for a fresh URL and carry on
+  from the last whole chunk: chunk `i` starts at byte `1 + i × 65 552` and opens with IV `i`. The web app doesn't
+  resume: it starts a dropped download again from the first byte. The result is trusted only once the last chunk
+  opens, and a chunk that fails to decrypt discards the whole download
   ([details](transfer-protocol.md#the-encrypted-body)).
 - **"Downloaded" means "started downloading".** The bytes go straight from storage, so the API never sees a
   download finish. It records the first time each reader asks.

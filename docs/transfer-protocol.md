@@ -476,8 +476,17 @@ soon as it has the key. Before joining, an invited device sees only who's inviti
 
 ## Activity log
 
-Each device keeps a log of what happens in each clipboard: join requests, devices joining and leaving, invites
-declined, items added, items downloaded.
+Each device keeps a log of what happens in each clipboard, a line for each:
+
+- device asking to join, and each device joining (with the code, by accepting an invite, or on its own as one of the
+  account's devices);
+- member leaving, or removed by the owner;
+- invite declined, request rejected, and waiting request or invite cancelled;
+- item ready (once its upload is complete, not when it's added) and item deleted;
+- download by a reader other than the owner (it gives "Kiwi downloaded quarterly-report.pdf");
+- new code (the owner's log only), and the clipboard closing, its last line before the log is cleared.
+
+Which lines each device's log has:
 
 - **The owner's log** has everything in the clipboard.
 - **A member's log** has only what involves it: its own join, the owner's items, what it sent and downloaded.
@@ -502,8 +511,9 @@ A clipboard closes when the first of these happens:
 5. **Closed from another device on the account:** any device signed in to the owner's account can press _Close
    clipboard_. The API needs no key for this.
 
-A member can **leave** at any time, and the owner can **remove** a member. Neither closes the clipboard. A removed
-or departed member gets no keys for later items, and the API stops issuing it download URLs.
+A member can **leave** at any time, and the owner can **remove** a member. Neither closes the clipboard, except that
+when the owner is already gone, the last member leaving closes it. A removed or departed member gets no keys for later
+items, and the API stops issuing it download URLs.
 
 **Access ends with the clipboard.** From the moment a clipboard closes, the API refuses every request to download
 from it, whoever asks, and no new download URL is issued. A download that had already started may finish normally:
@@ -523,7 +533,7 @@ Clipboard:
 
 ```
 open ──► closed (idle | max lifetime | by owner | owner's tab closed with no members
-                 | the owner was already gone and the last member left or was removed
+                 | the owner was already gone and the last member left
                  | from another device on the account)
 ```
 

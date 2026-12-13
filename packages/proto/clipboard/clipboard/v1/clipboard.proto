@@ -101,7 +101,7 @@ message Clipboard {
     // Close clipboard on the owner device.
     CLOSE_REASON_BY_OWNER = 3;
     // The owner tab left and nobody is in the clipboard: it closed or reloaded before anyone joined, or the owner
-    // was already gone and the last member left or was removed.
+    // was already gone and the last member left.
     CLOSE_REASON_OWNER_LEFT = 4;
     // Close clipboard on another device of the owner's account.
     CLOSE_REASON_FROM_ACCOUNT = 5;
