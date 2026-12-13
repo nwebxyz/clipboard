@@ -151,8 +151,9 @@ Every way in is the same exchange, in the same order:
 4. The owner's tab answers the commitment with a **random value** of its own, made for this attempt, without a
    click.
 5. The joining device **reveals** its public key. The owner's tab checks that it matches the commitment.
-6. Both devices now show the same **confirmation code**. The approving side approves (or, for trusted own devices,
-   the signatures are checked and nobody needs to). For an invite, the owner then lets the device in too.
+6. Both devices now show the same **confirmation code**. The approving side approves (or, for an own device the
+   owner trusts, the owner checks the device's signature and nobody needs to). For an invite, the owner then lets the
+   device in too.
 7. The owner wraps every item's content key to the new member's public key, and only to that key.
 
 Each device runs steps 3 to 5 by itself, so the user sees no extra step. The order is what makes a short code work:
@@ -178,16 +179,16 @@ whether or not they trust each other (see [trusting a new device](#my-devices-tr
   its own key and the random value it received. The API never sends the code and can't change what either screen
   shows.
 - It's shown **only while a join waits** for approval, before the approving side presses its button: on the invite
-  and on the owner's pending row for "On this network", on the owner's join request and on the joining device's
-  waiting card for a code, link or QR, and on the request row, the _Trust & accept_ pop-up and the new device's
-  waiting card for a new own device. On the owner's side it sits on the request line ("Lychee asks to join · check
+  and on the owner's pending row for "On this network", and on the owner's join request and on the joining device's
+  waiting card for a code, link or QR. On the owner's side it sits on the request line ("Lychee asks to join · check
   code 9HXW"); on the joining device it's the most prominent thing on the waiting card. Once the member has joined,
   it's no longer shown. For an invite, "waits" lasts until the owner presses _Let in_: the code stays on the owner's
   row until then, and the invited device keeps it after _Accept_.
 - **Except between the account's own devices.** For a join between two of the account's devices, both sides show
   the code in normal weight, never highlighted, for as long as the clipboard is open: while the join waits, after
-  joining, and also when the owner accepted the device by itself. The owner shows it on that device's row, the
-  joining device on the clipboard's card. It's what the owner compares in the _Trust & accept_ pop-up.
+  joining, and also when the owner accepted the device by itself. The owner shows it on that device's row (the
+  request row while it waits) and in the _Trust & accept_ pop-up, the joining device on the clipboard's card (its
+  waiting card while it waits). It's what the owner compares in the _Trust & accept_ pop-up.
 - A tooltip on the code explains it: the other screen shows the same code, and if it's different, reject (or
   cancel), because someone may be in between.
 - Comparing it is **optional**. The codes match unless something between the two devices swapped a key.
@@ -244,7 +245,7 @@ own devices start by themselves. A join with a code, link or QR starts with a cl
 retries one by itself, but the server can retry on the owner's side instead. The API's waiting limit
 (`CLIPBOARD_MAX_PENDING`) is the only bound, and a dishonest server doesn't have to keep to it.
 
-Joins checked by signatures (trusted own devices) don't depend on the code.
+Joins the owner accepts by checking the member's signature (own devices it trusts) don't depend on the code.
 
 Someone who approves without comparing the codes is trusting the server for that join.
 

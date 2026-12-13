@@ -68,6 +68,7 @@ export interface JoinView {
   phase: 'committing' | 'waiting-answer' | 'revealed' | 'joined' | 'ended';
   checkCode?: string;
   warning?: 'key-changed';
+  /** `failed`: the request didn't get through (no refusal the card names). */
   error?:
     | 'closed'
     | 'full'
@@ -76,6 +77,7 @@ export interface JoinView {
     | 'owner-inactive'
     | 'other-tab'
     | 'too-many-requests'
+    | 'failed'
     | 'rejected'
     | 'declined'
     | 'cancelled';

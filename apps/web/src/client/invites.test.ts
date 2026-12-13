@@ -263,7 +263,7 @@ describe('the invited tab', () => {
     );
   });
 
-  test('a commit that failed on its way does not start again by itself; Decline still works', async () => {
+  test('a commit that failed on its way shows why and does not start again by itself; Decline still works', async () => {
     const world = createTestWorld();
     const owner = await open(world, 'Mango');
     let failed = false;
@@ -278,7 +278,10 @@ describe('the invited tab', () => {
     const id = await owner.startClipboard([]);
     await owner.invite(deviceIdOf(kiwi), id);
     await vi.waitFor(() =>
-      expect(clipboardOf(kiwi, id).join).toEqual({ phase: 'ended' }),
+      expect(clipboardOf(kiwi, id).join).toEqual({
+        phase: 'ended',
+        error: 'failed',
+      }),
     );
     // Later snapshots of the open invite don't start it again.
     await owner.extend(id);

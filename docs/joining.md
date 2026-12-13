@@ -286,9 +286,9 @@ sequenceDiagram
   signature that doesn't check out against the trusted key is treated the same way: the owner's on the joining
   device, the member's on the owner. A missing signature only means the owner doesn't accept by itself: it shows the
   device as a new one, with the check code, and no warning.
-- **A join that ended** (rejected, cancelled, or refused by the API) doesn't join by itself again; you can still
-  join with the code. Neither does a card with the changed-key warning. Only waiting for an inactive owner starts
-  again by itself.
+- **A join that ended** (rejected, cancelled, refused by the API, or a request that didn't get through) doesn't join by
+  itself again; you can still join with the code. Neither does a card with the changed-key warning. Only waiting for an
+  inactive owner starts again by itself.
 - **Typing the code**, or opening the link or QR, of a clipboard the tab's stream shows as the account's, owned by
   another of its devices, goes the own-device way: the signature is sent, both sides show the code made with the
   signing keys, and the owner accepts by itself if it trusts the device, else _Trust & accept_. A changed-key
@@ -420,6 +420,7 @@ per stream or per public IP, and expires.
 | The owner is inactive (or gone)               | `failed_precondition` | `ClipboardError` `REASON_OWNER_INACTIVE`        | "Open clipboard.now on <owner device> so this device can join"                                            |
 | Another tab of this device is in it           | `already_exists`      | `ClipboardError` `REASON_JOINED_ON_ANOTHER_TAB` | "Open in another tab"                                                                                     |
 | Too many waiting joins on this clipboard      | `resource_exhausted`  | `ClipboardError` `REASON_TOO_MANY_REQUESTS`     | "Too many requests to join. Try again later."                                                             |
+| An invite's or own device's request failed    | any                   | none                                            | "Couldn't ask to join. Try again." on its card; it doesn't start again by itself                          |
 | The invited device isn't on this network now  | `failed_precondition` | `ClipboardError` `REASON_NOT_ON_NETWORK`        | Removes it from "On this network"                                                                         |
 | At the joining tab's clipboard limit          | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT`       | "You're already in a clipboard" (anonymous) or the limit message                                          |
 | A step out of order (answer, reveal, accept)  | `failed_precondition` | none                                            | Refreshes the clipboard                                                                                   |

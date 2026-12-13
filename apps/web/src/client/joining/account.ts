@@ -94,13 +94,8 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     // Changed meanwhile: decided again from what it shows now.
     if (attempt === undefined) return void again.add(id);
     view.refresh(id);
-    try {
-      await attempts.commit(id, attempt);
-    } catch (err) {
-      // Not a refusal the card shows: it ended, and stays so.
-      attempts.setView(id, attempt, { phase: 'ended' });
-      throw err;
-    }
+    // A failure shows on the card, and it stays so.
+    await attempts.commit(id, attempt);
   }
 
   async function decide(id: string): Promise<void> {

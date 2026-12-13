@@ -71,9 +71,9 @@ export interface Attempts {
   begin(id: string, attempt: Attempt, record: JoinRecord): void;
   /**
    * Sends the commitment (RequestJoin). A refusal the card can show ends the
-   * attempt and shows it (false). Any other failure ends it, leaves the
-   * clipboard in case the entry was made anyway (a lost response), and
-   * rethrows.
+   * attempt and shows it (false). Any other failure ends it, shows `failed`,
+   * leaves the clipboard in case the entry was made anyway (a lost
+   * response), and rethrows. Either way a warning on the card stays.
    */
   commit(id: string, attempt: Attempt, code?: string): Promise<boolean>;
   /** The attempt is over: its key pair goes. */
@@ -221,10 +221,13 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
       } catch (err) {
         end(id, attempt);
         const error = joinErrorOf(err);
-        if (error !== undefined) {
-          setView(id, attempt, { phase: 'ended', error });
-          return false;
-        }
+        const { warning } = attempt.view;
+        setView(id, attempt, {
+          phase: 'ended',
+          error: error ?? 'failed',
+          ...(warning && { warning }),
+        });
+        if (error !== undefined) return false;
         // The entry may exist anyway (a lost response): leaving cancels it.
         void ready
           .streamId()

@@ -1,11 +1,19 @@
+import { Code, ConnectError } from '@connectrpc/connect';
 import { checkCode, randomBytes } from '@clipboard/crypto';
-import { Member_Status, Member_Via, MemberState } from '@clipboard/proto-gen';
+import {
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
+  Member_Status,
+  Member_Via,
+  MemberState,
+} from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import {
   ownDevices,
   prepareDevice,
   startDevice,
+  trustEachOther,
 } from '../mock/testing/devices.js';
 import {
   createTestWorld,
@@ -170,6 +178,85 @@ describe('own devices', () => {
     expect(row.checkCode).not.toBe(shown);
     expect(clipboardOf(device, id).join?.warning).toBe('key-changed');
   });
+
+  test('an own-device start that failed on its way shows why, and does not start again by itself', async () => {
+    const world = createTestWorld();
+    const mango = await prepareDevice('Mango');
+    const macbook = await prepareDevice('Work MacBook');
+    const owner = await startDevice(world, mango);
+    const device = await startDevice(world, macbook, {
+      intercept: (next) => async (req) => {
+        if (req.method.name !== 'RequestJoin') return next(req);
+        throw new ConnectError('The call dropped.', Code.Unavailable);
+      },
+    });
+    const id = await owner.startClipboard([]);
+
+    await vi.waitFor(() =>
+      expect(clipboardOf(device, id).join).toEqual({
+        phase: 'ended',
+        error: 'failed',
+      }),
+    );
+    await owner.extend(id);
+    await world.clock.advance(MINUTE);
+    expect(clipboardOf(device, id).join?.error).toBe('failed');
+    expect(world.server.debug.calls('RequestJoin')).toBe(0);
+  });
+
+  test.each([
+    ['fails on its way', 'failed'],
+    ['is refused', 'too-many-requests'],
+  ] as const)(
+    'a code join on a changed-key card that %s keeps the warning',
+    async (_, error) => {
+      const world = createTestWorld();
+      const mango = await prepareDevice('Mango');
+      const macbook = await prepareDevice('Work MacBook');
+      await trustEachOther(mango, macbook);
+      const owner = await startDevice(world, mango);
+      const device = await startDevice(world, macbook, {
+        intercept: (next) => async (req) => {
+          if (req.method.name !== 'RequestJoin') return next(req);
+          if (error === 'failed') {
+            throw new ConnectError('The call dropped.', Code.Unavailable);
+          }
+          throw new ConnectError(
+            'Too many.',
+            Code.ResourceExhausted,
+            undefined,
+            [
+              {
+                desc: ClipboardErrorSchema,
+                value: { reason: ClipboardError_Reason.TOO_MANY_REQUESTS },
+              },
+            ],
+          );
+        },
+      });
+      const fake = randomBytes(32);
+      world.server.debug.patchDevice(mango.deviceId, {
+        signingPublicKey: fake,
+      });
+      await vi.waitFor(() =>
+        expect(listed(device, mango.deviceId)?.signingPublicKey).toEqual(fake),
+      );
+      const id = await owner.startClipboard([]);
+      await vi.waitFor(() =>
+        expect(clipboardOf(device, id).join?.warning).toBe('key-changed'),
+      );
+
+      const code = formatCode(clipboardOf(owner, id).clipboard.code);
+      const joined = device.joinByCode(code);
+      if (error === 'failed') await expect(joined).rejects.toThrow();
+      else expect(await joined).toBe(id);
+      expect(clipboardOf(device, id).join).toEqual({
+        phase: 'ended',
+        error,
+        warning: 'key-changed',
+      });
+    },
+  );
 
   test('a rejected own device does not ask again by itself, and asks again with the code', async () => {
     const world = createTestWorld();

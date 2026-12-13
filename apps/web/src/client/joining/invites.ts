@@ -25,7 +25,7 @@ import type { JoinRecord } from './records.js';
  * - The tab commits to every invite by itself, however many wait, but only
  *   while the page is visible.
  * - A start that failed (the commitment lost or refused) doesn't start again
- *   by itself: the card shows how it ended, and Decline still works.
+ *   by itself: the card shows why, and Decline still works.
  * - It accepts (AcceptJoin) only on its user's click, once the check code
  *   shows. A refusal the card can show (full, owner inactive, the tab's
  *   clipboard limit) goes on the card, the code still shown, and Accept may
@@ -129,13 +129,9 @@ export function createInvites(deps: InvitesDeps) {
     };
     attempts.begin(id, attempt, record);
     view.refresh(id);
-    try {
-      await attempts.commit(id, attempt);
-    } catch (err) {
-      // Not sent, or cancelled by leaving: it ended, and stays so.
-      attempts.setView(id, attempt, { phase: 'ended' });
-      throw err;
-    }
+    // Not sent, or cancelled by leaving: the card shows `failed`, and it
+    // stays so.
+    await attempts.commit(id, attempt);
   }
 
   function onSnapshot(s: ClipboardState) {

@@ -15,7 +15,7 @@ it and the devices it's meant for. Everything in between handles ciphertext:
 ```mermaid
 flowchart LR
   S["Sender's device<br/>plaintext, encrypts"]
-  subgraph U["Untrusted: never sees plaintext or keys"]
+  subgraph U["Untrusted: never sees plaintext or keys<br/>(one exception: see the API below)"]
     N["Network"]
     A["API and its operator"]
     B["Storage"]
@@ -39,7 +39,9 @@ Each of these is a row in the [threat model](#threat-model) below, with what it 
 ## Invariants
 
 1. Plaintext content, file names and keys never leave the devices that add or read an item.
-2. The server never learns a key or anything that lets it derive one.
+2. The server never learns a key or anything that lets it derive one. One exception: in a fake clipboard that looks
+   like it comes from one of your devices (see invariant 4), the server holds the owner key pair, so it can derive
+   the content keys of what you send back in it.
 3. A device gets nothing (no wrapped key, no download) until it's a member of the clipboard: accepted by the
    invited device for "On this network", approved by the owner for the code, link or QR, or accepted by the owner
    device for "My devices": by itself for a device on its trusted list, else after its user's _Trust & accept_.
@@ -115,7 +117,9 @@ blobs are kept, as ciphertext, for 7 more days. See [items.md](items.md#deleting
 ## Key authenticity
 
 Public keys reach other devices through the API, so a dishonest server could try to hand each side its own key
-instead. Every key is checked one of two ways (flows in [joining](transfer-protocol.md#joining)):
+instead. Every key is checked one of two ways (flows in [joining](transfer-protocol.md#joining)), with one exception:
+a device joining a clipboard of its own account uses the owner key the API gives it, and checks it only when it
+trusts the owner device (the third point below):
 
 - **Confirmation code** (code, link, QR, "On this network", and a new own device): both devices show a 4-character code
   made from the clipboard ID, both public keys and a random value from the owner while the join waits, before anyone
