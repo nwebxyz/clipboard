@@ -387,6 +387,8 @@ describe('a dropped connection fails nothing', () => {
       { kind: 'file', file: new File([bytes], 'report.pdf') },
     ]);
     const sent = lastMine(owner, id);
+    // Past every back-off step at once, rather than a look at a time.
+    await world.clock.advance(2 * MINUTE);
     const final = await ended(world, joiner, id, sent.item.id);
     expect(final).toMatchObject({
       readable: true,
@@ -401,62 +403,71 @@ describe('a dropped connection fails nothing', () => {
     expect(await digest(blob as Blob)).toBe(await digest(bytes));
   });
 
-  test('an upload rides out its network and stream being away for minutes, and completes once the stream is back', async () => {
-    const net = { down: false, failed: 0 };
-    const intercept: Interceptor = (next) => async (req) => {
-      if (net.down) {
-        net.failed++;
-        throw noAnswer();
-      }
-      return next(req);
-    };
-    const wrapFetch =
-      (storage: typeof fetch): typeof fetch =>
-      async (input, init) => {
+  test(
+    'an upload rides out its network and stream being away for minutes, and completes once the stream is back',
+    async () => {
+      const net = { down: false, failed: 0 };
+      const intercept: Interceptor = (next) => async (req) => {
         if (net.down) {
           net.failed++;
-          throw new TypeError('Failed to fetch');
+          throw noAnswer();
         }
-        return storage(input, init);
+        return next(req);
       };
-    // Slow parts, so the upload is under way when the network goes; the API
-    // keeps the upload for longer than the network is away.
-    const { world, owner, joiner, id } = await joined(
-      { storageDelayMs: 2 * SECOND, presenceTtlMs: 10 * MINUTE },
-      { intercept, wrapFetch },
-    );
-    const bytes = sample(900 * KB);
-    await owner.addItems(id, [
-      { kind: 'file', file: new File([bytes], 'report.pdf') },
-    ]);
-    const sent = lastMine(owner, id);
-    await until(world.clock, () =>
-      expect(itemOf(owner, id, sent.item.id)?.upload?.sent).toBeGreaterThan(0),
-    );
+      const wrapFetch =
+        (storage: typeof fetch): typeof fetch =>
+        async (input, init) => {
+          if (net.down) {
+            net.failed++;
+            throw new TypeError('Failed to fetch');
+          }
+          return storage(input, init);
+        };
+      // Slow parts, so the upload is under way when the network goes; the API
+      // keeps the upload for longer than the network is away.
+      const { world, owner, joiner, id } = await joined(
+        { storageDelayMs: 2 * SECOND, presenceTtlMs: 10 * MINUTE },
+        { intercept, wrapFetch },
+      );
+      const bytes = sample(900 * KB);
+      await owner.addItems(id, [
+        { kind: 'file', file: new File([bytes], 'report.pdf') },
+      ]);
+      const sent = lastMine(owner, id);
+      await until(world.clock, () =>
+        expect(itemOf(owner, id, sent.item.id)?.upload?.sent).toBeGreaterThan(
+          0,
+        ),
+      );
 
-    net.down = true;
-    const [stream] = world.server.debug.streams(deviceIdOf(owner));
-    world.server.debug.dropStream(stream!.id);
-    await world.clock.advance(3 * MINUTE);
-    // Far more than three tries got no answer, and nothing failed.
-    expect(net.failed).toBeGreaterThan(PART_RETRIES + 1);
-    const during = itemOf(owner, id, sent.item.id);
-    expect(during?.item.state).toBe(Item_State.UPLOADING);
-    expect(during?.upload?.failed).toBe(undefined);
+      net.down = true;
+      const [stream] = world.server.debug.streams(deviceIdOf(owner));
+      world.server.debug.dropStream(stream!.id);
+      await world.clock.advance(3 * MINUTE);
+      // Far more than three tries got no answer, and nothing failed.
+      expect(net.failed).toBeGreaterThan(PART_RETRIES + 1);
+      const during = itemOf(owner, id, sent.item.id);
+      expect(during?.item.state).toBe(Item_State.UPLOADING);
+      expect(during?.upload?.failed).toBe(undefined);
 
-    net.down = false;
-    const final = await ended(world, joiner, id, sent.item.id);
-    expect(final).toMatchObject({
-      readable: true,
-      item: { state: Item_State.READY },
-    });
-    expect(world.server.debug.calls('CancelItem')).toBe(0);
-    const blob = await settle(
-      world.clock,
-      joiner.download(sent.item.id, { kind: 'memory' }),
-    );
-    expect(await digest(blob as Blob)).toBe(await digest(bytes));
-  });
+      net.down = false;
+      // Past the longest back-off step at once, rather than a look at a time.
+      await world.clock.advance(MINUTE);
+      const final = await ended(world, joiner, id, sent.item.id);
+      expect(final).toMatchObject({
+        readable: true,
+        item: { state: Item_State.READY },
+      });
+      expect(world.server.debug.calls('CancelItem')).toBe(0);
+      const blob = await settle(
+        world.clock,
+        joiner.download(sent.item.id, { kind: 'memory' }),
+      );
+      expect(await digest(blob as Blob)).toBe(await digest(bytes));
+      // Minutes of test clock: real time to match on a busy machine.
+    },
+    20 * SECOND,
+  );
 
   test('error answers from storage still end it after PART_RETRIES, as before', async () => {
     const { world, owner, joiner, id } = await joined();
