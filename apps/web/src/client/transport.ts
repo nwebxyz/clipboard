@@ -13,6 +13,7 @@ import {
   AccessErrorSchema,
   DeviceError_Reason,
   DeviceErrorSchema,
+  PublicItemService,
 } from '@clipboard/proto-gen';
 import { type AccessGate, accessReasonOf } from './access.js';
 import type { Clock } from './clock.js';
@@ -181,13 +182,19 @@ export function timedOut(err: unknown): boolean {
  * deadline_exceeded, which `timedOut` tells: the same as a dropped connection
  * for whatever handles one (items/drops.ts, a CreateClipboard or CreateItem
  * that may still have been made). It fails on time even when the network
- * under it doesn't heed the signal. The stream is left alone: it has its own
- * watchdog (stream.ts). The caller's own abort still ends the call, and its
- * timer with it.
+ * under it doesn't heed the signal. The caller's own abort still ends the
+ * call, and its timer with it.
+ *
+ * Left alone: the stream, which has its own watchdog (stream.ts), and
+ * CompleteItem. The API's check of a very large item can take longer than
+ * CALL_WAIT, and a CompleteItem cut short would go again, uncounted, as after
+ * a drop: one that always takes longer would never end.
  */
 export function callDeadline(clock: Clock): Interceptor {
   return (next) => async (req) => {
-    if (req.stream) return await next(req);
+    if (req.stream || req.method === PublicItemService.method.completeItem) {
+      return await next(req);
+    }
     const outer = req.signal;
     const abort = new AbortController();
     let timer: number | undefined;

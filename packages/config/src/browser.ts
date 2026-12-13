@@ -30,7 +30,8 @@ export const CREATE_WAIT: Milliseconds = 10 * SECOND;
 export const ITEM_REBUILD_WAIT: Milliseconds = 10 * SECOND;
 /**
  * How long a request/response call waits for its answer. One that gets none
- * fails as a dropped connection does. The stream has its own watchdog.
+ * fails as a dropped connection does. Not for the stream, which has its own
+ * watchdog, nor CompleteItem, whose check of a large item can take longer.
  */
 export const CALL_WAIT: Milliseconds = 30 * SECOND;
 

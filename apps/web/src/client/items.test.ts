@@ -1,6 +1,12 @@
+import { create } from '@bufbuild/protobuf';
 import type { Interceptor } from '@connectrpc/connect';
 import { generateClipboardKeyPair } from '@clipboard/crypto';
-import { Item_Kind, Item_State } from '@clipboard/proto-gen';
+import {
+  type Event,
+  Event_LimitsSchema,
+  Item_Kind,
+  Item_State,
+} from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import {
   createTestWorld,
@@ -364,6 +370,58 @@ describe('sending and receiving items', () => {
     // Anonymous, the one clipboard it may be in is still to start.
     const id = await owner.startClipboard([{ kind: 'text', text: 'Hi' }]);
     expect(clipboardOf(owner, id).role).toBe('owner');
+  });
+
+  test('too large, every one, asked before the first Limits event: refused once it comes, and no clipboard is made', async () => {
+    const MAX = 1024n;
+    const tier = create(Event_LimitsSchema, {
+      maxItemSize: MAX,
+      clipboardMaxDevices: 3,
+      maxClipboards: 1,
+      clipboardMaxItems: 100,
+      clipboardMaxUploadedItems: 300,
+    });
+    const world = createTestWorld({
+      limits: { anonymous: tier, free: tier, paid: tier },
+    });
+    // The stream's Limits event comes only on `release`, after `connected`.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    async function* holdLimits(events: AsyncIterable<Event>) {
+      for await (const e of events) {
+        if (e.event.case === 'limits') await released;
+        yield e;
+      }
+    }
+    const intercept: Interceptor = (next) => async (req) => {
+      const res = await next(req);
+      if (!res.stream) return res;
+      return {
+        ...res,
+        message: holdLimits(res.message as AsyncIterable<Event>),
+      };
+    };
+    const owner = await world.device({
+      name: 'Mango',
+      intercept,
+      start: false,
+    });
+    const big = new File([new Uint8Array(Number(MAX))], 'big.bin');
+    // As the page loads: asked before start, so before any limit is known.
+    const asked = owner.startClipboard([{ kind: 'file', file: big }]).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    void owner.start();
+    await vi.waitFor(() => expect(owner.getState().connection).toBe('open'));
+    await world.clock.advance(SECOND);
+    expect(owner.getState().limits).toBeNull();
+    release();
+    const err = await asked;
+    expect(err).toBeInstanceOf(StartError);
+    expect((err as StartError).reason).toBe('too-large');
+    expect(world.server.debug.calls('CreateClipboard')).toBe(0);
+    expect(owner.getState().clipboards).toEqual([]);
   });
 
   test('cancel and delete: cancelling mid-upload ends it CANCELLED; the owner deletes a member item for both', async () => {

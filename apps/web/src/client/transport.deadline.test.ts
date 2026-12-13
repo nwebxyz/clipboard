@@ -6,8 +6,12 @@ import {
   type Interceptor,
 } from '@connectrpc/connect';
 import { CALL_WAIT } from '@clipboard/config';
-import { PublicDeviceService, PublicStreamService } from '@clipboard/proto-gen';
-import { describe, expect, test } from 'vitest';
+import {
+  PublicDeviceService,
+  PublicItemService,
+  PublicStreamService,
+} from '@clipboard/proto-gen';
+import { describe, expect, test, vi } from 'vitest';
 import { noAnswer } from './items/drops.js';
 import { createTestClock, watchTimers } from './testing/clock.js';
 import { callDeadline } from './transport.js';
@@ -15,7 +19,8 @@ import { callDeadline } from './transport.js';
 /*
  * The deadline every request/response call gets (transport.ts): one that
  * gets no answer within CALL_WAIT is cancelled and fails as a dropped
- * connection does. The stream is left alone: it has its own watchdog.
+ * connection does. The stream is left alone: it has its own watchdog. So is
+ * CompleteItem, whose check of a large item can take longer.
  */
 
 /** Resolves once `signal` aborts. */
@@ -39,14 +44,16 @@ function watch<T>(p: Promise<T>) {
 }
 
 /**
- * UpdatePresence answers once `answer` is called (or never), and Subscribe
- * sends a heartbeat, then stays open until it's cancelled. `inner` sits
- * between the deadline and the server, like the network.
+ * UpdatePresence and CompleteItem answer once `answer` is called (or never),
+ * and Subscribe sends a heartbeat, then stays open until it's cancelled.
+ * `inner` sits between the deadline and the server, like the network.
  */
 function setup(inner?: Interceptor) {
   const clock = createTestClock();
   const timers = watchTimers(clock);
-  const server = { streamCancelled: false };
+  const server: { streamCancelled: boolean; completeSignal?: AbortSignal } = {
+    streamCancelled: false,
+  };
   // The signal the network under the deadline was given.
   const sent: { signal?: AbortSignal } = {};
   const network: Interceptor = (next) => (req) => {
@@ -59,6 +66,13 @@ function setup(inner?: Interceptor) {
     ({ service }) => {
       service(PublicDeviceService, {
         async updatePresence(_req, ctx) {
+          await Promise.race([answered, untilAborted(ctx.signal)]);
+          return {};
+        },
+      });
+      service(PublicItemService, {
+        async completeItem(_req, ctx) {
+          server.completeSignal = ctx.signal;
           await Promise.race([answered, untilAborted(ctx.signal)]);
           return {};
         },
@@ -90,6 +104,7 @@ function setup(inner?: Interceptor) {
     sent,
     answer,
     device: createClient(PublicDeviceService, transport),
+    item: createClient(PublicItemService, transport),
     stream: createClient(PublicStreamService, transport),
   };
 }
@@ -177,5 +192,25 @@ describe('the stream', () => {
     expect(t.server.streamCancelled).toBe(false);
     expect(t.live.size).toBe(0);
     abort.abort();
+  });
+});
+
+describe('CompleteItem', () => {
+  test('waits past CALL_WAIT for its answer, while another call still times out then', async () => {
+    const t = setup();
+    const complete = watch(t.item.completeItem({ itemId: 'item-1' }));
+    const presence = watch(t.device.updatePresence({}));
+    await t.clock.advance(CALL_WAIT);
+    // Another request/response call: its deadline as before.
+    expect(presence.settled).toBe(true);
+    expect(ConnectError.from(presence.error).code).toBe(Code.DeadlineExceeded);
+    // CompleteItem: no timer, and never cancelled for taking long.
+    await t.clock.advance(2 * CALL_WAIT);
+    expect(complete.settled).toBe(false);
+    expect(t.server.completeSignal?.aborted).toBe(false);
+    expect(t.live.size).toBe(0);
+    t.answer();
+    await vi.waitFor(() => expect(complete.settled).toBe(true));
+    expect(complete.error).toBeUndefined();
   });
 });

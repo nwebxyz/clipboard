@@ -22,6 +22,7 @@ import { createRecords } from './joining/records.js';
 import { heartbeatMs, presenceTtlMs } from './presenceTtl.js';
 import { createStreamReady } from './ready.js';
 import { createStore } from './store.js';
+import { startLimits } from './starting.js';
 import { createStreamRunner, type StreamRunner } from './stream.js';
 import { callDeadline, clientInterceptors } from './transport.js';
 import type {
@@ -166,8 +167,8 @@ export function createEngine(deps: EngineDeps): Engine {
     if (stopped) return;
 
     const gate = createAccessGate();
-    // Every request/response call gets CALL_WAIT for its answer, the time
-    // its login token takes included.
+    // Every request/response call but CompleteItem gets CALL_WAIT for its
+    // answer, the time its login token takes included.
     const interceptors = [
       callDeadline(deps.clock),
       ...clientInterceptors({
@@ -333,6 +334,7 @@ export function createEngine(deps: EngineDeps): Engine {
       () => made,
       store,
       reconsider,
+      () => startLimits({ store, ready, clock: deps.clock }),
     ),
   };
 }

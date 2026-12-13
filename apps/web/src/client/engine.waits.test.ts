@@ -9,12 +9,12 @@ import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld } from '../mock/testing/world.js';
 import { clipboardOf, rejection } from './testing/engine.js';
 import { watchTimers } from './testing/clock.js';
-import { lastMine, until } from './testing/items.js';
+import { KB, lastMine, until } from './testing/items.js';
 
 /*
  * What the engine waits for, and what it leaves behind: calls that name the
- * stream wait for it to be open, a call gets CALL_WAIT for its answer, and
- * stop() ends every timer.
+ * stream wait for it to be open, a call gets CALL_WAIT for its answer (but
+ * CompleteItem), and stop() ends every timer.
  */
 
 const SECOND = 1000;
@@ -168,22 +168,82 @@ describe('a call that gets no answer within CALL_WAIT', () => {
   });
 
   test('an upload call with no answer goes again, as after a dropped connection', async () => {
-    const world = createTestWorld();
-    const { seen, intercept } = hangFirst('CompleteItem', false);
+    // Slow storage: four parts at a time, each taking 20 clock seconds.
+    const world = createTestWorld({ storageDelayMs: 20 * SECOND });
+    const { seen, intercept } = hangFirst('UpdateUploadProgress', false);
     const engine = await world.device({ name: 'Mango', intercept });
     await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
     const id = await engine.startClipboard([]);
-    await engine.addItems(id, [{ kind: 'text', text: 'Boarding at gate 12' }]);
+    await engine.addItems(id, [
+      { kind: 'file', file: new File([new Uint8Array(2560 * KB)], 'big.bin') },
+    ]);
+    // The first report, once the first parts are in, gets no answer.
     await until(world.clock, () => expect(seen.held).toBe(true));
-    expect(world.server.debug.calls('CompleteItem')).toBe(0);
-    await world.clock.advance(CALL_WAIT + (RECONNECT_BACKOFF[0] ?? 0));
+    await world.clock.advance(CALL_WAIT - 1);
+    expect(world.server.debug.calls('UpdateUploadProgress')).toBe(0);
+    // Then it goes again, uncounted, while the upload still runs (the next
+    // report may follow it at once).
+    await world.clock.advance(1 + (RECONNECT_BACKOFF[0] ?? 0));
+    await vi.waitFor(() =>
+      expect(
+        world.server.debug.calls('UpdateUploadProgress'),
+      ).toBeGreaterThanOrEqual(1),
+    );
+    expect(lastMine(engine, id).item.state).toBe(Item_State.UPLOADING);
     await until(world.clock, () =>
       expect(lastMine(engine, id)).toMatchObject({
         item: { state: Item_State.READY },
       }),
     );
     expect(lastMine(engine, id).upload?.failed).toBeUndefined();
+  });
+});
+
+describe('CompleteItem', () => {
+  test('has no deadline: one answered after 45 s completes once, with nothing sent again, while another call still times out at CALL_WAIT', async () => {
+    const SLOW = 45 * SECOND;
+    const world = createTestWorld();
+    const seen = { completes: 0, answered: false };
+    const hangExtend = hangFirst('ExtendClipboard', false);
+    // CompleteItem reaches the API, and its answer takes SLOW.
+    const intercept: Interceptor = (next) => async (req) => {
+      if (req.method.name !== 'CompleteItem')
+        return hangExtend.intercept(next)(req);
+      seen.completes++;
+      const res = await next(req);
+      await new Promise<void>((resolve) =>
+        world.clock.setTimeout(resolve, SLOW),
+      );
+      seen.answered = true;
+      return res;
+    };
+    const engine = await world.device({ name: 'Mango', intercept });
+    await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
+    const id = await engine.startClipboard([]);
+    await engine.addItems(id, [{ kind: 'text', text: 'Boarding at gate 12' }]);
+    await until(world.clock, () => expect(seen.completes).toBe(1));
+    const extended = watch(engine.extend(id));
+    await vi.waitFor(() => expect(hangExtend.seen.held).toBe(true));
+
+    await world.clock.advance(CALL_WAIT);
+    // Another request/response call: its deadline as before.
+    await vi.waitFor(() => expect(extended.settled).toBe(true));
+    expect(ConnectError.from(extended.error).code).toBe(Code.DeadlineExceeded);
+    // CompleteItem: still waiting for its answer, and not sent again.
+    expect(seen.answered).toBe(false);
+
+    await world.clock.advance(SLOW - CALL_WAIT);
+    await until(world.clock, () => expect(seen.answered).toBe(true));
+    await until(world.clock, () =>
+      expect(lastMine(engine, id)).toMatchObject({
+        item: { state: Item_State.READY },
+      }),
+    );
+    await world.clock.advance(CALL_WAIT);
+    expect(lastMine(engine, id).upload?.failed).toBeUndefined();
+    expect(seen.completes).toBe(1);
     expect(world.server.debug.calls('CompleteItem')).toBe(1);
+    expect(world.server.debug.calls('CreateItem')).toBe(1);
   });
 });
 

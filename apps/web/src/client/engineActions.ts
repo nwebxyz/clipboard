@@ -2,6 +2,7 @@ import { ConnectError } from '@connectrpc/connect';
 import {
   ClipboardError_Reason,
   ClipboardErrorSchema,
+  type Event_Limits,
 } from '@clipboard/proto-gen';
 import type { ClipboardActions } from './actions.js';
 import type { Clipboards } from './clipboards.js';
@@ -46,6 +47,8 @@ export function engineActions(
   store: Store<EngineState>,
   /** The trusted list changed: cards and own-device joins again. */
   reconsider: () => void,
+  /** The stream's limits for a start: once its first Limits event came. */
+  limits: () => Promise<Event_Limits | null>,
 ): EngineActions {
   /**
    * Runs `fn` with the part `key`: in this same turn once start has made
@@ -66,11 +69,14 @@ export function engineActions(
 
   return {
     async startClipboard(list) {
-      // Nothing it could send: no clipboard for nothing (starting.ts).
-      if (allTooLarge(list, store.get().limits)) {
-        throw new StartError('too-large');
-      }
-      const id = await using('clipboards', (c) => c.start());
+      const id = await using('clipboards', async (c) => {
+        // Nothing it could send: no clipboard for nothing, checked against
+        // the limit the stream brings (starting.ts).
+        if (allTooLarge(list, await limits())) {
+          throw new StartError('too-large');
+        }
+        return c.start();
+      });
       if (list.length > 0) await using('items', (i) => i.add(id, list));
       return id;
     },
