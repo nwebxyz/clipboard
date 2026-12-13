@@ -52,6 +52,21 @@ export function isFinal(err: unknown): boolean {
   return code === Code.InvalidArgument || code === Code.PermissionDenied;
 }
 
+export type JoinErrorReason = 'owner-not-listed';
+
+const JOIN_MESSAGES: Record<JoinErrorReason, string> = {
+  'owner-not-listed':
+    "The owner device isn't in My devices yet. Try again in a moment.",
+};
+
+/** Why a code join of the user's own clipboard didn't start: nothing is sent. */
+export class JoinError extends Error {
+  constructor(readonly reason: JoinErrorReason) {
+    super(JOIN_MESSAGES[reason]);
+    this.name = 'JoinError';
+  }
+}
+
 export type ApproveErrorReason =
   | 'not-owner'
   | 'not-answered'

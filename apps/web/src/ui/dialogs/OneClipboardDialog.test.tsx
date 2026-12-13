@@ -31,7 +31,7 @@ import {
   renderStart,
   transferOf,
 } from '../testing/renderStart.js';
-import { useOneClipboard } from './OneClipboardDialog.js';
+import { useOneClipboard } from './OneClipboardProvider.js';
 
 afterEach(cleanup);
 
@@ -71,7 +71,13 @@ function AcceptInvite({ id }: { id: string }) {
   const engine = useEngine();
   const ensureRoom = useOneClipboard();
   const accept = async () => {
-    if (await ensureRoom()) await engine.acceptInvite(id);
+    const room = await ensureRoom();
+    if (room === null) return;
+    try {
+      await engine.acceptInvite(id);
+    } finally {
+      room.release();
+    }
   };
   return (
     <button type="button" onClick={() => void accept()}>
@@ -96,6 +102,7 @@ describe('one clipboard at a time', () => {
       'Without an account you can be in one clipboard at a time. Log in to keep 7Q4-KX9 and start another, or close it to continue.',
     );
     expect(within(dialog).getByText('7Q4-KX9')).toHaveClass('sid');
+    expect(dialog).toHaveAccessibleDescription(explanation(dialog) ?? '');
     const buttons = within(dialog).getAllByRole('button');
     expect(buttons.map((b) => b.textContent)).toEqual([
       'Log in',

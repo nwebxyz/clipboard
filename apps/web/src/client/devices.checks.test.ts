@@ -1,6 +1,7 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { randomBytes, verifyOwnerKey } from '@clipboard/crypto';
 import { type Event, MemberState } from '@clipboard/proto-gen';
+import { formatCode } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import {
   ownDevices,
@@ -9,6 +10,7 @@ import {
   trustEachOther,
 } from '../mock/testing/devices.js';
 import { createTestWorld } from '../mock/testing/world.js';
+import { JoinError } from './joining/outcomes.js';
 import { clipboardOf } from './testing/engine.js';
 import {
   CHECK_CODE,
@@ -242,6 +244,45 @@ describe('an owner device that is inactive', () => {
     await vi.waitFor(() =>
       expect(clipboardOf(device, id).join?.phase).toBe('joined'),
     );
+  });
+});
+
+describe('an owner device not listed yet', () => {
+  test('typing the code says so, and sends nothing', async () => {
+    const world = createTestWorld();
+    const mango = await prepareDevice('Mango');
+    const macbook = await prepareDevice('Work MacBook');
+    const owner = await startDevice(world, mango);
+    // Work MacBook's tab never sees an account list with Mango on it.
+    async function* unlisted(events: AsyncIterable<Event>) {
+      for await (const e of events) {
+        const lists =
+          e.event.case === 'presence' &&
+          e.event.value.myDevices.some((d) => d.id === mango.deviceId);
+        if (!lists) yield e;
+      }
+    }
+    const device = await startDevice(world, macbook, {
+      intercept: (next) => async (req) => {
+        const res = await next(req);
+        if (!res.stream) return res;
+        const events = res.message as AsyncIterable<Event>;
+        return { ...res, message: unlisted(events) };
+      },
+    });
+    const id = await owner.startClipboard([]);
+    await vi.waitFor(() => expect(clipboardOf(device, id).role).toBe('none'));
+
+    const code = formatCode(clipboardOf(owner, id).clipboard.code);
+    const joined = device.joinByCode(code);
+    await expect(joined).rejects.toBeInstanceOf(JoinError);
+    await expect(joined).rejects.toMatchObject({
+      reason: 'owner-not-listed',
+      message:
+        "The owner device isn't in My devices yet. Try again in a moment.",
+    });
+    expect(world.server.debug.calls('RequestJoin')).toBe(0);
+    expect(listed(device, mango.deviceId)).toBeUndefined();
   });
 });
 

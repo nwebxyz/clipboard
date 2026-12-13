@@ -164,9 +164,10 @@ describe('Text and Secret', () => {
     expect(field).toHaveAttribute('type', 'password');
     expect(field).toHaveAttribute('spellcheck', 'false');
     expect(field).toHaveAttribute('autocomplete', 'off');
-    await user.click(within(dialog).getByRole('button', { name: 'Show' }));
+    const show = within(dialog).getByRole('button', { name: 'Show' });
+    await user.click(show);
     expect(field).toHaveAttribute('type', 'text');
-    await user.click(within(dialog).getByRole('button', { name: 'Hide' }));
+    await user.click(show);
     expect(field).toHaveAttribute('type', 'password');
     await user.type(field, 'hunter2{Enter}');
     expect(engine.startClipboard).toHaveBeenCalledWith([

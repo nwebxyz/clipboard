@@ -1,7 +1,7 @@
 import './styles/home.css';
 import { ThemeProvider } from '@mui/material/styles';
 import type { ReactNode } from 'react';
-import { OneClipboardProvider } from './dialogs/OneClipboardDialog.js';
+import { OneClipboardProvider } from './dialogs/OneClipboardProvider.js';
 import { About } from './layout/About.js';
 import { Faq } from './layout/Faq.js';
 import { Footer } from './layout/Footer.js';

@@ -1,10 +1,23 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
+import { JoinError } from '../../client/joining/outcomes.js';
 import { memberClipboard, ownerClipboard } from '../testing/fixtures.js';
-import { limitsOf, rateLimited, renderStart } from '../testing/renderStart.js';
+import {
+  deferred,
+  limitsOf,
+  rateLimited,
+  renderStart,
+} from '../testing/renderStart.js';
 import { useJoinWithCode } from './Receive.js';
 
 afterEach(cleanup);
@@ -22,6 +35,16 @@ function OpensLink({ code }: { code: string }) {
     joinWithCode(code);
   }, [joinWithCode, code]);
   return null;
+}
+
+/** A link opened later, when the test presses this. */
+function OpensLinkLater({ code }: { code: string }) {
+  const joinWithCode = useJoinWithCode();
+  return (
+    <button type="button" onClick={() => joinWithCode(code)}>
+      Open link
+    </button>
+  );
 }
 
 describe('Receive', () => {
@@ -97,6 +120,20 @@ describe('Receive', () => {
       await screen.findByText("Couldn't ask to join. Try again."),
     ).toBeVisible();
   });
+
+  test("an own clipboard whose owner device isn't listed yet: says so", async () => {
+    const { engine, user } = renderStart();
+    engine.joinByCode.mockRejectedValueOnce(new JoinError('owner-not-listed'));
+    await user.type(codeField(), '7Q4-KX9');
+    await user.click(joinButton());
+    expect(
+      await screen.findByText(
+        "The owner device isn't in My devices yet. Try again in a moment.",
+      ),
+    ).toBeVisible();
+    expect(codeField()).toHaveValue('7Q4-KX9');
+    expect(joinButton()).toBeEnabled();
+  });
 });
 
 describe('joinWithCode (a /#CODE link)', () => {
@@ -144,5 +181,43 @@ describe('joinWithCode (a /#CODE link)', () => {
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(engine.close).not.toHaveBeenCalled();
+  });
+
+  test('a link opened during a join shows its code, and joins once that join ends', async () => {
+    const { engine, user } = renderStart({}, <OpensLinkLater code="m2p8rt" />);
+    const joined = deferred<string>();
+    engine.joinByCode.mockReturnValueOnce(joined.promise);
+    await user.type(codeField(), '7Q4-KX9');
+    await user.click(joinButton());
+    fireEvent.click(screen.getByRole('button', { name: 'Open link' }));
+    expect(codeField()).toHaveValue('M2P-8RT');
+    expect(engine.joinByCode).toHaveBeenCalledTimes(1);
+
+    await act(async () => joined.resolve('clipboard-7q4kx9'));
+    await waitFor(() =>
+      expect(engine.joinByCode).toHaveBeenLastCalledWith('M2P-8RT'),
+    );
+    expect(engine.joinByCode).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(codeField()).toHaveValue(''));
+  });
+
+  test('of several links opened during a join, the last one joins', async () => {
+    const { engine, user } = renderStart(
+      {},
+      <>
+        <OpensLinkLater code="m2p8rt" />
+        <OpensLinkLater code="abc000" />
+      </>,
+    );
+    const joined = deferred<string>();
+    engine.joinByCode.mockReturnValueOnce(joined.promise);
+    await user.type(codeField(), '7Q4-KX9');
+    await user.click(joinButton());
+    const [first, last] = screen.getAllByRole('button', { name: 'Open link' });
+    fireEvent.click(first!);
+    fireEvent.click(last!);
+    await act(async () => joined.resolve('clipboard-7q4kx9'));
+    await waitFor(() => expect(engine.joinByCode).toHaveBeenCalledTimes(2));
+    expect(engine.joinByCode).toHaveBeenLastCalledWith('ABC-000');
   });
 });

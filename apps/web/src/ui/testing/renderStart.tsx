@@ -50,3 +50,14 @@ export function transferOf(files: File[], text = '') {
     getData: (type: string) => (type === 'text/plain' ? text : ''),
   };
 }
+
+/** A promise a test settles when it chooses: a call still on its way. */
+export function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}

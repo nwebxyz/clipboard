@@ -9,6 +9,7 @@ import {
   type StartDeps,
 } from './accountStart.js';
 import type { Attempt, Attempts } from './attempts.js';
+import { JoinError } from './outcomes.js';
 import { type Account, type Standing, standingOf } from './trust.js';
 
 /*
@@ -36,9 +37,6 @@ import { type Account, type Standing, standingOf } from './trust.js';
  * tries again once it's active. Any other ending (rejected, removed, another
  * tab, a request that failed) never starts again by itself.
  */
-
-const NOT_LISTED_MESSAGE =
-  "The owner device isn't in My devices yet. Try again in a moment.";
 
 export interface AccountJoinsDeps {
   view: ClipboardsView;
@@ -143,7 +141,7 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     if (!eligible(s) || attempts.get(id)?.record) return;
     const c = s.clipboard;
     const { changed, key } = await ownerStanding(c);
-    if (key === undefined) throw new Error(NOT_LISTED_MESSAGE);
+    if (key === undefined) throw new JoinError('owner-not-listed');
     await start(id, c, { ownerKey: key, changed });
   }
 

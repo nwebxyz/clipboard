@@ -30,6 +30,15 @@ export interface FieldProps {
   onChange(value: string): void;
   /** Sends, as Send does. */
   onSubmit(): void;
+  /** The error shown under the field, if any: its element's ID. */
+  errorId?: string;
+}
+
+/** What a field puts on its input for the error under it. */
+export function errorProps(errorId: string | undefined) {
+  return errorId === undefined
+    ? {}
+    : { 'aria-invalid': true, 'aria-describedby': errorId };
 }
 
 /**
@@ -108,6 +117,7 @@ function SendForm({
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const errorId = useId();
   const empty = value.trim() === '';
 
   async function send() {
@@ -148,11 +158,13 @@ function SendForm({
             value={value}
             onChange={setValue}
             onSubmit={() => void send()}
+            errorId={error === null ? undefined : errorId}
           />
         </div>
       </div>
       {error !== null && (
         <p
+          id={errorId}
           className="sub"
           role="alert"
           style={{ marginTop: 8, color: 'var(--warn)' }}

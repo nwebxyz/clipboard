@@ -11,7 +11,7 @@ import {
   pasteShortcut,
   readSystemClipboard,
 } from '../../platform/systemClipboard.js';
-import { useOneClipboard } from '../dialogs/OneClipboardDialog.js';
+import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
 import { useEngine, useEngineState } from '../EngineContext.js';
 import { Icon } from '../icons.js';
 import {
@@ -66,18 +66,41 @@ export function StartArea() {
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'text' | 'secret' | null>(null);
   const files = useRef<HTMLInputElement>(null);
+  // One start at a time: another paste, drop or button meanwhile does
+  // nothing, so a held ⌘V or a double click starts one clipboard.
+  const running = useRef(false);
+  const [starting, setStarting] = useState(false);
+
+  /** Runs `work` unless a start is running; `undefined` when one was. */
+  const once = useCallback(async <T,>(work: () => Promise<T>) => {
+    if (running.current) return undefined;
+    running.current = true;
+    setStarting(true);
+    try {
+      return await work();
+    } finally {
+      running.current = false;
+      setStarting(false);
+    }
+  }, []);
 
   /** Starts a clipboard with `items`, once the one-clipboard pop-up lets it. */
   const start = useCallback(
     async (items: NewItem[]): Promise<SendOutcome> => {
       const s = engine.getState();
-      if (s.blocked || s.createDisabled) return { sent: false };
-      if (!(await ensureRoom())) return { sent: false };
+      if (s.blocked) return { sent: false };
+      if (s.createDisabled) {
+        return { sent: false, error: CREATE_DISABLED_MESSAGE };
+      }
+      const room = await ensureRoom();
+      if (room === null) return { sent: false };
       try {
         await engine.startClipboard(items);
         return { sent: true };
       } catch (err) {
         return { sent: false, error: startFailure(err, engine.getState()) };
+      } finally {
+        room.release();
       }
     },
     [engine, ensureRoom],
@@ -94,15 +117,21 @@ export function StartArea() {
   );
 
   const over = usePasteAndDrop((to, items) => {
-    if (engine.getState().blocked) return;
+    const s = engine.getState();
+    if (s.blocked) return;
     if (to === 'new') {
-      void startHere(items);
+      // Creation disabled, the drop zone gives way to its message.
+      if (!s.createDisabled) void once(() => startHere(items));
     } else {
       // A card takes items only while it may (data-drop-clipboard), and
       // what fails then shows on each item.
       engine.addItems(to.clipboardId, items).catch(() => {});
     }
   });
+
+  /** Text or Secret: what goes wrong shows in the pop-up. */
+  const send = (item: NewItem) =>
+    once(() => start([item])).then((outcome) => outcome ?? { sent: false });
 
   async function pasteSystemClipboard() {
     setError(null);
@@ -167,6 +196,7 @@ export function StartArea() {
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
+                  disabled={starting}
                   onClick={() => files.current?.click()}
                 >
                   Choose files
@@ -174,13 +204,15 @@ export function StartArea() {
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
-                  onClick={() => void pasteSystemClipboard()}
+                  disabled={starting}
+                  onClick={() => void once(pasteSystemClipboard)}
                 >
                   Paste clipboard
                 </button>
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
+                  disabled={starting}
                   onClick={() => setDialog('text')}
                 >
                   Text
@@ -188,6 +220,7 @@ export function StartArea() {
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
+                  disabled={starting}
                   onClick={() => setDialog('secret')}
                 >
                   Secret
@@ -203,7 +236,9 @@ export function StartArea() {
                   const chosen = Array.from(e.target.files ?? []);
                   // So choosing the same files again is a change too.
                   e.target.value = '';
-                  if (chosen.length > 0) void startHere(chosen.map(newItemOf));
+                  if (chosen.length > 0) {
+                    void once(() => startHere(chosen.map(newItemOf)));
+                  }
                 }}
               />
             </div>
@@ -228,12 +263,12 @@ export function StartArea() {
       <TextDialog
         open={dialog === 'text'}
         onClose={() => setDialog(null)}
-        onSend={(text) => start([{ kind: 'text', text }])}
+        onSend={(text) => send({ kind: 'text', text })}
       />
       <SecretDialog
         open={dialog === 'secret'}
         onClose={() => setDialog(null)}
-        onSend={(text) => start([{ kind: 'secret', text }])}
+        onSend={(text) => send({ kind: 'secret', text })}
       />
     </div>
   );

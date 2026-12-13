@@ -1,4 +1,5 @@
 import {
+  errorProps,
   type FieldProps,
   fieldStyle,
   SendDialog,
@@ -11,10 +12,11 @@ import {
  * device only encrypted.
  */
 
-function TextField({ value, onChange, onSubmit }: FieldProps) {
+function TextField({ value, onChange, onSubmit, errorId }: FieldProps) {
   return (
     <textarea
       aria-label="Text"
+      {...errorProps(errorId)}
       rows={6}
       autoFocus
       spellCheck={false}

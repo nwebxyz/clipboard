@@ -77,6 +77,8 @@ function sameDestination(a: Destination | null, b: Destination | null) {
  *
  * A file dragged over a text field is refused there: dropped, the browser
  * would open it in place of the page, and the tab's clipboards with it.
+ * A drag that began on the page (a selection, a link, the logo) is left to
+ * the browser: only what comes from outside it is sent.
  */
 export function usePasteAndDrop(
   onItems: (to: Destination, items: NewItem[]) => void,
@@ -90,6 +92,8 @@ export function usePasteAndDrop(
   useEffect(() => {
     const show = (next: Destination | null) =>
       setOver((prev) => (sameDestination(prev, next) ? prev : next));
+    // A drag that began on the page, until it ends.
+    let fromPage = false;
 
     function onPaste(e: ClipboardEvent) {
       const to = pasteTarget(e.target);
@@ -102,7 +106,7 @@ export function usePasteAndDrop(
 
     function onDragOver(e: DragEvent) {
       const data = e.dataTransfer;
-      if (!carriesItems(data)) return;
+      if (fromPage || !carriesItems(data)) return;
       const to = pasteTarget(e.target);
       if (to === 'ignore') {
         show(null);
@@ -126,7 +130,7 @@ export function usePasteAndDrop(
     function onDrop(e: DragEvent) {
       show(null);
       const data = e.dataTransfer;
-      if (!carriesItems(data)) return;
+      if (fromPage || !carriesItems(data)) return;
       const to = pasteTarget(e.target);
       if (to === 'ignore') {
         if (hasFiles(data)) e.preventDefault();
@@ -137,15 +141,23 @@ export function usePasteAndDrop(
       if (items.length > 0) latest.current(to, items);
     }
 
-    const onDragEnd = () => show(null);
+    const onDragStart = () => {
+      fromPage = true;
+    };
+    const onDragEnd = () => {
+      fromPage = false;
+      show(null);
+    };
 
     document.addEventListener('paste', onPaste);
+    document.addEventListener('dragstart', onDragStart);
     document.addEventListener('dragover', onDragOver);
     document.addEventListener('dragleave', onDragLeave);
     document.addEventListener('drop', onDrop);
     document.addEventListener('dragend', onDragEnd);
     return () => {
       document.removeEventListener('paste', onPaste);
+      document.removeEventListener('dragstart', onDragStart);
       document.removeEventListener('dragover', onDragOver);
       document.removeEventListener('dragleave', onDragLeave);
       document.removeEventListener('drop', onDrop);

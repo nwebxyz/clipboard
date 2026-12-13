@@ -10,8 +10,9 @@ import {
   useRef,
   useState,
 } from 'react';
+import { JoinError } from '../../client/joining/outcomes.js';
 import { clipboardsIn } from '../dialogs/clipboardLimit.js';
-import { useOneClipboard } from '../dialogs/OneClipboardDialog.js';
+import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
 import { useEngine } from '../EngineContext.js';
 import { failureMessage } from '../messages.js';
 
@@ -19,13 +20,23 @@ import { failureMessage } from '../messages.js';
  * Receive: a code field and Join. A typed code and the code of a `/#CODE`
  * link (`joinWithCode`) join the same way: the field shows the code, the
  * one-clipboard pop-up asks first when it has to, then the engine joins.
- * What the join becomes (waiting, refused, closed) shows on its card.
+ * What the join becomes (waiting, refused, closed) shows on its card. One
+ * join at a time: a code asked for meanwhile joins after it, the latest if
+ * several.
  */
 
 const INVALID = "This isn't a clipboard code.";
 const FAILED = "Couldn't ask to join. Try again.";
+
 /** The longest code as shown (`ABC-DEF`): the field takes no more. */
 const SHOWN_LENGTH = formatCode('0'.repeat(CODE_LENGTH)).length;
+
+/** Why a join didn't go out, in words. */
+function joinFailure(err: unknown): string {
+  // The engine's own words: one of the account's clipboards, not ready yet.
+  if (err instanceof JoinError) return err.message;
+  return failureMessage(err, FAILED);
+}
 
 interface ReceiveState {
   value: string;
@@ -62,11 +73,16 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const running = useRef(false);
+  /** The latest code asked for while a join ran: it joins after. */
+  const next = useRef<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
 
   const join = useCallback(
-    async (input: string) => {
-      if (running.current) return;
+    async function join(input: string): Promise<void> {
+      if (running.current) {
+        next.current = input;
+        return;
+      }
       if (input.trim() === '') {
         field.current?.focus();
         return;
@@ -84,14 +100,22 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
         const inIt = clipboardsIn(engine.getState().clipboards).some(
           (c) => c.clipboard.code === code,
         );
-        if (!inIt && !(await ensureRoom())) return;
-        await engine.joinByCode(input);
+        const room = inIt ? undefined : await ensureRoom();
+        if (room === null) return;
+        try {
+          await engine.joinByCode(input);
+        } finally {
+          room?.release();
+        }
         setValue((now) => (now === input ? '' : now));
       } catch (err) {
-        setError(failureMessage(err, FAILED));
+        setError(joinFailure(err));
       } finally {
         running.current = false;
         setJoining(false);
+        const later = next.current;
+        next.current = null;
+        if (later !== null) void join(later);
       }
     },
     [engine, ensureRoom],
