@@ -96,8 +96,8 @@ async function putPart(
   body: Uint8Array<ArrayBuffer>,
   signal: AbortSignal,
 ): Promise<void> {
-  await rideOut(deps, signal, async () => {
-    const url = await urls.get(part);
+  await rideOut(deps, signal, async (streamId) => {
+    const url = await urls.get(part, streamId);
     const res = await deps.fetch(url, { method: 'PUT', body, signal });
     // Expired or refused: the next attempt signs a new one.
     if (res.status === 403) urls.drop(part);
@@ -158,7 +158,6 @@ export async function runUpload(
   const signal = k.life.signal;
   const urls = createPartUrls({
     client: deps.client,
-    ready: deps.ready,
     clock: deps.clock,
     itemId: k.item.id,
     partCount: res.partCount,

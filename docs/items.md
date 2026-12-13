@@ -155,12 +155,13 @@ sequenceDiagram
 - **Each part's size is signed into its URL,** so storage refuses a bigger one, and the API only signs URLs for
   parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If
   parts are missing, it returns `REASON_UPLOAD_INCOMPLETE` with their numbers in `missing_parts`, and the uploader
-  sends those parts again, then completes again. The tab let go of a part's bytes once its first upload succeeded,
-  so it encrypts each such part again from the file and sends it only if it matches the fingerprint of the part's
-  first send: the same key and position must never encrypt different content. If the file changed meanwhile, the
-  tab sends nothing more and cancels the item, and its card says "This file changed while it was sending. Send it
-  again." If they add up to more (a storage service that didn't enforce the signed size), the API aborts the upload
-  and the item fails.
+  sends those parts again, then completes again. A text or a secret keeps its ciphertext until its upload ends, so
+  it sends those very bytes again. A file's part bytes go once their first upload succeeded, so the tab encrypts
+  each listed part again from the file and sends it only if it matches the fingerprint of the part's first send:
+  the same key and position must never encrypt different content. If the file changed meanwhile, the tab sends
+  nothing more and cancels the item, and its card says "This file changed while it was sending. Send it again." If
+  they add up to more (a storage service that didn't enforce the signed size), the API aborts the upload and the
+  item fails.
 - **The tab keeps each part in memory until storage has it,** so a failed part is sent again. With four parts in
   flight that's about 64 MB.
 - **Progress is only for the progress bar.** The API stores the last number the uploader reported and nothing per

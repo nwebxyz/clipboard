@@ -209,6 +209,42 @@ describe('a cancel that never reached the API', () => {
     );
     expect(world.server.debug.calls('CancelItem')).toBe(1);
   });
+
+  test('a not_found answer while the stream is open drops the item, and nothing goes again', async () => {
+    // The API answers the first CancelItem: no such item.
+    let answered = false;
+    const intercept: Interceptor = (next) => async (req) => {
+      if (req.method.name === 'CancelItem' && !answered) {
+        answered = true;
+        throw new ConnectError('Unknown item.', Code.NotFound);
+      }
+      return next(req);
+    };
+    const { world, owner, id } = await joined(
+      { storageDelayMs: 20 * SECOND },
+      { intercept },
+    );
+    await owner.addItems(id, [
+      { kind: 'file', file: new File([sample(600 * KB)], 'big.bin') },
+    ]);
+    const up = lastMine(owner, id);
+    await until(world.clock, () =>
+      expect(itemOf(owner, id, up.item.id)?.item.id).not.toMatch(/^local:/),
+    );
+    const itemId = lastMine(owner, id).item.id;
+    await owner.cancelItem(itemId);
+    expect(itemOf(owner, id, itemId)).toBe(undefined);
+
+    // A new stream, and the item's events again: still nothing goes.
+    const [stream] = world.server.debug.streams(deviceIdOf(owner));
+    world.server.debug.dropStream(stream!.id);
+    await until(world.clock, () =>
+      expect(owner.getState().connection).toBe('open'),
+    );
+    await world.clock.advance(5 * SECOND);
+    expect(world.server.debug.calls('CancelItem')).toBe(0);
+    expect(itemOf(owner, id, itemId)).toBe(undefined);
+  });
 });
 
 /** The item as `engine` sees it once it's no longer uploading. */

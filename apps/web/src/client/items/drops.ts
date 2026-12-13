@@ -14,6 +14,9 @@ import type { StreamReady } from '../ready.js';
  * gone for good (the engine stopped, or the API blocked it).
  */
 
+/** Answers that, once the stream they named is gone, mean only that. */
+const STREAM_GONE = new Set([Code.NotFound, Code.Unavailable]);
+
 export interface DropDeps {
   clock: Clock;
   ready: StreamReady;
@@ -39,10 +42,9 @@ function dropped(
   if (streamId === undefined) return true;
   if (noAnswer(err)) return true;
   // The stream it named dropped meanwhile: not_found was about the stream,
-  // not the item.
-  return (
-    ConnectError.from(err).code === Code.NotFound && !ready.isOpen(streamId)
-  );
+  // not the item, and unavailable about the connection.
+  const { code } = ConnectError.from(err);
+  return STREAM_GONE.has(code) && !ready.isOpen(streamId);
 }
 
 function backoff(clock: Clock, drops: number, signal: AbortSignal) {

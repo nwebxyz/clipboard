@@ -176,6 +176,11 @@ export function createItems(deps: ItemsDeps): Items {
     keys,
     changed: publish,
     take,
+    gone(k) {
+      retire(k);
+      registry.remove(k);
+      publish(k.clipboardId);
+    },
   });
 
   /** Drops every item of the clipboard, keys and secrets first. */

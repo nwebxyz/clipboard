@@ -8,7 +8,6 @@ import {
 import type { PublicItemService, UploadUrl } from '@clipboard/proto-gen';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import type { Clock } from '../clock.js';
-import type { StreamReady } from '../ready.js';
 
 /*
  * Putting an encrypted stream into storage in parts (docs/items.md, "Adding an
@@ -179,8 +178,11 @@ export async function uploadParts(
 }
 
 export interface PartUrls {
-  /** A valid URL for `part`, signing more when it has none. */
-  get(part: number): Promise<string>;
+  /**
+   * A valid URL for `part`, signing more when it has none, with GetUploadUrls
+   * naming `streamId` (the caller's, which waited for the stream already).
+   */
+  get(part: number, streamId: string): Promise<string>;
   /** Storage refused `part`'s URL: the next `get` signs a new one. */
   drop(part: number): void;
 }
@@ -192,7 +194,6 @@ export interface PartUrls {
  */
 export function createPartUrls(o: {
   client: ItemClient;
-  ready: StreamReady;
   clock: Clock;
   itemId: string;
   partCount: number;
@@ -216,10 +217,10 @@ export function createPartUrls(o: {
       : undefined;
   };
 
-  async function sign(part: number) {
+  async function sign(part: number, streamId: string) {
     const res = await o.client.getUploadUrls({
       itemId: o.itemId,
-      streamId: await o.ready.streamId(),
+      streamId,
       firstPart: part,
       count: Math.min(URLS_PER_CALL, o.partCount - part + 1),
     });
@@ -227,7 +228,7 @@ export function createPartUrls(o: {
   }
 
   return {
-    async get(part) {
+    async get(part, streamId) {
       for (;;) {
         const url = valid(part);
         if (url !== undefined) return url;
@@ -235,7 +236,7 @@ export function createPartUrls(o: {
           await signing.catch(() => undefined);
           continue;
         }
-        signing = sign(part).finally(() => (signing = undefined));
+        signing = sign(part, streamId).finally(() => (signing = undefined));
         await signing;
         const signed = valid(part);
         if (signed === undefined)

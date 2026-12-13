@@ -1,12 +1,14 @@
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { concatBytes } from '@clipboard/crypto';
 import { describe, expect, test } from 'vitest';
 import {
   GiB,
+  HOUR,
   ITEM_MAX_PARTS,
   ITEM_MAX_SIZE,
   PART_SIZE_ACCEPTED_MAX,
 } from '@clipboard/config';
-import { partsFit, uploadParts } from './upload.js';
+import { createPartUrls, partsFit, uploadParts } from './upload.js';
 
 /*
  * uploadParts cuts a stream into parts and puts each one, a few at a time,
@@ -255,5 +257,36 @@ describe('partsFit', () => {
     // No parts, or parts of no size.
     expect(partsFit(100, 100n, 0)).toBe(false);
     expect(partsFit(100, 0n, 1)).toBe(false);
+  });
+});
+
+describe('createPartUrls', () => {
+  test('signs with the stream ID it is given, and asks nothing of the stream itself', async () => {
+    const asked: { streamId: string; firstPart: number }[] = [];
+    const client = {
+      getUploadUrls: async (req: { streamId: string; firstPart: number }) => {
+        asked.push({ streamId: req.streamId, firstPart: req.firstPart });
+        return {
+          uploadUrls: [
+            {
+              part: req.firstPart,
+              url: `https://s.invalid/${req.firstPart}`,
+              expiresAt: timestampFromMs(HOUR),
+            },
+          ],
+        };
+      },
+    };
+    const urls = createPartUrls({
+      client: client as unknown as Parameters<
+        typeof createPartUrls
+      >[0]['client'],
+      clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
+      itemId: 'item-1',
+      partCount: 3,
+      first: [],
+    });
+    expect(await urls.get(2, 'stream-7')).toBe('https://s.invalid/2');
+    expect(asked).toEqual([{ streamId: 'stream-7', firstPart: 2 }]);
   });
 });

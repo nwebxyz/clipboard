@@ -26,8 +26,8 @@ export const CREATE_WAIT: Milliseconds = 10 * SECOND;
 export const ITEM_REBUILD_WAIT: Milliseconds = 10 * SECOND;
 
 /**
- * Part uploads at once, and how often a failed one is sent again: storage's
- * error answers only (a dropped connection isn't counted).
+ * Part uploads at once, and how often a failed one is sent again: error
+ * answers from storage or the API only (a dropped connection isn't counted).
  */
 export const PART_UPLOADS_AT_ONCE = 4;
 export const PART_RETRIES = 3;

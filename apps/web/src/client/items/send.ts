@@ -41,7 +41,9 @@ import { runUpload, type UploadBody } from './transfer.js';
  *
  * A CancelItem that may not have reached the API goes again once the stream
  * is back, or when the item shows as uploading again, so no item stays
- * uploading for its readers after its uploader cancelled it.
+ * uploading for its readers after its uploader cancelled it. One the API
+ * answers not_found while the stream it named is open finds the item gone:
+ * the item is dropped, and nothing goes again.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -59,7 +61,8 @@ const MAYBE_MADE = new Set([
 
 /**
  * Codes after which a CancelItem may not have reached the API: those above,
- * and not_found, which the stream it named gets once it's gone with a drop.
+ * and not_found once the stream it named is gone (a drop). A not_found while
+ * that stream is open means the item is gone: it's dropped.
  */
 const MAYBE_UNSENT = new Set([...MAYBE_MADE, Code.NotFound]);
 
@@ -82,6 +85,8 @@ export interface SendDeps {
   changed(clipboardId: string): void;
   /** An Item from a response, taken like a stream event. */
   take(item: Item): void;
+  /** The API has no such item any more: it goes from the list. */
+  gone(k: Known): void;
 }
 
 export interface Sender {
@@ -132,16 +137,22 @@ export function createSender(deps: SendDeps): Sender {
     k.cancelSent = true;
     k.cancelPending = false;
     k.life.abort(new Error('Cancelled.'));
+    let streamId: string | undefined;
     try {
-      take(
-        await client.cancelItem({
-          itemId: k.item.id,
-          streamId: await ready.streamId(),
-        }),
-      );
+      streamId = await ready.streamId();
+      take(await client.cancelItem({ itemId: k.item.id, streamId }));
     } catch (err) {
       k.cancelSent = false;
-      if (!MAYBE_UNSENT.has(ConnectError.from(err).code)) throw err;
+      const { code } = ConnectError.from(err);
+      if (
+        code === Code.NotFound &&
+        streamId !== undefined &&
+        ready.isOpen(streamId)
+      ) {
+        // docs/items.md, "Errors the client acts on": not_found drops it.
+        return deps.gone(k);
+      }
+      if (!MAYBE_UNSENT.has(code)) throw err;
       k.cancelPending = true;
     }
   }
