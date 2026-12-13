@@ -134,6 +134,8 @@ export function createItems(deps: ItemsDeps): Items {
       // A member's key served its one reader: it isn't needed any more.
       k.seal?.wipe();
       k.seal = undefined;
+    } else if (item.state === Item_State.UPLOADING) {
+      sender.onUploading(k);
     }
     keys.fill(id, registry.in(id));
     publish(id);
@@ -212,6 +214,7 @@ export function createItems(deps: ItemsDeps): Items {
       if (rebuild !== undefined) clock.clearTimeout(rebuild);
       // Items the stream hasn't sent again by then are gone.
       rebuild = clock.setTimeout(sweep, ITEM_REBUILD_WAIT);
+      sender.onConnected();
     },
 
     onApproved(id, memberId) {

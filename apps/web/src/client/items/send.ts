@@ -37,6 +37,10 @@ import { runUpload } from './transfer.js';
  * keeps its encrypted header for the presence TTL (presenceTtl.ts) and, if
  * the stream brings an item with exactly that header, takes it for its own
  * and cancels it.
+ *
+ * A CancelItem that may not have reached the API goes again once the stream
+ * is back, or when the item shows as uploading again, so no item stays
+ * uploading for its readers after its uploader cancelled it.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -51,6 +55,12 @@ const MAYBE_MADE = new Set([
   Code.Unavailable,
   Code.DataLoss,
 ]);
+
+/**
+ * Codes after which a CancelItem may not have reached the API: those above,
+ * and not_found, which the stream it named gets once it's gone with a drop.
+ */
+const MAYBE_UNSENT = new Set([...MAYBE_MADE, Code.NotFound]);
 
 const FAILURES: Partial<Record<ItemError_Reason, UploadFailure>> = {
   [ItemError_Reason.TOO_LARGE]: 'too-large',
@@ -79,10 +89,17 @@ export interface Sender {
     memberId: string | undefined,
     items: NewItem[],
   ): Promise<void>;
-  /** Cancels an upload of its own. */
+  /**
+   * Cancels an upload of its own. Resolves too when the call may not have
+   * got there: it goes again by itself.
+   */
   cancel(k: Known): Promise<void>;
   /** The stream brought the item a lost CreateItem made. */
   adopted(k: Known): void;
+  /** A new stream connected: cancels that may not have got there go again. */
+  onConnected(): void;
+  /** The stream shows its own item uploading: a cancel that may not have got there goes again. */
+  onUploading(k: Known): void;
   stop(): void;
 }
 
@@ -104,9 +121,14 @@ export function createSender(deps: SendDeps): Sender {
     changed(k.clipboardId);
   }
 
+  /**
+   * Cancels it on the API. Resolves once the API took it, or once it's kept
+   * to go again (it may not have got there); rejects when the API refused.
+   */
   async function cancelRemote(k: Known): Promise<void> {
-    if (k.cancelSent || !k.bound || isFinal(k.item.state)) return;
+    if (k.cancelSent || !k.bound || k.ended || isFinal(k.item.state)) return;
     k.cancelSent = true;
+    k.cancelPending = false;
     k.life.abort(new Error('Cancelled.'));
     try {
       take(
@@ -117,8 +139,13 @@ export function createSender(deps: SendDeps): Sender {
       );
     } catch (err) {
       k.cancelSent = false;
-      throw err;
+      if (!MAYBE_UNSENT.has(ConnectError.from(err).code)) throw err;
+      k.cancelPending = true;
     }
+  }
+
+  function cancelAgain(k: Known) {
+    if (k.cancelPending) void cancelRemote(k).catch(() => undefined);
   }
 
   /** The item may exist: it's looked for on the stream for a while. */
@@ -249,6 +276,12 @@ export function createSender(deps: SendDeps): Sender {
     adopted(k) {
       if (k.lost) void cancelRemote(k).catch(() => undefined);
     },
+
+    onConnected() {
+      for (const k of registry.all()) cancelAgain(k);
+    },
+
+    onUploading: cancelAgain,
 
     stop() {
       for (const t of timers) clock.clearTimeout(t);

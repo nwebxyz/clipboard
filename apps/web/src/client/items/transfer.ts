@@ -23,7 +23,9 @@ import {
 /*
  * One item's upload, once CreateItem made it: the sealed body goes to storage
  * in parts through the injected `fetch` (upload.ts), progress goes to the API
- * at most once a clock second, and CompleteItem ends it. A part storage
+ * at most once a clock second until the last part is in, and CompleteItem
+ * ends it: a text or a secret, in one part, takes three calls (create,
+ * upload, complete). A part storage
  * refuses for good, or a CompleteItem that finds parts missing, fails the
  * upload; the caller then cancels the item.
  */
@@ -111,7 +113,10 @@ export async function runUpload(
         onProgress(sent) {
           if (k.upload) k.upload.sent = sent;
           deps.changed(k.clipboardId);
-          pacer.update(sent);
+          // Storage has every part: CompleteItem comes next, and no report
+          // after the last part (a short item takes three calls).
+          if (sent >= size) pacer.stop();
+          else pacer.update(sent);
         },
       },
     );

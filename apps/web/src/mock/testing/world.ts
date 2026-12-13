@@ -63,6 +63,8 @@ export interface DeviceOptions {
   intercept?: Interceptor;
   /** The engine's clock: the world's unless given (a test may watch its timers). */
   clock?: Clock;
+  /** Sits between the device and the mock storage, like the network. */
+  wrapFetch?: (storage: typeof fetch) => typeof fetch;
 }
 
 export function createTestWorld(
@@ -97,7 +99,7 @@ export function createTestWorld(
           transport: { interceptors: [...interceptors, ...extra] },
         });
       },
-      fetch: server.storageFetch,
+      fetch: o.wrapFetch?.(server.storageFetch) ?? server.storageFetch,
       login: (o.wrapLogin ?? ((l) => l))(
         o.user === undefined
           ? createAnonymousLogin()

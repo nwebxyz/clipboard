@@ -42,10 +42,15 @@ export interface Known {
   sealedHeader?: Uint8Array;
   /** CreateItem failed in a way that may still have made it: it's cancelled once found. */
   lost: boolean;
-  /** Its user cancelled it before CreateItem answered. */
+  /** Its user cancelled it (before CreateItem answered: it never goes, or goes and is cancelled). */
   cancelRequested: boolean;
-  /** CancelItem went out. */
+  /** CancelItem is on its way. */
   cancelSent: boolean;
+  /**
+   * A CancelItem that may not have reached the API: it goes again once the
+   * stream is back, or when the item shows as uploading again.
+   */
+  cancelPending: boolean;
   upload?: { sent: number; total: number; failed?: UploadFailure };
   download?: { received: number; total: number };
   secret?: string;
@@ -74,6 +79,7 @@ export function newKnown(
     lost: false,
     cancelRequested: false,
     cancelSent: false,
+    cancelPending: false,
     stale: false,
     ended: false,
     life: new AbortController(),
@@ -94,10 +100,11 @@ export function wipe(k: Known): void {
   k.life.abort(new Error('This item is over here.'));
 }
 
-/** Its own upload, still running here. */
+/** Its own upload, still running here: not failed, not cancelled. */
 export const uploadRunning = (k: Known) =>
   k.mine &&
   !k.ended &&
+  !k.cancelRequested &&
   k.upload?.failed === undefined &&
   k.item.state === Item_State.UPLOADING;
 
