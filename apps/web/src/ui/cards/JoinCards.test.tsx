@@ -407,18 +407,66 @@ describe('an invite', () => {
     await waitFor(() => expect(accept).toBeEnabled());
   });
 
-  test('a start that didn’t get through: "Couldn\'t ask to join. Try again.", Decline still works', async () => {
+  test('a start that didn’t get through: "Couldn\'t ask to join. Try again.", and Accept tries again; Decline still works', async () => {
     const { engine, user } = renderCards([
       invited({ phase: 'ended', error: 'failed' }),
     ]);
     expect(
       within(card()).getByText("Couldn't ask to join. Try again."),
     ).toBeVisible();
+    const accept = within(card()).getByRole('button', { name: 'Accept' });
+    expect(accept).toBeEnabled();
+    await user.click(accept);
+    expect(engine.acceptInvite).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
+    await user.click(within(card()).getByRole('button', { name: 'Decline' }));
+    expect(engine.declineInvite).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
+  });
+
+  test('trying a failed start again goes through the one-clipboard pop-up', async () => {
+    const other = accountClipboard({
+      role: 'member',
+      clipboard: { onAccount: false, viewer: Clipboard_Viewer.MEMBER },
+      members: [selfMember()],
+      join: { phase: 'joined' },
+    });
+    const { engine, user } = renderCards(
+      [invited({ phase: 'ended', error: 'failed' }), other],
+      { limits: limitsOf(1) },
+    );
+    await user.click(within(card()).getByRole('button', { name: 'Accept' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: "You're already in a clipboard",
+    });
+    expect(engine.acceptInvite).not.toHaveBeenCalled();
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: 'Leave M2P-8RT and continue',
+      }),
+    );
+    await waitFor(() =>
+      expect(engine.acceptInvite).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID),
+    );
+  });
+
+  test.each<[string, JoinProgress, Member_Status]>([
+    [
+      'a failed start whose entry went PENDING',
+      { phase: 'ended', error: 'failed' },
+      Member_Status.PENDING,
+    ],
+    [
+      'a start refused as full',
+      { phase: 'ended', error: 'full' },
+      Member_Status.INVITED,
+    ],
+  ])('%s: Accept stays off, Decline only', (_, join, status) => {
+    renderCards([invited(join, status)]);
     expect(
       within(card()).getByRole('button', { name: 'Accept' }),
     ).toBeDisabled();
-    await user.click(within(card()).getByRole('button', { name: 'Decline' }));
-    expect(engine.declineInvite).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
+    expect(
+      within(card()).getByRole('button', { name: 'Decline' }),
+    ).toBeEnabled();
   });
 
   test('an invite that ended while shown as a member: the closed card, with Dismiss and no Accept or Decline', async () => {

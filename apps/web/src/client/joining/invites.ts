@@ -25,7 +25,11 @@ import type { JoinRecord } from './records.js';
  * - The tab commits to every invite by itself, however many wait, but only
  *   while the page is visible.
  * - A start that failed (the commitment lost or refused) doesn't start again
- *   by itself: the card shows why, and Decline still works.
+ *   by itself: the card shows why, and Decline still works. One that didn't
+ *   get through (`failed`, no refusal the card names) starts again on its
+ *   user's Accept, while the entry is still INVITED: a fresh key pair and
+ *   commitment, with the owner key the invite came with, as the first start.
+ *   One whose entry went PENDING anyway keeps Decline only.
  * - It accepts (AcceptJoin) only on its user's click, once the check code
  *   shows. A refusal the card can show (full, owner inactive, the tab's
  *   clipboard limit) goes on the card, the code still shown, and Accept may
@@ -66,8 +70,11 @@ function openInvite(c: Clipboard): Member | undefined {
 export function createInvites(deps: InvitesDeps) {
   const { client, ready, view, attempts, visible } = deps;
   const offers = new Map<string, Offer>();
-  /** Invites the tab committed to, by entry: none is offered again. */
-  const started = new Set<string>();
+  /**
+   * Invites the tab committed to, by entry, with the owner key each came
+   * with: none is offered again; only its user's Accept starts one again.
+   */
+  const started = new Map<string, Uint8Array>();
   /**
    * Each attempt's AcceptJoin: a second click joins the first, and once one
    * went through nothing undoes it. A failed one may be clicked again.
@@ -113,7 +120,7 @@ export function createInvites(deps: InvitesDeps) {
       return;
     }
     offers.delete(id);
-    started.add(offer.memberId);
+    started.set(offer.memberId, offer.ownerPublicKey);
     const record: JoinRecord = {
       clipboardId: id,
       keyPair: made,
@@ -132,6 +139,38 @@ export function createInvites(deps: InvitesDeps) {
     // Not sent, or cancelled by leaving: the card shows `failed`, and it
     // stays so.
     await attempts.commit(id, attempt);
+  }
+
+  /**
+   * Its user's Accept on an invite whose start didn't get through: the
+   * start begins again, while the snapshot still shows the entry INVITED.
+   * A second click joins the first.
+   */
+  function startAgain(id: string, attempt: Attempt): Promise<void> {
+    const running = accepts.get(attempt);
+    if (running) return running;
+    const c = view.find(id)?.clipboard;
+    const invite = c && openInvite(c);
+    const ownerPublicKey = invite && started.get(invite.id);
+    const failed =
+      attempt.view.phase === 'ended' && attempt.view.error === 'failed';
+    if (
+      !failed ||
+      invite === undefined ||
+      invite.id !== attempt.memberId ||
+      ownerPublicKey === undefined
+    ) {
+      return Promise.reject(new Error('No invite to accept here.'));
+    }
+    const offer: Offer = {
+      memberId: invite.id,
+      ownerPublicKey,
+      starting: false,
+    };
+    offers.set(id, offer);
+    const call = start(id, offer).finally(() => accepts.delete(attempt));
+    accepts.set(attempt, call);
+    return call;
   }
 
   function onSnapshot(s: ClipboardState) {
@@ -196,10 +235,11 @@ export function createInvites(deps: InvitesDeps) {
 
     async acceptInvite(id: string): Promise<void> {
       const attempt = attempts.get(id);
-      const record = attempt?.record;
-      if (attempt?.kind !== 'invite' || record === undefined) {
+      if (attempt?.kind !== 'invite') {
         throw new Error('No invite to accept here.');
       }
+      // Its start didn't get through: Accept starts it again, if it may.
+      if (attempt.record === undefined) return startAgain(id, attempt);
       const running = accepts.get(attempt);
       if (running) return running;
       const c = view.find(id)?.clipboard;

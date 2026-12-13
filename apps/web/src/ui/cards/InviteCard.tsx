@@ -1,6 +1,8 @@
+import { Member_Status } from '@clipboard/proto-gen';
 import type { ClipboardState } from '../../client/types.js';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
 import { useEngineState } from '../EngineContext.js';
+import { ownEntry } from './cardKind.js';
 import { CheckCode } from './CheckCode.js';
 import { ClipboardCard } from './ClipboardCard.js';
 import { joinMessage } from './joinMessages.js';
@@ -15,8 +17,11 @@ import { useAction } from './useAction.js';
  *
  * Accept goes through the one-clipboard pop-up like any join. A refused
  * Accept (full, owner inactive, the clipboard limit) shows here with the
- * code still shown, and Accept may be pressed again; so does a start that
- * didn't get through, which doesn't start again by itself.
+ * code still shown, and Accept may be pressed again. A start that didn't
+ * get through ("Couldn't ask to join. Try again.") doesn't start again by
+ * itself: while the invite is still open, Accept starts it again, and once
+ * the new code shows, Accept accepts. A start refused for a reason the card
+ * names, or whose entry went on anyway, keeps Decline only.
  */
 
 const BIG = { fontSize: '1.35rem' };
@@ -39,6 +44,12 @@ export function InviteCard({ state }: { state: ClipboardState }) {
           state: { user, limits },
         });
   const error = action.error ?? refused;
+  // Its start didn't get through and the invite is still open: Accept tries
+  // again (the engine starts it again only on this click).
+  const retry =
+    join?.phase === 'ended' &&
+    join.error === 'failed' &&
+    ownEntry(c)?.status === Member_Status.INVITED;
 
   const accept = () =>
     action.run(
@@ -85,7 +96,7 @@ export function InviteCard({ state }: { state: ClipboardState }) {
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            disabled={action.busy || join?.phase !== 'revealed'}
+            disabled={action.busy || !(join?.phase === 'revealed' || retry)}
             onClick={accept}
           >
             Accept

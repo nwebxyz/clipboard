@@ -5,6 +5,7 @@ import {
   ClipboardErrorSchema,
   Member_Status,
   Member_Via,
+  type RequestJoinRequest,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
@@ -300,6 +301,112 @@ describe('the invited tab', () => {
     await vi.waitFor(() =>
       expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.DECLINED),
     );
+  });
+});
+
+describe('Accept after a start that failed', () => {
+  test('the invite still open: Accept starts it again, with a fresh commitment, only on the click; then it joins', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    const commitments: Uint8Array[] = [];
+    const failFirstRequest: Interceptor = (next) => async (req) => {
+      if (req.method.name === 'RequestJoin') {
+        const message = req.message as RequestJoinRequest;
+        commitments.push(new Uint8Array(message.keyCommitment));
+        if (commitments.length === 1) {
+          throw new ConnectError('The call dropped.', Code.Unavailable);
+        }
+      }
+      return next(req);
+    };
+    const kiwi = await open(world, 'Kiwi', { intercept: failFirstRequest });
+    const id = await owner.startClipboard([]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.error).toBe('failed'),
+    );
+    // Nothing starts it again by itself.
+    await owner.extend(id);
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(0);
+    expect(commitments).toHaveLength(1);
+    expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.INVITED);
+
+    await kiwi.acceptInvite(id);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+    expect(commitments).toHaveLength(2);
+    expect(commitments[1]).not.toEqual(commitments[0]);
+    expect(rowOf(owner, id, kiwi).member.keyCommitment).toEqual(commitments[1]);
+    // As after a first start: the code shows, and Accept accepts.
+    await revealedOn(owner, kiwi, id);
+    expect(world.server.debug.calls('AcceptJoin')).toBe(0);
+    await kiwi.acceptInvite(id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('joined'),
+    );
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+    expect(world.server.debug.calls('AcceptJoin')).toBe(1);
+  });
+
+  test('two clicks start it again once', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    let failed = false;
+    const failFirstRequest: Interceptor = (next) => async (req) => {
+      if (req.method.name === 'RequestJoin' && !failed) {
+        failed = true;
+        throw new ConnectError('The call dropped.', Code.Unavailable);
+      }
+      return next(req);
+    };
+    const kiwi = await open(world, 'Kiwi', { intercept: failFirstRequest });
+    const id = await owner.startClipboard([]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.error).toBe('failed'),
+    );
+    await Promise.all([kiwi.acceptInvite(id), kiwi.acceptInvite(id)]);
+    await revealedOn(owner, kiwi, id);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+  });
+
+  test('an entry that went PENDING anyway (a lost response): Accept is still refused, Decline only', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    let lost = false;
+    const loseFirstAnswer: Interceptor = (next) => async (req) => {
+      if (req.method.name === 'RequestJoin' && !lost) {
+        lost = true;
+        await next(req);
+        throw new ConnectError('The answer was lost.', Code.Unavailable);
+      }
+      // Its entry stays, as if leaving didn't get through either.
+      if (req.method.name === 'LeaveClipboards') {
+        throw new ConnectError('The call dropped.', Code.Unavailable);
+      }
+      return next(req);
+    };
+    const kiwi = await open(world, 'Kiwi', { intercept: loseFirstAnswer });
+    const id = await owner.startClipboard([]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.error).toBe('failed'),
+    );
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.PENDING),
+    );
+    await vi.waitFor(() =>
+      expect(
+        clipboardOf(kiwi, id).clipboard.members.some(
+          (m) => m.status === Member_Status.PENDING,
+        ),
+      ).toBe(true),
+    );
+    await expect(kiwi.acceptInvite(id)).rejects.toThrow();
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+    expect(world.server.debug.calls('AcceptJoin')).toBe(0);
+    expect(clipboardOf(kiwi, id).join?.error).toBe('failed');
   });
 });
 
