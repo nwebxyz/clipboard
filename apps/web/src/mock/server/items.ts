@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, type ServiceImpl } from '@connectrpc/connect';
+import { CLIPBOARD_MAX_ITEMS, ITEM_DOWNLOAD_URL_TTL } from '@clipboard/config';
 import {
   Item_State,
   ItemError_Reason,
@@ -26,7 +27,6 @@ import {
   itemAt,
   itemError,
   itemOf,
-  MAX_PARTS,
   MAX_URLS,
   outOfTurn,
   partBytes,
@@ -43,7 +43,6 @@ import {
   publishClipboard,
   touchClipboard,
 } from './lifecycle.js';
-import { CLIPBOARD_MAX_ITEMS, ITEM_DOWNLOAD_URL_TTL_MS } from './limits.js';
 import { memberIn } from './members.js';
 import { newId, now, nowMs, type ServerState, uploaderKey } from './state.js';
 
@@ -73,10 +72,7 @@ export function itemService(
       const size = Number(req.size);
 
       const at = now(state);
-      const partSize = Math.max(
-        state.opts.partSize,
-        Math.ceil(size / MAX_PARTS),
-      );
+      const partSize = state.opts.partSize;
       const id = newId();
       const rec = create(ItemRecordSchema, {
         id,
@@ -270,7 +266,7 @@ export function itemService(
         reader.downloadedAt = now(state);
         publishItem(state, entry, rec);
       }
-      const expiresAtMs = nowMs(state) + ITEM_DOWNLOAD_URL_TTL_MS;
+      const expiresAtMs = nowMs(state) + ITEM_DOWNLOAD_URL_TTL;
       return {
         url: state.storage.signDownload(rec.id, expiresAtMs),
         expiresAt: timestampFromMs(expiresAtMs),

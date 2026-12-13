@@ -47,7 +47,7 @@ export interface MockServerOptions {
   /** PRESENCE_TTL: sent in Limits, and the heartbeat comes after a third of it. */
   presenceTtlMs: number;
   partSize: number;
-  /** The mock storage's delay per 256 KB transferred, on `clock`. */
+  /** The mock storage's delay per 256 KiB transferred, on `clock`. */
   storageDelayMs: number;
   // defaults: the suggested hosted values in docs/configuration.md
   limits: Record<'anonymous' | 'free' | 'paid', Event_Limits>;

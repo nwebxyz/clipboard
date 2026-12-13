@@ -1,4 +1,9 @@
 import type { Client } from '@connectrpc/connect';
+import {
+  PART_SIZE_ACCEPTED_MAX,
+  PROGRESS_INTERVAL,
+  UPLOAD_URL_MARGIN,
+} from '@clipboard/config';
 import type { PublicItemService, UploadUrl } from '@clipboard/proto-gen';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import type { Clock } from '../clock.js';
@@ -14,38 +19,18 @@ import type { StreamReady } from '../ready.js';
 
 type ItemClient = Client<typeof PublicItemService>;
 
-/** Part uploads at once, and how often a failed one is sent again. */
-export const PART_CONCURRENCY = 4;
-export const PART_RETRIES = 3;
-
-/** Progress goes to the API at most this often (docs/items.md). */
-export const PROGRESS_INTERVAL_MS = 1000;
-
-/** An upload URL this close to its expiry is signed again first. */
-const URL_MARGIN_MS = 30_000;
-
-/** Upload URLs one GetUploadUrls returns at most. */
+/** Upload URLs one GetUploadUrls returns at most (the contract's bound). */
 const URLS_PER_CALL = 100;
-
-/** The most parts S3 allows (docs/items.md). */
-const MAX_PARTS = 10_000;
-
-/**
- * The largest `ITEM_PART_SIZE` (docs/items.md, "The part size grows for very
- * large items", and its configuration table): four parts in flight then hold
- * about 256 MB. Larger parts come only from the size / 10000 rule.
- */
-export const PART_SIZE_MAX = 64 * 1024 * 1024;
 
 /**
  * Whether CreateItem's parts fit the size this tab declared (docs/items.md):
  * every part `partSize` bytes but the last, so `partCount` of them cover
  * `size` exactly, and the largest part this tab will hold no larger than
- * PART_SIZE_MAX or size / 10000, whichever is larger. The server's answer is
- * checked, never trusted: it decides how much memory each part takes. The
- * largest part is the item itself when there is one part (a part is cut at
- * its own size, uploadParts), so one part passes with any `partSize` that
- * covers the size.
+ * PART_SIZE_ACCEPTED_MAX (16 MiB: four parts in flight hold about 64 MB). The
+ * server's answer is checked, never trusted: it decides how much memory each
+ * part takes. The largest part is the item itself when there is one part (a
+ * part is cut at its own size, uploadParts), so one part passes with any
+ * `partSize` that covers the size.
  */
 export function partsFit(
   size: number,
@@ -53,14 +38,11 @@ export function partsFit(
   partCount: number,
 ): boolean {
   if (!Number.isSafeInteger(size) || size <= 0) return false;
-  if (!Number.isInteger(partCount) || partCount < 1 || partCount > MAX_PARTS) {
-    return false;
-  }
+  if (!Number.isInteger(partCount) || partCount < 1) return false;
   if (partSize < 1n) return false;
   const total = BigInt(size);
   const largest = partCount === 1 ? total : partSize;
-  const cap = BigInt(Math.max(PART_SIZE_MAX, Math.ceil(size / MAX_PARTS)));
-  if (largest > cap) return false;
+  if (largest > BigInt(PART_SIZE_ACCEPTED_MAX)) return false;
   const count = BigInt(partCount);
   return count * partSize >= total && (count - 1n) * partSize < total;
 }
@@ -205,7 +187,7 @@ export function createPartUrls(o: {
 
   const valid = (part: number) => {
     const u = urls.get(part);
-    return u && u.expiresAtMs - o.clock.now() > URL_MARGIN_MS
+    return u && u.expiresAtMs - o.clock.now() > UPLOAD_URL_MARGIN
       ? u.url
       : undefined;
   };
@@ -249,7 +231,7 @@ export interface ProgressPacer {
 }
 
 /**
- * Reports upload progress at most once per PROGRESS_INTERVAL_MS of the
+ * Reports upload progress at most once per PROGRESS_INTERVAL of the
  * injected clock: at once when the last report is old enough, otherwise the
  * latest figure once the interval has passed.
  */
@@ -276,7 +258,7 @@ export function createProgressPacer(
     update(sent) {
       latest = sent;
       if (stopped || timer !== undefined) return;
-      const wait = lastAt + PROGRESS_INTERVAL_MS - clock.now();
+      const wait = lastAt + PROGRESS_INTERVAL - clock.now();
       if (wait <= 0) fire();
       else timer = clock.setTimeout(fire, wait);
     },

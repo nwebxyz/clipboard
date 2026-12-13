@@ -1,4 +1,5 @@
 import { Code, ConnectError } from '@connectrpc/connect';
+import { CLIPBOARD_MAX_PENDING } from '@clipboard/config';
 import { bytesEqual } from '@clipboard/crypto';
 import {
   Clipboard_CloseReason,
@@ -16,7 +17,6 @@ import {
   publishClipboard,
 } from './lifecycle.js';
 import { memberGone } from './itemLife.js';
-import { CLIPBOARD_MAX_PENDING } from './limits.js';
 import {
   type ClipboardEntry,
   now,

@@ -1,4 +1,5 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
+import type { TierName } from '@clipboard/config';
 import { deviceIdFromSecret, fromBase64Url } from '@clipboard/crypto';
 import {
   AccessError_Reason,
@@ -7,7 +8,7 @@ import {
   DeviceErrorSchema,
 } from '@clipboard/proto-gen';
 import type { LoginUser } from '../../client/login.js';
-import { type TierName, tierOf } from './limits.js';
+import { tierOf } from './limits.js';
 import type { ServerState } from './state.js';
 
 /*

@@ -1,4 +1,8 @@
 import { type Client, ConnectError } from '@connectrpc/connect';
+import {
+  DEVICE_NAME_MAX_LENGTH,
+  DEVICE_NAME_MIN_LENGTH,
+} from '@clipboard/config';
 import { signMemberKey, signOwnerKey } from '@clipboard/crypto';
 import {
   type AuthDeviceService,
@@ -35,8 +39,6 @@ import type { EngineState } from './types.js';
  * the public key and signatures are sent.
  */
 
-const NAME_MAX_CHARS = 64;
-
 export interface DevicesDeps {
   store: Store<EngineState>;
   login: Login;
@@ -69,8 +71,11 @@ function reasonOf(err: unknown): DeviceError_Reason | undefined {
 
 function nameOf(input: string): string {
   const name = input.trim();
-  if (name.length === 0 || [...name].length > NAME_MAX_CHARS) {
-    throw new Error(`A name has 1 to ${NAME_MAX_CHARS} characters.`);
+  const length = [...name].length;
+  if (length < DEVICE_NAME_MIN_LENGTH || length > DEVICE_NAME_MAX_LENGTH) {
+    throw new Error(
+      `A name has ${DEVICE_NAME_MIN_LENGTH} to ${DEVICE_NAME_MAX_LENGTH} characters.`,
+    );
   }
   return name;
 }

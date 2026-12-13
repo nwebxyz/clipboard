@@ -5,6 +5,7 @@ import {
   CLIPBOARD_MAX_LIFETIME,
   CLIPBOARD_MAX_PENDING,
   CLIPBOARD_MAX_UPLOADED_ITEMS,
+  COMPLETE_ITEM_RETRIES,
   CREATE_WAIT,
   DEVICE_NAME_MAX_LENGTH,
   DEVICE_NAME_MIN_LENGTH,
@@ -126,6 +127,7 @@ describe("the browser's own values", () => {
   test('uploads: 4 parts at once of at most 16 MiB (about 64 MB), progress once a second', () => {
     expect(PART_UPLOADS_AT_ONCE).toBe(4);
     expect(PART_RETRIES).toBe(3);
+    expect(COMPLETE_ITEM_RETRIES).toBe(3);
     expect(PART_SIZE_ACCEPTED_MAX).toBe(16 * 1024 ** 2);
     expect(PART_SIZE_ACCEPTED_MAX).toBe(ITEM_PART_SIZE_MAX);
     expect(PART_UPLOADS_AT_ONCE * PART_SIZE_ACCEPTED_MAX).toBe(64 * 1024 ** 2);

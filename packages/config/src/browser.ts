@@ -28,6 +28,8 @@ export const ITEM_REBUILD_WAIT: Milliseconds = 10 * SECOND;
 /** Part uploads at once, and how often a failed one is sent again. */
 export const PART_UPLOADS_AT_ONCE = 4;
 export const PART_RETRIES = 3;
+/** How often CompleteItem is sent again while the API is briefly away. */
+export const COMPLETE_ITEM_RETRIES = 3;
 /**
  * The largest part the web app accepts in a CreateItem answer: four parts in
  * flight then hold about 64 MB, and a server can't make it allocate more.

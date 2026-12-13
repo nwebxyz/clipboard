@@ -6,9 +6,9 @@ import {
   Event_LimitsSchema,
   Item_State,
 } from '@clipboard/proto-gen';
+import { ITEM_REBUILD_WAIT } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { REBUILD_MS } from './items/items.js';
 import { deviceIdOf } from './testing/joining.js';
 import { itemOf, KB, lastMine, sample, until } from './testing/items.js';
 import type { Engine } from './types.js';
@@ -73,7 +73,7 @@ async function dropStream(world: TestWorld, engine: Engine) {
 }
 
 describe('an upload across a slow rebuild', () => {
-  test('one the stream sends again only after REBUILD_MS still finishes, and is never cancelled', async () => {
+  test('one the stream sends again only after ITEM_REBUILD_WAIT still finishes, and is never cancelled', async () => {
     // Parts take 20 clock seconds.
     const world = createTestWorld({ storageDelayMs: 20 * SECOND });
     const { hidden, intercept } = hideItems();
@@ -89,7 +89,7 @@ describe('an upload across a slow rebuild', () => {
     await world.clock.advance(SECOND);
     await vi.waitFor(() => expect(owner.getState().connection).toBe('open'));
 
-    await world.clock.advance(REBUILD_MS + SECOND);
+    await world.clock.advance(ITEM_REBUILD_WAIT + SECOND);
     // Still shown, still uploading, not failed.
     const still = itemOf(owner, id, up.item.id);
     expect(still?.item.state).toBe(Item_State.UPLOADING);

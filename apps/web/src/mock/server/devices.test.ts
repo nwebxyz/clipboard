@@ -1,4 +1,5 @@
 import { Code } from '@connectrpc/connect';
+import { MAX_DEVICES } from '@clipboard/config';
 import {
   generateClipboardKeyPair,
   generateDeviceSecret,
@@ -19,7 +20,6 @@ import {
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { type RawTab, rejection, setup } from '../testing/raw.js';
-import { MAX_DEVICES } from './limits.js';
 
 /* AuthDeviceService, "My devices" and the ACCOUNT way in, on raw calls. */
 

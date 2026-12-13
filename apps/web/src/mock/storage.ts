@@ -1,3 +1,4 @@
+import { KiB } from '@clipboard/config';
 import { randomBytes, toBase32Lower } from '@clipboard/crypto';
 import type { Clock } from '../client/clock.js';
 
@@ -14,14 +15,14 @@ import type { Clock } from '../client/clock.js';
  * - `GET https://mock.storage.invalid/<item>?sig=<random>` reads the joined
  *   blob, whole or as one byte range.
  *
- * Every transfer waits a short delay per 256 KB on the mock's clock, so
+ * Every transfer waits a short delay per 256 KiB on the mock's clock, so
  * progress bars move. It holds ciphertext only.
  */
 
 export const STORAGE_HOST = 'mock.storage.invalid';
 
-/** Bytes per delay step, and per piece of a download. */
-const STEP_BYTES = 256 * 1024;
+/** Bytes per delay step, and per piece of a download: the mock's own pace. */
+const STEP_BYTES = 256 * KiB;
 
 interface Grant {
   method: 'PUT' | 'GET';
@@ -34,7 +35,7 @@ interface Grant {
 
 export interface MockStorageOptions {
   clock: Clock;
-  /** The delay per 256 KB transferred. */
+  /** The delay per 256 KiB transferred. */
   delayMs: number;
   /** Counts each request, as `storage.put` or `storage.get`. */
   count(name: string): void;

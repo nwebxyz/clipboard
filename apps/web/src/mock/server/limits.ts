@@ -1,6 +1,16 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { durationFromMs } from '@bufbuild/protobuf/wkt';
-import { PRESENCE_TTL } from '@clipboard/config';
+import {
+  CLIPBOARD_IDLE_TTL,
+  CLIPBOARD_MAX_ITEMS,
+  CLIPBOARD_MAX_LIFETIME,
+  CLIPBOARD_MAX_UPLOADED_ITEMS,
+  KiB,
+  PRESENCE_TTL,
+  TIER_LIMITS,
+  type TierLimits,
+  type TierName,
+} from '@clipboard/config';
 import { Code } from '@connectrpc/connect';
 import {
   Clipboard_State,
@@ -17,46 +27,26 @@ import type { OpenStream, ServerState } from './state.js';
 import { countsTowardLimit } from './views.js';
 
 /*
- * The mock's configuration defaults: the "Suggested hosted value" columns of
- * docs/configuration.md (tiers, CLIPBOARD_IDLE_TTL, CLIPBOARD_MAX_LIFETIME) and
- * docs/items.md (CLIPBOARD_MAX_ITEMS, CLIPBOARD_MAX_UPLOADED_ITEMS, ITEM_*) and
- * docs/joining.md (CLIPBOARD_MAX_PENDING) and docs/devices.md
- * (LIMIT_<TIER>_MAX_DEVICES). Sizes are in
- * powers of 1024, as docs/items.md says. They are the mock's options, not the
- * app's: the app reads limits only from the stream's Limits event.
+ * The mock's configuration defaults, all from @clipboard/config: the
+ * documented defaults, with the suggested hosted values where they differ
+ * (the tier table here, LIMIT_<TIER>_MAX_DEVICES in devices.ts). They are the
+ * mock's options, not the app's: the app reads limits only from the stream's
+ * Limits event. Only the mock storage's own pace is the mock's: small parts,
+ * each taking a moment, so progress bars move.
  *
  * Also the clipboard limit itself: how many clipboards a caller is in.
  */
 
-export type TierName = 'anonymous' | 'free' | 'paid';
+/** The mock storage's part size, in place of ITEM_PART_SIZE. */
+const MOCK_PART_SIZE = 256 * KiB;
+/** The mock storage's delay per 256 KiB transferred. */
+const MOCK_STORAGE_DELAY_MS = 200;
 
-const MiB = 1024n * 1024n;
-const MINUTE = 60_000;
-
-/** LIMIT_<TIER>_MAX_DEVICES: registered devices per account (docs/devices.md). */
-export const MAX_DEVICES = { free: 20, paid: 100 } as const;
-
-/** Waiting and recently ended join entries a clipboard holds (docs/joining.md). */
-export const CLIPBOARD_MAX_PENDING = 20;
-
-/** Items per uploader in one clipboard at once, and ever (docs/items.md). */
-export const CLIPBOARD_MAX_ITEMS = 100;
-const CLIPBOARD_MAX_UPLOADED_ITEMS = 300;
-
-/** An item's encrypted header, at most, and how long its URLs are valid. */
-export const ITEM_HEADER_MAX_SIZE = 8 * 1024;
-export const ITEM_UPLOAD_URL_TTL_MS = 15 * MINUTE;
-export const ITEM_DOWNLOAD_URL_TTL_MS = 5 * MINUTE;
-
-function limits(
-  maxItemSize: bigint,
-  clipboardMaxDevices: number,
-  maxClipboards: number,
-): Event_Limits {
+function limits(tier: TierLimits): Event_Limits {
   return create(Event_LimitsSchema, {
-    maxItemSize,
-    clipboardMaxDevices,
-    maxClipboards,
+    maxItemSize: BigInt(tier.maxItemSize),
+    clipboardMaxDevices: tier.clipboardMaxDevices,
+    maxClipboards: tier.maxClipboards,
     clipboardMaxItems: CLIPBOARD_MAX_ITEMS,
     clipboardMaxUploadedItems: CLIPBOARD_MAX_UPLOADED_ITEMS,
   });
@@ -64,17 +54,15 @@ function limits(
 
 export function defaultOptions(): Omit<MockServerOptions, 'clock'> {
   return {
-    idleTtlMs: 10 * MINUTE,
-    lifetimeMs: 24 * 60 * MINUTE,
+    idleTtlMs: CLIPBOARD_IDLE_TTL,
+    lifetimeMs: CLIPBOARD_MAX_LIFETIME,
     presenceTtlMs: PRESENCE_TTL,
-    // The spec's mock storage: 256 KB parts, each taking a moment, so
-    // progress bars move.
-    partSize: 256 * 1024,
-    storageDelayMs: 200,
+    partSize: MOCK_PART_SIZE,
+    storageDelayMs: MOCK_STORAGE_DELAY_MS,
     limits: {
-      anonymous: limits(10n * MiB, 3, 1),
-      free: limits(100n * MiB, 10, 10),
-      paid: limits(1024n * 1024n * MiB, 1000, 100),
+      anonymous: limits(TIER_LIMITS.anonymous),
+      free: limits(TIER_LIMITS.free),
+      paid: limits(TIER_LIMITS.paid),
     },
   };
 }

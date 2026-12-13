@@ -72,6 +72,7 @@ arrives, the web app also uses `PRESENCE_TTL`'s default; after it, the presence 
 | `CREATE_WAIT`                                      | 10 s                      | A reconnect waits this long for `CreateClipboard` calls still on their way |
 | `ITEM_REBUILD_WAIT`                                | 10 s                      | After a reconnect, items the stream hasn't sent again by then are gone     |
 | `PART_UPLOADS_AT_ONCE`, `PART_RETRIES`             | 4, 3                      | Part uploads at once, and how often a failed one is sent again             |
+| `COMPLETE_ITEM_RETRIES`                            | 3                         | How often `CompleteItem` is sent again while the API is briefly away       |
 | `PART_SIZE_ACCEPTED_MAX`                           | 16 MiB                    | The largest part a `CreateItem` answer may have (`ITEM_PART_SIZE_MAX`)     |
 | `PROGRESS_INTERVAL`                                | 1 s                       | Upload progress goes to the API at most this often                         |
 | `UPLOAD_URL_MARGIN`                                | 30 s                      | An upload URL this close to its expiry is signed again first               |

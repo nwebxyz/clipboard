@@ -1,4 +1,9 @@
 import { type Client, Code, ConnectError } from '@connectrpc/connect';
+import {
+  COMPLETE_ITEM_RETRIES,
+  PART_RETRIES,
+  PART_UPLOADS_AT_ONCE,
+} from '@clipboard/config';
 import type {
   CreateItemResponse,
   Item,
@@ -10,8 +15,6 @@ import { isFinal, type Known } from './memory.js';
 import {
   createPartUrls,
   createProgressPacer,
-  PART_CONCURRENCY,
-  PART_RETRIES,
   type PartUrls,
   partsFit,
   uploadParts,
@@ -26,9 +29,6 @@ import {
  */
 
 type ItemClient = Client<typeof PublicItemService>;
-
-/** CompleteItem tries again this often when the API is briefly away. */
-const COMPLETE_RETRIES = 3;
 
 export interface TransferDeps {
   client: ItemClient;
@@ -66,7 +66,9 @@ async function complete(deps: TransferDeps, k: Known): Promise<Item> {
       );
     } catch (err) {
       const { code } = ConnectError.from(err);
-      if (code !== Code.Unavailable || attempt >= COMPLETE_RETRIES) throw err;
+      if (code !== Code.Unavailable || attempt >= COMPLETE_ITEM_RETRIES) {
+        throw err;
+      }
     }
   }
 }
@@ -104,7 +106,7 @@ export async function runUpload(
       Number(res.partSize),
       (part, bytes) => putPart(deps, urls, part, bytes, signal),
       {
-        concurrency: PART_CONCURRENCY,
+        concurrency: PART_UPLOADS_AT_ONCE,
         retries: PART_RETRIES,
         onProgress(sent) {
           if (k.upload) k.upload.sent = sent;

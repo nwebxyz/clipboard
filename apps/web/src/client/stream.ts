@@ -1,5 +1,6 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
+import { RECONNECT_BACKOFF } from '@clipboard/config';
 import type { Event, SubscribeRequestSchema } from '@clipboard/proto-gen';
 import type { Clock } from './clock.js';
 import type { EngineState } from './types.js';
@@ -18,20 +19,6 @@ import type { EngineState } from './types.js';
  * after a login (the same stream, now with the token) or a logout (a fresh
  * stream for a new device).
  */
-
-/**
- * The wait before each reconnect, by how many attempts in a row have failed;
- * the last one repeats. A stream that connected starts the ladder again.
- */
-export const RECONNECT_BACKOFF_MS = [
-  1_000, 2_000, 4_000, 8_000, 16_000, 30_000,
-] as const;
-
-/**
- * How long a call that names the stream waits for it to be open (a reconnect
- * in progress) before it fails with Unavailable. See ready.ts.
- */
-export const OPEN_WAIT_MS = 10_000;
 
 export type Connection = EngineState['connection'];
 
@@ -177,8 +164,10 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
         failures = 0;
         continue;
       }
-      const last = RECONNECT_BACKOFF_MS.length - 1;
-      const wait = sleep(RECONNECT_BACKOFF_MS[Math.min(failures, last)] ?? 0);
+      // RECONNECT_BACKOFF by failures in a row, the last step repeating; a
+      // stream that connected starts the ladder again.
+      const last = RECONNECT_BACKOFF.length - 1;
+      const wait = sleep(RECONNECT_BACKOFF[Math.min(failures, last)] ?? 0);
       // A first attempt that failed settles here, with its retry scheduled.
       settle();
       await wait;

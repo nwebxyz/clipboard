@@ -1,4 +1,5 @@
 import type { Client } from '@connectrpc/connect';
+import { ITEM_REBUILD_WAIT } from '@clipboard/config';
 import { bytesEqual } from '@clipboard/crypto';
 import {
   Clipboard_State,
@@ -43,9 +44,6 @@ import { createSender } from './send.js';
  */
 
 type ItemClient = Client<typeof PublicItemService>;
-
-/** After a reconnect, items the stream hasn't sent again by then are gone. */
-export const REBUILD_MS = 10_000;
 
 export interface ItemsDeps {
   client: ItemClient;
@@ -212,7 +210,8 @@ export function createItems(deps: ItemsDeps): Items {
       }
       for (const id of ids) publish(id);
       if (rebuild !== undefined) clock.clearTimeout(rebuild);
-      rebuild = clock.setTimeout(sweep, REBUILD_MS);
+      // Items the stream hasn't sent again by then are gone.
+      rebuild = clock.setTimeout(sweep, ITEM_REBUILD_WAIT);
     },
 
     onApproved(id, memberId) {

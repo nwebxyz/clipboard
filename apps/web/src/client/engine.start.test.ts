@@ -1,14 +1,13 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { type SubscribeRequest, Tier } from '@clipboard/proto-gen';
-import { PRESENCE_TTL } from '@clipboard/config';
+import { CREATE_WAIT, PRESENCE_TTL } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
 import {
   createTestWorld,
   type DeviceOptions,
   type TestWorld,
 } from '../mock/testing/world.js';
-import { CREATE_WAIT_MS } from './pending.js';
 import { clipboardOf, rejection } from './testing/engine.js';
 import type { Engine } from './types.js';
 
@@ -271,7 +270,7 @@ describe('a stream that drops during CreateClipboard', () => {
 
     await world.clock.advance(1 * SECOND);
     expect(world.server.debug.calls('Subscribe')).toBe(1);
-    await world.clock.advance(CREATE_WAIT_MS);
+    await world.clock.advance(CREATE_WAIT);
     expect((await started).code).toBe(Code.Unavailable);
     await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
 

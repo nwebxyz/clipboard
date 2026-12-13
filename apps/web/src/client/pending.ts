@@ -1,4 +1,5 @@
 import { Code, ConnectError } from '@connectrpc/connect';
+import { CREATE_WAIT } from '@clipboard/config';
 import { bytesEqual, type ClipboardKeyPair } from '@clipboard/crypto';
 import type { Clipboard } from '@clipboard/proto-gen';
 import type { Clock } from './clock.js';
@@ -20,9 +21,6 @@ import type { Clock } from './clock.js';
  * it, so the server wouldn't take this tab for its owner. A create goes out
  * only on an open stream, so none starts while a reconnect waits.
  */
-
-/** How long a reconnect waits for CreateClipboard calls still on their way. */
-export const CREATE_WAIT_MS = 10_000;
 
 /** Codes after which the server may still have made the clipboard. */
 const MAYBE_MADE = new Set([
@@ -56,7 +54,7 @@ export interface PendingCreates {
   ): Promise<string>;
   /** The key pair a snapshot's owner key matches. It leaves `pending`. */
   adopt(c: Clipboard): ClipboardKeyPair | undefined;
-  /** Waits for calls on their way, up to CREATE_WAIT_MS, then gives up on the rest. */
+  /** Waits for calls on their way, up to CREATE_WAIT, then gives up on the rest. */
   settle(): Promise<void>;
   /** A new stream connected: no failed call's clipboard can come on it. */
   onConnected(): void;
@@ -161,7 +159,7 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
       const wait = { timer: 0, wake: () => {} };
       const timeUp = new Promise<void>((resolve) => {
         wait.wake = resolve;
-        wait.timer = clock.setTimeout(resolve, CREATE_WAIT_MS);
+        wait.timer = clock.setTimeout(resolve, CREATE_WAIT);
       });
       waits.add(wait);
       await Promise.race([Promise.all(waiting.map((f) => f.done)), timeUp]);

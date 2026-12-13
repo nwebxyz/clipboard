@@ -1,5 +1,10 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import {
+  DEVICE_NAME_MAX_LENGTH,
+  DEVICE_NAME_MIN_LENGTH,
+  MAX_DEVICES,
+} from '@clipboard/config';
 import { bytesEqual } from '@clipboard/crypto';
 import {
   type AuthDeviceService,
@@ -14,7 +19,6 @@ import {
 } from '@clipboard/proto-gen';
 import type { LoginUser } from '../../client/login.js';
 import { type Caller, callerOf } from './callers.js';
-import { MAX_DEVICES } from './limits.js';
 import { deviceView, publishAccount, publishPresence } from './presence.js';
 import { now, type ServerState } from './state.js';
 
@@ -26,7 +30,6 @@ import { now, type ServerState } from './state.js';
  */
 
 const KEY_BYTES = 32;
-const NAME_MAX_CHARS = 64;
 
 /** Device fields a dishonest server may change on a stored device. */
 const PATCHABLE = ['info', 'signingPublicKey', 'signingAlgorithm'] as const;
@@ -166,7 +169,11 @@ export function authDeviceService(
       const r = accountDevice(state, caller.user.id, req.id);
       if (req.name !== undefined) {
         const name = req.name.trim();
-        if (name.length === 0 || [...name].length > NAME_MAX_CHARS) {
+        const length = [...name].length;
+        if (
+          length < DEVICE_NAME_MIN_LENGTH ||
+          length > DEVICE_NAME_MAX_LENGTH
+        ) {
           throw new ConnectError('Malformed name.', Code.InvalidArgument);
         }
         r.info = withName(r.info, name);

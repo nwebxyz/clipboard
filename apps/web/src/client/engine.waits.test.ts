@@ -1,7 +1,7 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
+import { STREAM_OPEN_WAIT } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld } from '../mock/testing/world.js';
-import { OPEN_WAIT_MS } from './stream.js';
 import { rejection } from './testing/engine.js';
 import { watchTimers } from './testing/clock.js';
 
@@ -50,13 +50,13 @@ describe('calls made while the stream reconnects', () => {
     expect(world.server.debug.calls('ExtendClipboard')).toBe(1);
   });
 
-  test('fail with Unavailable when it does not open within OPEN_WAIT_MS', async () => {
+  test('fail with Unavailable when it does not open within STREAM_OPEN_WAIT', async () => {
     const { net, intercept } = flakyNetwork();
     const { world, engine, id, drop } = await ownerWithClipboard(intercept);
     net.offline = true;
     await drop();
     const failed = rejection(engine.extend(id));
-    await world.clock.advance(OPEN_WAIT_MS - 1);
+    await world.clock.advance(STREAM_OPEN_WAIT - 1);
     expect(world.server.debug.calls('ExtendClipboard')).toBe(0);
     await world.clock.advance(1);
     expect((await failed).code).toBe(Code.Unavailable);

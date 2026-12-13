@@ -1,6 +1,7 @@
 import { concatBytes } from '@clipboard/crypto';
 import { describe, expect, test } from 'vitest';
-import { PART_SIZE_MAX, partsFit, uploadParts } from './upload.js';
+import { GiB, ITEM_MAX_SIZE, PART_SIZE_ACCEPTED_MAX } from '@clipboard/config';
+import { partsFit, uploadParts } from './upload.js';
 
 /*
  * uploadParts cuts a stream into parts and puts each one, a few at a time,
@@ -176,10 +177,24 @@ describe('partsFit', () => {
     expect(partsFit(614_561, 262_144n, 3)).toBe(true);
     expect(partsFit(524_288, 262_144n, 2)).toBe(true);
     expect(partsFit(100, 16n * BigInt(MiB), 1)).toBe(true);
-    // Over 10,000 parts' worth: the part grows with the size.
-    const huge = 200 * 1024 * MiB;
-    const part = BigInt(Math.ceil(huge / 10_000));
-    expect(partsFit(huge, part, 10_000)).toBe(true);
+  });
+
+  test('a 10 GB item is accepted in 16 MiB parts', () => {
+    expect(ITEM_MAX_SIZE).toBe(10 * GiB);
+    expect(partsFit(ITEM_MAX_SIZE, 16n * BigInt(MiB), 640)).toBe(true);
+    expect(partsFit(ITEM_MAX_SIZE - 1, 16n * BigInt(MiB), 640)).toBe(true);
+  });
+
+  test('parts of 17 MiB are refused, however large the item', () => {
+    const part = 17n * BigInt(MiB);
+    expect(partsFit(34 * MiB, part, 2)).toBe(false);
+    const count = Math.ceil(ITEM_MAX_SIZE / (17 * MiB));
+    expect(partsFit(ITEM_MAX_SIZE, part, count)).toBe(false);
+    // Parts don't grow with very large items any more (no size / 10000).
+    const huge = 200 * GiB;
+    expect(partsFit(huge, BigInt(Math.ceil(huge / 10_000)), 10_000)).toBe(
+      false,
+    );
   });
 
   test('caps the largest part this tab holds: the item itself when there is one part', () => {
@@ -188,11 +203,11 @@ describe('partsFit', () => {
     expect(partsFit(100, 128n * BigInt(MiB), 1)).toBe(true);
     expect(partsFit(100, 1n << 40n, 1)).toBe(true);
     // Several parts at the cap, under it in all.
-    const max = BigInt(PART_SIZE_MAX);
-    expect(partsFit(2 * PART_SIZE_MAX + 5, max, 3)).toBe(true);
+    const max = BigInt(PART_SIZE_ACCEPTED_MAX);
+    expect(partsFit(2 * PART_SIZE_ACCEPTED_MAX + 5, max, 3)).toBe(true);
     // Several parts over the cap: each would be a 128 MiB buffer.
     expect(partsFit(200 * MiB, 128n * BigInt(MiB), 2)).toBe(false);
-    expect(partsFit(2 * PART_SIZE_MAX + 2, max + 1n, 2)).toBe(false);
+    expect(partsFit(2 * PART_SIZE_ACCEPTED_MAX + 2, max + 1n, 2)).toBe(false);
     // One part larger than the cap is refused too: it's held whole.
     expect(partsFit(100 * MiB, 100n * BigInt(MiB), 1)).toBe(false);
   });
@@ -203,9 +218,8 @@ describe('partsFit', () => {
     expect(partsFit(614_561, 1n, 3)).toBe(false);
     // A whole part more than needed.
     expect(partsFit(524_288, 262_144n, 3)).toBe(false);
-    // No parts, or more than S3 allows.
+    // No parts, or parts of no size.
     expect(partsFit(100, 100n, 0)).toBe(false);
-    expect(partsFit(20_000, 1n, 20_000)).toBe(false);
     expect(partsFit(100, 0n, 1)).toBe(false);
   });
 });

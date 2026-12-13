@@ -1,3 +1,9 @@
+import {
+  CLIPBOARD_MAX_LIFETIME,
+  HOUR,
+  MINUTE,
+  SECOND,
+} from '@clipboard/config';
 import { defaultOptions } from './server/limits.js';
 
 /*
@@ -16,10 +22,13 @@ export interface MockParams {
   lifetimeMs: number;
 }
 
-const UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000 } as const;
+const UNIT_MS = { s: SECOND, m: MINUTE, h: HOUR } as const;
 
-/** The longest a parameter may set: also well inside what a timer can wait. */
-const MAX_MS = 24 * UNIT_MS.h;
+/**
+ * The longest a parameter may set: CLIPBOARD_MAX_LIFETIME, a day, well inside
+ * what a timer can wait.
+ */
+const MAX_MS = CLIPBOARD_MAX_LIFETIME;
 
 function durationOf(value: string | null): number | undefined {
   const m = value === null ? null : /^([1-9]\d*)([smh])$/.exec(value);

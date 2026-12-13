@@ -1,12 +1,13 @@
 import { Code, ConnectError } from '@connectrpc/connect';
+import { STREAM_OPEN_WAIT } from '@clipboard/config';
 import type { Clock } from './clock.js';
-import { type Connection, OPEN_WAIT_MS } from './stream.js';
+import type { Connection } from './stream.js';
 
 /*
  * Every call that names the tab's stream gets its ID from here. While the
  * stream reconnects, the last ID belongs to a dead stream, and the API would
  * answer not_found. So a call waits for the stream to be open, at most
- * OPEN_WAIT_MS on the engine's clock, and then goes out with the new ID.
+ * STREAM_OPEN_WAIT on the engine's clock, and then goes out with the new ID.
  *
  * Past the wait, or once the engine stops, it fails with a ConnectError whose
  * code is Unavailable ("The connection is not open."), the same error a
@@ -16,7 +17,7 @@ import { type Connection, OPEN_WAIT_MS } from './stream.js';
 export interface StreamReady {
   /**
    * The open stream's ID: at once, or once a reconnect opens it within
-   * OPEN_WAIT_MS. Rejects with ConnectError Unavailable past that, or when
+   * STREAM_OPEN_WAIT. Rejects with ConnectError Unavailable past that, or when
    * the engine stops.
    */
   streamId(): Promise<string>;
@@ -69,7 +70,7 @@ export function createStreamReady(deps: StreamReadyDeps): StreamReady {
         w.timer = clock.setTimeout(() => {
           waiters.delete(w);
           reject(notOpen());
-        }, OPEN_WAIT_MS);
+        }, STREAM_OPEN_WAIT);
         waiters.add(w);
       });
     },

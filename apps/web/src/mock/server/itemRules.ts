@@ -1,5 +1,6 @@
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
+import { ITEM_HEADER_MAX_SIZE, ITEM_UPLOAD_URL_TTL } from '@clipboard/config';
 import {
   AccessError_Reason,
   AccessErrorSchema,
@@ -19,7 +20,6 @@ import {
 import type { Caller } from './callers.js';
 import { isOwnerTab, itemsIn, joinedEntryOf } from './itemLife.js';
 import { assertOpen, callerStream, entryOf } from './lifecycle.js';
-import { ITEM_HEADER_MAX_SIZE, ITEM_UPLOAD_URL_TTL_MS } from './limits.js';
 import {
   type ClipboardEntry,
   nowMs,
@@ -35,9 +35,8 @@ import {
 
 /** A wrapped content key, at most (item.proto). */
 export const WRAPPED_KEY_MAX_BYTES = 128;
-/** Upload URLs per call, and the most parts S3 allows. */
+/** Upload URLs per call, at most (the contract's bound). */
 export const MAX_URLS = 100;
-export const MAX_PARTS = 10_000;
 
 export const invalid = (message: string) =>
   new ConnectError(message, Code.InvalidArgument);
@@ -121,7 +120,7 @@ export function uploadUrls(
   first: number,
   count: number,
 ) {
-  const expiresAtMs = nowMs(state) + ITEM_UPLOAD_URL_TTL_MS;
+  const expiresAtMs = nowMs(state) + ITEM_UPLOAD_URL_TTL;
   const last = Math.min(rec.partCount, first + Math.min(count, MAX_URLS) - 1);
   const urls = [];
   for (let part = first; part <= last; part++) {

@@ -1,3 +1,4 @@
+import { KiB, MiB } from '@clipboard/config';
 import type { NewItem } from '../../client/types.js';
 
 /*
@@ -5,8 +6,6 @@ import type { NewItem } from '../../client/types.js';
  * files. A file is its format's first bytes, then filler, which is enough for
  * a name, a type and a size to show; nothing here is meant to be opened.
  */
-
-const KiB = 1024;
 
 /** `size` bytes that start with `head` (one byte per character), then a filler that looks like noise. */
 function bytes(head: string, size: number): Uint8Array<ArrayBuffer> {
@@ -65,7 +64,7 @@ export const holidayPhotos = (): NewItem => ({
   file: file(
     'holiday-photos.zip',
     'application/zip',
-    bytes('PK\x03\x04', 3 * 1024 * KiB),
+    bytes('PK\x03\x04', 3 * MiB),
   ),
 });
 
