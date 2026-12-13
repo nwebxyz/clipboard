@@ -10,20 +10,27 @@ import {
   ItemHeaderSchema,
   ItemSchema,
 } from '@clipboard/proto-gen';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { type DownloadDeps, downloadItem, revealSecret } from './download.js';
-import { newKnown } from './memory.js';
+import { newKnown, retire, wipe } from './memory.js';
 import { createItemSeal } from './seal.js';
 
 /*
  * A download that fails to decrypt late has already handed out authentic
- * early chunks: all of it goes. A seal is used once.
+ * early chunks: all of it goes. An item that ends while its download runs
+ * keeps its key until the download ends; one wiped (the tab left) stops the
+ * download. A seal is used once.
  */
 
 /** Two whole chunks and a bit, so the first ones check out before the last fails. */
 const PLAIN = new Uint8Array(2 * CHUNK_SIZE + 100).map((_, i) => i & 0xff);
 
-async function scene(tamper: boolean, kind = Item_Kind.FILE) {
+async function scene(
+  tamper: boolean,
+  kind = Item_Kind.FILE,
+  /** Holds the body's last piece back until it's called. */
+  hold?: (release: () => void) => void,
+) {
   const contentKey = generateContentKey();
   const body = await encryptBytes(contentKey, PLAIN);
   // The last byte is in the last chunk's tag.
@@ -52,14 +59,23 @@ async function scene(tamper: boolean, kind = Item_Kind.FILE) {
     },
     ready: { streamId: async () => 'stream-1' },
     // A body in pieces, as storage streams it.
-    fetch: async () =>
+    fetch: async (_url: string, init?: RequestInit) =>
       new Response(
         new ReadableStream({
           start(controller) {
-            for (let i = 0; i < body.length; i += 50_000) {
-              controller.enqueue(body.slice(i, i + 50_000));
+            const last = body.length - 50_000;
+            for (let i = 0; i < last; i += 50_000) {
+              controller.enqueue(body.slice(i, Math.min(last, i + 50_000)));
             }
-            controller.close();
+            const end = () => {
+              controller.enqueue(body.slice(Math.max(0, last)));
+              controller.close();
+            };
+            init?.signal?.addEventListener('abort', () =>
+              controller.error(init.signal?.reason),
+            );
+            if (hold) hold(end);
+            else end();
           },
         }),
       ),
@@ -123,6 +139,62 @@ describe('downloadItem', () => {
     await expect(downloadItem(deps, k, sink)).rejects.toThrow();
     expect(got.aborted).toBe(true);
     expect(calls.urls).toBe(0);
+  });
+
+  test('an item that ends mid-download keeps its key until the download ends, then the key is zeroed', async () => {
+    let release = () => {};
+    const { k, deps } = await scene(
+      false,
+      Item_Kind.FILE,
+      (r) => (release = r),
+    );
+    const key = k.contentKey!;
+    const download = downloadItem(deps, k, { kind: 'memory' });
+    await vi.waitFor(() => expect(k.download?.received).toBeGreaterThan(0));
+    // Deleted, or its clipboard closed: no new download, but this one goes on.
+    retire(k);
+    expect(k.ended).toBe(true);
+    expect(key.some((b) => b !== 0)).toBe(true);
+    await expect(downloadItem(deps, k, { kind: 'memory' })).rejects.toThrow();
+    release();
+    const blob = await download;
+    expect(new Uint8Array(await (blob as Blob).arrayBuffer())).toEqual(PLAIN);
+    expect(key.every((b) => b === 0)).toBe(true);
+    expect(k.contentKey).toBe(undefined);
+  });
+
+  test('an item that ends with no download running loses its key at once', async () => {
+    const { k } = await scene(false);
+    const key = k.contentKey!;
+    retire(k);
+    expect(key.every((b) => b === 0)).toBe(true);
+    expect(k.contentKey).toBe(undefined);
+  });
+
+  test('a wiped item stops its download (the tab left)', async () => {
+    const { k, deps } = await scene(false, Item_Kind.FILE, () => undefined);
+    const key = k.contentKey!;
+    const download = downloadItem(deps, k, { kind: 'memory' });
+    await vi.waitFor(() => expect(k.download?.received).toBeGreaterThan(0));
+    wipe(k);
+    await expect(download).rejects.toThrow();
+    expect(key.every((b) => b === 0)).toBe(true);
+  });
+
+  test('a reveal running when its item ends keeps no secret', async () => {
+    let release = () => {};
+    const { k, deps } = await scene(
+      false,
+      Item_Kind.SECRET,
+      (r) => (release = r),
+    );
+    const reveal = revealSecret(deps, k);
+    reveal.catch(() => undefined);
+    await vi.waitFor(() => expect(k.revealing).toBeDefined());
+    retire(k);
+    release();
+    await expect(reveal).rejects.toThrow();
+    expect(k.secret).toBe(undefined);
   });
 
   test('a secret that fails to decrypt is never kept', async () => {

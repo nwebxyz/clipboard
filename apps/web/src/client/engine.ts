@@ -23,7 +23,12 @@ import { createStreamReady } from './ready.js';
 import { createStore } from './store.js';
 import { createStreamRunner, type StreamRunner } from './stream.js';
 import { clientInterceptors } from './transport.js';
-import type { Engine, EngineDeps, EngineState } from './types.js';
+import type {
+  ClosedClipboard,
+  Engine,
+  EngineDeps,
+  EngineState,
+} from './types.js';
 
 /*
  * The headless engine: everything the app does that isn't pixels. It takes
@@ -58,6 +63,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let visible = true;
   // What the tab held when it asked for a fresh stream, which won't carry it.
   let unnamed: readonly string[] = [];
+  // Told of each clipboard that closes, as it leaves the state.
+  const closedListeners = new Set<(c: ClosedClipboard) => void>();
   // Calls that name the stream wait here while it reconnects.
   const ready = createStreamReady({
     clock: deps.clock,
@@ -157,6 +164,10 @@ export function createEngine(deps: EngineDeps): Engine {
       ready,
       joining,
       signOwnerKey: ownerKeySigner(identity, loggedIn),
+      closed(c) {
+        // A copy, so a listener that unsubscribes does not skip the next one.
+        for (const fn of [...closedListeners]) fn(c);
+      },
     });
     const held = clipboards;
     const leaving = createClipboardActions({
@@ -184,6 +195,7 @@ export function createEngine(deps: EngineDeps): Engine {
       ready,
       clock: deps.clock,
       fetch: deps.fetch,
+      imagePreview: deps.imagePreview,
       records,
       view: clipboards,
       limits: () => store.get().limits,
@@ -230,6 +242,12 @@ export function createEngine(deps: EngineDeps): Engine {
   return {
     getState: () => store.get(),
     subscribe: (fn) => store.subscribe(fn),
+    onClosed(fn) {
+      closedListeners.add(fn);
+      return () => {
+        closedListeners.delete(fn);
+      };
+    },
     start() {
       starting ??= boot();
       return starting;

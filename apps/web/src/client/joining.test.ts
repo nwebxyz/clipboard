@@ -398,7 +398,7 @@ describe('errors and endings', () => {
     expect(clipboardOf(kiwi, cardId).role).toBe('none');
   });
 
-  test('a closed clipboard shows closed, and so does a code New code replaced', async () => {
+  test("a closed clipboard's code shows closed, and so does a code New code replaced", async () => {
     const { world, owner, joiners, id, code } = await clipboardWith(
       'Kiwi',
       'Lychee',
@@ -413,11 +413,7 @@ describe('errors and endings', () => {
 
     const current = clipboardOf(owner, id).clipboard.code;
     await owner.close(id);
-    await vi.waitFor(() =>
-      expect(clipboardOf(owner, id).clipboard.state).toBe(
-        Clipboard_State.CLOSED,
-      ),
-    );
+    await vi.waitFor(() => expect(owner.getState().clipboards).toEqual([]));
     const closed = await lychee.joinByCode(formatCode(current));
     expect(clipboardOf(lychee, closed).join).toMatchObject({
       phase: 'ended',

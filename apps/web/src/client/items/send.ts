@@ -12,7 +12,7 @@ import {
 import type { Clock } from '../clock.js';
 import { presenceTtlMs } from '../presenceTtl.js';
 import type { StreamReady } from '../ready.js';
-import type { NewItem } from '../types.js';
+import type { EngineDeps, NewItem } from '../types.js';
 import type { ItemKeys } from './keys.js';
 import {
   isFinal,
@@ -20,7 +20,7 @@ import {
   type Registry,
   type UploadFailure,
 } from './memory.js';
-import { type Outgoing, outgoing } from './outgoing.js';
+import { addPreview, type Outgoing, outgoing } from './outgoing.js';
 import { createItemSeal } from './seal.js';
 import { runUpload } from './transfer.js';
 
@@ -29,9 +29,10 @@ import { runUpload } from './transfer.js';
  * the order given, under a local ID. Its exact encrypted size is checked
  * against the stream's `Limits` before anything else: one over
  * `max_item_size` fails as too-large with no key made and no call. Otherwise
- * it gets a fresh content key (seal.ts), its header is encrypted once, the
- * key is wrapped for its readers (keys.ts), and CreateItem goes out; the
- * uploads then run one at a time (transfer.ts).
+ * an image gets its small preview (outgoing.ts), the item gets a fresh
+ * content key (seal.ts), its header is encrypted once, the key is wrapped
+ * for its readers (keys.ts), and CreateItem goes out; the uploads then run
+ * one at a time (transfer.ts).
  *
  * A lost CreateItem response isn't retried: the item may exist, so the tab
  * keeps its encrypted header for the presence TTL (presenceTtl.ts) and, if
@@ -73,6 +74,7 @@ export interface SendDeps {
   ready: StreamReady;
   clock: Clock;
   fetch: typeof fetch;
+  imagePreview: EngineDeps['imagePreview'];
   registry: Registry;
   keys: ItemKeys;
   limits(): Event_Limits | null;
@@ -186,6 +188,8 @@ export function createSender(deps: SendDeps): Sender {
       k.item = { ...k.item, state: Item_State.CANCELLED };
       return changed(k.clipboardId);
     }
+    // An image's small preview goes in its header, which is sealed next.
+    if (await addPreview(o, deps.imagePreview)) changed(k.clipboardId);
     // A fresh key, for this item alone.
     const seal = createItemSeal(o.kind);
     k.seal = seal;
@@ -220,6 +224,8 @@ export function createSender(deps: SendDeps): Sender {
     }
     const item = res.item;
     if (item === undefined) return fail(k, 'network');
+    // Over here meanwhile (its clipboard closed, the tab left): nothing to do.
+    if (k.ended) return;
     if (!k.bound) registry.bind(k, item);
     k.sealedHeader = undefined;
     take(item);

@@ -5,6 +5,7 @@
 import type { Interceptor, Transport } from '@connectrpc/connect';
 import type {
   Clipboard,
+  Clipboard_CloseReason,
   Device,
   DeviceInfo,
   Event_Limits,
@@ -29,6 +30,13 @@ export interface EngineDeps {
   clock: Clock;
   deviceInfo(name: string): DeviceInfo;
   makeName(): string;
+  /**
+   * A small JPEG preview of an image file, of at most `maxBytes`, or
+   * undefined when none can be made. Decoding needs the platform
+   * (src/platform/imagePreview.ts); it never leaves the item's encrypted
+   * header.
+   */
+  imagePreview(file: File, maxBytes: number): Promise<Uint8Array | undefined>;
 }
 
 export interface EngineState {
@@ -53,6 +61,17 @@ export interface ClipboardState {
   idleTtlMs?: number; // owner only, from CreateClipboard
   localOnly: boolean; // started before login: "This device only"
   join?: JoinView; // this tab joining
+  /**
+   * Owner only: members it let in whose entry has dropped out of
+   * `clipboard.members`, with the name they had, so what they sent still
+   * says who sent it (docs/items.md, "Who sees what").
+   */
+  departed?: DepartedMember[];
+}
+
+export interface DepartedMember {
+  memberId: string;
+  name: string;
 }
 
 export interface MemberView {
@@ -104,9 +123,25 @@ export type NewItem =
 export type DownloadSink =
   { kind: 'memory' } | { kind: 'writable'; stream: WritableStream<Uint8Array> };
 
+/**
+ * A clipboard that closed and left the state: its ID and why, nothing of its
+ * content. A closed clipboard goes from `clipboards` with every item and
+ * header (docs/clipboards.md, "When a clipboard closes"), at once, or once a
+ * download still running in it ends; the UI keeps its own note of it.
+ */
+export interface ClosedClipboard {
+  id: string;
+  reason: Clipboard_CloseReason;
+}
+
 export interface Engine {
   getState(): EngineState;
   subscribe(fn: () => void): () => void;
+  /**
+   * Calls `fn` once for each clipboard that closes, as it leaves the state.
+   * Returns the unsubscribe function.
+   */
+  onClosed(fn: (c: ClosedClipboard) => void): () => void;
   start(): Promise<void>;
   stop(): void;
   setVisible(visible: boolean): void;

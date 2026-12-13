@@ -1,5 +1,5 @@
 import type { Client } from '@connectrpc/connect';
-import { commitmentMatches } from '@clipboard/crypto';
+import { bytesEqual, commitmentMatches } from '@clipboard/crypto';
 import {
   Clipboard_State,
   type Member,
@@ -9,7 +9,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
-import type { ClipboardState } from '../types.js';
+import type { ClipboardState, DepartedMember } from '../types.js';
 import { createAnswers } from './answers.js';
 import { ApproveError } from './outcomes.js';
 import { ownerInvites } from './ownerInvites.js';
@@ -35,6 +35,10 @@ import type { Account } from './trust.js';
  * The tab owns a clipboard only while it holds the owner key pair, which
  * only a clipboard it made or adopted has (keyring.ts); never the snapshot's
  * viewer.
+ *
+ * A member it let in keeps its name with its record, and the owner's state
+ * names it among `departed` once its entry drops out of the snapshot
+ * (docs/items.md, "Who sees what").
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -96,8 +100,36 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       return;
     }
     if (s.role !== 'owner' || !owns(id)) return;
+    keepNames(id, s.clipboard.members);
     revokeEnded(id, s.clipboard.members);
     answers.onSnapshot(id, s.clipboard);
+  }
+
+  /**
+   * Each member let in keeps its name with its record, from the snapshots
+   * that list it with the key it was let in with, joined or ended since.
+   */
+  function keepNames(id: string, members: readonly Member[]) {
+    const answered = records.answered(id);
+    for (const m of members) {
+      const record = answered.get(m.id);
+      const key = record?.approvedKey;
+      const name = m.info?.name;
+      if (key === undefined || !name || !bytesEqual(key, m.publicKey)) continue;
+      record!.name = name;
+    }
+  }
+
+  /** Members let in whose entry the snapshot no longer lists, by name. */
+  function departed(s: ClipboardState): DepartedMember[] {
+    const listed = new Set(s.clipboard.members.map((m) => m.id));
+    return [...records.answered(s.clipboard.id).values()].flatMap((r) =>
+      r.approvedKey !== undefined &&
+      r.name !== undefined &&
+      !listed.has(r.memberId)
+        ? [{ memberId: r.memberId, name: r.name }]
+        : [],
+    );
   }
 
   /**
@@ -141,6 +173,7 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       return {
         ...s,
         members: s.clipboard.members.map((m) => ownerRow(m, ctx)),
+        departed: departed(s),
       };
     },
 

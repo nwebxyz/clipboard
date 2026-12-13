@@ -1,6 +1,7 @@
 import { type Clock, realClock } from '../client/clock.js';
 import type { DeviceStore } from '../client/identity.js';
 import type { Engine, EngineDeps } from '../client/types.js';
+import { makeImagePreview } from '../platform/imagePreview.js';
 import { readMockParams } from './params.js';
 import { createScript } from './script.js';
 import { createCast, PAGE_IP, routerTransports } from './script/fakes.js';
@@ -53,6 +54,7 @@ export async function createMockBackend(o: {
     deps: {
       makeTransport: routerTransports(server, PAGE_IP),
       fetch: server.storageFetch,
+      imagePreview: makeImagePreview,
       login: createMockLogin(server, user, clock),
       store: o.store,
       clock,

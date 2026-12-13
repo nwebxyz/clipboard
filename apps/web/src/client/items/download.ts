@@ -7,7 +7,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { StreamReady } from '../ready.js';
 import type { DownloadSink } from '../types.js';
-import type { Known } from './memory.js';
+import { downloadEnded, type Known } from './memory.js';
 
 /*
  * Reading someone else's item (docs/items.md, "Downloading"): a short-lived
@@ -17,11 +17,17 @@ import type { Known } from './memory.js';
  * The decrypt stream hands out each chunk once it checks out, so a body that
  * fails late has already given authentic early chunks. Then everything goes:
  * a memory sink gets no Blob, and a writable sink is aborted, which tells it
- * to throw away what it wrote. The same happens when the item ends, its
- * clipboard closes or the tab leaves it while the download runs.
+ * to throw away what it wrote. The same happens when the tab leaves the
+ * clipboard while the download runs.
+ *
+ * A download already under way when its item is deleted or its clipboard
+ * closes may finish (docs/transfer-protocol.md, "When a clipboard closes"):
+ * its URL was issued in time, and the item keeps its content key until the
+ * download ends (memory.ts, `retire`). No new download or reveal starts then.
  *
  * A secret is fetched once and kept in memory (docs/transfer-protocol.md,
- * "Item kinds"): a second Reveal asks nobody.
+ * "Item kinds"): a second Reveal asks nobody. A reveal still on its way when
+ * its item ends stops, and keeps nothing.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -47,8 +53,11 @@ function readable(k: Known): Uint8Array {
 }
 
 /** Fetches its ciphertext from storage, through a URL the API signs. */
-async function fetchBody(deps: DownloadDeps, k: Known): Promise<Response> {
-  const signal = k.life.signal;
+async function fetchBody(
+  deps: DownloadDeps,
+  k: Known,
+  signal: AbortSignal,
+): Promise<Response> {
   const { url } = await deps.client.getDownloadUrl(
     { itemId: k.item.id, streamId: await deps.ready.streamId() },
     { signal },
@@ -101,21 +110,25 @@ export async function downloadItem(
     const key = readable(k);
     const mimeType = k.header?.mimeType ?? '';
     const progress = { received: 0, total: Number(k.item.size) };
+    // Stopped only when the item is wiped: one that ends lets it finish.
+    const signal = k.reads.signal;
     k.download = progress;
+    k.downloads++;
     deps.changed(k);
     try {
-      const res = await fetchBody(deps, k);
+      const res = await fetchBody(deps, k, signal);
       const plain = res
         .body!.pipeThrough(counter(deps, k))
         .pipeThrough(createDecryptStream(key));
       if (sink.kind === 'writable') {
         piping = true;
         // On any failure or abort, pipeTo aborts the sink.
-        await plain.pipeTo(sink.stream, { signal: k.life.signal });
+        await plain.pipeTo(sink.stream, { signal });
         return;
       }
       return new Blob(await collect(plain), { type: mimeType });
     } finally {
+      downloadEnded(k);
       if (k.download === progress) {
         k.download = undefined;
         deps.changed(k);
@@ -138,7 +151,7 @@ export async function revealSecret(
   if (k.item.kind !== Item_Kind.SECRET) throw new Error('Not a secret.');
   const key = readable(k);
   const reveal = (async () => {
-    const res = await fetchBody(deps, k);
+    const res = await fetchBody(deps, k, k.life.signal);
     const plain = await decryptBytes(
       key,
       new Uint8Array(await res.arrayBuffer()),

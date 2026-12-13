@@ -8,13 +8,16 @@ import {
   ItemSchema,
   WrapAlgorithm,
 } from '@clipboard/proto-gen';
-import { buildItemHeader } from '@clipboard/protocol';
-import type { NewItem } from '../types.js';
+import { buildItemHeader, IMAGE_PREVIEW_MAX_BYTES } from '@clipboard/protocol';
+import type { EngineDeps, NewItem } from '../types.js';
 import { type Known, newKnown } from './memory.js';
 
 /*
  * An item on its way, before CreateItem: the stand-in the tab shows under a
- * local ID, with its plaintext header and its exact encrypted size.
+ * local ID, with its plaintext header and its exact encrypted size. An
+ * image's header gets a small preview (docs/items.md, "its encrypted header
+ * (file name, type, a small preview)") before it's sealed, when the
+ * platform can make one within IMAGE_PREVIEW_MAX_BYTES.
  */
 
 const KINDS = {
@@ -71,4 +74,34 @@ export function outgoing(
   k.header = header;
   k.upload = { sent: 0, total: size };
   return { k, kind, header, size, file, text };
+}
+
+/**
+ * Puts an image's preview in its header, made by `make` within
+ * IMAGE_PREVIEW_MAX_BYTES. Left out when the image can't be decoded or the
+ * preview is too large (the field is optional). Whether it was added.
+ */
+export async function addPreview(
+  o: Outgoing,
+  make: EngineDeps['imagePreview'],
+): Promise<boolean> {
+  if (o.kind !== Item_Kind.IMAGE || o.file === undefined) return false;
+  let preview: Uint8Array | undefined;
+  try {
+    preview = await make(o.file, IMAGE_PREVIEW_MAX_BYTES);
+  } catch {
+    // Not an image the platform decodes: no preview.
+    return false;
+  }
+  const header = buildItemHeader({
+    kind: o.kind,
+    mimeType: o.header.mimeType,
+    contentSize: o.header.contentSize,
+    fileName: o.file.name,
+    imagePreview: preview,
+  });
+  if (header.imagePreview === undefined) return false;
+  o.header = header;
+  o.k.header = header;
+  return true;
 }

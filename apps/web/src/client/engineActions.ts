@@ -29,7 +29,7 @@ export interface EngineParts {
 
 export type EngineActions = Omit<
   Engine,
-  'getState' | 'subscribe' | 'start' | 'stop' | 'setVisible'
+  'getState' | 'subscribe' | 'onClosed' | 'start' | 'stop' | 'setVisible'
 >;
 
 function reasonOf(err: unknown): ClipboardError_Reason | undefined {

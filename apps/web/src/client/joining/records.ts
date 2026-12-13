@@ -52,6 +52,12 @@ export interface OwnerEntryRecord {
   trustedByUser: boolean;
   /** An own device's: the keys its check code was made with. Set once. */
   signingKeys?: SigningKeys;
+  /**
+   * Its device name, from the snapshots that list it with `approvedKey`.
+   * Kept after its entry drops out of `Clipboard.members`, for as long as
+   * the tab holds its items (docs/items.md, "Who sees what").
+   */
+  name?: string;
 }
 
 /** This tab's attempt at joining a clipboard. */

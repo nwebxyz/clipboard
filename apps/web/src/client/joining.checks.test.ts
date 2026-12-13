@@ -3,7 +3,6 @@ import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { bytesEqual, generateClipboardKeyPair } from '@clipboard/crypto';
 import {
   type Clipboard,
-  Clipboard_State,
   ClipboardSchema,
   type Event,
   EventSchema,
@@ -131,17 +130,19 @@ describe('the joiner', () => {
     );
     await s.owner.close(s.id);
     await vi.waitFor(() =>
-      expect(clipboardOf(s.kiwi, s.id).clipboard.state).toBe(
-        Clipboard_State.CLOSED,
+      expect(s.kiwi.getState().clipboards.map((c) => c.clipboard.id)).toEqual(
+        [],
       ),
     );
 
-    // Its closed card is the answer.
-    expect(await s.kiwi.joinByCode(formatCode(s.code))).toBe(s.id);
+    // It knows the clipboard closed: the code shows a closed card.
+    const card = await s.kiwi.joinByCode(formatCode(s.code));
+    expect(card).not.toBe(s.id);
+    expect(clipboardOf(s.kiwi, card).join).toMatchObject({
+      phase: 'ended',
+      error: 'closed',
+    });
     expect(s.world.server.debug.calls('RequestJoin')).toBe(1);
-    expect(clipboardOf(s.kiwi, s.id).clipboard.state).toBe(
-      Clipboard_State.CLOSED,
-    );
   });
 });
 

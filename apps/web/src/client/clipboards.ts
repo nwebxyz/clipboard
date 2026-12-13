@@ -25,7 +25,7 @@ import { presenceTtlMs } from './presenceTtl.js';
 import type { StreamReady } from './ready.js';
 import { memberView } from './snapshot.js';
 import type { Store } from './store.js';
-import type { ClipboardState, EngineState } from './types.js';
+import type { ClipboardState, ClosedClipboard, EngineState } from './types.js';
 
 /*
  * The clipboards this tab sees, as docs/clipboards.md says: each snapshot
@@ -35,8 +35,11 @@ import type { ClipboardState, EngineState } from './types.js';
  * items here.
  *
  * A clipboard is CLOSED only when a server snapshot says so: never from the
- * engine's own countdown. A closed one stays in the state, with its reason,
- * but its keys and log are gone.
+ * engine's own countdown. Then its keys and log go at once, and the
+ * clipboard leaves the state with its items (docs/clipboards.md, "When a
+ * clipboard closes"): at once, or, while a download in it still runs, once
+ * that download ends, shown closed meanwhile. The UI learns that it closed,
+ * and why, from `closed` (Engine.onClosed); nothing of its content is kept.
  *
  * Joining (joining/) decorates each state with what only this tab knows (check
  * codes, warnings, its own join) and acts on each snapshot through the hooks.
@@ -59,6 +62,8 @@ export interface ClipboardsDeps {
    * (docs/joining.md, "The signatures"); undefined when logged out.
    */
   signOwnerKey(publicKey: Uint8Array): Promise<Uint8Array | undefined>;
+  /** A closed clipboard left the state. */
+  closed(c: ClosedClipboard): void;
 }
 
 export interface Clipboards extends ClipboardsView, ItemsView {
@@ -107,6 +112,8 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   });
   /** Clipboards this tab left: later snapshots of them are ignored. */
   const left = new Set<string>();
+  /** Closed clipboards still shown while a download in them runs. */
+  const closing = new Set<string>();
 
   const { find, put } = cards;
 
@@ -168,11 +175,43 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     apply(res);
   }
 
+  /**
+   * A snapshot closed it: its keys and log go now, and the clipboard leaves
+   * the state once no download runs in it.
+   */
+  function close(
+    c: Clipboard,
+    role: ClipboardState['role'],
+    existing: ClipboardState | undefined,
+  ) {
+    const id = c.id;
+    keyring.close(id);
+    views.forget(id);
+    const next = stateOf(c, role, [], existing);
+    put(next);
+    joining.onSnapshot(next);
+    const done = () => {
+      closing.delete(id);
+      forget(id);
+      cards.remove((x) => x === id);
+      deps.closed({ id, reason: c.closeReason });
+    };
+    const running = joining.downloadsDone(id);
+    if (running === undefined) return done();
+    closing.add(id);
+    void running.then(() => {
+      // Dropped meanwhile (a logout): nothing left to do.
+      if (closing.has(id)) done();
+    });
+  }
+
   function apply(c: Clipboard) {
     if (left.has(c.id)) {
       if (!joining.reopens(c)) return;
       left.delete(c.id);
     }
+    // Going already: nothing changes it now.
+    if (closing.has(c.id)) return;
     // Closed is final: nothing brings a clipboard back.
     if (keyring.isClosed(c.id) && c.state !== Clipboard_State.CLOSED) return;
     const existing = find(c.id);
@@ -186,12 +225,9 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     // Owner only for a clipboard this tab owns, whatever the viewer says.
     const role = keyring.roleIn(c, existing);
     if (role === undefined) return;
+    if (c.state === Clipboard_State.CLOSED) return close(c, role, existing);
     let log = [...(existing?.log ?? []), ...views.snapshot(c, role)];
-    if (c.state === Clipboard_State.CLOSED) {
-      keyring.close(c.id);
-      views.forget(c.id);
-      log = [];
-    } else if (c.viewer === Clipboard_Viewer.MEMBER && role === 'none') {
+    if (c.viewer === Clipboard_Viewer.MEMBER && role === 'none') {
       // Its entry ended (docs/joining.md, "Leaving and removing").
       log = [];
     }
@@ -209,11 +245,13 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       creates.onConnected();
       // Lost to this tab: the new stream didn't take them over.
       for (const id of unnamed) forget(id);
-      // The events that follow send again every one that's still open.
+      // The events that follow send again every one that's still open. One
+      // closing goes once its downloads end, not now.
+      const gone = (id: string) => !keyring.holds(id) && !closing.has(id);
       for (const c of cards.all()) {
-        if (!keyring.holds(c.clipboard.id)) forget(c.clipboard.id);
+        if (gone(c.clipboard.id)) forget(c.clipboard.id);
       }
-      cards.remove((id) => !keyring.holds(id));
+      cards.remove(gone);
     },
 
     apply,
@@ -281,9 +319,13 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
         if (keyring.holds(clipboard.id)) left.add(clipboard.id);
         forget(clipboard.id);
       }
+      closing.clear();
       cards.remove(() => true);
     },
 
-    stop: () => creates.stop(),
+    stop() {
+      closing.clear();
+      creates.stop();
+    },
   };
 }

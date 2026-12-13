@@ -18,7 +18,7 @@ import {
   type LoginUser,
 } from '../../client/login.js';
 import { createTestClock, type TestClock } from '../../client/testing/clock.js';
-import type { Engine } from '../../client/types.js';
+import type { Engine, EngineDeps } from '../../client/types.js';
 import { DEFAULT_IP, IP_HEADER } from '../server/callers.js';
 import {
   createMockServer,
@@ -35,6 +35,9 @@ export { MOCK_LOGIN_DELAY_MS, SAM };
  * real engine with its own identity, talking to the server through Connect's
  * in-memory router with the engine's own interceptors.
  */
+
+/** A test device's preview maker unless it's given one: no image decodes. */
+const noPreview: EngineDeps['imagePreview'] = async () => undefined;
 
 export interface TestWorld {
   server: MockServer;
@@ -65,6 +68,8 @@ export interface DeviceOptions {
   clock?: Clock;
   /** Sits between the device and the mock storage, like the network. */
   wrapFetch?: (storage: typeof fetch) => typeof fetch;
+  /** The device's image preview maker: none can be made unless given. */
+  imagePreview?: EngineDeps['imagePreview'];
 }
 
 export function createTestWorld(
@@ -100,6 +105,7 @@ export function createTestWorld(
         });
       },
       fetch: o.wrapFetch?.(server.storageFetch) ?? server.storageFetch,
+      imagePreview: o.imagePreview ?? noPreview,
       login: (o.wrapLogin ?? ((l) => l))(
         o.user === undefined
           ? createAnonymousLogin()

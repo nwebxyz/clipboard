@@ -13,7 +13,12 @@ import type { Clock } from '../clock.js';
 import type { Records } from '../joining/records.js';
 import type { StreamReady } from '../ready.js';
 import { logViewer } from '../snapshot.js';
-import type { ClipboardState, DownloadSink, NewItem } from '../types.js';
+import type {
+  ClipboardState,
+  DownloadSink,
+  EngineDeps,
+  NewItem,
+} from '../types.js';
 import { downloadItem, revealSecret } from './download.js';
 import { createItemKeys } from './keys.js';
 import {
@@ -21,6 +26,7 @@ import {
   isFinal,
   type Known,
   newKnown,
+  retire,
   stateOf,
   uploadRunning,
   wipe,
@@ -37,10 +43,13 @@ import { createSender } from './send.js';
  *
  * The tab takes only items it can account for: the owner tab members' items
  * (its own it knows already), a member tab the owner's. An item that ends
- * stays in the list with its final state, its keys and secret gone. A
- * clipboard that closes keeps its items, unreadable, with every key and
- * secret gone; a clipboard the tab leaves takes them all with it. After a
- * reconnect the list is rebuilt from what the stream sends again.
+ * stays in the list with its final state, its keys and secret gone. When a
+ * clipboard closes, its items go with every key and secret; one with a
+ * download still running stays until that download ends (memory.ts,
+ * `retire`), and the clipboard leaves the state only then
+ * (`downloadsDone`). A clipboard the tab leaves takes them all with it at
+ * once, downloads included. After a reconnect the list is rebuilt from what
+ * the stream sends again.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -50,6 +59,7 @@ export interface ItemsDeps {
   ready: StreamReady;
   clock: Clock;
   fetch: typeof fetch;
+  imagePreview: EngineDeps['imagePreview'];
   records: Records;
   view: ItemsView;
   limits(): Event_Limits | null;
@@ -66,6 +76,11 @@ export interface Items {
   onApproved(id: string, memberId: string): void;
   /** The clipboard left the state. */
   forget(id: string): void;
+  /**
+   * Resolves once the downloads running in the clipboard have ended; undefined
+   * when none runs.
+   */
+  downloadsDone(id: string): Promise<void> | undefined;
   add(id: string, items: NewItem[]): Promise<void>;
   cancel(itemId: string): Promise<void>;
   delete(itemId: string): Promise<void>;
@@ -81,6 +96,19 @@ export function createItems(deps: ItemsDeps): Items {
   const reading = createReading({ ...deps, keys, changed: publish });
   const { open } = reading;
   let rebuild: number | undefined;
+  /** Closed clipboards waiting for their downloads to end. */
+  const waiting = new Map<string, () => void>();
+
+  const downloadingIn = (id: string) =>
+    registry.in(id).some((k) => k.downloads > 0);
+
+  /** A download ended: a clipboard waiting for its downloads may go now. */
+  function settle(id: string) {
+    const done = waiting.get(id);
+    if (done === undefined || downloadingIn(id)) return;
+    waiting.delete(id);
+    done();
+  }
 
   function publish(id: string) {
     const list = registry.in(id).filter((k) => !k.stale);
@@ -127,7 +155,8 @@ export function createItems(deps: ItemsDeps): Items {
     k.stale = false;
     k.item = item;
     if (isFinal(item.state)) {
-      wipe(k);
+      // A download already under way may finish.
+      retire(k);
     } else if (!k.mine) {
       void open(k);
     } else if (item.state === Item_State.READY && !keys.owner(id)) {
@@ -170,7 +199,8 @@ export function createItems(deps: ItemsDeps): Items {
     const ids = new Set<string>();
     for (const k of registry.all()) {
       if (!k.stale) continue;
-      wipe(k);
+      // It ended while the stream was away: a download under way may finish.
+      retire(k);
       registry.remove(k);
       ids.add(k.clipboardId);
     }
@@ -184,8 +214,14 @@ export function createItems(deps: ItemsDeps): Items {
       const id = s.clipboard.id;
       const known = registry.in(id);
       if (s.clipboard.state === Clipboard_State.CLOSED) {
-        // Closed for good: the items stay, unreadable, keys and secrets gone.
-        for (const k of known) wipe(k);
+        // Closed for good: every item goes with its keys and secret, but one
+        // still downloading, which keeps its key until the download ends.
+        for (const k of known) {
+          retire(k);
+          if (k.downloads > 0) continue;
+          registry.remove(k);
+          reading.forget(k.item.id);
+        }
         keys.forget(id);
         if (known.length > 0) publish(id);
         return;
@@ -228,6 +264,17 @@ export function createItems(deps: ItemsDeps): Items {
     },
 
     forget: drop,
+
+    downloadsDone(id) {
+      if (!downloadingIn(id)) return undefined;
+      return new Promise<void>((resolve) => {
+        const before = waiting.get(id);
+        waiting.set(id, () => {
+          before?.();
+          resolve();
+        });
+      });
+    },
 
     async add(id, items) {
       const s = view.find(id);
@@ -273,7 +320,9 @@ export function createItems(deps: ItemsDeps): Items {
         }
         throw err;
       }
-      return downloadItem(reading.downloads, k, sink);
+      return downloadItem(reading.downloads, k, sink).finally(() =>
+        settle(k.clipboardId),
+      );
     },
 
     revealSecret: async (itemId) =>

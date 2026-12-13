@@ -248,7 +248,7 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
       const attempt = attempts.get(id);
       const record = attempt?.record;
       if (attempt === undefined || record === undefined) return;
-      // Its keys went with it; the card shows it closed.
+      // Its keys went with it, and the clipboard goes from the state.
       if (s.clipboard.state === Clipboard_State.CLOSED) return end(id, attempt);
       if (s.clipboard.viewer !== Clipboard_Viewer.MEMBER) return;
       const m = ownEntry(s.clipboard, attempt);

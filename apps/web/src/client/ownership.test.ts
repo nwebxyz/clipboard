@@ -201,8 +201,12 @@ describe('a server that says this tab owns a clipboard it joins', () => {
   });
 });
 
+/** The IDs of the clipboards in `engine`'s state. */
+const idsOf = (engine: Engine) =>
+  engine.getState().clipboards.map((c) => c.clipboard.id);
+
 describe('a clipboard this tab owned that a snapshot closed', () => {
-  test('stays closed, and no entry is answered a second time', async () => {
+  test('stays gone, and no entry is answered a second time', async () => {
     const world = createTestWorld();
     let closeNext = false;
     let closed = false;
@@ -234,26 +238,20 @@ describe('a clipboard this tab owned that a snapshot closed', () => {
     // with the owner's viewer and Kiwi's answered entry still waiting.
     closeNext = true;
     await owner.extend(id);
-    await vi.waitFor(() =>
-      expect(clipboardOf(owner, id).clipboard.state).toBe(
-        Clipboard_State.CLOSED,
-      ),
-    );
+    await vi.waitFor(() => expect(idsOf(owner)).toEqual([]));
     await lychee.joinByCode(formatCode(code));
     await vi.waitFor(() => expect(afterClose).toBeGreaterThan(0));
     await world.clock.advance(SECOND);
 
     expect(t.answered).toEqual([memberId]);
-    const card = clipboardOf(owner, id);
-    expect(card.clipboard.state).toBe(Clipboard_State.CLOSED);
-    expect(card.members.every((m) => m.checkCode === undefined)).toBe(true);
+    expect(idsOf(owner)).toEqual([]);
     await expect(owner.approve(id, memberId)).rejects.toMatchObject({
       reason: 'not-owner',
     });
     expect(world.server.debug.calls('AcceptJoin')).toBe(0);
   });
 
-  test("a joining tab's closed card stays closed too", async () => {
+  test('a joining tab drops it for good too', async () => {
     const world = createTestWorld();
     const owner = await open(world, 'Mango');
     let closeNext = false;
@@ -277,18 +275,12 @@ describe('a clipboard this tab owned that a snapshot closed', () => {
     // Closed on Kiwi's stream only; the real, open snapshots follow.
     closeNext = true;
     await owner.extend(id);
-    await vi.waitFor(() =>
-      expect(clipboardOf(kiwi, id).clipboard.state).toBe(
-        Clipboard_State.CLOSED,
-      ),
-    );
+    await vi.waitFor(() => expect(idsOf(kiwi)).toEqual([]));
     await owner.approve(id, rowOf(owner, id, kiwi).member.id);
     await vi.waitFor(() => expect(afterClose).toBeGreaterThan(0));
     await world.clock.advance(SECOND);
 
-    const card = clipboardOf(kiwi, id);
-    expect(card.clipboard.state).toBe(Clipboard_State.CLOSED);
-    expect(card.join?.phase).not.toBe('joined');
+    expect(idsOf(kiwi)).toEqual([]);
     expect(world.server.debug.calls('RevealJoin')).toBe(1);
   });
 });

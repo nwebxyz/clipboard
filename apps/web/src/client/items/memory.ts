@@ -5,8 +5,11 @@ import type { ItemSeal } from './seal.js';
 /*
  * What the tab knows of each item, beyond what the server shows: content
  * keys, decrypted headers, revealed secrets, its own uploads and downloads.
- * Memory only, and wiped when the item ends, its clipboard closes or the tab
- * leaves it. The state the UI renders is built from it (`stateOf`).
+ * Memory only. When the item ends or its clipboard closes, it's retired: its
+ * keys and secret go, but a download already under way keeps the content key
+ * it needs until it ends (docs/items.md, "Downloading"). When the tab leaves
+ * the clipboard or stops, it's wiped: everything goes and stops at once. The
+ * state the UI renders is built from it (`stateOf`).
  */
 
 const FINAL = new Set([
@@ -58,10 +61,18 @@ export interface Known {
   revealing?: Promise<string>;
   /** Hidden after a reconnect until the stream sends it again. */
   stale: boolean;
-  /** Over for this tab (final, closed, or the tab left): its keys and secret are gone. */
+  /**
+   * Over for this tab (final, closed, or the tab left): no download or reveal
+   * starts, and its keys and secret are gone, but for the content key of a
+   * download still running.
+   */
   ended: boolean;
-  /** Aborts its upload and downloads when it ends. */
+  /** Aborts its upload and a reveal when it ends. */
   readonly life: AbortController;
+  /** Aborts its downloads: only when it's wiped. */
+  readonly reads: AbortController;
+  /** Downloads running: while one does, an ended item keeps its content key. */
+  downloads: number;
 }
 
 export function newKnown(
@@ -83,21 +94,45 @@ export function newKnown(
     stale: false,
     ended: false,
     life: new AbortController(),
+    reads: new AbortController(),
+    downloads: 0,
   };
 }
 
-/** Drops its keys and secret, and stops what it has running. */
-export function wipe(k: Known): void {
-  k.seal?.wipe();
-  k.seal = undefined;
+function dropContentKey(k: Known) {
   k.contentKey?.fill(0);
   k.contentKey = undefined;
+}
+
+/**
+ * It's over here (a final state, or its clipboard closed): nothing new
+ * starts, its own key and secret go, and its upload or reveal stops. A
+ * download already under way keeps the content key until it ends
+ * (`downloadEnded`); with none, the key goes now.
+ */
+export function retire(k: Known): void {
+  k.seal?.wipe();
+  k.seal = undefined;
   k.secret = undefined;
   k.revealing = undefined;
   k.sealedHeader = undefined;
-  k.download = undefined;
   k.ended = true;
   k.life.abort(new Error('This item is over here.'));
+  if (k.downloads === 0) dropContentKey(k);
+}
+
+/** One of its downloads ended: an ended item's content key goes with the last. */
+export function downloadEnded(k: Known): void {
+  k.downloads--;
+  if (k.ended && k.downloads === 0) dropContentKey(k);
+}
+
+/** Drops its keys and secret, and stops everything it has running, downloads too. */
+export function wipe(k: Known): void {
+  retire(k);
+  k.download = undefined;
+  k.reads.abort(new Error('This item is over here.'));
+  dropContentKey(k);
 }
 
 /** Its own upload, still running here: not failed, not cancelled. */

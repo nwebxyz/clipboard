@@ -5,7 +5,7 @@ import type { ClipboardState, ItemState } from './types.js';
 
 /*
  * Where clipboards.ts meets joining (joining/) and items (items/): the hooks
- * joining gives clipboards.ts, and what each may read and change there.
+ * they give clipboards.ts, and what each may read and change there.
  */
 
 /** What joining adds to each clipboard's state, and does on each snapshot. */
@@ -21,13 +21,19 @@ export interface JoiningHooks {
    * again (a new invite into it).
    */
   reopens(c: Clipboard): boolean;
+  /**
+   * Resolves once the downloads running in the clipboard have ended (items/),
+   * undefined when none runs: a closed clipboard leaves the state only then.
+   */
+  downloadsDone(id: string): Promise<void> | undefined;
 }
 
 /** The parts that see every snapshot: owner and joiner joining, then items. */
 export interface SnapshotParts {
-  owner: Omit<JoiningHooks, 'reopens'> | undefined;
-  joiner: JoiningHooks | undefined;
-  items: Pick<JoiningHooks, 'onSnapshot' | 'forget'> | undefined;
+  owner: Pick<JoiningHooks, 'decorate' | 'onSnapshot' | 'forget'> | undefined;
+  joiner: Omit<JoiningHooks, 'downloadsDone'> | undefined;
+  items:
+    Pick<JoiningHooks, 'onSnapshot' | 'forget' | 'downloadsDone'> | undefined;
 }
 
 /** The hooks, from parts made after clipboards.ts: read on every call. */
@@ -51,6 +57,7 @@ export function joiningHooks(parts: () => SnapshotParts): JoiningHooks {
       items?.forget(id);
     },
     reopens: (c) => parts().joiner?.reopens(c) ?? false,
+    downloadsDone: (id) => parts().items?.downloadsDone(id),
   };
 }
 

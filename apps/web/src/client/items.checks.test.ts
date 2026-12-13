@@ -1,10 +1,5 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
-import {
-  Clipboard_State,
-  Item_State,
-  Member_Status,
-  Member_Via,
-} from '@clipboard/proto-gen';
+import { Item_State, Member_Status, Member_Via } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
@@ -29,9 +24,10 @@ import type { Engine } from './types.js';
 /*
  * Items past the happy path: the owner keeps how each entry came in, keys go
  * to members who join later, a member never sees another member's items,
- * secrets and keys go when the clipboard closes or the tab leaves, item lines
- * reach the log once, a stream drop rebuilds the list without duplicates, and
- * a lost CreateItem response is never retried.
+ * secrets and keys go when the tab leaves (a clipboard that closes is in
+ * items.closing.test.ts), item lines reach the log once, a stream drop
+ * rebuilds the list without duplicates, and a lost CreateItem response is
+ * never retried.
  */
 
 const SECOND = 1000;
@@ -220,7 +216,7 @@ describe('keys for members', () => {
   });
 });
 
-describe('secrets and keys go with the clipboard', () => {
+describe('secrets and keys go with the tab that leaves', () => {
   async function revealed() {
     const s = await joined();
     await s.owner.addItems(s.id, [
@@ -238,29 +234,6 @@ describe('secrets and keys go with the clipboard', () => {
     return { ...s, secret: secret!, text: text! };
   }
 
-  test('a clipboard that closes keeps its items, without secrets or keys', async () => {
-    const { world, owner, joiner, id, secret, text } = await revealed();
-    expect(itemOf(joiner, id, secret)?.secret).toBe('hunter2');
-    await owner.close(id);
-    await vi.waitFor(() =>
-      expect(clipboardOf(joiner, id).clipboard.state).toBe(
-        Clipboard_State.CLOSED,
-      ),
-    );
-    for (const engine of [owner, joiner]) {
-      const items = itemsOf(engine, id);
-      expect(items.map((i) => i.item.id)).toEqual([secret, text]);
-      for (const i of items) {
-        expect(i.readable).toBe(false);
-        expect(i.secret).toBe(undefined);
-      }
-    }
-    const urls = world.server.debug.calls('GetDownloadUrl');
-    await expect(joiner.revealSecret(secret)).rejects.toThrow();
-    await expect(joiner.download(text, { kind: 'memory' })).rejects.toThrow();
-    expect(world.server.debug.calls('GetDownloadUrl')).toBe(urls);
-  });
-
   test('a tab that leaves forgets its items, their keys and secrets', async () => {
     const { world, joiner, id, secret, text } = await revealed();
     await joiner.leave(id);
@@ -269,44 +242,6 @@ describe('secrets and keys go with the clipboard', () => {
     await expect(joiner.revealSecret(secret)).rejects.toThrow();
     await expect(joiner.download(text, { kind: 'memory' })).rejects.toThrow();
     expect(world.server.debug.calls('GetDownloadUrl')).toBe(urls);
-  });
-
-  test('a download under way when the clipboard closes is aborted, and its writable sink with it', async () => {
-    const { world, owner, joiner, id } = await joined();
-    // Big enough that the download is still running when the close lands.
-    await owner.addItems(id, [
-      { kind: 'file', file: new File([sample(2000 * KB)], 'report.pdf') },
-    ]);
-    const sent = lastMine(owner, id);
-    await until(world.clock, () =>
-      expect(itemOf(joiner, id, sent.item.id)).toMatchObject({
-        readable: true,
-        item: { state: Item_State.READY },
-      }),
-    );
-    let aborted = false;
-    const sink = new WritableStream<Uint8Array>({
-      abort() {
-        aborted = true;
-      },
-    });
-    const download = joiner.download(sent.item.id, {
-      kind: 'writable',
-      stream: sink,
-    });
-    const outcome = download.then(
-      () => 'resolved',
-      () => 'rejected',
-    );
-    await until(world.clock, () =>
-      expect(
-        itemOf(joiner, id, sent.item.id)?.download?.received,
-      ).toBeGreaterThan(0),
-    );
-    await owner.close(id);
-    expect(await settle(world.clock, outcome)).toBe('rejected');
-    expect(aborted).toBe(true);
-    expect(itemOf(joiner, id, sent.item.id)?.download).toBe(undefined);
   });
 });
 

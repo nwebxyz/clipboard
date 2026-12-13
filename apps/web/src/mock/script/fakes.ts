@@ -25,6 +25,7 @@ import {
 } from '../../client/identity.js';
 import { createAnonymousLogin, type LoginUser } from '../../client/login.js';
 import type { Engine, EngineDeps, EngineState } from '../../client/types.js';
+import { makeImagePreview } from '../../platform/imagePreview.js';
 import {
   DEFAULT_IP,
   DEVICE_SECRET_HEADER,
@@ -135,6 +136,7 @@ export function createCast(server: MockServer, clock: Clock): Cast {
       const engine = createEngine({
         makeTransport: routerTransports(server, o.ip),
         fetch: o.fetch ?? server.storageFetch,
+        imagePreview: makeImagePreview,
         login:
           o.user === undefined
             ? createAnonymousLogin()

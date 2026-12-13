@@ -14,6 +14,7 @@ import { remainingMs } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld } from '../mock/testing/world.js';
 import { clipboardOf, rejection } from './testing/engine.js';
+import type { ClosedClipboard } from './types.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -135,20 +136,16 @@ describe('a clipboard and its owner', () => {
     expect(clipboardOf(mango, id).log.map((e) => e.kind)).toEqual(['new-code']);
   });
 
-  test('close closes it by owner and clears its log', async () => {
+  test('close closes it by owner: it goes with its log, and the UI learns why', async () => {
     const { mango } = await twoDevices();
+    const closed: ClosedClipboard[] = [];
+    mango.onClosed((c) => closed.push(c));
     const id = await mango.startClipboard([]);
     await mango.newCode(id);
     await vi.waitFor(() => expect(clipboardOf(mango, id).log).toHaveLength(1));
     await mango.close(id);
-    await vi.waitFor(() =>
-      expect(clipboardOf(mango, id).clipboard.state).toBe(
-        Clipboard_State.CLOSED,
-      ),
-    );
-    const c = clipboardOf(mango, id);
-    expect(c.clipboard.closeReason).toBe(Clipboard_CloseReason.BY_OWNER);
-    expect(c.log).toEqual([]);
+    await vi.waitFor(() => expect(mango.getState().clipboards).toEqual([]));
+    expect(closed).toEqual([{ id, reason: Clipboard_CloseReason.BY_OWNER }]);
   });
 
   test('a second clipboard while anonymous is refused with CLIPBOARD_LIMIT', async () => {
@@ -163,6 +160,8 @@ describe('a clipboard and its owner', () => {
 
   test('it closes on the idle TTL, and only when the server says so', async () => {
     const { world, mango } = await twoDevices();
+    const closed: ClosedClipboard[] = [];
+    mango.onClosed((c) => closed.push(c));
     const id = await mango.startClipboard([]);
     await world.clock.advance(10 * MINUTE - SECOND);
     expect(clipboardOf(mango, id).clipboard.state).toBe(Clipboard_State.OPEN);
@@ -175,15 +174,11 @@ describe('a clipboard and its owner', () => {
     expect(remainingMs(world.clock.now(), held)).toBe(0);
     expect(held.state).toBe(Clipboard_State.OPEN);
 
+    expect(closed).toEqual([]);
+
     world.server.debug.holdEvents(false);
-    await vi.waitFor(() =>
-      expect(clipboardOf(mango, id).clipboard.state).toBe(
-        Clipboard_State.CLOSED,
-      ),
-    );
-    expect(clipboardOf(mango, id).clipboard.closeReason).toBe(
-      Clipboard_CloseReason.IDLE,
-    );
+    await vi.waitFor(() => expect(mango.getState().clipboards).toEqual([]));
+    expect(closed).toEqual([{ id, reason: Clipboard_CloseReason.IDLE }]);
   });
 
   test('leave as the owner, alone, closes it and drops it', async () => {
