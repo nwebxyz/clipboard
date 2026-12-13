@@ -1,5 +1,5 @@
 import { ITEM_PART_SIZE_MAX } from './items.js';
-import { type Bytes, MiB, type Milliseconds, SECOND } from './units.js';
+import { type Bytes, MiB, type Milliseconds, MINUTE, SECOND } from './units.js';
 
 /*
  * The browser's own values: how the web app behaves, not limits the API sets.
@@ -54,6 +54,11 @@ export const UPLOAD_URL_MARGIN: Milliseconds = 30 * SECOND;
 
 /** The largest download kept in memory; a larger one streams to disk. */
 export const DOWNLOAD_IN_MEMORY_MAX: Bytes = 100 * MiB;
+
+/** A clipboard card says "Closing soon" once it has this long left. */
+export const CLOSING_SOON: Milliseconds = 2 * MINUTE;
+/** An own upload that finished shows a check this long, then Delete. */
+export const UPLOADED_CHECK_SHOWN: Milliseconds = 2 * SECOND;
 
 /** A device name has this many characters (code points). */
 export const DEVICE_NAME_MIN_LENGTH = 1;

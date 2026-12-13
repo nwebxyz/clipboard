@@ -5,6 +5,7 @@ import {
   CLIPBOARD_MAX_LIFETIME,
   CLIPBOARD_MAX_PENDING,
   CLIPBOARD_MAX_UPLOADED_ITEMS,
+  CLOSING_SOON,
   COMPLETE_ITEM_RETRIES,
   CREATE_WAIT,
   DEVICE_NAME_MAX_LENGTH,
@@ -37,6 +38,7 @@ import {
   SUGGESTED_HOSTED_TIER_LIMITS,
   UPLOAD_URL_MARGIN,
   UPLOAD_URLS_PER_CALL_MAX,
+  UPLOADED_CHECK_SHOWN,
   WRAPPED_KEY_MAX_SIZE,
 } from './index.js';
 
@@ -159,5 +161,11 @@ describe("the browser's own values", () => {
   test('downloads up to 100 MB in memory; device names of 1 to 64 characters', () => {
     expect(DOWNLOAD_IN_MEMORY_MAX).toBe(100 * 1024 ** 2);
     expect([DEVICE_NAME_MIN_LENGTH, DEVICE_NAME_MAX_LENGTH]).toEqual([1, 64]);
+  });
+
+  test('cards: "Closing soon" from 2 minutes left; the uploaded check shows for 2 s', () => {
+    expect(CLOSING_SOON).toBe(2 * 60_000);
+    expect(CLOSING_SOON).toBeLessThan(CLIPBOARD_IDLE_TTL);
+    expect(UPLOADED_CHECK_SHOWN).toBe(2000);
   });
 });
