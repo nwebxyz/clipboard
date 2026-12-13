@@ -49,9 +49,10 @@ export function itemError(
   code: Code,
   reason: ItemError_Reason,
   message: string,
+  missingParts: number[] = [],
 ) {
   return new ConnectError(message, code, undefined, [
-    { desc: ItemErrorSchema, value: { reason } },
+    { desc: ItemErrorSchema, value: { reason, missingParts } },
   ]);
 }
 

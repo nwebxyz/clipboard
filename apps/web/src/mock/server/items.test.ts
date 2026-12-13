@@ -146,7 +146,7 @@ describe('the mock item service and storage', () => {
     expect(partsFit(ITEM_MAX_SIZE, res.partSize, res.partCount)).toBe(true);
   });
 
-  test('CompleteItem refuses missing parts with UPLOAD_INCOMPLETE, then completes, and the member sees it', async () => {
+  test('CompleteItem refuses missing parts with UPLOAD_INCOMPLETE and lists them, then completes, and the member sees it', async () => {
     const { owner, ownerTab, memberTab, create, put } = await scene();
     const res = await create();
     const itemId = res.item!.id;
@@ -157,9 +157,10 @@ describe('the mock item service and storage', () => {
     const at = { itemId, streamId: ownerTab.streamId };
     const err = await rejection(owner.items.completeItem(at));
     expect(err.code).toBe(Code.FailedPrecondition);
-    expect(err.findDetails(ItemErrorSchema)[0]?.reason).toBe(
-      ItemError_Reason.UPLOAD_INCOMPLETE,
-    );
+    expect(err.findDetails(ItemErrorSchema)[0]).toMatchObject({
+      reason: ItemError_Reason.UPLOAD_INCOMPLETE,
+      missingParts: [3],
+    });
     const last = res.uploadUrls[2]!;
     expect((await put(last.url, new Uint8Array(sizes[2]!))).status).toBe(200);
     expect((await owner.items.completeItem(at)).state).toBe(Item_State.READY);

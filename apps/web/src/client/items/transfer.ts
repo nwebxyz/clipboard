@@ -33,17 +33,17 @@ import {
  *
  * A dropped connection fails nothing: every call rides it out, uncounted,
  * however long it takes (drops.ts). Error answers are counted: a part storage
- * refuses PART_RETRIES more times, or a CompleteItem the API answers
- * unavailable COMPLETE_ITEM_RETRIES more times, fails the upload; the caller
- * then cancels the item.
+ * refuses PART_RETRIES more times, or CompleteItem error answers past
+ * COMPLETE_ITEM_RETRIES (unavailable, or a missing-parts list that names no
+ * part of the item), fail the upload; the caller then cancels the item.
  *
- * A CompleteItem that finds a part missing (REASON_UPLOAD_INCOMPLETE) means
- * storage lost a part it had confirmed, and the tab can't tell which: it
- * sends every part again, then completes again. The tab no longer holds
- * their bytes, so the body is sealed again from its source, and each part
- * goes only if it's the very ciphertext first sent (fingerprints.ts). One
- * that isn't (the file changed) stops the upload, and the item is cancelled
- * as `changed`. Parts missing a second time fail the upload.
+ * A CompleteItem that finds parts missing (REASON_UPLOAD_INCOMPLETE) lists
+ * them in `missing_parts`: storage lost parts it had confirmed. The tab sends
+ * those again, then completes again. It no longer holds their bytes, so the
+ * body is sealed again from its source, and each listed part goes only if
+ * it's the very ciphertext first sent (fingerprints.ts). One that isn't (the
+ * file changed) stops the upload, and the item is cancelled as `changed`.
+ * Parts missing a second time fail the upload.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -67,14 +67,26 @@ export interface UploadBody {
   again(): ReadableStream<Uint8Array>;
 }
 
-/** Whether CompleteItem found a part missing. */
-function incomplete(err: unknown): boolean {
+/**
+ * The parts CompleteItem found missing, in order; `bad` when its list names
+ * no part of the item's `partCount` (empty, or out of range); undefined when
+ * the error isn't REASON_UPLOAD_INCOMPLETE.
+ */
+function missingParts(
+  err: unknown,
+  partCount: number,
+): number[] | 'bad' | undefined {
   const e = ConnectError.from(err);
-  return (
-    e.code === Code.FailedPrecondition &&
-    e.findDetails(ItemErrorSchema)[0]?.reason ===
-      ItemError_Reason.UPLOAD_INCOMPLETE
-  );
+  const detail = e.findDetails(ItemErrorSchema)[0];
+  if (
+    e.code !== Code.FailedPrecondition ||
+    detail?.reason !== ItemError_Reason.UPLOAD_INCOMPLETE
+  ) {
+    return undefined;
+  }
+  const parts = [...new Set(detail.missingParts)].sort((a, b) => a - b);
+  const outside = (part: number) => part < 1 || part > partCount;
+  return parts.length === 0 || parts.some(outside) ? 'bad' : parts;
 }
 
 async function putPart(
@@ -93,18 +105,39 @@ async function putPart(
   });
 }
 
-async function complete(deps: TransferDeps, k: Known): Promise<Item> {
+/**
+ * CompleteItem until it answers with the item. Parts it lists missing go
+ * again once through `resend`. Unavailable answers and lists that name no
+ * part of the item are error answers: past COMPLETE_ITEM_RETRIES of them,
+ * and on any other error, it rejects.
+ */
+async function complete(
+  deps: TransferDeps,
+  k: Known,
+  partCount: number,
+  resend: (parts: number[]) => Promise<void>,
+): Promise<Item> {
   const signal = k.life.signal;
-  for (let attempt = 0; ; attempt++) {
+  let errors = 0;
+  let resent = false;
+  for (;;) {
     try {
       return await rideOut(deps, signal, (streamId) =>
         deps.client.completeItem({ itemId: k.item.id, streamId }, { signal }),
       );
     } catch (err) {
-      const { code } = ConnectError.from(err);
-      if (code !== Code.Unavailable || attempt >= COMPLETE_ITEM_RETRIES) {
-        throw err;
+      const missing = missingParts(err, partCount);
+      if (Array.isArray(missing) && !resent) {
+        resent = true;
+        await resend(missing);
+        signal.throwIfAborted();
+        continue;
       }
+      const counted =
+        missing === 'bad' ||
+        (missing === undefined &&
+          ConnectError.from(err).code === Code.Unavailable);
+      if (!counted || ++errors > COMPLETE_ITEM_RETRIES) throw err;
     }
   }
 }
@@ -159,16 +192,11 @@ export async function runUpload(
     });
     pacer.stop();
     signal.throwIfAborted();
-    let done: Item;
-    try {
-      done = await complete(deps, k);
-    } catch (err) {
-      if (!incomplete(err)) throw err;
-      await sendAgain(body, partSize, res.partCount, put, prints.check);
-      signal.throwIfAborted();
-      done = await complete(deps, k);
-    }
-    deps.complete(done);
+    deps.complete(
+      await complete(deps, k, res.partCount, (parts) =>
+        sendAgain(body, partSize, parts, put, prints.check),
+      ),
+    );
   } catch (err) {
     deps.failed(k, err instanceof ContentChanged ? 'changed' : 'network');
   } finally {
@@ -177,27 +205,24 @@ export async function runUpload(
 }
 
 /**
- * Every part again, from the body sealed again, each only if `check` finds
- * it's the very ciphertext first sent. Rejects with ContentChanged at the
- * first that isn't, or when the parts don't come out as many as before.
+ * `parts` again, from the body sealed again, each only if `check` finds it's
+ * the very ciphertext first sent. Rejects with ContentChanged at the first
+ * that isn't, or when the body ends before the last of them.
  */
 async function sendAgain(
   body: UploadBody,
   partSize: number,
-  partCount: number,
+  parts: number[],
   put: (part: number, bytes: Uint8Array<ArrayBuffer>) => Promise<void>,
   check: (part: number, bytes: Uint8Array<ArrayBuffer>) => Promise<void>,
 ): Promise<void> {
-  let parts = 0;
-  await uploadParts(body.again(), partSize, put, {
+  const read = await uploadParts(body.again(), partSize, put, {
     concurrency: PART_UPLOADS_AT_ONCE,
     retries: PART_RETRIES,
-    async prepare(part, bytes) {
-      parts++;
-      await check(part, bytes);
-    },
+    only: new Set(parts),
+    prepare: check,
     // Storage had them all once: the bar stays full.
     onProgress: () => undefined,
   });
-  if (parts !== partCount) throw new ContentChanged();
+  if (read < Math.max(...parts)) throw new ContentChanged();
 }

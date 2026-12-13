@@ -1,6 +1,10 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { COMPLETE_ITEM_RETRIES, PART_RETRIES } from '@clipboard/config';
-import { Item_State } from '@clipboard/proto-gen';
+import {
+  Item_State,
+  ItemError_Reason,
+  ItemErrorSchema,
+} from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import {
   createTestWorld,
@@ -225,18 +229,23 @@ async function ended(
 describe('a part storage confirmed but lost', () => {
   /**
    * Storage answers the first PUT of part 2 as if it kept it, but doesn't:
-   * CompleteItem then finds it missing. Records every body sent for part 2.
+   * CompleteItem then lists it missing. Records every body sent for part 2,
+   * and how many PUTs each part had.
    */
-  function losePart2(bodies: Uint8Array[]) {
+  function losePart2(bodies: Uint8Array[], puts = new Map<string, number>()) {
     let lost = false;
     return (storage: typeof fetch): typeof fetch =>
       async (input, init) => {
         const url = new URL(String(input));
-        if (init?.method === 'PUT' && url.pathname.endsWith('/2')) {
-          bodies.push(new Uint8Array(init.body as Uint8Array));
-          if (!lost) {
-            lost = true;
-            return new Response(null, { status: 200 });
+        if (init?.method === 'PUT') {
+          const part = url.pathname.split('/').at(-1)!;
+          puts.set(part, (puts.get(part) ?? 0) + 1);
+          if (part === '2') {
+            bodies.push(new Uint8Array(init.body as Uint8Array));
+            if (!lost) {
+              lost = true;
+              return new Response(null, { status: 200 });
+            }
           }
         }
         return storage(input, init);
@@ -259,11 +268,12 @@ describe('a part storage confirmed but lost', () => {
     }
   }
 
-  test('is sent again, the very ciphertext first sent, and the item completes', async () => {
+  test('only the part CompleteItem lists goes again, the very ciphertext first sent, and the item completes', async () => {
     const bodies: Uint8Array[] = [];
+    const puts = new Map<string, number>();
     const { world, owner, joiner, id } = await joined(
       {},
-      { wrapFetch: losePart2(bodies) },
+      { wrapFetch: losePart2(bodies, puts) },
     );
     const bytes = sample(600 * KB);
     await owner.addItems(id, [
@@ -276,6 +286,7 @@ describe('a part storage confirmed but lost', () => {
       item: { state: Item_State.READY },
     });
     expect(world.server.debug.calls('CompleteItem')).toBe(2);
+    expect(Object.fromEntries(puts)).toEqual({ '1': 1, '2': 2, '3': 1 });
     expect(bodies).toHaveLength(2);
     expect(await digest(bodies[1]!)).toBe(await digest(bodies[0]!));
     const blob = await settle(
@@ -309,6 +320,47 @@ describe('a part storage confirmed but lost', () => {
     expect(world.server.debug.calls('CompleteItem')).toBe(1);
     expect(world.server.debug.calls('CancelItem')).toBe(1);
   });
+
+  test.each([
+    ['empty', []],
+    ['part 0', [0]],
+    ['a part past the last', [4]],
+  ])(
+    'a list that names no part of the item (%s) sends nothing, and counts toward COMPLETE_ITEM_RETRIES',
+    async (_, missingParts) => {
+      let answered = 0;
+      // The API's answer to every CompleteItem: incomplete, with this list.
+      const intercept: Interceptor = (next) => async (req) => {
+        if (req.method.name !== 'CompleteItem') return next(req);
+        answered++;
+        throw new ConnectError(
+          'A part is missing.',
+          Code.FailedPrecondition,
+          undefined,
+          [
+            {
+              desc: ItemErrorSchema,
+              value: {
+                reason: ItemError_Reason.UPLOAD_INCOMPLETE,
+                missingParts,
+              },
+            },
+          ],
+        );
+      };
+      const { world, owner, joiner, id } = await joined({}, { intercept });
+      await owner.addItems(id, [
+        { kind: 'file', file: new File([sample(600 * KB)], 'report.pdf') },
+      ]);
+      const sent = lastMine(owner, id);
+      const final = await ended(world, joiner, id, sent.item.id);
+      expect(final?.item.state).toBe(Item_State.CANCELLED);
+      expect(itemOf(owner, id, sent.item.id)?.upload?.failed).toBe('network');
+      expect(answered).toBe(COMPLETE_ITEM_RETRIES + 1);
+      // Three parts, each sent once.
+      expect(world.server.debug.calls('storage.put')).toBe(3);
+    },
+  );
 });
 
 describe('a dropped connection fails nothing', () => {

@@ -56,12 +56,14 @@ export function partsFit(
  * may be shorter), and puts each with `putPart`, numbered from 1, with at
  * most `concurrency` parts in flight and no reading ahead while they are. A
  * part's buffer is made only once it may go, at its own size, so at most
- * `concurrency` exist. `prepare` sees each part once before its first PUT;
- * its rejection stops the upload with no retry. A part that fails (an error
- * answer: `putPart` rides out dropped connections itself, drops.ts) goes
- * again, with the same bytes, up to `retries` more times; past that the
- * upload stops reading and rejects once the parts in flight settle.
- * `onProgress` gets the bytes storage has confirmed so far.
+ * `concurrency` exist. With `only`, the other parts are read past, never
+ * put, and reading stops after the last of `only`. `prepare` sees each part
+ * once before its first PUT; its rejection stops the upload with no retry. A
+ * part that fails (an error answer: `putPart` rides out dropped connections
+ * itself, drops.ts) goes again, with the same bytes, up to `retries` more
+ * times; past that the upload stops reading and rejects once the parts in
+ * flight settle. `onProgress` gets the bytes storage has confirmed so far.
+ * Resolves with how many parts it read.
  */
 export async function uploadParts(
   source: ReadableStream<Uint8Array>,
@@ -70,15 +72,18 @@ export async function uploadParts(
   opts: {
     concurrency: number;
     retries: number;
+    only?: ReadonlySet<number>;
     prepare?(part: number, body: Uint8Array<ArrayBuffer>): Promise<void>;
     onProgress(sent: number): void;
   },
-): Promise<void> {
+): Promise<number> {
   if (!Number.isSafeInteger(partSize) || partSize <= 0) {
     throw new RangeError('Invalid part size');
   }
   const reader = source.getReader();
   const inFlight = new Set<Promise<void>>();
+  const { only } = opts;
+  const lastWanted = only ? Math.max(0, ...only) : Number.POSITIVE_INFINITY;
   let failure: { err: unknown } | undefined;
   let sent = 0;
   let parts = 0;
@@ -131,6 +136,16 @@ export async function uploadParts(
     return body;
   }
 
+  /** The part read so far: started, or read past when `only` leaves it out. */
+  function next() {
+    if (only === undefined || only.has(parts + 1)) return start(cut());
+    parts++;
+    pieces = [];
+    filled = 0;
+  }
+
+  /** Read up to the last part wanted: the rest needn't be read. */
+  let enough = false;
   try {
     reading: for (;;) {
       // Reading toward a part starts only once it may go.
@@ -145,21 +160,22 @@ export async function uploadParts(
         filled += n;
         offset += n;
         if (filled < partSize) continue;
-        start(cut());
+        next();
+        enough = parts >= lastWanted;
+        if (enough) break reading;
         await room();
         if (failure) break reading;
       }
     }
-    if (!failure && filled > 0) start(cut());
+    if (!failure && !enough && filled > 0) next();
   } catch (err) {
     failure ??= { err };
   }
   while (inFlight.size > 0) await Promise.race(inFlight);
-  if (failure) {
-    await reader.cancel().catch(() => undefined);
-    throw failure.err;
-  }
-  reader.releaseLock();
+  if (failure || enough) await reader.cancel().catch(() => undefined);
+  else reader.releaseLock();
+  if (failure) throw failure.err;
+  return parts;
 }
 
 export interface PartUrls {

@@ -169,14 +169,17 @@ export function itemService(
           endItem(state, entry, rec, Item_State.FAILED);
           throw outOfTurn('The parts add up to more than the size.');
         }
+        const missing: number[] = [];
         for (let part = 1; part <= rec.partCount; part++) {
-          if (stored.get(part) !== partBytes(rec, part)) {
-            throw itemError(
-              Code.FailedPrecondition,
-              ItemError_Reason.UPLOAD_INCOMPLETE,
-              'A part is missing.',
-            );
-          }
+          if (stored.get(part) !== partBytes(rec, part)) missing.push(part);
+        }
+        if (missing.length > 0) {
+          throw itemError(
+            Code.FailedPrecondition,
+            ItemError_Reason.UPLOAD_INCOMPLETE,
+            'A part is missing.',
+            missing,
+          );
         }
         state.storage.join(rec.id, rec.partCount);
         rec.state = Item_State.READY;

@@ -7,6 +7,9 @@ package clipboard.item.v1;
 // A bare resource_exhausted without this detail always means "rate limited: back off and retry".
 message ItemError {
   Reason reason = 1;
+  // Set only with REASON_UPLOAD_INCOMPLETE: the part numbers (as GetUploadUrls numbers them, from 1) storage doesn't
+  // have. The API lists them when it checks the parts at CompleteItem.
+  repeated uint32 missing_parts = 2;
 
   enum Reason {
     REASON_UNKNOWN = 0;
@@ -22,9 +25,9 @@ message ItemError {
     // failed_precondition, from CreateItem by a member: the owner is gone, so nobody could ever read it. The client
     // hides Send something back.
     REASON_OWNER_GONE = 3;
-    // failed_precondition, from CompleteItem: a part isn't stored yet. The client sends the parts it hasn't had
-    // confirmed by storage, then completes again. Parts that add up to more than size never get here: the API
-    // aborts the upload and the item fails.
+    // failed_precondition, from CompleteItem: a part isn't stored yet. The client sends again the parts listed in
+    // missing_parts, then completes again. Parts that add up to more than size never get here: the API aborts the
+    // upload and the item fails.
     REASON_UPLOAD_INCOMPLETE = 4;
   }
 }

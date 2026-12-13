@@ -66,6 +66,22 @@ describe('uploadParts', () => {
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
   });
 
+  test('with `only`, puts just those parts, the same bytes, and stops reading after the last', async () => {
+    const bytes = bytesOf(1000);
+    const { stream, reads } = source(bytes, 77);
+    const parts = new Map<number, Uint8Array>();
+    const read = await uploadParts(
+      stream,
+      256,
+      async (part, body) => void parts.set(part, new Uint8Array(body)),
+      { ...opts(), only: new Set([2]) },
+    );
+    expect(read).toBe(2);
+    expect([...parts.keys()]).toEqual([2]);
+    expect(parts.get(2)).toEqual(bytes.slice(256, 512));
+    expect(reads.cancelled).toBe(true);
+  });
+
   test('an exact multiple of partSize has no empty last part', async () => {
     const seen: number[] = [];
     await uploadParts(

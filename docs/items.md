@@ -153,13 +153,14 @@ sequenceDiagram
   can set lower values per tier. At 16 MiB parts a 10 GB item has at most about 640 parts, well under the 10,000
   S3 allows.
 - **Each part's size is signed into its URL,** so storage refuses a bigger one, and the API only signs URLs for
-  parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If a
-  part is missing, it returns `REASON_UPLOAD_INCOMPLETE` and the uploader sends the parts storage hasn't confirmed.
-  The tab let go of a part's bytes once its first upload succeeded, so it encrypts each such part again from the
-  file and sends it only if it matches the fingerprint of the part's first send: the same key and position must
-  never encrypt different content. If the file changed meanwhile, the tab sends nothing more and cancels the item,
-  and its card says "This file changed while it was sending. Send it again." If they add up to more (a storage
-  service that didn't enforce the signed size), the API aborts the upload and the item fails.
+  parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If
+  parts are missing, it returns `REASON_UPLOAD_INCOMPLETE` with their numbers in `missing_parts`, and the uploader
+  sends those parts again, then completes again. The tab let go of a part's bytes once its first upload succeeded,
+  so it encrypts each such part again from the file and sends it only if it matches the fingerprint of the part's
+  first send: the same key and position must never encrypt different content. If the file changed meanwhile, the
+  tab sends nothing more and cancels the item, and its card says "This file changed while it was sending. Send it
+  again." If they add up to more (a storage service that didn't enforce the signed size), the API aborts the upload
+  and the item fails.
 - **The tab keeps each part in memory until storage has it,** so a failed part is sent again. With four parts in
   flight that's about 64 MB.
 - **Progress is only for the progress bar.** The API stores the last number the uploader reported and nothing per
@@ -358,7 +359,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | The item is over the tier's size limit                   | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | "Files over 10 MB need an account", with `Limits.max_item_size`; the tab checks it before encrypting |
 | The caller has added too many items                      | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "You've added as many items as this clipboard allows."; `Limits` has both item limits                |
 | The owner is gone (a member sending)                     | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                                                                          |
-| Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the missing parts, then completes again; cancels the item if the file changed meanwhile        |
+| Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the parts in `missing_parts` again, then completes again; cancels the item if the file changed |
 | Cancel a ready item, delete or download an uploading one | `failed_precondition` | none                                   | Refreshes the item                                                                                   |
 | The clipboard has closed                                 | `failed_precondition` | `ClipboardError` `REASON_CLOSED`       | Drops the clipboard                                                                                  |
 | The item is gone (deleted, cancelled)                    | `not_found`           | none                                   | Drops the item                                                                                       |
@@ -371,7 +372,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 ```
 packages/proto/clipboard/item/v1/
   item.proto            Item (Kind, State, Reader), ItemRecord (Reader) for Redis, WrapAlgorithm
-  errors.proto          ItemError
+  errors.proto          ItemError (reason, missing_parts)
   public_service.proto  PublicItemService
 packages/proto/clipboard/stream/v1/
   stream.proto          Event gains item
