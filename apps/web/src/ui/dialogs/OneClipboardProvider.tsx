@@ -25,29 +25,28 @@ import { type Choice, OneClipboardDialog } from './OneClipboardDialog.js';
  * and asks once the clipboard it started or joined is there to leave.
  */
 
+/**
+ * Runs `fn` (a start, a code join, accepting an invite) once this tab has
+ * room for another clipboard: at once, or after the person left or closed
+ * one, or logged in. The room is held until `fn` settles. Resolves `false`,
+ * without calling `fn`, when they cancelled; `fn`'s rejection comes through
+ * as it is. Adding to a clipboard needs no room.
+ */
+export type WithRoom = (fn: () => Promise<unknown>) => Promise<boolean>;
+
 /** A place for one more clipboard, held while a start or join is on its way. */
-export interface Room {
-  /** The start or join ended: what it started or joined is in the state. */
+interface Room {
   release(): void;
 }
 
-/**
- * Resolves a room once this tab has one for another clipboard: at once, or
- * after the person left or closed one, or logged in; `null` when they
- * cancelled. Call it before starting a clipboard, joining with a code or
- * accepting an invite, and release the room once that call ends. Adding to
- * a clipboard needs no room.
- */
-export type EnsureRoom = () => Promise<Room | null>;
+const OneClipboardContext = createContext<WithRoom | null>(null);
 
-const OneClipboardContext = createContext<EnsureRoom | null>(null);
-
-export function useOneClipboard(): EnsureRoom {
-  const ensureRoom = useContext(OneClipboardContext);
-  if (ensureRoom === null) {
+export function useOneClipboard(): WithRoom {
+  const withRoom = useContext(OneClipboardContext);
+  if (withRoom === null) {
     throw new Error('No OneClipboardProvider above this component');
   }
-  return ensureRoom;
+  return withRoom;
 }
 
 interface Request {
@@ -68,7 +67,7 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
   const lastId = useRef(0);
   const [request, setRequest] = useState<Request | null>(null);
 
-  const ensureRoom = useMemo((): EnsureRoom => {
+  const withRoom = useMemo((): WithRoom => {
     function hold(): Room {
       held.current++;
       let holding = true;
@@ -91,7 +90,8 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
       });
     }
 
-    return async () => {
+    /** A room once there's one, or `null` when the person cancelled. */
+    async function ensureRoom(): Promise<Room | null> {
       for (;;) {
         const s = engine.getState();
         const inNow = new Set(
@@ -112,6 +112,17 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
         // Something else may have come in meanwhile: checked again.
         left.current.add(choice.left);
       }
+    }
+
+    return async (fn) => {
+      const room = await ensureRoom();
+      if (room === null) return false;
+      try {
+        await fn();
+      } finally {
+        room.release();
+      }
+      return true;
     };
   }, [engine]);
 
@@ -123,7 +134,7 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
   }, []);
 
   return (
-    <OneClipboardContext value={ensureRoom}>
+    <OneClipboardContext value={withRoom}>
       {children}
       {request && (
         <OneClipboardDialog

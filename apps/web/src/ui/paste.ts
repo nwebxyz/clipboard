@@ -129,8 +129,11 @@ export function usePasteAndDrop(
 
     function onDrop(e: DragEvent) {
       show(null);
+      // A drag from the page ends here (a text field takes it as typed).
+      const ownDrag = fromPage;
+      fromPage = false;
       const data = e.dataTransfer;
-      if (fromPage || !carriesItems(data)) return;
+      if (ownDrag || !carriesItems(data)) return;
       const to = pasteTarget(e.target);
       if (to === 'ignore') {
         if (hasFiles(data)) e.preventDefault();
@@ -141,8 +144,9 @@ export function usePasteAndDrop(
       if (items.length > 0) latest.current(to, items);
     }
 
-    const onDragStart = () => {
-      fromPage = true;
+    // A drag its own handler cancelled never starts, nor ends.
+    const onDragStart = (e: DragEvent) => {
+      if (!e.defaultPrevented) fromPage = true;
     };
     const onDragEnd = () => {
       fromPage = false;

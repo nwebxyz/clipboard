@@ -69,16 +69,8 @@ const invite = () =>
 /** What an invite card does on Accept. */
 function AcceptInvite({ id }: { id: string }) {
   const engine = useEngine();
-  const ensureRoom = useOneClipboard();
-  const accept = async () => {
-    const room = await ensureRoom();
-    if (room === null) return;
-    try {
-      await engine.acceptInvite(id);
-    } finally {
-      room.release();
-    }
-  };
+  const withRoom = useOneClipboard();
+  const accept = () => withRoom(() => engine.acceptInvite(id));
   return (
     <button type="button" onClick={() => void accept()}>
       Accept

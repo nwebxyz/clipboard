@@ -60,7 +60,7 @@ function startFailure(err: unknown, s: EngineState): string {
 
 export function StartArea() {
   const engine = useEngine();
-  const ensureRoom = useOneClipboard();
+  const withRoom = useOneClipboard();
   const blocked = useEngineState((s) => s.blocked);
   const createDisabled = useEngineState((s) => s.createDisabled);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +70,10 @@ export function StartArea() {
   // nothing, so a held ⌘V or a double click starts one clipboard.
   const running = useRef(false);
   const [starting, setStarting] = useState(false);
+  // Paste clipboard reads once at a time, outside the start: a permission
+  // prompt left open mustn't hold back ⌘V.
+  const reading = useRef(false);
+  const [busyReading, setBusyReading] = useState(false);
 
   /** Runs `work` unless a start is running; `undefined` when one was. */
   const once = useCallback(async <T,>(work: () => Promise<T>) => {
@@ -92,18 +96,14 @@ export function StartArea() {
       if (s.createDisabled) {
         return { sent: false, error: CREATE_DISABLED_MESSAGE };
       }
-      const room = await ensureRoom();
-      if (room === null) return { sent: false };
       try {
-        await engine.startClipboard(items);
-        return { sent: true };
+        const sent = await withRoom(() => engine.startClipboard(items));
+        return { sent };
       } catch (err) {
         return { sent: false, error: startFailure(err, engine.getState()) };
-      } finally {
-        room.release();
       }
     },
-    [engine, ensureRoom],
+    [engine, withRoom],
   );
 
   /** A start from the drop zone: what goes wrong shows under it. */
@@ -134,8 +134,11 @@ export function StartArea() {
     once(() => start([item])).then((outcome) => outcome ?? { sent: false });
 
   async function pasteSystemClipboard() {
+    if (reading.current) return;
     setError(null);
     let items: NewItem[];
+    reading.current = true;
+    setBusyReading(true);
     try {
       items = await readSystemClipboard();
     } catch {
@@ -143,12 +146,15 @@ export function StartArea() {
         `Couldn't read your clipboard. Press ${pasteShortcut()} instead.`,
       );
       return;
+    } finally {
+      reading.current = false;
+      setBusyReading(false);
     }
     if (items.length === 0) {
       setError('Your clipboard is empty.');
       return;
     }
-    await startHere(items);
+    await once(() => startHere(items));
   }
 
   if (blocked) {
@@ -204,8 +210,8 @@ export function StartArea() {
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
-                  disabled={starting}
-                  onClick={() => void once(pasteSystemClipboard)}
+                  disabled={starting || busyReading}
+                  onClick={() => void pasteSystemClipboard()}
                 >
                   Paste clipboard
                 </button>

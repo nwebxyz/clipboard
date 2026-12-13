@@ -19,6 +19,9 @@ import type { Clock } from './clock.js';
 import type { DeviceStore } from './identity.js';
 import type { Login, LoginUser } from './login.js';
 
+/** Why a code join didn't start (`joinByCode` rejects with one). */
+export { JoinError, type JoinErrorReason } from './joining/outcomes.js';
+
 export interface EngineDeps {
   makeTransport(
     interceptors: Interceptor[],
@@ -198,6 +201,10 @@ export interface Engine {
   close(id: string): Promise<void>;
   leave(id: string): Promise<void>;
   leaveAllOnUnload(): void;
+  /**
+   * Joins with a typed code, link or QR; resolves the clipboard's ID. A
+   * `JoinError` when it can't start yet: nothing was sent.
+   */
   joinByCode(input: string): Promise<string>;
   approve(id: string, memberId: string): Promise<void>;
   reject(id: string, memberId: string): Promise<void>;

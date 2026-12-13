@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { JoinError } from '../../client/joining/outcomes.js';
+import { JoinError } from '../../client/types.js';
 import { clipboardsIn } from '../dialogs/clipboardLimit.js';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
 import { useEngine } from '../EngineContext.js';
@@ -68,19 +68,22 @@ export function useJoinWithCode(): (code: string) => void {
 /** Holds Receive's field, so a link can fill it in from anywhere on the page. */
 export function ReceiveProvider({ children }: { children?: ReactNode }) {
   const engine = useEngine();
-  const ensureRoom = useOneClipboard();
+  const withRoom = useOneClipboard();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
-  const running = useRef(false);
-  /** The latest code asked for while a join ran: it joins after. */
+  /** The code of the join running, if one is. */
+  const running = useRef<string | null>(null);
+  /** The latest other code asked for while a join ran: it joins after. */
   const next = useRef<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
 
   const join = useCallback(
     async function join(input: string): Promise<void> {
-      if (running.current) {
-        next.current = input;
+      if (running.current !== null) {
+        // Its own code again (a link opened twice) asks nothing more.
+        const same = parseCodeInput(input) === running.current;
+        next.current = same ? null : input;
         return;
       }
       if (input.trim() === '') {
@@ -93,32 +96,28 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
         return;
       }
       setError(null);
-      running.current = true;
+      running.current = code;
       setJoining(true);
       try {
         // A clipboard this tab is in already needs no room to join.
         const inIt = clipboardsIn(engine.getState().clipboards).some(
           (c) => c.clipboard.code === code,
         );
-        const room = inIt ? undefined : await ensureRoom();
-        if (room === null) return;
-        try {
-          await engine.joinByCode(input);
-        } finally {
-          room?.release();
-        }
+        const ask = () => engine.joinByCode(input);
+        if (inIt) await ask();
+        else if (!(await withRoom(ask))) return;
         setValue((now) => (now === input ? '' : now));
       } catch (err) {
         setError(joinFailure(err));
       } finally {
-        running.current = false;
+        running.current = null;
         setJoining(false);
         const later = next.current;
         next.current = null;
         if (later !== null) void join(later);
       }
     },
-    [engine, ensureRoom],
+    [engine, withRoom],
   );
 
   const joinWithCode = useCallback(

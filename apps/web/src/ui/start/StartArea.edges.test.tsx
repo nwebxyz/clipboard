@@ -64,34 +64,61 @@ describe('one start at a time', () => {
     await waitFor(() => expect(engine.startClipboard).toHaveBeenCalledTimes(2));
   });
 
-  test('Paste clipboard pressed twice reads and starts once', async () => {
-    const { engine } = renderStart();
+  /** A system clipboard whose read waits for the test, counting reads. */
+  function slowSystemClipboard() {
     const read = deferred<unknown[]>();
-    let reads = 0;
+    const counted = { reads: 0 };
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
         read: () => {
-          reads++;
+          counted.reads++;
           return read.promise;
         },
       },
     });
+    const holds = (text: string) =>
+      act(async () =>
+        read.resolve([
+          { types: ['text/plain'], getType: async () => new Blob([text]) },
+        ]),
+      );
+    return { counted, holds };
+  }
+
+  test('Paste clipboard pressed twice reads and starts once', async () => {
+    const { engine } = renderStart();
+    const system = slowSystemClipboard();
     fireEvent.click(button('Paste clipboard'));
     fireEvent.click(button('Paste clipboard'));
     expect(button('Paste clipboard')).toBeDisabled();
-    await act(async () =>
-      read.resolve([
-        { types: ['text/plain'], getType: async () => new Blob(['copied']) },
-      ]),
-    );
+    await system.holds('copied');
     await waitFor(() =>
       expect(engine.startClipboard).toHaveBeenCalledWith([
         { kind: 'text', text: 'copied' },
       ]),
     );
-    expect(reads).toBe(1);
+    expect(system.counted.reads).toBe(1);
     expect(engine.startClipboard).toHaveBeenCalledTimes(1);
+    expect(button('Paste clipboard')).toBeEnabled();
+  });
+
+  test('while Paste clipboard waits to read (a permission prompt), ⌘V still starts', async () => {
+    const { engine } = renderStart();
+    const system = slowSystemClipboard();
+    fireEvent.click(button('Paste clipboard'));
+    pasteText('typed');
+    await waitFor(() =>
+      expect(engine.startClipboard).toHaveBeenCalledWith([
+        { kind: 'text', text: 'typed' },
+      ]),
+    );
+    expect(button('Choose files')).toBeEnabled();
+    await system.holds('copied');
+    await waitFor(() => expect(engine.startClipboard).toHaveBeenCalledTimes(2));
+    expect(engine.startClipboard).toHaveBeenLastCalledWith([
+      { kind: 'text', text: 'copied' },
+    ]);
   });
 
   test('a start that failed lets the next one go', async () => {
@@ -178,6 +205,51 @@ describe('what starts nothing', () => {
   });
 });
 
+describe('a drag from the page that never ends', () => {
+  /** A drag from outside the page: it lights up the zone and starts. */
+  async function expectOutsideDragStarts(
+    startClipboard: ReturnType<typeof renderStart>['engine']['startClipboard'],
+  ) {
+    const from = transferOf([], 'from another app');
+    expect(fireEvent.dragOver(document.body, { dataTransfer: from })).toBe(
+      false,
+    );
+    expect(dropZone()).toHaveClass('hover');
+    expect(fireEvent.drop(dropZone(), { dataTransfer: from })).toBe(false);
+    await waitFor(() =>
+      expect(startClipboard).toHaveBeenCalledWith([
+        { kind: 'text', text: 'from another app' },
+      ]),
+    );
+  }
+
+  test('dropped in a text field: later drags from outside drop as usual', async () => {
+    const { engine } = renderStart();
+    const heading = screen.getByRole('heading', { name: 'Drop anything' });
+    const text = transferOf([], 'Drop anything');
+    fireEvent.dragStart(heading, { dataTransfer: text });
+    const field = screen.getByRole('textbox', { name: 'Clipboard code' });
+    // The browser types it in; no dragend reaches the page.
+    expect(fireEvent.drop(field, { dataTransfer: text })).toBe(true);
+    await expectOutsideDragStarts(engine.startClipboard);
+  });
+
+  test('cancelled as it began: it was never a drag', async () => {
+    const { engine } = renderStart(
+      {},
+      <div
+        draggable
+        data-testid="cancels"
+        onDragStart={(e) => e.preventDefault()}
+      />,
+    );
+    fireEvent.dragStart(screen.getByTestId('cancels'), {
+      dataTransfer: transferOf([], 'x'),
+    });
+    await expectOutsideDragStarts(engine.startClipboard);
+  });
+});
+
 describe('the Text and Secret pop-ups', () => {
   test('creation disabled while one is open: Send says so, and sends nothing', async () => {
     const { engine, user } = renderStart({ loginAvailable: true });
@@ -204,22 +276,21 @@ describe('the Text and Secret pop-ups', () => {
     expect(field).toHaveAccessibleDescription(BUSY);
   });
 
-  test("Secret's Show is a toggle for the field", async () => {
+  test("Secret's Show and Hide name the field they act on", async () => {
     const { user } = renderStart();
     await user.click(button('Secret'));
     const dialog = await screen.findByRole('dialog', { name: 'Send a secret' });
     const field = within(dialog).getByLabelText('Secret');
-    const show = within(dialog).getByRole('button', { name: 'Show' });
-    expect(show).toHaveAttribute('aria-pressed', 'false');
-    expect(show).toHaveAttribute('aria-controls', field.id);
     expect(field.id).not.toBe('');
+    const show = within(dialog).getByRole('button', { name: 'Show' });
+    expect(show).toHaveAttribute('aria-controls', field.id);
+    // Its label is its state: no aria-pressed as well.
+    expect(show).not.toHaveAttribute('aria-pressed');
     await user.click(show);
-    expect(show).toHaveAttribute('aria-pressed', 'true');
     expect(field).toHaveAttribute('type', 'text');
-    // A toggle keeps its name: pressed again, it hides the secret.
-    expect(show).toHaveAccessibleName('Show');
-    await user.click(show);
-    expect(show).toHaveAttribute('aria-pressed', 'false');
+    const hide = within(dialog).getByRole('button', { name: 'Hide' });
+    expect(hide).toHaveAttribute('aria-controls', field.id);
+    await user.click(hide);
     expect(field).toHaveAttribute('type', 'password');
   });
 

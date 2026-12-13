@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { JoinError } from '../../client/joining/outcomes.js';
+import { JoinError } from '../../client/types.js';
 import { memberClipboard, ownerClipboard } from '../testing/fixtures.js';
 import {
   deferred,
@@ -199,6 +199,18 @@ describe('joinWithCode (a /#CODE link)', () => {
     );
     expect(engine.joinByCode).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(codeField()).toHaveValue(''));
+  });
+
+  test('the same code again during its join asks once', async () => {
+    const { engine, user } = renderStart({}, <OpensLinkLater code="7q4kx9" />);
+    const joined = deferred<string>();
+    engine.joinByCode.mockReturnValueOnce(joined.promise);
+    await user.type(codeField(), '7Q4-KX9');
+    await user.click(joinButton());
+    fireEvent.click(screen.getByRole('button', { name: 'Open link' }));
+    await act(async () => joined.resolve('clipboard-7q4kx9'));
+    await waitFor(() => expect(codeField()).toHaveValue(''));
+    expect(engine.joinByCode).toHaveBeenCalledTimes(1);
   });
 
   test('of several links opened during a join, the last one joins', async () => {

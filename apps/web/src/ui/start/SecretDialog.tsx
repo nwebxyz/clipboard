@@ -8,9 +8,8 @@ import {
 } from './SendDialog.js';
 
 /*
- * Secret: a pop-up with a hidden field and Show, a toggle (pressed while the
- * secret shows; its name stays). Nothing typed is remembered, corrected or
- * spell checked by the browser.
+ * Secret: a pop-up with a hidden field and Show (Hide while it shows).
+ * Nothing typed is remembered, corrected or spell checked by the browser.
  */
 
 function SecretField({ value, onChange, errorId }: FieldProps) {
@@ -35,11 +34,10 @@ function SecretField({ value, onChange, errorId }: FieldProps) {
       <button
         type="button"
         className="btn btn-text btn-sm"
-        aria-pressed={shown}
         aria-controls={fieldId}
         onClick={() => setShown((s) => !s)}
       >
-        Show
+        {shown ? 'Hide' : 'Show'}
       </button>
     </>
   );
