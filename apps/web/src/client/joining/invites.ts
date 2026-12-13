@@ -29,11 +29,13 @@ import type { JoinRecord } from './records.js';
  *   get through (`failed`, no refusal the card names) starts again on its
  *   user's Accept, while the entry is still INVITED: a fresh key pair and
  *   commitment, with the owner key the invite came with, as the first start.
- *   One whose entry went PENDING anyway keeps Decline only.
+ *   If that stops before sending anything, nothing is left to start it by
+ *   itself. One whose entry went PENDING anyway keeps Decline only.
  * - It accepts (AcceptJoin) only on its user's click, once the check code
  *   shows. A refusal the card can show (full, owner inactive, the tab's
  *   clipboard limit) goes on the card, the code still shown, and Accept may
- *   be pressed again.
+ *   be pressed again. One refused because the clipboard closed ends the
+ *   join: the card shows it closed.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -56,6 +58,11 @@ interface Offer {
   ownerPublicKey: Uint8Array;
   /** Its key pair is being made. */
   starting: boolean;
+  /**
+   * Its user's Accept started it again: it goes if it stops before sending
+   * anything, so nothing starts it by itself later.
+   */
+  again?: boolean;
 }
 
 /** This device's open invite in a snapshot, if it has one. */
@@ -97,6 +104,17 @@ export function createInvites(deps: InvitesDeps) {
     }
   }
 
+  /**
+   * A start stopped before sending anything: a first one waits for its next
+   * chance; one its user's Accept started again is over, and its card shows
+   * the failed start again.
+   */
+  function stop(id: string, offer: Offer) {
+    offer.starting = false;
+    if (offer.again && offers.get(id) === offer) offers.delete(id);
+    view.refresh(id);
+  }
+
   async function start(id: string, offer: Offer) {
     offer.starting = true;
     view.refresh(id);
@@ -107,16 +125,15 @@ export function createInvites(deps: InvitesDeps) {
       made = await generateClipboardKeyPair();
       commitment = await keyCommitment(id, made.publicKey);
     } catch (err) {
-      offer.starting = false;
+      stop(id, offer);
       throw err;
     }
     // Declined, ended or gone meanwhile: nothing starts.
     if (offers.get(id) !== offer) return;
     // Hidden meanwhile: it sends nothing while hidden. The key pair, never
-    // sent, goes; the start begins again once visible.
+    // sent, goes; a first start begins again once visible.
     if (!visible()) {
-      offer.starting = false;
-      view.refresh(id);
+      stop(id, offer);
       return;
     }
     offers.delete(id);
@@ -144,7 +161,8 @@ export function createInvites(deps: InvitesDeps) {
   /**
    * Its user's Accept on an invite whose start didn't get through: the
    * start begins again, while the snapshot still shows the entry INVITED.
-   * A second click joins the first.
+   * A second click joins the first. One that stops before sending anything
+   * leaves nothing behind that starts by itself.
    */
   function startAgain(id: string, attempt: Attempt): Promise<void> {
     const running = accepts.get(attempt);
@@ -166,6 +184,7 @@ export function createInvites(deps: InvitesDeps) {
       memberId: invite.id,
       ownerPublicKey,
       starting: false,
+      again: true,
     };
     offers.set(id, offer);
     const call = start(id, offer).finally(() => accepts.delete(attempt));
@@ -264,6 +283,17 @@ export function createInvites(deps: InvitesDeps) {
           accepts.delete(attempt);
           attempt.accepting = false;
           const error = joinErrorOf(err);
+          if (error === 'closed') {
+            // Over: its keys go, and the card shows it closed at once.
+            if (attempt.view.phase !== 'revealed') return;
+            attempts.end(id, attempt);
+            attempts.setView(id, attempt, {
+              ...attempt.view,
+              phase: 'ended',
+              error,
+            });
+            return;
+          }
           const shown =
             error === 'full' ||
             error === 'owner-inactive' ||

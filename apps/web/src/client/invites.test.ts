@@ -461,6 +461,35 @@ describe('Accept refused by the API', () => {
     });
     expect(rowOf(owner, id, kiwi).member.status).toBe(Member_Status.PENDING);
   });
+
+  test('refused as closed: the join ends as closed, without waiting for a snapshot', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    const refuse: Interceptor = (next) => async (req) => {
+      if (req.method.name !== 'AcceptJoin') return next(req);
+      throw new ConnectError('Closed.', Code.FailedPrecondition, undefined, [
+        {
+          desc: ClipboardErrorSchema,
+          value: { reason: ClipboardError_Reason.CLOSED },
+        },
+      ]);
+    };
+    const kiwi = await open(world, 'Kiwi', { intercept: refuse });
+    const id = await owner.startClipboard([]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    const shown = await revealedOn(owner, kiwi, id);
+
+    await expect(kiwi.acceptInvite(id)).resolves.toBeUndefined();
+    expect(clipboardOf(kiwi, id).join).toEqual({
+      phase: 'ended',
+      checkCode: shown,
+      error: 'closed',
+      how: 'invite',
+    });
+    // Over: Accept doesn't send it again.
+    await expect(kiwi.acceptInvite(id)).rejects.toThrow();
+    expect(world.server.debug.calls('AcceptJoin')).toBe(0);
+  });
 });
 
 describe("the owner tab's Let in", () => {

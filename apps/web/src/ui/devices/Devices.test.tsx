@@ -384,6 +384,40 @@ describe('Invite', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  test('three quick anonymous invites, the first failing: the third goes to the clipboard the second started, with no pop-up', async () => {
+    const LIME = nearbyDevice({ id: 'device-lime', info: { name: 'Lime' } });
+    const { engine, user } = renderDevices({
+      nearby: [KIWI, PLUM, LIME],
+      limits: limitsOf(1),
+    });
+    const first = deferred();
+    const second = deferred();
+    engine.invite
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    await user.click(screen.getByRole('button', { name: 'Invite Kiwi' }));
+    await user.click(screen.getByRole('button', { name: 'Invite Plum' }));
+    await user.click(screen.getByRole('button', { name: 'Invite Lime' }));
+    expect(engine.invite).toHaveBeenCalledTimes(1);
+
+    await act(async () => first.reject(new Error('offline')));
+    await waitFor(() =>
+      expect(engine.invite).toHaveBeenLastCalledWith('device-plum', 'new'),
+    );
+    expect(engine.invite).toHaveBeenCalledTimes(2);
+
+    act(() => engine.set({ clipboards: [ownerClipboard()] }));
+    await act(async () => second.resolve());
+    await waitFor(() =>
+      expect(engine.invite).toHaveBeenLastCalledWith(
+        'device-lime',
+        OWNER_CLIPBOARD_ID,
+      ),
+    );
+    expect(engine.invite).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   test('anonymous creation off: its card says so with Log in, which logs in', async () => {
     const { engine, user } = renderDevices({
       loginAvailable: true,

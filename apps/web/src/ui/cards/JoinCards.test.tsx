@@ -422,6 +422,43 @@ describe('an invite', () => {
     expect(engine.declineInvite).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
   });
 
+  test('trying a failed start again fails: "Couldn\'t ask to join. Try again." again, Accept stays usable', async () => {
+    const { engine, user } = renderCards([
+      invited({ phase: 'ended', error: 'failed' }),
+    ]);
+    engine.acceptInvite.mockRejectedValueOnce(new Error('No key pair.'));
+    const accept = within(card()).getByRole('button', { name: 'Accept' });
+    await user.click(accept);
+    await waitFor(() => expect(engine.acceptInvite).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(accept).toBeEnabled());
+    expect(within(card()).getByRole('alert')).toHaveTextContent(
+      "Couldn't ask to join. Try again.",
+    );
+    expect(
+      within(card()).queryByText("Couldn't accept the invite. Try again."),
+    ).toBeNull();
+  });
+
+  test('trying a failed start again rate limited: the busy message', async () => {
+    const { engine, user } = renderCards([
+      invited({ phase: 'ended', error: 'failed' }),
+    ]);
+    engine.acceptInvite.mockRejectedValueOnce(rateLimited());
+    await user.click(within(card()).getByRole('button', { name: 'Accept' }));
+    await waitFor(() =>
+      expect(within(card()).getByRole('alert')).toHaveTextContent(BUSY),
+    );
+  });
+
+  test('Accept on a shown code fails: "Couldn\'t accept the invite. Try again."', async () => {
+    const { engine, user } = renderCards([invited()]);
+    engine.acceptInvite.mockRejectedValueOnce(new Error('offline'));
+    await user.click(within(card()).getByRole('button', { name: 'Accept' }));
+    expect(await within(card()).findByRole('alert')).toHaveTextContent(
+      "Couldn't accept the invite. Try again.",
+    );
+  });
+
   test('trying a failed start again goes through the one-clipboard pop-up', async () => {
     const other = accountClipboard({
       role: 'member',

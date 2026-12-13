@@ -51,10 +51,18 @@ export function InviteCard({ state }: { state: ClipboardState }) {
     join.error === 'failed' &&
     ownEntry(c)?.status === Member_Status.INVITED;
 
+  // Trying a failed start again asks to join again: a failure says so, as
+  // the failed start did.
   const accept = () =>
     action.run(
       (engine) => withRoom(() => engine.acceptInvite(id)),
-      "Couldn't accept the invite. Try again.",
+      retry
+        ? joinMessage('failed', {
+            owner,
+            how: 'invite',
+            state: { user, limits },
+          })
+        : "Couldn't accept the invite. Try again.",
     );
   const decline = () =>
     action.run(

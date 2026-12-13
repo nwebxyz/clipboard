@@ -34,8 +34,9 @@ import { type Choice, OneClipboardDialog } from './OneClipboardDialog.js';
  *
  * With `needed`, `fn` may not start a clipboard at all (an Invite that goes
  * to the clipboard this tab owns, if it owns one by then): `needed` is asked
- * once the starts and joins on their way have settled, and when it says no,
- * `fn` runs at once, with no room held and nothing asked.
+ * once the starts and joins on their way have settled, and again each time
+ * the room is decided anew (after a wait, or after a leave from the pop-up).
+ * When it says no, `fn` runs at once, with no room held and nothing asked.
  */
 export type WithRoom = (
   fn: () => Promise<unknown>,
@@ -46,6 +47,9 @@ export type WithRoom = (
 interface Room {
   release(): void;
 }
+
+/** What `fn` gets when it needs no room: nothing is held. */
+const NO_ROOM: Room = { release() {} };
 
 const OneClipboardContext = createContext<WithRoom | null>(null);
 
@@ -98,9 +102,18 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
       });
     }
 
-    /** A room once there's one, or `null` when the person cancelled. */
-    async function ensureRoom(): Promise<Room | null> {
+    /**
+     * A room once there's one, or `null` when the person cancelled. With
+     * `needed`, it's asked each time before deciding, once the starts and
+     * joins on their way have settled: when it says no, no room is held
+     * (`NO_ROOM`) and nothing is asked.
+     */
+    async function ensureRoom(needed?: () => boolean): Promise<Room | null> {
       for (;;) {
+        if (needed !== undefined) {
+          await settled();
+          if (!needed()) return NO_ROOM;
+        }
         const s = engine.getState();
         const inNow = new Set(
           clipboardsIn(s.clipboards).map((c) => c.clipboard.id),
@@ -130,14 +143,7 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
     }
 
     return async (fn, opts) => {
-      if (opts !== undefined) {
-        await settled();
-        if (!opts.needed()) {
-          await fn();
-          return true;
-        }
-      }
-      const room = await ensureRoom();
+      const room = await ensureRoom(opts?.needed);
       if (room === null) return false;
       try {
         await fn();
