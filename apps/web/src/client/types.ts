@@ -23,6 +23,8 @@ import type { Login, LoginUser } from './login.js';
 export { JoinError, type JoinErrorReason } from './joining/outcomes.js';
 /** Why the owner tab won't approve (`approve` and the like reject with one). */
 export { ApproveError, type ApproveErrorReason } from './joining/outcomes.js';
+/** Why `startClipboard` didn't start one: nothing was sent. */
+export { StartError, type StartErrorReason } from './starting.js';
 
 export interface EngineDeps {
   makeTransport(
@@ -187,7 +189,8 @@ export type DownloadSink =
  * A clipboard that closed and left the state: its ID and why, nothing of its
  * content. A closed clipboard goes from `clipboards` with every item and
  * header (docs/clipboards.md, "When a clipboard closes"), at once, or once a
- * download still running in it ends; the UI keeps its own note of it.
+ * download still running in it ends, so its card goes. This event is for a
+ * UI that wants to say so.
  */
 export interface ClosedClipboard {
   id: string;
@@ -199,6 +202,7 @@ export interface Engine {
   subscribe(fn: () => void): () => void;
   /**
    * Calls `fn` once for each clipboard that closes, as it leaves the state.
+   * One that throws changes nothing for the engine or the other listeners.
    * Returns the unsubscribe function.
    */
   onClosed(fn: (c: ClosedClipboard) => void): () => void;
@@ -210,6 +214,12 @@ export interface Engine {
   start(): Promise<void>;
   stop(): void;
   setVisible(visible: boolean): void;
+  /**
+   * Starts a clipboard with `items`; resolves its ID. A `StartError`
+   * (`too-large`) when the stream's `max_item_size` is known and every item
+   * is over it: no clipboard is made. When only some are, they fail as
+   * too-large.
+   */
   startClipboard(items: NewItem[]): Promise<string>;
   addItems(clipboardId: string, items: NewItem[]): Promise<void>;
   extend(id: string): Promise<void>;

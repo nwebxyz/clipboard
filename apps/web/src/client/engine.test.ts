@@ -153,6 +153,31 @@ describe('a clipboard and its owner', () => {
     expect(closed).toEqual([{ id, reason: Clipboard_CloseReason.BY_OWNER }]);
   });
 
+  test('an onClosed listener that throws breaks nothing: the next is told, the stream and its snapshots go on', async () => {
+    const { world, mango } = await twoDevices();
+    const closed: ClosedClipboard[] = [];
+    mango.onClosed(() => {
+      throw new Error('A broken listener.');
+    });
+    mango.onClosed((c) => closed.push(c));
+    const subscribes = world.server.debug.calls('Subscribe');
+    const id = await mango.startClipboard([]);
+    await mango.close(id);
+    await vi.waitFor(() => expect(mango.getState().clipboards).toEqual([]));
+    expect(closed).toEqual([{ id, reason: Clipboard_CloseReason.BY_OWNER }]);
+
+    // The same stream, and what it sends next is taken.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(mango.getState().connection).toBe('open');
+    expect(world.server.debug.calls('Subscribe')).toBe(subscribes);
+    const next = await mango.startClipboard([]);
+    const code = clipboardOf(mango, next).clipboard.code;
+    await mango.newCode(next);
+    await vi.waitFor(() =>
+      expect(clipboardOf(mango, next).clipboard.code).not.toBe(code),
+    );
+  });
+
   test('a second clipboard while anonymous is refused with CLIPBOARD_LIMIT', async () => {
     const { mango } = await twoDevices();
     await mango.startClipboard([]);

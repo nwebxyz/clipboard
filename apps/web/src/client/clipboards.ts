@@ -40,8 +40,9 @@ import type { ClipboardState, ClosedClipboard, EngineState } from './types.js';
  * engine's own countdown. Then its keys and log go at once, and the
  * clipboard leaves the state with its items (docs/clipboards.md, "When a
  * clipboard closes"): at once, or, while a download in it still runs, once
- * that download ends, shown closed meanwhile. The UI learns that it closed,
- * and why, from `closed` (Engine.onClosed); nothing of its content is kept.
+ * that download ends, shown closed meanwhile. A UI that wants to say so
+ * learns that it closed, and why, from `closed` (Engine.onClosed); nothing of
+ * its content is kept.
  *
  * Joining (joining/) decorates each state with what only this tab knows (check
  * codes, warnings, its own join) and acts on each snapshot through the hooks.

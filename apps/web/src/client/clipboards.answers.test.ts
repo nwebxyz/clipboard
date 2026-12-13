@@ -206,12 +206,17 @@ describe('the owner calls on a clipboard the API says is gone', () => {
     const closed = closedOf(owner);
     // It closes, and the tab misses its closed snapshot.
     await owner.close(id);
+    await settled();
     expect(clipboardOf(owner, id).role).toBe('owner');
     hide.on = false;
 
     armed.on = true;
     await expect(owner.extend(id)).rejects.toThrow();
-    await vi.waitFor(() => expect(owner.getState().clipboards).toEqual([]));
+    // The stream is younger than a heartbeat interval: it's reopened after
+    // the back-off step.
+    await until(world.clock, () =>
+      expect(owner.getState().clipboards).toEqual([]),
+    );
     expect(closed.map((c) => c.id)).toEqual([id]);
   });
 

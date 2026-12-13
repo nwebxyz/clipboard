@@ -6,6 +6,7 @@ import {
   type Transport,
 } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
+import { CALL_WAIT } from '@clipboard/config';
 import { toBase64Url } from '@clipboard/crypto';
 import {
   AccessError_Reason,
@@ -14,6 +15,7 @@ import {
   DeviceErrorSchema,
 } from '@clipboard/proto-gen';
 import { type AccessGate, accessReasonOf } from './access.js';
+import type { Clock } from './clock.js';
 
 /**
  * The DeviceError reasons that refuse the device itself, whichever call they
@@ -158,6 +160,70 @@ async function* classifyIteration<T>(
   } catch (err) {
     throw classify(err);
   }
+}
+
+/** The cause a call that got no answer within CALL_WAIT fails with. */
+class NoAnswerInTime extends Error {
+  constructor() {
+    super('No answer came in time.');
+    this.name = 'NoAnswerInTime';
+  }
+}
+
+/** Whether `err` is that of a call that got no answer within CALL_WAIT. */
+export function timedOut(err: unknown): boolean {
+  return err instanceof ConnectError && err.cause instanceof NoAnswerInTime;
+}
+
+/**
+ * Gives every request/response call CALL_WAIT for its answer, on `clock`. One
+ * that gets none by then is cancelled (its signal aborts) and fails with
+ * deadline_exceeded, which `timedOut` tells: the same as a dropped connection
+ * for whatever handles one (items/drops.ts, a CreateClipboard or CreateItem
+ * that may still have been made). It fails on time even when the network
+ * under it doesn't heed the signal. The stream is left alone: it has its own
+ * watchdog (stream.ts). The caller's own abort still ends the call, and its
+ * timer with it.
+ */
+export function callDeadline(clock: Clock): Interceptor {
+  return (next) => async (req) => {
+    if (req.stream) return await next(req);
+    const outer = req.signal;
+    const abort = new AbortController();
+    let timer: number | undefined;
+    const disarm = () => {
+      if (timer !== undefined) clock.clearTimeout(timer);
+      timer = undefined;
+    };
+    const onAbort = () => {
+      disarm();
+      abort.abort(outer.reason);
+    };
+    const timeUp = new Promise<never>((_, reject) => {
+      if (outer.aborted) return onAbort();
+      outer.addEventListener('abort', onAbort, { once: true });
+      timer = clock.setTimeout(() => {
+        const err = new ConnectError(
+          'No answer came in time.',
+          Code.DeadlineExceeded,
+          undefined,
+          undefined,
+          new NoAnswerInTime(),
+        );
+        abort.abort(err);
+        reject(err);
+      }, CALL_WAIT);
+    });
+    try {
+      return await Promise.race([
+        next({ ...req, signal: abort.signal }),
+        timeUp,
+      ]);
+    } finally {
+      disarm();
+      outer.removeEventListener('abort', onAbort);
+    }
+  };
 }
 
 /**

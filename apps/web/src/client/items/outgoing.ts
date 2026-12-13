@@ -40,6 +40,22 @@ export interface Outgoing {
   text?: Uint8Array;
 }
 
+/** The UTF-8 length of `text`, as `utf8` encodes it, with no copy made. */
+function utf8Length(text: string): number {
+  let n = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0) ?? 0;
+    // A lone surrogate is encoded as U+FFFD: three bytes.
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return n;
+}
+
+/** `n`'s exact encrypted size, as `outgoing` gives it, without encoding a text. */
+export function encryptedSizeOf(n: NewItem): number {
+  return encryptedSize('file' in n ? n.file.size : utf8Length(n.text));
+}
+
 /** `n`'s stand-in in clipboard `id`, sent as `memberId` (none for the owner). */
 export function outgoing(
   localId: string,

@@ -9,6 +9,7 @@ import type { Devices } from './devices.js';
 import type { Items } from './items/items.js';
 import type { Joiner } from './joining/joiner.js';
 import type { OwnerJoining } from './joining/owner.js';
+import { allTooLarge, StartError } from './starting.js';
 import type { Store } from './store.js';
 import type { Engine, EngineState } from './types.js';
 
@@ -65,6 +66,10 @@ export function engineActions(
 
   return {
     async startClipboard(list) {
+      // Nothing it could send: no clipboard for nothing (starting.ts).
+      if (allTooLarge(list, store.get().limits)) {
+        throw new StartError('too-large');
+      }
       const id = await using('clipboards', (c) => c.start());
       if (list.length > 0) await using('items', (i) => i.add(id, list));
       return id;

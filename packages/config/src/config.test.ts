@@ -5,6 +5,7 @@ import {
   CLIPBOARD_MAX_LIFETIME,
   CLIPBOARD_MAX_PENDING,
   CLIPBOARD_MAX_UPLOADED_ITEMS,
+  CALL_WAIT,
   CLOSING_SOON,
   COMPLETE_ITEM_RETRIES,
   CREATE_WAIT,
@@ -144,6 +145,10 @@ describe("the browser's own values", () => {
     expect(STREAM_OPEN_WAIT).toBe(10_000);
     expect(CREATE_WAIT).toBe(10_000);
     expect(ITEM_REBUILD_WAIT).toBe(10_000);
+  });
+
+  test('calls: a request/response call gets 30 s to answer', () => {
+    expect(CALL_WAIT).toBe(30_000);
   });
 
   test('uploads: 4 parts at once of at most 16 MiB (about 64 MB), progress once a second', () => {

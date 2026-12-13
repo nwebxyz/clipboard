@@ -1,13 +1,20 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
-import { STREAM_OPEN_WAIT } from '@clipboard/config';
+import {
+  CALL_WAIT,
+  RECONNECT_BACKOFF,
+  STREAM_OPEN_WAIT,
+} from '@clipboard/config';
+import { Item_State } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld } from '../mock/testing/world.js';
-import { rejection } from './testing/engine.js';
+import { clipboardOf, rejection } from './testing/engine.js';
 import { watchTimers } from './testing/clock.js';
+import { lastMine, until } from './testing/items.js';
 
 /*
  * What the engine waits for, and what it leaves behind: calls that name the
- * stream wait for it to be open, and stop() ends every timer.
+ * stream wait for it to be open, a call gets CALL_WAIT for its answer, and
+ * stop() ends every timer.
  */
 
 const SECOND = 1000;
@@ -74,6 +81,109 @@ describe('calls made while the stream reconnects', () => {
     await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
     await extended;
     expect(world.server.debug.calls('ExtendClipboard')).toBe(1);
+  });
+});
+
+/** How `p` settled so far. */
+function watch<T>(p: Promise<T>) {
+  const seen: { settled: boolean; value?: T; error?: unknown } = {
+    settled: false,
+  };
+  p.then(
+    (value) => Object.assign(seen, { settled: true, value }),
+    (error: unknown) => Object.assign(seen, { settled: true, error }),
+  );
+  return seen;
+}
+
+/**
+ * Holds the first call to `method` for good: with `reach`, once the server
+ * has it (its answer is lost), else before (the call is lost). It heeds no
+ * signal, like a network that hangs.
+ */
+function hangFirst(method: string, reach: boolean) {
+  const seen = { held: false };
+  const intercept: Interceptor = (next) => async (req) => {
+    if (req.method.name !== method || seen.held) return next(req);
+    if (reach) await next(req);
+    seen.held = true;
+    return new Promise<never>(() => {});
+  };
+  return { seen, intercept };
+}
+
+describe('a call that gets no answer within CALL_WAIT', () => {
+  test('a start whose CreateClipboard never reaches the API fails then, as a dropped one', async () => {
+    const world = createTestWorld();
+    const { seen, intercept } = hangFirst('CreateClipboard', false);
+    const engine = await world.device({ name: 'Mango', intercept });
+    await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
+    const started = watch(engine.startClipboard([]));
+    await vi.waitFor(() => expect(seen.held).toBe(true));
+    await world.clock.advance(CALL_WAIT - 1);
+    expect(started.settled).toBe(false);
+    await world.clock.advance(1);
+    await vi.waitFor(() => expect(started.settled).toBe(true));
+    expect(ConnectError.from(started.error).code).toBe(Code.DeadlineExceeded);
+    expect(engine.getState().clipboards).toEqual([]);
+    // The next start goes as usual.
+    const id = await engine.startClipboard([]);
+    expect(clipboardOf(engine, id).role).toBe('owner');
+  });
+
+  test('a start whose answer is lost resolves then with the clipboard the stream brought', async () => {
+    const world = createTestWorld();
+    const { seen, intercept } = hangFirst('CreateClipboard', true);
+    const engine = await world.device({ name: 'Mango', intercept });
+    await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
+    const started = watch(engine.startClipboard([]));
+    await vi.waitFor(() => expect(seen.held).toBe(true));
+    // Its snapshot came on the stream: the tab took it for its own.
+    await vi.waitFor(() =>
+      expect(engine.getState().clipboards.map((c) => c.role)).toEqual([
+        'owner',
+      ]),
+    );
+    await world.clock.advance(CALL_WAIT - 1);
+    expect(started.settled).toBe(false);
+    await world.clock.advance(1);
+    await vi.waitFor(() => expect(started.settled).toBe(true));
+    expect(started.value).toBe(engine.getState().clipboards[0]?.clipboard.id);
+  });
+
+  test('a join whose RequestJoin gets no answer fails then, and its card goes', async () => {
+    const world = createTestWorld();
+    const owner = await world.device({ name: 'Mango' });
+    const { seen, intercept } = hangFirst('RequestJoin', false);
+    const kiwi = await world.device({ name: 'Kiwi', intercept });
+    await vi.waitFor(() => expect(kiwi.getState().connection).toBe('open'));
+    const id = await owner.startClipboard([]);
+    const code = clipboardOf(owner, id).clipboard.code;
+    const joined = watch(kiwi.joinByCode(code));
+    await vi.waitFor(() => expect(seen.held).toBe(true));
+    await world.clock.advance(CALL_WAIT);
+    await vi.waitFor(() => expect(joined.settled).toBe(true));
+    expect(ConnectError.from(joined.error).code).toBe(Code.DeadlineExceeded);
+    expect(kiwi.getState().clipboards).toEqual([]);
+  });
+
+  test('an upload call with no answer goes again, as after a dropped connection', async () => {
+    const world = createTestWorld();
+    const { seen, intercept } = hangFirst('CompleteItem', false);
+    const engine = await world.device({ name: 'Mango', intercept });
+    await vi.waitFor(() => expect(engine.getState().connection).toBe('open'));
+    const id = await engine.startClipboard([]);
+    await engine.addItems(id, [{ kind: 'text', text: 'Boarding at gate 12' }]);
+    await until(world.clock, () => expect(seen.held).toBe(true));
+    expect(world.server.debug.calls('CompleteItem')).toBe(0);
+    await world.clock.advance(CALL_WAIT + (RECONNECT_BACKOFF[0] ?? 0));
+    await until(world.clock, () =>
+      expect(lastMine(engine, id)).toMatchObject({
+        item: { state: Item_State.READY },
+      }),
+    );
+    expect(lastMine(engine, id).upload?.failed).toBeUndefined();
+    expect(world.server.debug.calls('CompleteItem')).toBe(1);
   });
 });
 

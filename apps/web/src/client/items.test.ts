@@ -24,7 +24,7 @@ import {
   joinAndReveal,
   rowOf,
 } from './testing/joining.js';
-import type { Engine } from './types.js';
+import { type Engine, StartError } from './types.js';
 
 /*
  * Items (docs/items.md): the owner sends to its approved members, a member
@@ -309,7 +309,7 @@ describe('sending and receiving items', () => {
     );
   });
 
-  test('too large: a file over limits.max_item_size fails as too-large, and no CreateItem goes out', async () => {
+  test('too large: a file over limits.max_item_size fails as too-large, and no CreateItem goes out for it', async () => {
     const world = createTestWorld();
     const owner = await open(world, 'Mango');
     // The limit comes only from the stream's Limits event.
@@ -319,17 +319,51 @@ describe('sending and receiving items', () => {
     const max = owner.getState().limits?.maxItemSize;
     // The limit counts encrypted bytes, so this many plaintext bytes is over.
     const big = new File([new Uint8Array(Number(max))], 'big.bin');
-    const id = await owner.startClipboard([{ kind: 'file', file: big }]);
-    expect(itemsOf(owner, id)).toHaveLength(1);
+    // Only some are over: the clipboard starts, and those fail.
+    const id = await owner.startClipboard([
+      { kind: 'file', file: big },
+      { kind: 'text', text: 'Boarding at gate 12' },
+    ]);
+    expect(itemsOf(owner, id)).toHaveLength(2);
     expect(itemsOf(owner, id)[0]).toMatchObject({
       mine: true,
       readable: false,
       header: { fileName: 'big.bin' },
       upload: { failed: 'too-large' },
     });
+    expect(itemsOf(owner, id)[1]?.upload?.failed).toBeUndefined();
     await owner.addItems(id, [{ kind: 'file', file: big }]);
-    expect(itemsOf(owner, id)[1]?.upload?.failed).toBe('too-large');
-    expect(world.server.debug.calls('CreateItem')).toBe(0);
+    expect(itemsOf(owner, id)[2]?.upload?.failed).toBe('too-large');
+    expect(world.server.debug.calls('CreateItem')).toBe(1);
+  });
+
+  test('too large, every one: the start is refused before any clipboard is made, and the slot stays free', async () => {
+    const world = createTestWorld();
+    const owner = await open(world, 'Mango');
+    await vi.waitFor(() =>
+      expect(owner.getState().limits?.maxItemSize).toBeDefined(),
+    );
+    const max = Number(owner.getState().limits?.maxItemSize);
+    const big = new File([new Uint8Array(max)], 'big.bin');
+    // Encrypted, a text of max bytes is over too; each character here is
+    // three bytes in UTF-8.
+    const text = '€'.repeat(Math.ceil(max / 3));
+    const err = await owner
+      .startClipboard([
+        { kind: 'file', file: big },
+        { kind: 'text', text },
+      ])
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect(err).toBeInstanceOf(StartError);
+    expect((err as StartError).reason).toBe('too-large');
+    expect(world.server.debug.calls('CreateClipboard')).toBe(0);
+    expect(owner.getState().clipboards).toEqual([]);
+    // Anonymous, the one clipboard it may be in is still to start.
+    const id = await owner.startClipboard([{ kind: 'text', text: 'Hi' }]);
+    expect(clipboardOf(owner, id).role).toBe('owner');
   });
 
   test('cancel and delete: cancelling mid-upload ends it CANCELLED; the owner deletes a member item for both', async () => {

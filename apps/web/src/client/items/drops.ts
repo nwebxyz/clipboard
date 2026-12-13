@@ -2,6 +2,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { RECONNECT_BACKOFF } from '@clipboard/config';
 import type { Clock } from '../clock.js';
 import type { StreamReady } from '../ready.js';
+import { timedOut } from '../transport.js';
 
 /*
  * Calls that ride out dropped connections (docs/items.md, "A dropped
@@ -27,10 +28,12 @@ export interface DropDeps {
 }
 
 /**
- * No answer came: the fetch under the call failed. Storage's `fetch` rejects
- * with a TypeError; connect-web keeps it as the ConnectError's cause.
+ * No answer came: the fetch under the call failed, or the call got none
+ * within CALL_WAIT (transport.ts). Storage's `fetch` rejects with a
+ * TypeError; connect-web keeps it as the ConnectError's cause.
  */
 export function noAnswer(err: unknown): boolean {
+  if (timedOut(err)) return true;
   const cause = err instanceof ConnectError ? err.cause : err;
   return cause instanceof TypeError;
 }

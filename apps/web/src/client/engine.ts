@@ -23,7 +23,7 @@ import { heartbeatMs, presenceTtlMs } from './presenceTtl.js';
 import { createStreamReady } from './ready.js';
 import { createStore } from './store.js';
 import { createStreamRunner, type StreamRunner } from './stream.js';
-import { clientInterceptors } from './transport.js';
+import { callDeadline, clientInterceptors } from './transport.js';
 import type {
   ClosedClipboard,
   Engine,
@@ -166,19 +166,24 @@ export function createEngine(deps: EngineDeps): Engine {
     if (stopped) return;
 
     const gate = createAccessGate();
-    const interceptors = clientInterceptors({
-      // Read on every call: another tab may reset the identity.
-      secret: () => identity.secret,
-      token: () => deps.login.token(),
-      gate,
-      // Behaves like create_disabled in Limits.
-      onLoginRequired: () =>
-        store.update((s) =>
-          s.createDisabled ? s : { ...s, createDisabled: true },
-        ),
-      // Whichever call it answers: a new identity.
-      onDeviceRefused: (sent) => void devices?.refused(sent),
-    });
+    // Every request/response call gets CALL_WAIT for its answer, the time
+    // its login token takes included.
+    const interceptors = [
+      callDeadline(deps.clock),
+      ...clientInterceptors({
+        // Read on every call: another tab may reset the identity.
+        secret: () => identity.secret,
+        token: () => deps.login.token(),
+        gate,
+        // Behaves like create_disabled in Limits.
+        onLoginRequired: () =>
+          store.update((s) =>
+            s.createDisabled ? s : { ...s, createDisabled: true },
+          ),
+        // Whichever call it answers: a new identity.
+        onDeviceRefused: (sent) => void devices?.refused(sent),
+      }),
+    ];
     const transport = deps.makeTransport(interceptors);
     const keepalive = deps.makeTransport(interceptors, { keepalive: true });
     const streamClient = createClient(PublicStreamService, transport);
@@ -196,7 +201,14 @@ export function createEngine(deps: EngineDeps): Engine {
       signOwnerKey: ownerKeySigner(identity, loggedIn),
       closed(c) {
         // A copy, so a listener that unsubscribes does not skip the next one.
-        for (const fn of [...closedListeners]) fn(c);
+        for (const fn of [...closedListeners]) {
+          try {
+            fn(c);
+          } catch {
+            // A listener's own failure: the snapshot it came with, the
+            // stream and the next listener go on. Nothing is logged.
+          }
+        }
       },
     });
     const held = clipboards;

@@ -28,6 +28,11 @@ export const STREAM_OPEN_WAIT: Milliseconds = 10 * SECOND;
 export const CREATE_WAIT: Milliseconds = 10 * SECOND;
 /** After a reconnect, items the stream hasn't sent again by then are gone. */
 export const ITEM_REBUILD_WAIT: Milliseconds = 10 * SECOND;
+/**
+ * How long a request/response call waits for its answer. One that gets none
+ * fails as a dropped connection does. The stream has its own watchdog.
+ */
+export const CALL_WAIT: Milliseconds = 30 * SECOND;
 
 /**
  * Part uploads at once, and how often a failed one is sent again: error
