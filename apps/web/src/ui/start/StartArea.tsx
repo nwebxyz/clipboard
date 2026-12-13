@@ -1,0 +1,240 @@
+import {
+  AccessError_Reason,
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
+} from '@clipboard/proto-gen';
+import { ConnectError } from '@connectrpc/connect';
+import { useCallback, useRef, useState } from 'react';
+import { accessReasonOf } from '../../client/access.js';
+import type { EngineState, NewItem } from '../../client/types.js';
+import {
+  pasteShortcut,
+  readSystemClipboard,
+} from '../../platform/systemClipboard.js';
+import { useOneClipboard } from '../dialogs/OneClipboardDialog.js';
+import { useEngine, useEngineState } from '../EngineContext.js';
+import { Icon } from '../icons.js';
+import {
+  BLOCKED_MESSAGE,
+  CREATE_DISABLED_MESSAGE,
+  failureMessage,
+} from '../messages.js';
+import { newItemOf, usePasteAndDrop } from '../paste.js';
+import { CreationDisabled } from './CreationDisabled.js';
+import { Receive } from './Receive.js';
+import { SecretDialog } from './SecretDialog.js';
+import type { SendOutcome } from './SendDialog.js';
+import { TextDialog } from './TextDialog.js';
+
+/*
+ * The start area (apps/web/CLAUDE.md): a drop zone that always starts a new
+ * clipboard (drop, ⌘V / Ctrl+V, Choose files, Paste clipboard, Text,
+ * Secret), and Receive. It also routes every paste and drop on the page
+ * (paste.ts): over a card that takes items, to that clipboard.
+ */
+
+function isClipboardLimit(err: unknown): boolean {
+  return (
+    err instanceof ConnectError &&
+    err.findDetails(ClipboardErrorSchema)[0]?.reason ===
+      ClipboardError_Reason.CLIPBOARD_LIMIT
+  );
+}
+
+/** Why a start failed, in words (docs/clipboards.md, "Errors the client acts on"). */
+function startFailure(err: unknown, s: EngineState): string {
+  if (accessReasonOf(err) === AccessError_Reason.LOGIN_REQUIRED) {
+    return CREATE_DISABLED_MESSAGE;
+  }
+  if (isClipboardLimit(err)) {
+    if (s.user === null) return "You're already in a clipboard.";
+    const max = s.limits?.maxClipboards;
+    if (max === undefined) {
+      return "You're in as many clipboards as you can be. Leave or close one first.";
+    }
+    const howMany = max === 1 ? 'one clipboard' : `${max} clipboards`;
+    return `You can be in ${howMany} at a time. Leave or close one first.`;
+  }
+  return failureMessage(err, "Couldn't start a clipboard. Try again.");
+}
+
+export function StartArea() {
+  const engine = useEngine();
+  const ensureRoom = useOneClipboard();
+  const blocked = useEngineState((s) => s.blocked);
+  const createDisabled = useEngineState((s) => s.createDisabled);
+  const [error, setError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<'text' | 'secret' | null>(null);
+  const files = useRef<HTMLInputElement>(null);
+
+  /** Starts a clipboard with `items`, once the one-clipboard pop-up lets it. */
+  const start = useCallback(
+    async (items: NewItem[]): Promise<SendOutcome> => {
+      const s = engine.getState();
+      if (s.blocked || s.createDisabled) return { sent: false };
+      if (!(await ensureRoom())) return { sent: false };
+      try {
+        await engine.startClipboard(items);
+        return { sent: true };
+      } catch (err) {
+        return { sent: false, error: startFailure(err, engine.getState()) };
+      }
+    },
+    [engine, ensureRoom],
+  );
+
+  /** A start from the drop zone: what goes wrong shows under it. */
+  const startHere = useCallback(
+    async (items: NewItem[]) => {
+      setError(null);
+      const outcome = await start(items);
+      if (!outcome.sent && outcome.error !== undefined) setError(outcome.error);
+    },
+    [start],
+  );
+
+  const over = usePasteAndDrop((to, items) => {
+    if (engine.getState().blocked) return;
+    if (to === 'new') {
+      void startHere(items);
+    } else {
+      // A card takes items only while it may (data-drop-clipboard), and
+      // what fails then shows on each item.
+      engine.addItems(to.clipboardId, items).catch(() => {});
+    }
+  });
+
+  async function pasteSystemClipboard() {
+    setError(null);
+    let items: NewItem[];
+    try {
+      items = await readSystemClipboard();
+    } catch {
+      setError(
+        `Couldn't read your clipboard. Press ${pasteShortcut()} instead.`,
+      );
+      return;
+    }
+    if (items.length === 0) {
+      setError('Your clipboard is empty.');
+      return;
+    }
+    await startHere(items);
+  }
+
+  if (blocked) {
+    return (
+      <div className="start">
+        <div className="paper" style={{ gridColumn: '1 / -1' }}>
+          <div className="drop">
+            <span className="ic">
+              <Icon
+                name="lock"
+                size={28}
+                strokeWidth={2.2}
+                stroke="var(--brand)"
+              />
+            </span>
+            <h3>{BLOCKED_MESSAGE}</h3>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="start">
+      <div className="paper">
+        {createDisabled ? (
+          <CreationDisabled />
+        ) : (
+          <>
+            <div className={over === 'new' ? 'drop hover' : 'drop'}>
+              <span className="ic">
+                <Icon
+                  name="upload"
+                  size={28}
+                  strokeWidth={2.2}
+                  stroke="var(--brand)"
+                />
+              </span>
+              <h3>Drop anything</h3>
+              <p>
+                Files, text, a secret or your clipboard. Or press{' '}
+                {pasteShortcut()}.
+              </p>
+              <div className="quick">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => files.current?.click()}
+                >
+                  Choose files
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => void pasteSystemClipboard()}
+                >
+                  Paste clipboard
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setDialog('text')}
+                >
+                  Text
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setDialog('secret')}
+                >
+                  Secret
+                </button>
+              </div>
+              <input
+                ref={files}
+                type="file"
+                multiple
+                hidden
+                aria-label="Choose files"
+                onChange={(e) => {
+                  const chosen = Array.from(e.target.files ?? []);
+                  // So choosing the same files again is a change too.
+                  e.target.value = '';
+                  if (chosen.length > 0) void startHere(chosen.map(newItemOf));
+                }}
+              />
+            </div>
+            <div className="note">
+              <Icon name="lock" size={13} strokeWidth={2.2} />
+              Starts a new clipboard. Encrypted on this device before it&apos;s
+              uploaded.
+            </div>
+            {error !== null && (
+              <div
+                className="note"
+                role="alert"
+                style={{ color: 'var(--warn)' }}
+              >
+                {error}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      <Receive />
+      <TextDialog
+        open={dialog === 'text'}
+        onClose={() => setDialog(null)}
+        onSend={(text) => start([{ kind: 'text', text }])}
+      />
+      <SecretDialog
+        open={dialog === 'secret'}
+        onClose={() => setDialog(null)}
+        onSend={(text) => start([{ kind: 'secret', text }])}
+      />
+    </div>
+  );
+}

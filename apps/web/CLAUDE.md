@@ -93,6 +93,10 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **A request that didn't get through**: when an invite's or own device's request fails with no reason the card
     can name, the card says "Couldn't ask to join. Try again." and the join doesn't start again by itself. See
     [errors the client acts on](../../docs/joining.md#errors-the-client-acts-on).
+  - **Too busy**: when the API rate limits something the person asked for (starting a clipboard, _Join_,
+    _Extend_, _New code_, _Download_, _Accept_ on an invite, _Close clipboard_, _Delete_, _Approve_ / _Reject_ /
+    _Let in_), the place they clicked (the start area, Receive, a pop-up or the card) says "Too busy right now. Try
+    again in a moment." and the button stays usable. Nothing retries it by itself.
   - **Your own items** show "You" and one action that changes with the upload: _Cancel_ while it uploads, then a
     check icon for a moment once it's uploaded, then a _Delete_ (trash) icon. The owner can also _Delete_ what a
     member sent. See [items](../../docs/items.md#cancelling-and-deleting).

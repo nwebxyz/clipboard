@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { useEffect } from 'react';
+import { afterEach, describe, expect, test } from 'vitest';
+import { memberClipboard, ownerClipboard } from '../testing/fixtures.js';
+import { limitsOf, rateLimited, renderStart } from '../testing/renderStart.js';
+import { useJoinWithCode } from './Receive.js';
+
+afterEach(cleanup);
+
+const BUSY = 'Too busy right now. Try again in a moment.';
+
+const codeField = () =>
+  screen.getByRole<HTMLInputElement>('textbox', { name: 'Clipboard code' });
+const joinButton = () => screen.getByRole('button', { name: 'Join' });
+
+/** What the bootstrap does with a `/#CODE` link: joins with its code once. */
+function OpensLink({ code }: { code: string }) {
+  const joinWithCode = useJoinWithCode();
+  useEffect(() => {
+    joinWithCode(code);
+  }, [joinWithCode, code]);
+  return null;
+}
+
+describe('Receive', () => {
+  test("shows the mockup's field and copy", () => {
+    renderStart();
+    expect(screen.getByRole('heading', { name: 'Receive' })).toBeVisible();
+    expect(
+      screen.getByText(
+        'Enter the code shown on the other device. Its owner lets you in.',
+      ),
+    ).toBeVisible();
+    expect(codeField()).toHaveAttribute('placeholder', 'ABC-123');
+    expect(codeField()).toHaveAttribute('maxlength', '7');
+    expect(codeField()).toHaveClass('code-input');
+    expect(joinButton()).toHaveClass('btn-primary');
+    expect(
+      screen.getByText('Or open the link or scan the QR code they share.'),
+    ).toBeVisible();
+  });
+
+  test('"abc 000" and Join joins with what was typed, then clears the field', async () => {
+    const { engine, user } = renderStart();
+    await user.type(codeField(), 'abc 000');
+    await user.click(joinButton());
+    expect(engine.joinByCode).toHaveBeenCalledWith('abc 000');
+    await waitFor(() => expect(codeField()).toHaveValue(''));
+  });
+
+  test('Enter in the field joins too', async () => {
+    const { engine, user } = renderStart();
+    await user.type(codeField(), '7Q4-KX9{Enter}');
+    expect(engine.joinByCode).toHaveBeenCalledWith('7Q4-KX9');
+  });
+
+  test('an invalid code shows an inline error and calls nothing', async () => {
+    const { engine, user } = renderStart();
+    await user.type(codeField(), 'abc');
+    await user.click(joinButton());
+    expect(screen.getByText("This isn't a clipboard code.")).toBeVisible();
+    expect(codeField()).toHaveAttribute('aria-invalid', 'true');
+    expect(engine.joinByCode).not.toHaveBeenCalled();
+    // Typing again clears it.
+    await user.type(codeField(), '1');
+    expect(screen.queryByText("This isn't a clipboard code.")).toBeNull();
+  });
+
+  test('an empty field calls nothing', async () => {
+    const { engine, user } = renderStart();
+    await user.click(joinButton());
+    expect(engine.joinByCode).not.toHaveBeenCalled();
+    expect(codeField()).toHaveFocus();
+  });
+
+  test('a rate-limited join says it is busy and Join stays usable', async () => {
+    const { engine, user } = renderStart();
+    engine.joinByCode.mockRejectedValueOnce(rateLimited());
+    await user.type(codeField(), '7Q4-KX9');
+    await user.click(joinButton());
+    expect(await screen.findByText(BUSY)).toBeVisible();
+    expect(codeField()).toHaveValue('7Q4-KX9');
+    expect(joinButton()).toBeEnabled();
+    await user.click(joinButton());
+    expect(engine.joinByCode).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByText(BUSY)).toBeNull());
+  });
+
+  test('a request that failed otherwise: try again', async () => {
+    const { engine, user } = renderStart();
+    engine.joinByCode.mockRejectedValueOnce(new Error('offline'));
+    await user.type(codeField(), '7Q4-KX9');
+    await user.click(joinButton());
+    expect(
+      await screen.findByText("Couldn't ask to join. Try again."),
+    ).toBeVisible();
+  });
+});
+
+describe('joinWithCode (a /#CODE link)', () => {
+  test('fills in the field with the code as shown, and joins', async () => {
+    const { engine } = renderStart({}, <OpensLink code="7q4kx9" />);
+    await waitFor(() =>
+      expect(engine.joinByCode).toHaveBeenCalledWith('7Q4-KX9'),
+    );
+  });
+
+  test('anonymous and in a clipboard: fills in the field and asks first', async () => {
+    const { engine, user } = renderStart(
+      { limits: limitsOf(1), clipboards: [memberClipboard()] },
+      <OpensLink code="7Q4-KX9" />,
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: "You're already in a clipboard",
+    });
+    // The pop-up hides the page from assistive technology meanwhile.
+    expect(
+      screen.getByRole('textbox', { name: 'Clipboard code', hidden: true }),
+    ).toHaveValue('7Q4-KX9');
+    expect(engine.joinByCode).not.toHaveBeenCalled();
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: 'Leave R8F-2ZD and continue',
+      }),
+    );
+    await waitFor(() =>
+      expect(engine.joinByCode).toHaveBeenCalledWith('7Q4-KX9'),
+    );
+    expect(engine.leave).toHaveBeenCalledWith(memberClipboard().clipboard.id);
+    expect(engine.leave.mock.invocationCallOrder[0]).toBeLessThan(
+      engine.joinByCode.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  test('the code of the clipboard this tab is in joins without asking', async () => {
+    const { engine } = renderStart(
+      { limits: limitsOf(1), clipboards: [ownerClipboard()] },
+      <OpensLink code="7Q4-KX9" />,
+    );
+    await waitFor(() =>
+      expect(engine.joinByCode).toHaveBeenCalledWith('7Q4-KX9'),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(engine.close).not.toHaveBeenCalled();
+  });
+});
