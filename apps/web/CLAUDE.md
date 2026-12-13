@@ -112,7 +112,7 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 - Only existing design tokens, styles and icons from the mockup. Text buttons show a border on hover.
 - Code that touches the OS clipboard is named `systemClipboard`, never `clipboard`.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random
-  fruit name from `@clipboard/protocol`, kept in local storage.
+  fruit name from `@clipboard/protocol`, kept in device storage (IndexedDB on the web).
 
 ## Owns
 

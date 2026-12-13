@@ -21,9 +21,9 @@ how the API keeps anonymous devices from flooding it.
 
 ```mermaid
 flowchart LR
-  subgraph Device["On the device"]
-    S["device secret<br/>(local storage / secure storage)"]
-    K["long-term signing key pair<br/>(non-extractable, IndexedDB)"]
+  subgraph Device["On the device: device storage (IndexedDB on the web)"]
+    S["device secret"]
+    K["long-term signing key pair<br/>(non-extractable)"]
     T["trusted devices list"]
     N["fruit name"]
   end
@@ -41,13 +41,13 @@ flowchart LR
   K -. "public key only" .-> D
 ```
 
-| Where                  | What                                                    | Who writes it                        | How long                                 |
-| ---------------------- | ------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
-| Device                 | Device secret, signing key pair, trusted list, name     | The client                           | Until logout or the user clears it       |
-| Redis `PresenceRecord` | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a stream is open      | `PRESENCE_TTL` after the last heartbeat  |
-| Redis presence index   | Device IDs online from one public IP                    | The API                              | Entries expire with their record         |
-| MongoDB `User`         | ID (from the login token), tier                         | The API, on the first logged-in call | Durable                                  |
-| MongoDB `DeviceRecord` | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
+| Where                                 | What                                                    | Who writes it                        | How long                                 |
+| ------------------------------------- | ------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| Device storage (IndexedDB on the web) | Device secret, signing key pair, trusted list, name     | The client                           | Until logout or the user clears it       |
+| Redis `PresenceRecord`                | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a stream is open      | `PRESENCE_TTL` after the last heartbeat  |
+| Redis presence index                  | Device IDs online from one public IP                    | The API                              | Entries expire with their record         |
+| MongoDB `User`                        | ID (from the login token), tier                         | The API, on the first logged-in call | Durable                                  |
+| MongoDB `DeviceRecord`                | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
 
 The API stores no email, name or picture for a user. The web app reads those from the login provider.
 
@@ -191,9 +191,10 @@ sequenceDiagram
   end
 ```
 
-For a registered device, the name in MongoDB wins: the API uses it in presence, whatever the stream request
-says. Type, OS and client are different: the API refreshes them in MongoDB from each `CreateDevice` and each
-stream open when they've changed (after a browser update, say). So `UpdateDevice` only renames.
+Device names are 1 to 64 characters. For a registered device, the name in MongoDB wins: the API uses it in
+presence, whatever the stream request says. Type, OS and client are different: the API refreshes them in MongoDB
+from each `CreateDevice` and each stream open when they've changed (after a browser update, say). So
+`UpdateDevice` only renames.
 
 ## Logging in and out
 
@@ -228,7 +229,10 @@ sequenceDiagram
   key change.
 - **Logging out** calls `DeleteDevice` for this device, then the client deletes its device secret, its signing
   key pair and its trusted list, and makes new ones. The next person on that browser is a new anonymous device.
-  This keeps "My devices" from filling up with old browsers.
+  This keeps "My devices" from filling up with old browsers. If removing the device from the account
+  (`DeleteDevice`) fails, the user is told.
+- Logging out, and a login that turns out to need a new identity, leave every open clipboard first: a clipboard
+  can't survive a device ID change.
 - `DeleteDevice` also works for any other device of the account (a lost phone). The other devices drop it from
   their trusted lists the next time they see the account's device list without it.
 
