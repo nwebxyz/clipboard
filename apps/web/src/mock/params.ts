@@ -7,7 +7,7 @@ import {
 import { defaultOptions } from './server/limits.js';
 
 /*
- * The mock's URL parameters (the spec's "Switching user" and "Timers"):
+ * The mock's URL parameters:
  *
  * - `?user=anonymous` opens the page logged out; otherwise it's Sam.
  * - `?idle=2m` and `?life=5m` set the clipboard idle TTL and lifetime, so a

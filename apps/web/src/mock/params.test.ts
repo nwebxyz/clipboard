@@ -4,10 +4,9 @@ import { readMockParams } from './params.js';
 import { openPage } from './testing/page.js';
 
 /*
- * The mock's URL parameters (the spec's "Switching user" and "Timers"):
- * `?user=anonymous` starts logged out, `?idle=` and `?life=` shorten the
- * clipboard timers, in s, m or h, and `?network=busy` shows the network
- * busy: too many streams on it.
+ * The mock's URL parameters (params.ts): `?user=anonymous` starts logged
+ * out, `?idle=` and `?life=` shorten the clipboard timers, in s, m or h, and
+ * `?network=busy` shows the network busy: too many streams on it.
  */
 
 const MINUTE = 60_000;

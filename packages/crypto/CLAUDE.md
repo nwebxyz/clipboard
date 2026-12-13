@@ -1,10 +1,9 @@
 # @clipboard/crypto — end-to-end encryption
 
 > Status: built, on WebCrypto alone. It has the item envelope (header and chunked body), content-key wrapping,
-> clipboard key pairs, the key commitment and check code, device IDs and signatures, and the test vectors. Not built
-> yet: the trusted devices list and the key storage helpers, which wait for the apps. The exact bytes are specified in
-> the [wire format](../../docs/transfer-protocol.md#wire-format-and-test-vectors), and every client must pass
-> [`vectors/v1.json`](vectors/v1.json).
+> clipboard key pairs, the key commitment and check code, device IDs and signatures, and the test vectors. The exact
+> bytes are specified in the [wire format](../../docs/transfer-protocol.md#wire-format-and-test-vectors), and every
+> client must pass [`vectors/v1.json`](vectors/v1.json).
 
 ## Purpose
 
@@ -16,7 +15,9 @@ it.
 
 1. Plaintext content, file names and content keys never leave the devices that add or read an item.
 2. The server never learns a private or content key (content, clipboard or device), or anything that lets it
-   derive one.
+   derive one. One exception: in a fake clipboard that looks like it comes from one of the account's own devices,
+   the server holds the owner key pair, so it can derive the content keys of what a device sends back in it (see
+   invariant 2 in [the security model](../../docs/security.md#invariants)).
 3. Every item has a fresh content key, wrapped only to the devices meant to read it: the owner's items to each
    member, a member's items to the owner alone.
 4. E2E must be **convenient**: users never copy, paste or manage keys by hand.
@@ -35,10 +36,10 @@ it.
   and signing and checking a clipboard public key with a device's long-term key for "My devices".
 - **Device keys** — each device creates a long-term key pair at registration, used only to sign its clipboard
   keys. Its public key is stored with the device.
-- **Trusted devices** — the per-device list of the account's other devices' long-term public keys this device has
-  trusted, kept next to its own device key. A key is added only through _Trust & accept_.
-- **Key storage helpers** — interfaces for keeping a device's private key on the device (IndexedDB +
-  non-extractable WebCrypto keys on web, secure storage on mobile). Platform adapters are injected.
+
+Not this package's: the trusted devices list and key storage. Each app keeps its own device identity, trusted list
+and device storage (the web app in `apps/web/src/client/identity.ts` and `apps/web/src/platform/indexedDbStore.ts`),
+with the `TrustedDevice` type from `@clipboard/protocol`.
 
 ## Must not
 

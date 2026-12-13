@@ -18,7 +18,7 @@ import {
 import { link, photo } from './samples.js';
 
 /*
- * Sam's other devices (the spec's "The mock" table):
+ * Sam's other devices (the table in script.ts):
  *
  * - Sam's iPhone owns a clipboard with a photo and a link. When the page is
  *   Sam, the iPhone and the page trust each other from the start, so the page

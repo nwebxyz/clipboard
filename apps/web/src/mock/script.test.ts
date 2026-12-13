@@ -19,7 +19,7 @@ import {
 import { SAM } from './user.js';
 
 /*
- * The mock's script (the spec's "The mock" table): what the fake devices do
+ * The mock's script (the table in script.ts): what the fake devices do
  * when the page opens and when its user starts a clipboard or invites
  * someone. The fake devices are engines of their own; the page is the app's
  * engine on the mock backend.

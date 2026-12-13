@@ -6,9 +6,9 @@ import { CHECK_CODE } from '../client/testing/joining.js';
 import { elapsedUntil, openPage } from './testing/page.js';
 
 /*
- * The mock script's codes (the spec's "The mock" table): ABC-000 to ABC-003
- * are Papaya's clipboard waiting, closed, full and not found; any other
- * valid code is a fresh Papaya clipboard that lets you in.
+ * The mock script's codes (script/codes.ts): ABC-000 to ABC-003 are
+ * Papaya's clipboard waiting, closed, full and not found; any other valid
+ * code is a fresh Papaya clipboard that lets you in.
  */
 
 const SECOND = 1000;

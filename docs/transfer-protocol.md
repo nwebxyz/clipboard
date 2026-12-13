@@ -188,7 +188,7 @@ whether or not they trust each other (see [trusting a new device](#my-devices-tr
   the code in normal weight, never highlighted, for as long as the clipboard is open: while the join waits, after
   joining, and also when the owner accepted the device by itself. The owner shows it on that device's row (the
   request row while it waits) and in the _Trust & accept_ pop-up, the joining device on the clipboard's card (its
-  waiting card while it waits). It's what the owner compares in the _Trust & accept_ pop-up.
+  waiting card while it waits).
 - A tooltip on the code explains it: the other screen shows the same code, and if it's different, reject (or
   cancel), because someone may be in between.
 - Comparing it is **optional**. The codes match unless something between the two devices swapped a key.

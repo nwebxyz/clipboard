@@ -10,7 +10,7 @@ could make a fake clipboard that looks like it comes from one of your devices, a
 The owner side still protects itself. See [the threat model](#threat-model).
 
 clipboard.now is built to work through parties you don't trust. Content is plaintext only on the device that adds
-it and the devices it's meant for. Everything in between handles ciphertext:
+it and the devices it's meant for. Everything in between handles ciphertext (with the one exception above):
 
 ```mermaid
 flowchart LR
@@ -38,7 +38,8 @@ Each of these is a row in the [threat model](#threat-model) below, with what it 
 
 ## Invariants
 
-1. Plaintext content, file names and keys never leave the devices that add or read an item.
+1. Plaintext content, file names and keys never leave the devices that add or read an item (for the one exception,
+   where the server holds a reader's key pair, see invariant 2).
 2. The server never learns a key or anything that lets it derive one. One exception: in a fake clipboard that looks
    like it comes from one of your devices (see invariant 4), the server holds the owner key pair, so it can derive
    the content keys of what you send back in it.

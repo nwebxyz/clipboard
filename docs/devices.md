@@ -170,7 +170,9 @@ sequenceDiagram
 - **Expired records.** Every stream re-reads its IP's index at least once per `PRESENCE_TTL`, so a device whose
   API instance died disappears from the lists within one TTL.
 - A stream lasts as long as the platform allows (some hosts end streams after an hour). The client
-  reconnects at once, and others see no change if it's back within `PRESENCE_TTL`.
+  reconnects at once if the stream stayed open at least one heartbeat interval (`PRESENCE_TTL / 3`; otherwise after
+  the `RECONNECT_BACKOFF` steps, see [reconnecting](clipboards.md#reconnecting)), and others see no change if it's
+  back within `PRESENCE_TTL`.
 
 ### Renaming
 

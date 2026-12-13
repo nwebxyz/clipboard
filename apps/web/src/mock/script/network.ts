@@ -20,7 +20,7 @@ import {
 import { kiwiReply } from './samples.js';
 
 /*
- * The devices the page meets (the spec's "The mock" table), all anonymous:
+ * The devices the page meets (the table in script.ts), all anonymous:
  *
  * - Kiwi, on this network, accepts an invite after 2 s. Once let in, it
  *   downloads what it's given and sends back a text and a file.

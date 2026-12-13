@@ -90,6 +90,9 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     shows a warning instead of joining by itself; its user can still join with the code. A join that ended doesn't
     start again by itself; the code joins again. Typing the code of one of the account's clipboards goes this way
     too.
+  - **A request that didn't get through**: when an invite's or own device's request fails with no reason the card
+    can name, the card says "Couldn't ask to join. Try again." and the join doesn't start again by itself. See
+    [errors the client acts on](../../docs/joining.md#errors-the-client-acts-on).
   - **Your own items** show "You" and one action that changes with the upload: _Cancel_ while it uploads, then a
     check icon for a moment once it's uploaded, then a _Delete_ (trash) icon. The owner can also _Delete_ what a
     member sent. See [items](../../docs/items.md#cancelling-and-deleting).
@@ -123,10 +126,11 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 ## Must not
 
 - Send plaintext content or keys to the API. Everything goes through `@clipboard/crypto` first.
-- Talk to anything but `services/api` (plus Firebase Auth when login is on).
+- Talk to anything but `services/api` and the storage URLs the API signs (plus Firebase Auth when login is on).
 - Hard-code limits. The API enforces them and returns a clear error, which the app shows.
 - Fetch its configuration from the API. Configuration comes only from `VITE_*` env vars at build time.
-- Show login UI unless `VITE_AUTH_PROVIDER=firebase` and all `VITE_FIREBASE_*` values are set.
+- Show login UI unless `VITE_AUTH_PROVIDER=firebase` and all `VITE_FIREBASE_*` values are set. The demo
+  (`VITE_API_URL=mock`) simulates login with no provider.
 
 ## May depend on
 

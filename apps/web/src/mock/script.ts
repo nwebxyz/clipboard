@@ -8,8 +8,7 @@ import { lycheeAsks, startKiwi, startPlum } from './script/network.js';
 import { startSamsDevices } from './script/sam.js';
 
 /*
- * The mock's script (the spec's "The mock" table): the fake devices and what
- * they do as the page goes.
+ * The mock's script: the fake devices and what they do as the page goes.
  *
  * | When                             | What happens                                          |
  * | -------------------------------- | ----------------------------------------------------- |

@@ -19,7 +19,7 @@ import {
 import { holidayPhotos, report, secret } from './samples.js';
 
 /*
- * The codes (the spec's "The mock" table). The mock server asks the script
+ * The codes (the table in script.ts). The mock server asks the script
  * about a valid code no clipboard has had (debug.onUnknownCode), and Papaya,
  * a new device each time, makes the clipboard behind it, once per code:
  *

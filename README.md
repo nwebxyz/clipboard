@@ -25,8 +25,6 @@ Everything is encrypted on your device before it leaves, and only the devices yo
 | Storage                    | Encrypted blobs and their sizes            | Content, file names, keys          |
 
 - **Keys never leave your devices.** Every item gets its own key, wrapped only to the devices meant to read it.
-- **You can check who you're talking to.** Both screens show the same 4-character code before anyone is approved,
-  so a dishonest server can't swap in its own keys unnoticed.
 - **Don't take our word for it.** The code is open, and you can run the whole service yourself.
 
 Details and limits: [Security model](docs/security.md).
