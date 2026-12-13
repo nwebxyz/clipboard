@@ -227,6 +227,8 @@ describe('a member this tab revoked gets no key again', () => {
     const { world, watched, keys, owner, joiner, id, memberId } =
       await joined();
     const [stream] = world.server.debug.streams(deviceIdOf(owner));
+    // The new stream's events wait: the tab stays reconnecting meanwhile.
+    world.server.debug.holdEvents(true);
     world.server.debug.dropStream(stream!.id);
     await vi.waitFor(() =>
       expect(owner.getState().connection).toBe('reconnecting'),
@@ -238,7 +240,7 @@ describe('a member this tab revoked gets no key again', () => {
     await vi.waitFor(() => expect(watched.live.size).toBeGreaterThan(before));
     const removing = owner.removeMember(id, memberId);
     // The stream comes back: both calls go.
-    await world.clock.advance(SECOND);
+    world.server.debug.holdEvents(false);
     await adding;
     await removing;
     const sent = lastMine(owner, id);
@@ -271,6 +273,8 @@ describe('a member this tab revoked gets no key again', () => {
     const item = await send(world, owner, id, 'for Kiwi, later');
 
     const [stream] = world.server.debug.streams(deviceIdOf(owner));
+    // The new stream's events wait: the tab stays reconnecting meanwhile.
+    world.server.debug.holdEvents(true);
     world.server.debug.dropStream(stream!.id);
     await vi.waitFor(() =>
       expect(owner.getState().connection).toBe('reconnecting'),
@@ -281,7 +285,7 @@ describe('a member this tab revoked gets no key again', () => {
     await owner.letIn(id, memberId);
     await vi.waitFor(() => expect(watched.live.size).toBeGreaterThan(before));
     const removing = owner.removeMember(id, memberId);
-    await world.clock.advance(SECOND);
+    world.server.debug.holdEvents(false);
     await removing;
     await expectNoKeys(world, owner, id, memberId, item, keys.sent);
     expect(itemsOf(kiwi, id)).toEqual([]);

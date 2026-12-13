@@ -7,6 +7,8 @@ import {
   type Event,
   EventSchema,
   type PublicStreamService,
+  StreamError_Reason,
+  StreamErrorSchema,
 } from '@clipboard/proto-gen';
 import { type Caller, callerOf } from './callers.js';
 import { deviceOffline, deviceOnline } from './invites.js';
@@ -230,6 +232,19 @@ export function streamService(
   return {
     async *subscribe(req, ctx) {
       const caller = await callerOf(state, ctx.requestHeader);
+      if (state.fullIps.has(caller.ip)) {
+        throw new ConnectError(
+          'Too many streams on this network.',
+          Code.ResourceExhausted,
+          undefined,
+          [
+            {
+              desc: StreamErrorSchema,
+              value: { reason: StreamError_Reason.STREAM_LIMIT },
+            },
+          ],
+        );
+      }
       const max = state.opts.limits[caller.tier].maxClipboards;
       if (max !== undefined && req.clipboardIds.length > max) {
         throw new ConnectError('Too many clipboard IDs.', Code.InvalidArgument);

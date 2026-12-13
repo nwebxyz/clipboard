@@ -1,5 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { createRouterTransport, type Interceptor } from '@connectrpc/connect';
+import { expect, vi } from 'vitest';
 import {
   DeviceInfo_Client,
   DeviceInfo_Os,
@@ -28,7 +29,7 @@ import {
 import { createMockLogin, MOCK_LOGIN_DELAY_MS, SAM } from '../user.js';
 
 export type { MockServerOptions };
-export { MOCK_LOGIN_DELAY_MS, SAM };
+export { DEFAULT_IP, MOCK_LOGIN_DELAY_MS, SAM };
 
 /*
  * A mock server, a test clock, and as many devices as a test needs: each a
@@ -127,4 +128,21 @@ export function createTestWorld(
   }
 
   return { server, clock, keepalive, device };
+}
+
+/**
+ * Resolves once `engine` is open again on a stream that took `oldStreamId`
+ * over: after a drop, it reconnects at once.
+ */
+export async function reconnected(
+  world: TestWorld,
+  engine: Engine,
+  oldStreamId: string,
+): Promise<void> {
+  await vi.waitFor(() => {
+    const deviceId = engine.getState().self.deviceId;
+    const streams = world.server.debug.streams(deviceId);
+    expect(streams.map((s) => s.previousStreamId)).toContain(oldStreamId);
+    expect(engine.getState().connection).toBe('open');
+  });
 }

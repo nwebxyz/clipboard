@@ -10,7 +10,11 @@ import {
 } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
+import {
+  createTestWorld,
+  reconnected,
+  type TestWorld,
+} from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
 import {
   CHECK_CODE,
@@ -328,11 +332,7 @@ describe('the owner reconnecting during a join', () => {
     const [ownerStream] = s.world.server.debug.streams(deviceIdOf(s.owner));
     s.world.server.debug.dropStream(ownerStream?.id ?? '');
     s.world.server.debug.holdEvents(false);
-    await vi.waitFor(() =>
-      expect(s.owner.getState().connection).toBe('reconnecting'),
-    );
-    await s.world.clock.advance(SECOND);
-    await vi.waitFor(() => expect(s.owner.getState().connection).toBe('open'));
+    await reconnected(s.world, s.owner, ownerStream?.id ?? '');
 
     await vi.waitFor(() =>
       expect(clipboardOf(s.kiwi, s.id).join?.phase).toBe('revealed'),
@@ -354,11 +354,7 @@ describe('the owner reconnecting during a join', () => {
     const shown = rowOf(s.owner, s.id, s.kiwi).checkCode;
     const [ownerStream] = s.world.server.debug.streams(deviceIdOf(s.owner));
     s.world.server.debug.dropStream(ownerStream?.id ?? '');
-    await vi.waitFor(() =>
-      expect(s.owner.getState().connection).toBe('reconnecting'),
-    );
-    await s.world.clock.advance(SECOND);
-    await vi.waitFor(() => expect(s.owner.getState().connection).toBe('open'));
+    await reconnected(s.world, s.owner, ownerStream?.id ?? '');
     expect(clipboardOf(s.owner, s.id).role).toBe('owner');
     expect(rowOf(s.owner, s.id, s.kiwi).checkCode).toBe(shown);
 

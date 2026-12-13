@@ -43,9 +43,13 @@ async function ownerWithClipboard(intercept?: Interceptor) {
 describe('calls made while the stream reconnects', () => {
   test('wait for the new stream and go out on it', async () => {
     const { world, engine, id, drop } = await ownerWithClipboard();
+    // The new stream's events wait: the tab stays reconnecting meanwhile.
+    world.server.debug.holdEvents(true);
     await drop();
     const extended = engine.extend(id);
     await world.clock.advance(SECOND);
+    expect(world.server.debug.calls('ExtendClipboard')).toBe(0);
+    world.server.debug.holdEvents(false);
     await extended;
     expect(world.server.debug.calls('ExtendClipboard')).toBe(1);
   });

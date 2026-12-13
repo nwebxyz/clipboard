@@ -82,6 +82,12 @@ export interface MockServer {
   debug: {
     calls(method: string): number;
     dropStream(streamId: string): void;
+    /**
+     * Takes `ip` as holding STREAM_MAX_PER_IP open streams (full) or not: a
+     * new stream from it is refused with REASON_STREAM_LIMIT, while those open
+     * stay.
+     */
+    setStreamsFull(ip: string, full: boolean): void;
     pauseHeartbeats(paused: boolean): void;
     /** Holds every stream's events back while true; they flow, in order, once false. */
     holdEvents(held: boolean): void;
@@ -212,6 +218,10 @@ export function createMockServer(
           stream,
           new ConnectError('The stream dropped.', Code.Unavailable),
         );
+      },
+      setStreamsFull(ip, full) {
+        if (full) state.fullIps.add(ip);
+        else state.fullIps.delete(ip);
       },
       pauseHeartbeats(paused) {
         state.heartbeatsPaused = paused;

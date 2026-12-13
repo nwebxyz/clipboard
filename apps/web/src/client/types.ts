@@ -40,7 +40,12 @@ export interface EngineDeps {
 }
 
 export interface EngineState {
-  connection: 'connecting' | 'open' | 'reconnecting' | 'stopped';
+  /**
+   * `busy`: the API refused the stream for too many streams on this IP
+   * (StreamError REASON_STREAM_LIMIT); the UI says the network is busy, and
+   * the engine keeps trying, backing off.
+   */
+  connection: 'connecting' | 'open' | 'reconnecting' | 'busy' | 'stopped';
   blocked: boolean;
   createDisabled: boolean;
   self: { deviceId: string; name: string; info: DeviceInfo };

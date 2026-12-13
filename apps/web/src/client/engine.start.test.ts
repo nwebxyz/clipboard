@@ -87,16 +87,23 @@ async function openDevice(o: DeviceOptions, world = createTestWorld()) {
   return { world, engine, stream };
 }
 
-/** Drops the tab's stream with whatever it still had to send. */
+/**
+ * Drops the tab's stream with whatever it still had to send, once the tab
+ * has seen it: it reconnects at once, or first waits for a create on its way.
+ */
 async function dropStream(
   { world, engine }: { world: TestWorld; engine: Engine },
   streamId: string,
 ) {
   world.server.debug.dropStream(streamId);
   world.server.debug.holdEvents(false);
-  await vi.waitFor(() =>
-    expect(engine.getState().connection).toBe('reconnecting'),
-  );
+  await vi.waitFor(() => {
+    const deviceId = engine.getState().self.deviceId;
+    const took = world.server.debug
+      .streams(deviceId)
+      .some((s) => s.previousStreamId === streamId);
+    expect(took || engine.getState().connection === 'reconnecting').toBe(true);
+  });
 }
 
 describe('a CreateClipboard whose response is lost', () => {

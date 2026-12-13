@@ -88,6 +88,11 @@ export interface ServerState {
   heartbeatsPaused: boolean;
   eventsHeld: boolean;
   /**
+   * Public IPs taken as holding STREAM_MAX_PER_IP open streams already: a new
+   * stream from one is refused, while those open stay.
+   */
+  readonly fullIps: Set<string>;
+  /**
    * The mock's script, asked about a valid code no clipboard has (in use or
    * retired) before LookupClipboard answers: it may give one the code.
    */
@@ -121,6 +126,7 @@ export function createState(opts: MockServerOptions): ServerState {
     calls,
     heartbeatsPaused: false,
     eventsHeld: false,
+    fullIps: new Set(),
     unknownCode: undefined,
     listeners: { clipboard: new Set(), item: new Set() },
   };

@@ -34,6 +34,11 @@ export interface ClipboardActions {
   leaveAllOnUnload(): void;
   /** Logging out: leaves every clipboard it holds (best effort), drops every card. */
   leaveAll(): Promise<void>;
+  /**
+   * The API wouldn't let a reconnect take `ids` over from `streamId`: they're
+   * left on the way out, best effort, as a tab going away leaves them.
+   */
+  leaveGivenUp(streamId: string, ids: readonly string[]): void;
 }
 
 export function createClipboardActions(
@@ -99,6 +104,16 @@ export function createClipboardActions(
           .catch(() => undefined);
       }
       clipboards.dropAll();
+    },
+
+    leaveGivenUp(streamId, ids) {
+      // One call each: the list the API refused was longer than the tier
+      // allows now, and LeaveClipboards takes no more than that either.
+      for (const id of ids) {
+        void client
+          .leaveClipboards({ streamId, clipboardIds: [id] })
+          .catch(() => undefined);
+      }
     },
   };
 }

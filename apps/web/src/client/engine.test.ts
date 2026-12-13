@@ -1,4 +1,5 @@
 import { durationMs, timestampMs } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { PRESENCE_TTL } from '@clipboard/config';
 import {
   AccessError_Reason,
@@ -12,7 +13,7 @@ import {
 } from '@clipboard/proto-gen';
 import { remainingMs } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld } from '../mock/testing/world.js';
+import { createTestWorld, DEFAULT_IP } from '../mock/testing/world.js';
 import { clipboardOf, rejection } from './testing/engine.js';
 import type { ClosedClipboard } from './types.js';
 
@@ -197,7 +198,7 @@ describe('a clipboard and its owner', () => {
 });
 
 describe('reconnecting', () => {
-  test('a dropped stream reconnects with previous_stream_id and keeps the clipboard', async () => {
+  test('a dropped stream reconnects at once with previous_stream_id and keeps the clipboard', async () => {
     const { world, mango } = await twoDevices();
     const deviceId = mango.getState().self.deviceId;
     const id = await mango.startClipboard([]);
@@ -207,16 +208,14 @@ describe('reconnecting', () => {
     const [old] = world.server.debug.streams(deviceId);
     if (!old) throw new Error('no stream');
 
+    // No time passes: "The tab reconnects at once".
     world.server.debug.dropStream(old.id);
-    await vi.waitFor(() =>
-      expect(mango.getState().connection).toBe('reconnecting'),
-    );
-    await world.clock.advance(SECOND);
-    await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
-
-    const streams = world.server.debug.streams(deviceId);
-    expect(streams).toHaveLength(1);
-    expect(streams[0]?.previousStreamId).toBe(old.id);
+    await vi.waitFor(() => {
+      const streams = world.server.debug.streams(deviceId);
+      expect(streams).toHaveLength(1);
+      expect(streams[0]?.previousStreamId).toBe(old.id);
+      expect(mango.getState().connection).toBe('open');
+    });
     await vi.waitFor(() =>
       expect(clipboardOf(mango, id).clipboard).not.toBe(before.clipboard),
     );
@@ -229,19 +228,49 @@ describe('reconnecting', () => {
     await mango.extend(id);
   });
 
-  test('a stream silent for 60 seconds is reopened', async () => {
+  test('a reconnect that fails backs off 1 s, then 2 s, before it opens', async () => {
+    const net = { offline: false, attempts: 0 };
+    const world = createTestWorld();
+    const mango = await world.device({
+      name: 'Mango',
+      intercept: (next) => (req) => {
+        if (req.method.name !== 'Subscribe') return next(req);
+        net.attempts++;
+        if (!net.offline) return next(req);
+        return Promise.reject(new ConnectError('Offline.', Code.Unavailable));
+      },
+    });
+    const deviceId = mango.getState().self.deviceId;
+    const [old] = world.server.debug.streams(deviceId);
+    net.offline = true;
+    world.server.debug.dropStream(old?.id ?? '');
+    // The reconnect at once fails.
+    await vi.waitFor(() => expect(net.attempts).toBe(2));
+    await world.clock.advance(SECOND - 1);
+    expect(net.attempts).toBe(2);
+    await world.clock.advance(1);
+    await vi.waitFor(() => expect(net.attempts).toBe(3));
+    net.offline = false;
+    await world.clock.advance(2 * SECOND - 1);
+    expect(mango.getState().connection).toBe('reconnecting');
+    await world.clock.advance(1);
+    await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
+    expect(net.attempts).toBe(4);
+  });
+
+  test('a stream silent for 60 seconds is reopened, at once', async () => {
     const { world, mango } = await twoDevices();
     world.server.debug.pauseHeartbeats(true);
     await world.clock.advance(59 * SECOND);
     expect(mango.getState().connection).toBe('open');
+    // Two devices opened one stream each.
+    expect(world.server.debug.calls('Subscribe')).toBe(2);
     await world.clock.advance(SECOND);
+    // Then Mango opened another, with no back-off.
     await vi.waitFor(() =>
-      expect(mango.getState().connection).toBe('reconnecting'),
+      expect(world.server.debug.calls('Subscribe')).toBe(3),
     );
-    await world.clock.advance(SECOND);
     await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
-    // Two devices opened one stream each, then Mango opened another.
-    expect(world.server.debug.calls('Subscribe')).toBe(3);
   });
 
   test('a presence TTL of 3 minutes from Limits: no reopen after 60 seconds of silence', async () => {
@@ -263,7 +292,7 @@ describe('reconnecting', () => {
     expect(world.server.debug.calls('Subscribe')).toBe(1);
     await world.clock.advance(SECOND);
     await vi.waitFor(() =>
-      expect(mango.getState().connection).toBe('reconnecting'),
+      expect(world.server.debug.calls('Subscribe')).toBe(2),
     );
   });
 
@@ -294,6 +323,35 @@ describe('reconnecting', () => {
     await world.clock.advance(5 * MINUTE);
     expect(mango.getState().connection).toBe('open');
     expect(world.server.debug.calls('Subscribe')).toBe(2);
+  });
+});
+
+describe('too many streams on this IP', () => {
+  test('the engine says the network is busy, keeps backing off, and opens once there is room', async () => {
+    const world = createTestWorld();
+    world.server.debug.setStreamsFull(DEFAULT_IP, true);
+    const mango = await world.device({ name: 'Mango' });
+    expect(mango.getState().connection).toBe('busy');
+    expect(mango.getState().blocked).toBe(false);
+    // Tried again and again (the back-off steps are the stream runner's).
+    await vi.waitFor(async () => {
+      await world.clock.advance(SECOND);
+      expect(world.server.debug.calls('Subscribe')).toBe(3);
+    });
+    expect(mango.getState().connection).toBe('busy');
+
+    world.server.debug.setStreamsFull(DEFAULT_IP, false);
+    await vi.waitFor(async () => {
+      await world.clock.advance(SECOND);
+      expect(mango.getState().connection).toBe('open');
+    });
+  });
+
+  test('another network still opens streams', async () => {
+    const world = createTestWorld();
+    world.server.debug.setStreamsFull(DEFAULT_IP, true);
+    const plum = await world.device({ name: 'Plum', ip: '198.51.100.7' });
+    expect(plum.getState().connection).toBe('open');
   });
 });
 

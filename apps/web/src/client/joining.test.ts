@@ -17,7 +17,11 @@ import {
 import { formatCode } from '@clipboard/protocol';
 import { PRESENCE_TTL } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
+import {
+  createTestWorld,
+  reconnected,
+  type TestWorld,
+} from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
 import {
   CHECK_CODE,
@@ -470,11 +474,7 @@ describe('errors and endings', () => {
     const shown = await joinAndReveal(kiwi, id, code);
     const [old] = world.server.debug.streams(deviceIdOf(kiwi));
     world.server.debug.dropStream(old?.id ?? '');
-    await vi.waitFor(() =>
-      expect(kiwi.getState().connection).toBe('reconnecting'),
-    );
-    await world.clock.advance(SECOND);
-    await vi.waitFor(() => expect(kiwi.getState().connection).toBe('open'));
+    await reconnected(world, kiwi, old?.id ?? '');
     expect(
       world.server.debug.streams(deviceIdOf(kiwi))[0]?.clipboardIds,
     ).toEqual([id]);

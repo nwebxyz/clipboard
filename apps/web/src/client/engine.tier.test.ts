@@ -1,6 +1,13 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
-import { Event_LimitsSchema, MemberState, Tier } from '@clipboard/proto-gen';
+import {
+  type Clipboard,
+  Clipboard_CloseReason,
+  Clipboard_State,
+  Event_LimitsSchema,
+  MemberState,
+  Tier,
+} from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld } from '../mock/testing/world.js';
 import { createMemoryDeviceStore } from './identity.js';
@@ -60,6 +67,39 @@ describe('a reconnect the API refuses for naming too many clipboards', () => {
     expect(mango.getState().connection).toBe('open');
     // And it can start one again.
     await mango.startClipboard([]);
+  });
+
+  test('leaves the clipboards it gives up, naming the stream that held them', async () => {
+    const tiers = { anonymous: limits(2), free: limits(10), paid: limits(10) };
+    const world = createTestWorld({ limits: tiers });
+    const mango = await world.device({ name: 'Mango' });
+    const deviceId = mango.getState().self.deviceId;
+    const a = await mango.startClipboard([]);
+    const b = await mango.startClipboard([]);
+    const closed = new Map<string, Clipboard>();
+    world.server.on('clipboard', (c) => {
+      if (c.state === Clipboard_State.CLOSED) closed.set(c.id, c);
+    });
+    tiers.anonymous.maxClipboards = 1;
+    const [old] = world.server.debug.streams(deviceId);
+    world.server.debug.dropStream(old?.id ?? '');
+    // The reconnect, at once, is refused.
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('Subscribe')).toBe(2),
+    );
+    expect(world.server.debug.calls('LeaveClipboards')).toBe(0);
+
+    await vi.waitFor(async () => {
+      await world.clock.advance(SECOND);
+      expect(mango.getState().connection).toBe('open');
+    });
+    // Left, as a tab going away leaves: alone in them, they close. One call
+    // each, as the tier allows one now.
+    await vi.waitFor(() => {
+      expect(closed.get(a)?.closeReason).toBe(Clipboard_CloseReason.OWNER_LEFT);
+      expect(closed.get(b)?.closeReason).toBe(Clipboard_CloseReason.OWNER_LEFT);
+    });
+    expect(world.server.debug.calls('LeaveClipboards')).toBe(2);
   });
 });
 

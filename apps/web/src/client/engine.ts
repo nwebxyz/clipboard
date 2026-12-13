@@ -210,11 +210,15 @@ export function createEngine(deps: EngineDeps): Engine {
     joiner = createJoiner({ ...joiningDeps, visible: () => visible });
     runner = createStreamRunner({
       clock: deps.clock,
-      request: async (previousStreamId) => {
+      request: async (previousStreamId, refusedStreamId) => {
         // Creates on their way first, so the new stream names what they made.
         if (previousStreamId !== undefined) await held.settleCreates();
         const info = store.get().self.info;
         unnamed = previousStreamId === undefined ? held.heldIds() : [];
+        // A fresh stream after a refused reconnect: what it gives up is left.
+        if (refusedStreamId !== undefined) {
+          leaving.leaveGivenUp(refusedStreamId, unnamed);
+        }
         if (previousStreamId === undefined) return { info };
         return { info, previousStreamId, clipboardIds: held.heldIds() };
       },

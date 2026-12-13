@@ -5,6 +5,8 @@ import {
   type Event,
   type Event_Limits,
   EventSchema,
+  StreamError_Reason,
+  StreamErrorSchema,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { presenceTtlMs } from './presenceTtl.js';
@@ -31,7 +33,10 @@ const slowLimits = (): Event =>
 
 type Attempt =
   | 'fail'
+  | 'busy'
+  | 'refuse'
   | 'connect-then-drop'
+  | 'connect-then-end'
   | 'connect-then-hang'
   | 'connect-limits-then-hang';
 
@@ -47,20 +52,45 @@ function setup(
   }),
 ) {
   const clock = createTestClock();
-  const opens: { atMs: number; previousStreamId: string | undefined }[] = [];
+  const opens: {
+    atMs: number;
+    previousStreamId: string | undefined;
+    refusedStreamId: string | undefined;
+  }[] = [];
   const connections: Connection[] = [];
   let n = 0;
   // The last Limits, as the engine keeps it.
   let limits: Event_Limits | null = null;
+  // What each request was told the API refused to take over.
+  const refused: (string | undefined)[] = [];
   const deps: StreamRunnerDeps = {
     clock,
-    request,
+    request: (previousStreamId, refusedStreamId) => {
+      refused.push(refusedStreamId);
+      return request(previousStreamId, refusedStreamId);
+    },
     async *open(req, signal) {
       const attempt = script[Math.min(n, script.length - 1)];
       n++;
-      opens.push({ atMs: clock.now(), previousStreamId: req.previousStreamId });
+      opens.push({
+        atMs: clock.now(),
+        previousStreamId: req.previousStreamId,
+        refusedStreamId: refused.at(-1),
+      });
       if (attempt === 'fail') throw new ConnectError('down', Code.Unavailable);
+      if (attempt === 'busy') {
+        throw new ConnectError('busy', Code.ResourceExhausted, undefined, [
+          {
+            desc: StreamErrorSchema,
+            value: { reason: StreamError_Reason.STREAM_LIMIT },
+          },
+        ]);
+      }
+      if (attempt === 'refuse') {
+        throw new ConnectError('too many', Code.InvalidArgument);
+      }
       yield connected(`s${n}`);
+      if (attempt === 'connect-then-end') return;
       if (attempt === 'connect-limits-then-hang') yield slowLimits();
       if (attempt === 'connect-then-drop') {
         throw new ConnectError('dropped', Code.Unavailable);
@@ -92,7 +122,7 @@ describe('the stream runner', () => {
     runner.stop();
   });
 
-  test('starts the back-off again after a stream that connected', async () => {
+  test('reconnects at once after a stream that connected, and backs off only after failed attempts', async () => {
     const { clock, opens, connections, runner } = setup([
       'fail',
       'fail',
@@ -101,8 +131,9 @@ describe('the stream runner', () => {
     ]);
     await runner.start();
     await clock.advance(10 * SECOND);
-    // 0 fails, 1 fails, 3 connects and drops, then 1 s and 2 s again.
-    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 1, 3, 4, 6, 10]);
+    // 0 fails, 1 fails, 3 connects and drops: again at once, at 3, which
+    // fails, then 1 s, 2 s and 4 s again.
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 1, 3, 3, 4, 6, 10]);
     expect(connections.slice(0, 4)).toEqual([
       'connecting',
       'reconnecting',
@@ -112,14 +143,64 @@ describe('the stream runner', () => {
     runner.stop();
   });
 
-  test('names the last connected stream when it reconnects', async () => {
-    const { clock, opens, connections, runner } = setup([
-      'connect-then-drop',
-      'fail',
+  test('a stream the API ends cleanly is opened again at once, each time', async () => {
+    const { clock, opens, runner } = setup([
+      'connect-then-end',
+      'connect-then-end',
+      'connect-then-hang',
     ]);
     await runner.start();
-    await vi.waitFor(() => expect(connections.at(-1)).toBe('reconnecting'));
+    await vi.waitFor(() => expect(opens).toHaveLength(3));
+    expect(opens.map((o) => o.atMs)).toEqual([0, 0, 0]);
+    expect(opens.map((o) => o.previousStreamId)).toEqual([
+      undefined,
+      's1',
+      's2',
+    ]);
+    await clock.advance(10 * SECOND);
+    expect(opens).toHaveLength(3);
+    runner.stop();
+  });
+
+  test('too many streams on this IP: busy, backing off, then open', async () => {
+    const { clock, opens, connections, runner } = setup([
+      'busy',
+      'busy',
+      'busy',
+      'connect-then-hang',
+    ]);
+    await runner.start();
+    expect(connections).toEqual(['connecting', 'busy']);
     await clock.advance(3 * SECOND);
+    expect(connections).toEqual(['connecting', 'busy']);
+    await clock.advance(4 * SECOND);
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 1, 3, 7]);
+    expect(connections).toEqual(['connecting', 'busy', 'open']);
+    runner.stop();
+  });
+
+  test('a reconnect the API refuses goes fresh, and the request names the stream it gave up', async () => {
+    const { clock, opens, runner } = setup([
+      'connect-then-drop',
+      'refuse',
+      'connect-then-hang',
+    ]);
+    await runner.start();
+    await vi.waitFor(() => expect(opens).toHaveLength(2));
+    await clock.advance(SECOND);
+    expect(opens).toEqual([
+      { atMs: 0, previousStreamId: undefined, refusedStreamId: undefined },
+      { atMs: 0, previousStreamId: 's1', refusedStreamId: undefined },
+      { atMs: SECOND, previousStreamId: undefined, refusedStreamId: 's1' },
+    ]);
+    runner.stop();
+  });
+
+  test('names the last connected stream when it reconnects', async () => {
+    const { clock, opens, runner } = setup(['connect-then-drop', 'fail']);
+    await runner.start();
+    await vi.waitFor(() => expect(opens).toHaveLength(2));
+    await clock.advance(SECOND);
     expect(opens.map((o) => o.previousStreamId)).toEqual([
       undefined,
       's1',
@@ -157,13 +238,14 @@ describe('the stream runner', () => {
     expect(connections.at(-1)).toBe('stopped');
   });
 
-  test('reopens a stream that is silent for 60 seconds', async () => {
+  test('reopens a stream that is silent for 60 seconds, at once', async () => {
     const { clock, opens, runner } = setup(['connect-then-hang']);
     await runner.start();
     await clock.advance(60 * SECOND - 1);
     expect(opens).toHaveLength(1);
-    await clock.advance(1 + SECOND);
-    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 61]);
+    await clock.advance(1);
+    await vi.waitFor(() => expect(opens).toHaveLength(2));
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 60]);
     runner.stop();
   });
 
@@ -176,8 +258,9 @@ describe('the stream runner', () => {
     // Not at 60 seconds: Limits said 3 minutes.
     await clock.advance(3 * 60 * SECOND - 1);
     expect(opens).toHaveLength(1);
-    await clock.advance(1 + SECOND);
-    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 181]);
+    await clock.advance(1);
+    await vi.waitFor(() => expect(opens).toHaveLength(2));
+    expect(opens.map((o) => o.atMs / SECOND)).toEqual([0, 180]);
     runner.stop();
   });
 

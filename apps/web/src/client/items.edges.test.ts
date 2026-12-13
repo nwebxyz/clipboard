@@ -9,7 +9,11 @@ import {
 } from '@clipboard/proto-gen';
 import { ITEM_MAX_PARTS, ITEM_REBUILD_WAIT } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
+import {
+  createTestWorld,
+  reconnected,
+  type TestWorld,
+} from '../mock/testing/world.js';
 import { deviceIdOf } from './testing/joining.js';
 import { itemOf, KB, lastMine, sample, until } from './testing/items.js';
 import type { Engine } from './types.js';
@@ -65,12 +69,11 @@ function hideItems() {
   return { hidden, intercept };
 }
 
+/** Drops the stream; the engine reconnects at once. */
 async function dropStream(world: TestWorld, engine: Engine) {
   const [stream] = world.server.debug.streams(deviceIdOf(engine));
   world.server.debug.dropStream(stream!.id);
-  await vi.waitFor(() =>
-    expect(engine.getState().connection).toBe('reconnecting'),
-  );
+  await reconnected(world, engine, stream!.id);
 }
 
 describe('an upload across a slow rebuild', () => {
@@ -87,8 +90,6 @@ describe('an upload across a slow rebuild', () => {
     // The new stream won't send it again in time.
     hidden.add(up.item.id);
     await dropStream(world, owner);
-    await world.clock.advance(SECOND);
-    await vi.waitFor(() => expect(owner.getState().connection).toBe('open'));
 
     await world.clock.advance(ITEM_REBUILD_WAIT + SECOND);
     // Still shown, still uploading, not failed.

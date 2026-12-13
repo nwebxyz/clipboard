@@ -1,19 +1,31 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { RECONNECT_BACKOFF } from '@clipboard/config';
-import type { Event, SubscribeRequestSchema } from '@clipboard/proto-gen';
+import {
+  type Event,
+  StreamError_Reason,
+  StreamErrorSchema,
+  type SubscribeRequestSchema,
+} from '@clipboard/proto-gen';
 import type { Clock } from './clock.js';
 import type { EngineState } from './types.js';
 
 /*
  * The tab's one live stream (docs/clipboards.md, "One stream per tab" and
- * "Reconnecting"): opens it, reopens it when it ends or goes silent, and backs
- * off while the API can't be reached.
+ * "Reconnecting"): opens it, and reopens it when it ends or goes silent. A
+ * stream that had connected is reopened at once ("The tab reconnects at
+ * once"); only attempts that fail back off, by RECONNECT_BACKOFF.
+ *
+ * Too many streams on this IP (resource_exhausted with StreamError
+ * REASON_STREAM_LIMIT) is a failed attempt like any other, backed off and
+ * tried again, but the connection shows `busy` meanwhile, so the UI says the
+ * network is busy (docs/devices.md, "Errors the client acts on").
  *
  * A reconnect the API refuses as invalid_argument (it names more clipboards
  * than the caller's tier allows now, say after a login ended) would be refused
  * the same way forever, so the next attempt is a fresh stream instead: no
- * previous stream, no clipboards.
+ * previous stream, no clipboards. Its request learns which stream was given
+ * up, so the tab can leave the clipboards that stream held.
  *
  * `reopen` ends the stream and opens the next one at once, with no back-off:
  * after a login (the same stream, now with the token) or a logout (a fresh
@@ -28,11 +40,14 @@ export interface StreamRunnerDeps {
   clock: Clock;
   /**
    * What to subscribe with. `previousStreamId` is the last stream that
-   * connected, undefined on the first attempt and for a fresh stream. It may
-   * take a while: the stream opens once it resolves.
+   * connected, undefined on the first attempt and for a fresh stream.
+   * `refusedStreamId`, on the fresh stream after a refused reconnect, is the
+   * stream the API wouldn't let it take over. It may take a while: the
+   * stream opens once it resolves.
    */
   request(
     previousStreamId: string | undefined,
+    refusedStreamId: string | undefined,
   ): SubscribeInit | Promise<SubscribeInit>;
   /** Opens a stream; aborting `signal` must end its iteration. */
   open(req: SubscribeInit, signal: AbortSignal): AsyncIterable<Event>;
@@ -81,6 +96,8 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
   // A reopen asked for: the next attempt goes at once (fresh: with no
   // previous stream).
   let reopening: { fresh: boolean } | undefined;
+  // The stream whose takeover the API refused, until the next request.
+  let refused: string | undefined;
 
   function report(c: Connection) {
     if (c === connection) return;
@@ -112,18 +129,26 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
     });
   }
 
-  /** One stream, from opening to its end. Resolves whether it connected. */
-  async function attempt(settle: () => void): Promise<boolean> {
+  /**
+   * One stream, from opening to its end. Resolves whether it connected, and
+   * whether the API refused it for too many streams on this IP.
+   */
+  async function attempt(
+    settle: () => void,
+  ): Promise<{ connected: boolean; busy: boolean }> {
     const abort = new AbortController();
     current = abort;
     let connected = false;
+    let busy = false;
     if (reopening?.fresh) streamId = undefined;
     reopening = undefined;
     const previous = streamId;
+    const gaveUp = refused;
+    refused = undefined;
     try {
-      const req = await deps.request(previous);
+      const req = await deps.request(previous, gaveUp);
       // Stopped while the request was being made.
-      if (abort.signal.aborted) return false;
+      if (abort.signal.aborted) return { connected, busy };
       arm(abort);
       for await (const e of deps.open(req, abort.signal)) {
         if (stopped) break;
@@ -144,28 +169,40 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
       // A drop, an abort or a refusal: all end the stream the same way. The
       // access interceptor has already marked the gate for an AccessError.
       // A refused reconnect goes fresh next time.
-      const refused = ConnectError.from(err).code === Code.InvalidArgument;
-      if (!connected && previous !== undefined && refused) streamId = undefined;
+      const e = ConnectError.from(err);
+      if (
+        !connected &&
+        previous !== undefined &&
+        e.code === Code.InvalidArgument
+      ) {
+        streamId = undefined;
+        refused = previous;
+      }
+      busy =
+        e.code === Code.ResourceExhausted &&
+        e.findDetails(StreamErrorSchema)[0]?.reason ===
+          StreamError_Reason.STREAM_LIMIT;
     } finally {
       disarm();
       current = undefined;
     }
-    return connected;
+    return { connected, busy };
   }
 
   async function loop(settle: () => void) {
     let failures = 0;
     while (!stopped && !deps.blocked()) {
-      if (await attempt(settle)) failures = 0;
+      const { connected, busy } = await attempt(settle);
       if (stopped || deps.blocked()) break;
-      report('reconnecting');
-      // Reopened: the next stream goes at once.
-      if (reopening !== undefined) {
+      report(busy ? 'busy' : 'reconnecting');
+      // Reopened, or a stream that had connected ended: the next stream goes
+      // at once, and the back-off starts again.
+      if (reopening !== undefined || connected) {
         failures = 0;
         continue;
       }
-      // RECONNECT_BACKOFF by failures in a row, the last step repeating; a
-      // stream that connected starts the ladder again.
+      // RECONNECT_BACKOFF by failed attempts in a row, the last step
+      // repeating.
       const last = RECONNECT_BACKOFF.length - 1;
       const wait = sleep(RECONNECT_BACKOFF[Math.min(failures, last)] ?? 0);
       // A first attempt that failed settles here, with its retry scheduled.
