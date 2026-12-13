@@ -21,6 +21,13 @@ export interface StreamReady {
    * the engine stops.
    */
   streamId(): Promise<string>;
+  /**
+   * Whether the stream is gone for good: the engine stopped, or the API
+   * stopped it (blocked). Calls then fail rather than wait.
+   */
+  gone(): boolean;
+  /** Whether `id` is the open stream's. */
+  isOpen(id: string): boolean;
   /** Told of every change of the connection. */
   onConnection(c: Connection): void;
   /** Fails every wait and ends its timer. */
@@ -74,6 +81,10 @@ export function createStreamReady(deps: StreamReadyDeps): StreamReady {
         waiters.add(w);
       });
     },
+
+    gone: () => stopped || deps.connection() === 'stopped',
+
+    isOpen: (id) => deps.connection() === 'open' && deps.streamId() === id,
 
     onConnection(c) {
       const id = deps.streamId();

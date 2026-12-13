@@ -57,7 +57,8 @@ export function partsFit(
  * most `concurrency` parts in flight and no reading ahead while they are. A
  * part's buffer is made only once it may go, at its own size, so at most
  * `concurrency` exist. `prepare` sees each part once before its first PUT;
- * its rejection stops the upload with no retry. A part that fails goes
+ * its rejection stops the upload with no retry. A part that fails (an error
+ * answer: `putPart` rides out dropped connections itself, drops.ts) goes
  * again, with the same bytes, up to `retries` more times; past that the
  * upload stops reading and rejects once the parts in flight settle.
  * `onProgress` gets the bytes storage has confirmed so far.
@@ -240,39 +241,55 @@ export interface ProgressPacer {
 /**
  * Reports upload progress at most once per PROGRESS_INTERVAL of the
  * injected clock: at once when the last report is old enough, otherwise the
- * latest figure once the interval has passed.
+ * latest figure once the interval has passed. One report at a time, so a
+ * report that rides out a dropped connection never lands after a later one;
+ * `stop` aborts the one under way through `report`'s signal.
  */
 export function createProgressPacer(
   clock: Clock,
-  report: (sent: number) => Promise<unknown>,
+  report: (sent: number, signal: AbortSignal) => Promise<unknown>,
 ): ProgressPacer {
   let lastAt = Number.NEGATIVE_INFINITY;
   let latest = 0;
   let reported = 0;
   let timer: number | undefined;
   let stopped = false;
+  let reporting = false;
+  const ended = new AbortController();
+
+  function schedule() {
+    if (stopped || reporting || timer !== undefined) return;
+    if (latest === reported) return;
+    const wait = lastAt + PROGRESS_INTERVAL - clock.now();
+    if (wait <= 0) fire();
+    else timer = clock.setTimeout(fire, wait);
+  }
 
   function fire() {
     timer = undefined;
     if (stopped || latest === reported) return;
     lastAt = clock.now();
     reported = latest;
+    reporting = true;
     // Only for the progress bar: a lost report changes nothing.
-    report(latest).catch(() => undefined);
+    void report(latest, ended.signal)
+      .catch(() => undefined)
+      .finally(() => {
+        reporting = false;
+        schedule();
+      });
   }
 
   return {
     update(sent) {
       latest = sent;
-      if (stopped || timer !== undefined) return;
-      const wait = lastAt + PROGRESS_INTERVAL - clock.now();
-      if (wait <= 0) fire();
-      else timer = clock.setTimeout(fire, wait);
+      schedule();
     },
     stop() {
       stopped = true;
       if (timer !== undefined) clock.clearTimeout(timer);
       timer = undefined;
+      ended.abort(new Error('The upload ended.'));
     },
   };
 }

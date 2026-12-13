@@ -13,6 +13,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { Clock } from '../clock.js';
 import type { StreamReady } from '../ready.js';
+import { rideOut } from './drops.js';
 import { ContentChanged, createFingerprints } from './fingerprints.js';
 import { isFinal, type Known, type UploadFailure } from './memory.js';
 import {
@@ -28,8 +29,13 @@ import {
  * in parts through the injected `fetch` (upload.ts), progress goes to the API
  * at most once a clock second until the last part is in, and CompleteItem
  * ends it: a text or a secret, in one part, takes three calls (create,
- * upload, complete). A part storage refuses for good fails the upload; the
- * caller then cancels the item.
+ * upload, complete).
+ *
+ * A dropped connection fails nothing: every call rides it out, uncounted,
+ * however long it takes (drops.ts). Error answers are counted: a part storage
+ * refuses PART_RETRIES more times, or a CompleteItem the API answers
+ * unavailable COMPLETE_ITEM_RETRIES more times, fails the upload; the caller
+ * then cancels the item.
  *
  * A CompleteItem that finds a part missing (REASON_UPLOAD_INCOMPLETE) means
  * storage lost a part it had confirmed, and the tab can't tell which: it
@@ -78,20 +84,21 @@ async function putPart(
   body: Uint8Array<ArrayBuffer>,
   signal: AbortSignal,
 ): Promise<void> {
-  signal.throwIfAborted();
-  const url = await urls.get(part);
-  const res = await deps.fetch(url, { method: 'PUT', body, signal });
-  // Expired or refused: the next attempt signs a new one.
-  if (res.status === 403) urls.drop(part);
-  if (!res.ok) throw new Error(`Storage refused part ${part}.`);
+  await rideOut(deps, signal, async () => {
+    const url = await urls.get(part);
+    const res = await deps.fetch(url, { method: 'PUT', body, signal });
+    // Expired or refused: the next attempt signs a new one.
+    if (res.status === 403) urls.drop(part);
+    if (!res.ok) throw new Error(`Storage refused part ${part}.`);
+  });
 }
 
 async function complete(deps: TransferDeps, k: Known): Promise<Item> {
+  const signal = k.life.signal;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await deps.client.completeItem(
-        { itemId: k.item.id, streamId: await deps.ready.streamId() },
-        { signal: k.life.signal },
+      return await rideOut(deps, signal, (streamId) =>
+        deps.client.completeItem({ itemId: k.item.id, streamId }, { signal }),
       );
     } catch (err) {
       const { code } = ConnectError.from(err);
@@ -124,12 +131,13 @@ export async function runUpload(
     partCount: res.partCount,
     first: res.uploadUrls,
   });
-  const pacer = createProgressPacer(deps.clock, async (sent) =>
-    deps.client.updateUploadProgress({
-      itemId: k.item.id,
-      streamId: await deps.ready.streamId(),
-      uploadedSize: BigInt(sent),
-    }),
+  const pacer = createProgressPacer(deps.clock, (sent, ended) =>
+    rideOut(deps, ended, (streamId) =>
+      deps.client.updateUploadProgress(
+        { itemId: k.item.id, streamId, uploadedSize: BigInt(sent) },
+        { signal: ended },
+      ),
+    ),
   );
   const prints = createFingerprints(res.partCount);
   const put = (part: number, bytes: Uint8Array<ArrayBuffer>) =>

@@ -25,10 +25,16 @@ export const CREATE_WAIT: Milliseconds = 10 * SECOND;
 /** After a reconnect, items the stream hasn't sent again by then are gone. */
 export const ITEM_REBUILD_WAIT: Milliseconds = 10 * SECOND;
 
-/** Part uploads at once, and how often a failed one is sent again. */
+/**
+ * Part uploads at once, and how often a failed one is sent again: storage's
+ * error answers only (a dropped connection isn't counted).
+ */
 export const PART_UPLOADS_AT_ONCE = 4;
 export const PART_RETRIES = 3;
-/** How often CompleteItem is sent again while the API is briefly away. */
+/**
+ * How often CompleteItem is sent again while the API is briefly away: its
+ * unavailable answers only (a dropped connection isn't counted).
+ */
 export const COMPLETE_ITEM_RETRIES = 3;
 /**
  * The largest part the web app accepts in a CreateItem answer: four parts in

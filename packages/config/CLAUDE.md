@@ -67,20 +67,20 @@ through env vars.
 Not limits the API sets and not env vars: how the web app itself behaves. Until the stream's `Limits` event
 arrives, the web app also uses `PRESENCE_TTL`'s default; after it, the presence TTL the event carries.
 
-| Value                                              | Default                   | Meaning                                                                    |
-| -------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------- |
-| `RECONNECT_BACKOFF`                                | 1, 2, 4, 8, 16, then 30 s | The wait before each stream reconnect, by failed attempts in a row         |
-| `STREAM_OPEN_WAIT`                                 | 10 s                      | A call that names the stream waits this long for it to open                |
-| `CREATE_WAIT`                                      | 10 s                      | A reconnect waits this long for `CreateClipboard` calls still on their way |
-| `ITEM_REBUILD_WAIT`                                | 10 s                      | After a reconnect, items the stream hasn't sent again by then are gone     |
-| `PART_UPLOADS_AT_ONCE`, `PART_RETRIES`             | 4, 3                      | Part uploads at once, and how often a failed one is sent again             |
-| `COMPLETE_ITEM_RETRIES`                            | 3                         | How often `CompleteItem` is sent again while the API is briefly away       |
-| `PART_SIZE_ACCEPTED_MAX`                           | 16 MiB                    | The largest part a `CreateItem` answer may have (`ITEM_PART_SIZE_MAX`)     |
-| `ITEM_MAX_PARTS`                                   | 2,048                     | The most parts a `CreateItem` answer may have (10 GB in 5 MiB parts)       |
-| `PROGRESS_INTERVAL`                                | 1 s                       | Upload progress goes to the API at most this often                         |
-| `UPLOAD_URL_MARGIN`                                | 30 s                      | An upload URL this close to its expiry is signed again first               |
-| `DOWNLOAD_IN_MEMORY_MAX`                           | 100 MB                    | The largest download kept in memory; a larger one streams to disk          |
-| `DEVICE_NAME_MIN_LENGTH`, `DEVICE_NAME_MAX_LENGTH` | 1, 64                     | Characters in a device name                                                |
+| Value                                              | Default                   | Meaning                                                                                                   |
+| -------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `RECONNECT_BACKOFF`                                | 1, 2, 4, 8, 16, then 30 s | The wait before each stream reconnect, by failed attempts in a row                                        |
+| `STREAM_OPEN_WAIT`                                 | 10 s                      | A call that names the stream waits this long for it to open                                               |
+| `CREATE_WAIT`                                      | 10 s                      | A reconnect waits this long for `CreateClipboard` calls still on their way                                |
+| `ITEM_REBUILD_WAIT`                                | 10 s                      | After a reconnect, items the stream hasn't sent again by then are gone                                    |
+| `PART_UPLOADS_AT_ONCE`, `PART_RETRIES`             | 4, 3                      | Part uploads at once, and how often a failed one is sent again (a dropped connection isn't counted)       |
+| `COMPLETE_ITEM_RETRIES`                            | 3                         | How often `CompleteItem` is sent again while the API is briefly away (a dropped connection isn't counted) |
+| `PART_SIZE_ACCEPTED_MAX`                           | 16 MiB                    | The largest part a `CreateItem` answer may have (`ITEM_PART_SIZE_MAX`)                                    |
+| `ITEM_MAX_PARTS`                                   | 2,048                     | The most parts a `CreateItem` answer may have (10 GB in 5 MiB parts)                                      |
+| `PROGRESS_INTERVAL`                                | 1 s                       | Upload progress goes to the API at most this often                                                        |
+| `UPLOAD_URL_MARGIN`                                | 30 s                      | An upload URL this close to its expiry is signed again first                                              |
+| `DOWNLOAD_IN_MEMORY_MAX`                           | 100 MB                    | The largest download kept in memory; a larger one streams to disk                                         |
+| `DEVICE_NAME_MIN_LENGTH`, `DEVICE_NAME_MAX_LENGTH` | 1, 64                     | Characters in a device name                                                                               |
 
 ## Login
 
