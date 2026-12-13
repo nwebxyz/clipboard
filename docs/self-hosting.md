@@ -13,7 +13,9 @@ One container with the web app, the API, Redis and MongoDB, storing blobs on a v
 docker run -p 8080:8080 -v clipboard-data:/data ghcr.io/nwebxyz/clipboard
 ```
 
-Good for trying it out or a small personal instance. For anything serious, use Compose.
+The web app and the API share port 8080, and the web app calls the API on its own origin (`VITE_API_URL=/`), so
+the image works behind any hostname. Good for trying it out or a small personal instance. For anything serious,
+use Compose.
 
 ## Option 2: Docker Compose (recommended)
 
@@ -34,6 +36,11 @@ docker compose --profile app up -d
 
 Without `--profile app`, only `redis`, `mongo` and `s3` start. That's the development setup.
 
+The web app's configuration is built into the `web` image. Compose passes `VITE_API_URL` from `.env` to the image
+build as a build argument, and defaults it to `http://localhost:8080`, where `api` listens. That matches the
+default `CORS_ORIGINS`, `http://localhost:5173`, where `web` listens. On a server, set `VITE_API_URL` to the API's
+public URL and `CORS_ORIGINS` to the web app's in `.env`, then rebuild: `docker compose --profile app up -d --build`.
+
 ## Option 3: your own platform
 
 Build the images and run them wherever you like (Kubernetes, Cloud Run, Fly, a VM):
@@ -41,6 +48,16 @@ Build the images and run them wherever you like (Kubernetes, Cloud Run, Fly, a V
 ```sh
 docker build --target web -t clipboard-web .
 docker build --target api -t clipboard-api .
+```
+
+The web app's configuration is built into the `web` image, and an image build never reads `.env` (`.dockerignore`
+keeps it out): pass `VITE_API_URL` as a build argument. By default it's `/`: the web app calls the API on the origin
+it's served from, so one image works behind any hostname, with a reverse proxy in front that sends the API's
+requests to the API. A path such as `/api` works the same way. If the API has its own address, build with it, and
+add the web app's origin to the API's `CORS_ORIGINS`:
+
+```sh
+docker build --target web --build-arg VITE_API_URL=https://api.example.com -t clipboard-web .
 ```
 
 The API is stateless, so run as many instances as you need, pointed at the same Redis, MongoDB and storage.
@@ -59,6 +76,7 @@ Configure a bucket lifecycle rule too, as a safety net.
 Login is off by default (`AUTH_PROVIDER=none`), giving an anonymous-only instance. To turn it on, create a
 Firebase project and set `AUTH_PROVIDER=firebase` and `FIREBASE_PROJECT_ID` for the API, and
 `VITE_AUTH_PROVIDER=firebase` plus the `VITE_FIREBASE_*` variables when building the web app.
+`VITE_AUTH_PROVIDER=firebase` has no effect yet: the web app runs anonymous-only and logs one warning.
 
 ## HTTPS
 
@@ -75,3 +93,10 @@ IP. "On this network" groups devices by public IP, so getting it wrong groups ev
 
 Self-hosted defaults are item sizes up to 10 GB, unlimited devices per clipboard, and one clipboard at a time for
 anonymous users. Items are kept until their clipboard closes. See [configuration.md](configuration.md).
+
+## Troubleshooting
+
+- **If uploads stay at "uploading", check your storage's CORS settings.** Browsers upload and download straight to
+  and from storage, so with `STORAGE_DRIVER=s3` the bucket must accept requests from the web app's origin. A
+  storage service that refuses the browser's cross-origin request looks like a dropped connection, which the tab
+  retries without counting, so the upload never fails and never finishes.

@@ -88,6 +88,9 @@ When a clipboard closes, or its owner replaces its code, the code isn't given to
 
 ## Web app (`apps/web`, build time)
 
+A build reads these from the environment and the repo-root `.env`. A Docker image build reads neither: pass
+`VITE_API_URL` as a build argument (see [self-hosting](self-hosting.md)).
+
 | Variable                    | Default                                | Description                                                                                                                                                                                                                                                                                    |
 | --------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_API_URL`              | —                                      | The API the web app talks to: its URL (`https://api.example.com`), or a path on the web app's own origin (`/`, `/api`) that a reverse proxy sends to the API, so one build works behind any hostname. `mock`: the in-tab demo, with no API. Unset: the demo in `vite` dev; a build requires it |
