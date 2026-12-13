@@ -1,16 +1,14 @@
-import { clone, create } from '@bufbuild/protobuf';
-import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
+import type { Interceptor } from '@connectrpc/connect';
 import {
   type AddItemKeysRequest,
-  ClipboardSchema,
   type CreateItemRequest,
   type Event,
-  EventSchema,
   Item_State,
   Member_Status,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import {
+  ownDevices,
   prepareDevice,
   registerTrusted,
   startDevice,
@@ -20,52 +18,44 @@ import { createTestWorld, SAM, type TestWorld } from '../mock/testing/world.js';
 import type { DeviceStore } from './identity.js';
 import { clipboardOf } from './testing/engine.js';
 import { itemOf, lastMine, until } from './testing/items.js';
-import { codesShown, deviceIdOf, rowOf } from './testing/joining.js';
+import { CHECK_CODE, rowOf } from './testing/joining.js';
 import type { Engine } from './types.js';
 
 /*
- * A device removed from the account leaves the clipboards this tab owns
- * (docs/devices.md, "Logging in and out"): its entries count as removed at
- * once, whatever the snapshot shows or the API answers, so no key for a later
- * item goes to it. Removed here or from another device.
+ * Removing one of the account's devices (docs/devices.md, "Logging in and
+ * out") only drops it from this device's trusted list: removed here, or from
+ * another device, even before this tab saw it listed. A clipboard it's in
+ * keeps it as a member, with keys for new items, until it closes or its user
+ * presses Remove. A new request from it is a new device's.
  */
 
 const SECOND = 1000;
 
 /**
- * The owner's network: who each item it sends carries keys for, the calls it
- * tried, methods it refuses, and members of a device it hides from snapshots.
+ * The owner's network: who each item it sends carries keys for. Presence
+ * events that list `unlisted` don't reach the tab.
  */
 function ownerNet() {
   const net = {
     keysFor: [] as string[],
-    tried: [] as string[],
-    refuse: new Set<string>(),
-    hide: undefined as string | undefined,
+    unlisted: undefined as string | undefined,
     intercept: undefined as unknown as Interceptor,
   };
   async function* filter(events: AsyncIterable<Event>) {
     for await (const e of events) {
-      if (net.hide === undefined || e.event.case !== 'clipboard') {
-        yield e;
-        continue;
-      }
-      const value = clone(ClipboardSchema, e.event.value);
-      value.members = value.members.filter((m) => m.deviceId !== net.hide);
-      yield create(EventSchema, { event: { case: 'clipboard', value } });
+      const lists =
+        e.event.case === 'presence' &&
+        e.event.value.myDevices.some((d) => d.id === net.unlisted);
+      if (!lists) yield e;
     }
   }
   net.intercept = (next) => async (req) => {
     const method = req.method.name;
-    net.tried.push(method);
     if (method === 'CreateItem') {
       const msg = req.message as CreateItemRequest;
       net.keysFor.push(...msg.keys.map((k) => k.memberId ?? 'owner'));
     } else if (method === 'AddItemKeys') {
       net.keysFor.push((req.message as AddItemKeysRequest).memberId);
-    }
-    if (net.refuse.has(method)) {
-      throw new ConnectError('Refused.', Code.Unavailable);
     }
     const res = await next(req);
     if (!res.stream) return res;
@@ -73,6 +63,8 @@ function ownerNet() {
   };
   return net;
 }
+
+type Net = ReturnType<typeof ownerNet>;
 
 /** Sends a text and waits until the owner's tab has it READY. */
 async function send(world: TestWorld, owner: Engine, id: string, text: string) {
@@ -120,19 +112,23 @@ function gatedStore(store: DeviceStore) {
 
 /**
  * Mango owns a clipboard Work MacBook joined by itself; one item went to it.
- * `wrapStore` stands in for Mango's store.
+ * `o.store` stands in for Mango's store. `o.unlisted`: Mango's tab never
+ * sees an account list with Work MacBook on it.
  */
-async function joined(wrapStore: (s: DeviceStore) => DeviceStore = (s) => s) {
+async function joined(
+  o: { store?: (s: DeviceStore) => DeviceStore; unlisted?: boolean } = {},
+) {
   const world = createTestWorld();
   const mango = await prepareDevice('Mango');
   const macbook = await prepareDevice('Work MacBook');
   await trustEachOther(mango, macbook);
   const net = ownerNet();
+  if (o.unlisted) net.unlisted = macbook.deviceId;
   await registerTrusted(world, mango.store);
   const owner = await world.device({
     user: SAM,
     name: mango.name,
-    store: wrapStore(mango.store),
+    store: o.store?.(mango.store) ?? mango.store,
     intercept: net.intercept,
   });
   const device = await startDevice(world, macbook);
@@ -147,12 +143,63 @@ async function joined(wrapStore: (s: DeviceStore) => DeviceStore = (s) => s) {
   return { world, mango, macbook, owner, device, id, net };
 }
 
-/** No key went to the removed device for a later item. */
+/**
+ * Work MacBook is still in `id`: JOINED and shown as in, with no
+ * RemoveMember sent, and a key for the next item.
+ */
+async function expectStillMember(
+  world: TestWorld,
+  owner: Engine,
+  device: Engine,
+  id: string,
+  net: Net,
+) {
+  const memberId = rowOf(owner, id, device).member.id;
+  const later = await send(world, owner, id, 'after');
+  await world.clock.advance(5 * SECOND);
+  expect(world.server.debug.calls('RemoveMember')).toBe(0);
+  const row = rowOf(owner, id, device);
+  expect(row.member.status).toBe(Member_Status.JOINED);
+  expect(row.warning).toBeUndefined();
+  expect(net.keysFor).toEqual([memberId]);
+  expect(itemOf(owner, id, later)?.item.readers.map((r) => r.memberId)).toEqual(
+    [memberId],
+  );
+}
+
+/**
+ * Work MacBook's request in `later` waits for a click, shown as a new
+ * device's, and Work MacBook isn't in. `code`: its check code shows too.
+ */
+async function expectWaitsAsNew(
+  world: TestWorld,
+  owner: Engine,
+  device: Engine,
+  later: string,
+  code: boolean,
+) {
+  // Its key revealed, signed: what Mango would accept from a trusted device.
+  await until(world.clock, () =>
+    expect(rowOf(owner, later, device).member.publicKey).toHaveLength(32),
+  );
+  await world.clock.advance(2 * SECOND);
+  const row = rowOf(owner, later, device);
+  expect(row.member.status).toBe(Member_Status.PENDING);
+  expect(row.newDevice).toBe(true);
+  expect(clipboardOf(device, later).join?.phase).not.toBe('joined');
+  if (code) {
+    await vi.waitFor(() =>
+      expect(rowOf(owner, later, device).checkCode).toMatch(CHECK_CODE),
+    );
+  }
+}
+
+/** No key went to Work MacBook for an item sent now. */
 async function expectNoKeyFor(
   world: TestWorld,
   owner: Engine,
   id: string,
-  net: ReturnType<typeof ownerNet>,
+  net: Net,
 ) {
   const later = await send(world, owner, id, 'after');
   await world.clock.advance(5 * SECOND);
@@ -160,50 +207,50 @@ async function expectNoKeyFor(
   expect(itemOf(owner, id, later)?.item.readers).toEqual([]);
 }
 
-describe('removing a device from the clipboards this tab owns', () => {
-  test('removed here: RemoveMember lands, the entry is REMOVED, and no key for its next item', async () => {
-    const { world, macbook, owner, device, id, net } = await joined();
+describe('removing a device here', () => {
+  test('this device: refused, and nothing deleted', async () => {
+    const world = createTestWorld();
+    const { mango, owner } = await ownDevices(world);
 
-    await owner.removeDevice(macbook.deviceId);
-    await vi.waitFor(() =>
-      expect(world.server.debug.calls('RemoveMember')).toBe(1),
+    await expect(owner.removeDevice(mango.deviceId)).rejects.toThrow(
+      'To remove this device, log out.',
     );
-    await vi.waitFor(() =>
-      expect(rowOf(owner, id, device).member.status).toBe(
-        Member_Status.REMOVED,
-      ),
-    );
-    await expectNoKeyFor(world, owner, id, net);
+    expect(world.server.debug.calls('DeleteDevice')).toBe(0);
   });
 
-  test('removed here while the trusted list cannot be written: out of the clipboards all the same', async () => {
+  test('joined in a clipboard this tab owns: off the trusted list and deleted, but still a member that gets keys', async () => {
+    const { world, mango, macbook, owner, device, id, net } = await joined();
+
+    await owner.removeDevice(macbook.deviceId);
+    expect((await mango.stored()).trusted).toEqual([]);
+    expect(world.server.debug.calls('DeleteDevice')).toBe(1);
+    await expectStillMember(world, owner, device, id, net);
+  });
+
+  test('while the trusted list cannot be written: DeleteDevice is not called', async () => {
     let fail = { next: false };
-    const { world, macbook, owner, device, id, net } = await joined((s) => {
-      const failing = failingStore(s);
-      fail = failing.fail;
-      return failing.store;
+    const { world, macbook, owner } = await joined({
+      store: (s) => {
+        const failing = failingStore(s);
+        fail = failing.fail;
+        return failing.store;
+      },
     });
 
     fail.next = true;
     await expect(owner.removeDevice(macbook.deviceId)).rejects.toThrow(
       'The disk is full.',
     );
-    await vi.waitFor(() =>
-      expect(world.server.debug.calls('RemoveMember')).toBe(1),
-    );
-    await vi.waitFor(() =>
-      expect(rowOf(owner, id, device).member.status).toBe(
-        Member_Status.REMOVED,
-      ),
-    );
-    await expectNoKeyFor(world, owner, id, net);
+    expect(world.server.debug.calls('DeleteDevice')).toBe(0);
   });
 
-  test('removed here while the trusted list is being written: a clipboard it asks to join meanwhile gets no key either', async () => {
+  test('while the trusted list is being written: a new join request from it waits as a new device, with no key', async () => {
     let gated: ReturnType<typeof gatedStore> | undefined;
-    const { world, macbook, owner, device, net } = await joined((s) => {
-      gated = gatedStore(s);
-      return gated.store;
+    const { world, macbook, owner, device, net } = await joined({
+      store: (s) => {
+        gated = gatedStore(s);
+        return gated.store;
+      },
     });
     const gate = gated!.gate;
 
@@ -213,116 +260,55 @@ describe('removing a device from the clipboards this tab owns', () => {
     // Still on the account and still trusting Mango, Work MacBook asks to
     // join a clipboard Mango starts now.
     const later = await owner.startClipboard([]);
-    // Its key revealed, signed: what Mango would accept from a trusted device.
-    await until(world.clock, () =>
-      expect(rowOf(owner, later, device).member.publicKey).toHaveLength(32),
-    );
-    await world.clock.advance(2 * SECOND);
-    expect(rowOf(owner, later, device).member.status).toBe(
-      Member_Status.PENDING,
-    );
-    expect(clipboardOf(device, later).join?.phase).not.toBe('joined');
+    await expectWaitsAsNew(world, owner, device, later, true);
+    expect(world.server.debug.calls('DeleteDevice')).toBe(0);
 
     gate.release();
     await removing;
-    await until(world.clock, () =>
-      expect(rowOf(owner, later, device).member.status).not.toBe(
-        Member_Status.PENDING,
-      ),
-    );
-    expect(rowOf(owner, later, device).member.status).not.toBe(
-      Member_Status.JOINED,
-    );
-    expect(clipboardOf(device, later).join?.phase).not.toBe('joined');
+    expect(world.server.debug.calls('DeleteDevice')).toBe(1);
     await expectNoKeyFor(world, owner, later, net);
+    await expectWaitsAsNew(world, owner, device, later, true);
   });
+});
 
-  test('revoked at once: with RemoveMember refused, no key for its next item', async () => {
-    const { world, macbook, owner, id, net } = await joined();
-    net.refuse.add('RemoveMember');
-
-    await owner.removeDevice(macbook.deviceId);
-    await vi.waitFor(() => expect(net.tried).toContain('RemoveMember'));
-    expect(world.server.debug.calls('RemoveMember')).toBe(0);
-    await expectNoKeyFor(world, owner, id, net);
-  });
-
-  test('hidden from the snapshot while removed, then shown joined again: still no key', async () => {
-    const { world, macbook, owner, device, id, net } = await joined();
-    const shown = () =>
-      clipboardOf(owner, id).members.some(
-        (m) => m.member.deviceId === deviceIdOf(device),
-      );
-    net.refuse.add('RemoveMember');
-    net.hide = macbook.deviceId;
-    await owner.extend(id);
-    await vi.waitFor(() => expect(shown()).toBe(false));
-
-    await owner.removeDevice(macbook.deviceId);
-    net.hide = undefined;
-    await owner.extend(id);
-    await vi.waitFor(() =>
-      expect(rowOf(owner, id, device).member.status).toBe(Member_Status.JOINED),
-    );
-    expect(rowOf(owner, id, device).warning).toBe('not-approved');
-    await expectNoKeyFor(world, owner, id, net);
-  });
-
-  test('a waiting request: turned down at once, with DeclineJoin asked, even while its acceptance is on its way', async () => {
-    const world = createTestWorld();
-    const mango = await prepareDevice('Mango');
-    const macbook = await prepareDevice('Work MacBook');
-    const net = ownerNet();
-    // AcceptJoin held until the test lets it go.
-    let letGo = () => {};
-    const held = new Promise<void>((resolve) => (letGo = resolve));
-    const hold: Interceptor = (next) => async (req) => {
-      if (req.method.name === 'AcceptJoin') await held;
-      return next(req);
-    };
-    const owner = await startDevice(world, mango, {
-      intercept: (next) => net.intercept(hold(next)),
-    });
-    const device = await startDevice(world, macbook);
-    const id = await owner.startClipboard([]);
-    const { row } = await codesShown(owner, device, id);
-    net.refuse.add('DeclineJoin');
-
-    const accepting = owner.trustAndAccept(id, row.member.id);
-    await vi.waitFor(() => expect(net.tried).toContain('AcceptJoin'));
-    await owner.removeDevice(macbook.deviceId);
-    await vi.waitFor(() => expect(net.tried).toContain('DeclineJoin'));
-    letGo();
-    await accepting;
-    await vi.waitFor(() =>
-      expect(clipboardOf(device, id).join?.phase).toBe('joined'),
-    );
-    expect(rowOf(owner, id, device).warning).toBe('not-approved');
-    await expectNoKeyFor(world, owner, id, net);
-  });
-
-  test('removed from another device: untrusted here, and no key for its next item', async () => {
+describe('a device removed from another device', () => {
+  test('joined in a clipboard this tab owns: off the trusted list here, but still a member that gets keys', async () => {
     const { world, mango, macbook, owner, device, id, net } = await joined();
     const desk = await startDevice(world, await prepareDevice('Desk'));
 
     await desk.removeDevice(macbook.deviceId);
-    await vi.waitFor(() =>
-      expect(world.server.debug.calls('RemoveMember')).toBe(1),
+    await vi.waitFor(async () =>
+      expect((await mango.stored()).trusted).toEqual([]),
     );
-    await vi.waitFor(() =>
-      expect(rowOf(owner, id, device).member.status).toBe(
-        Member_Status.REMOVED,
-      ),
-    );
-    expect((await mango.stored()).trusted).toEqual([]);
-    await expectNoKeyFor(world, owner, id, net);
+    await expectStillMember(world, owner, device, id, net);
   });
 
-  test('removed from another device while the trusted list here is being written: a clipboard it asks to join meanwhile gets no key either', async () => {
+  test('never listed in this tab, joined in a clipboard it owns: off the trusted list here, but still a member that gets keys', async () => {
+    const { world, mango, macbook, owner, device, id, net } = await joined({
+      unlisted: true,
+    });
+    expect(owner.getState().myDevices).toEqual([]);
+    const desk = await startDevice(world, await prepareDevice('Desk'));
+
+    await desk.removeDevice(macbook.deviceId);
+    await vi.waitFor(() =>
+      expect(owner.getState().myDevices.map((d) => d.id)).toContain(
+        mango.deviceId,
+      ),
+    );
+    await vi.waitFor(async () =>
+      expect((await mango.stored()).trusted).toEqual([]),
+    );
+    await expectStillMember(world, owner, device, id, net);
+  });
+
+  test('while the trusted list here is being written: a new join request from it waits as a new device, with no key', async () => {
     let gated: ReturnType<typeof gatedStore> | undefined;
-    const { world, macbook, owner, device, net } = await joined((s) => {
-      gated = gatedStore(s);
-      return gated.store;
+    const { world, macbook, owner, device, net } = await joined({
+      store: (s) => {
+        gated = gatedStore(s);
+        return gated.store;
+      },
     });
     const gate = gated!.gate;
     const desk = await startDevice(world, await prepareDevice('Desk'));
@@ -330,25 +316,13 @@ describe('removing a device from the clipboards this tab owns', () => {
     gate.hold = true;
     await desk.removeDevice(macbook.deviceId);
     await vi.waitFor(() => expect(gate.held).toBe(true));
+    // No longer listed, so no key to make a check code with.
     const later = await owner.startClipboard([]);
-    await until(world.clock, () =>
-      expect(rowOf(owner, later, device).member.publicKey).toHaveLength(32),
-    );
-    await world.clock.advance(2 * SECOND);
-    expect(rowOf(owner, later, device).member.status).toBe(
-      Member_Status.PENDING,
-    );
+    await expectWaitsAsNew(world, owner, device, later, false);
 
     gate.release();
-    await until(world.clock, () =>
-      expect(rowOf(owner, later, device).member.status).not.toBe(
-        Member_Status.PENDING,
-      ),
-    );
-    expect(rowOf(owner, later, device).member.status).not.toBe(
-      Member_Status.JOINED,
-    );
     await expectNoKeyFor(world, owner, later, net);
+    await expectWaitsAsNew(world, owner, device, later, false);
   });
 
   test('a trusted device removed while this tab was closed: untrusted once the account lists this device without it', async () => {

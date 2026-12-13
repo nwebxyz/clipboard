@@ -14,7 +14,7 @@ import { createAnswers, isWaiting } from './answers.js';
 import { ApproveError } from './outcomes.js';
 import { ownerInvites } from './ownerInvites.js';
 import { createOwnerTrust } from './ownerTrust.js';
-import type { OwnerEntryRecord, Records } from './records.js';
+import type { Records } from './records.js';
 import { ownerRow } from './rows.js';
 import type { Account } from './trust.js';
 
@@ -68,11 +68,6 @@ export interface OwnerJoining {
   reject(id: string, memberId: string): Promise<void>;
   showCheckCode(id: string, memberId: string): Promise<void>;
   removeMember(id: string, memberId: string): Promise<void>;
-  /**
-   * A device removed from the account: out of every clipboard this tab owns
-   * that it's in or waits for. Revoked at once; the calls go when they can.
-   */
-  removeDevice(deviceId: string): void;
   /** Let in: the tab's own approval of an invite its tab accepted. No call. */
   letIn(id: string, memberId: string): Promise<void>;
   invite(id: string, deviceId: string): Promise<void>;
@@ -85,8 +80,6 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
   const answers = createAnswers({ ...deps, trust });
 
   const owns = (id: string) => view.ownerKeyPairOf(id) !== undefined;
-  /** Entries removeDevice took out: revoked, and the API asked to end them. */
-  const takenOut = new WeakSet<OwnerEntryRecord>();
 
   function ownerOf(id: string): ClipboardState {
     const s = view.find(id);
@@ -137,22 +130,6 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
 
   async function streamCall(id: string, memberId: string) {
     return { clipboardId: id, streamId: await ready.streamId(), memberId };
-  }
-
-  async function reject(id: string, memberId: string) {
-    ownerOf(id);
-    refuse(id, memberId);
-    await client.declineJoin(await streamCall(id, memberId));
-  }
-
-  async function removeMember(id: string, memberId: string) {
-    ownerOf(id);
-    // Revoked at once, whatever the API does with the call: no key goes to
-    // it from now on, not even one wrapped before this (items/keys.ts).
-    const record = records.answered(id).get(memberId);
-    if (record) record.revoked = true;
-    refuse(id, memberId);
-    await client.removeMember(await streamCall(id, memberId));
   }
 
   return {
@@ -227,7 +204,11 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       decided(id);
     },
 
-    reject,
+    async reject(id, memberId) {
+      ownerOf(id);
+      refuse(id, memberId);
+      await client.declineJoin(await streamCall(id, memberId));
+    },
 
     async showCheckCode(id, memberId) {
       const s = ownerOf(id);
@@ -241,35 +222,14 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       await sent;
     },
 
-    removeMember,
-
-    removeDevice(deviceId) {
-      // Every entry of that device revoked and turned down at once, whatever
-      // the snapshot shows: a server may hide an entry, then show it JOINED.
-      // Each entry once: called again, only those answered since.
-      const calls: Promise<unknown>[] = [];
-      for (const id of records.answeredIds()) {
-        if (!owns(id)) continue;
-        const members = view.find(id)?.clipboard.members ?? [];
-        for (const r of records.answered(id).values()) {
-          if (r.deviceId !== deviceId || takenOut.has(r)) continue;
-          takenOut.add(r);
-          r.revoked = true;
-          refuse(id, r.memberId);
-          // Then the API is asked to end it, by what the entry shows.
-          const status = members.find((x) => x.id === r.memberId)?.status;
-          if (status !== undefined && ENDED.has(status)) continue;
-          const end = async () => {
-            const req = await streamCall(id, r.memberId);
-            return status === Member_Status.PENDING
-              ? client.declineJoin(req)
-              : client.removeMember(req);
-          };
-          calls.push(end());
-        }
-      }
-      // Not waited for: they need the stream, which may be down.
-      void Promise.allSettled(calls);
+    async removeMember(id, memberId) {
+      ownerOf(id);
+      // Revoked at once, whatever the API does with the call: no key goes to
+      // it from now on, not even one wrapped before this (items/keys.ts).
+      const record = records.answered(id).get(memberId);
+      if (record) record.revoked = true;
+      refuse(id, memberId);
+      await client.removeMember(await streamCall(id, memberId));
     },
 
     ...ownerInvites({

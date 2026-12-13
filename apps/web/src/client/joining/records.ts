@@ -77,8 +77,6 @@ export interface JoinRecord {
 export interface Records {
   /** The entries this tab answered in a clipboard it owns, by member ID. */
   answered(clipboardId: string): ReadonlyMap<string, OwnerEntryRecord>;
-  /** The clipboards this tab answered entries in. */
-  answeredIds(): string[];
   addAnswer(clipboardId: string, record: OwnerEntryRecord): void;
   /** This tab's running attempt at joining `clipboardId`. */
   join(clipboardId: string): JoinRecord | undefined;
@@ -130,8 +128,6 @@ export function createRecords(): Records {
 
   return {
     answered: (clipboardId) => answered.get(clipboardId) ?? none,
-
-    answeredIds: () => [...answered.keys()],
 
     addAnswer(clipboardId, record) {
       let byMember = answered.get(clipboardId);

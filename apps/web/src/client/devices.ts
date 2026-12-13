@@ -26,10 +26,10 @@ import type { EngineState } from './types.js';
  * - Logging out leaves every clipboard, deletes the device on the API, and
  *   makes a new device: new secret, new signing key, an empty trusted list,
  *   on a fresh stream.
- * - A device missing from the account's list leaves the trusted list and
- *   the clipboards this tab owns: one the list showed before (removed, or
- *   logged out), and a trusted one the tab never saw listed (removed while
- *   it was closed).
+ * - A device missing from the account's list leaves the trusted list: one
+ *   the list showed before (removed, or logged out), and a trusted one the
+ *   tab never saw listed (removed while it was closed). Only the trusted
+ *   list: a clipboard it's in keeps it as a member.
  *
  * The device secret and signing private key never leave the identity: only
  * the public key and signatures are sent.
@@ -48,11 +48,6 @@ export interface DevicesDeps {
   reopen(fresh: boolean): void;
   /** Leaves every clipboard the tab holds (best effort) and drops every card. */
   leaveAll(): Promise<void>;
-  /**
-   * Takes a device out of the clipboards this tab owns, revoked at once.
-   * Called again, it takes out only entries it hasn't yet.
-   */
-  removeFromClipboards(deviceId: string): void;
 }
 
 export interface Devices {
@@ -87,7 +82,7 @@ export function createDevices(deps: DevicesDeps): Devices {
   /** Gone devices whose untrust is on its way: pruned once, not again meanwhile. */
   const pruning = new Set<string>();
   /**
-   * Devices being taken out, by how many takeOut calls: trusted no more while
+   * Devices being untrusted, by how many untrust calls: trusted no more while
    * the trusted list is written, though the identity still lists them.
    */
   const untrusting = new Map<string, number>();
@@ -100,31 +95,28 @@ export function createDevices(deps: DevicesDeps): Devices {
   }
 
   /**
-   * Takes a device out: trusted no more and out of the clipboards this tab
-   * owns at once, then untrusted on the store. Its entries are revoked again
-   * once that settles, worked or not: the device kept asking meanwhile. Only
-   * then is the identity's list the one joining reads again.
+   * Trusted no more at once, then untrusted on the store. Only once that
+   * settles, worked or not, is the identity's list the one joining reads
+   * again.
    */
-  async function takeOut(deviceId: string): Promise<void> {
+  async function untrust(deviceId: string): Promise<void> {
     count(deviceId, 1);
-    deps.removeFromClipboards(deviceId);
     try {
       await identity.untrust(deviceId);
     } finally {
-      deps.removeFromClipboards(deviceId);
       count(deviceId, -1);
     }
   }
 
   /**
-   * Gone from the account: taken out. An untrust that fails is tried again on
+   * Gone from the account: untrusted. An untrust that fails is tried again on
    * the next list.
    */
   function prune(deviceId: string) {
     listed.delete(deviceId);
     if (pruning.has(deviceId)) return;
     pruning.add(deviceId);
-    void takeOut(deviceId)
+    void untrust(deviceId)
       .catch(() => undefined)
       .finally(() => pruning.delete(deviceId));
   }
@@ -270,12 +262,11 @@ export function createDevices(deps: DevicesDeps): Devices {
         throw new Error('To remove this device, log out.');
       }
       if (!loggedIn()) throw new Error('Log in to remove your devices.');
-      // Taken out before the API is asked, whatever the trusted list's write
-      // does: out of the clipboards this tab owns, and not accepted by itself
-      // from the first moment. An entry it made during the write is revoked
-      // too. Untrusted, it isn't accepted by itself whatever the API answers.
+      // Untrusted before the API is asked: not accepted by itself from the
+      // first moment, while the trusted list is written too, and whatever the
+      // API answers. A clipboard it's in keeps it as a member.
       listed.delete(deviceId);
-      await takeOut(deviceId);
+      await untrust(deviceId);
       await devices.deleteDevice({ id: deviceId });
       store.update((s) => ({
         ...s,
@@ -288,8 +279,7 @@ export function createDevices(deps: DevicesDeps): Devices {
       if (!list.some((d) => d.id === identity.deviceId)) return;
       const now = new Set(list.map((d) => d.id));
       // Listed, then gone (removed elsewhere, or logged out), or trusted and
-      // not listed (it may have gone while this tab was closed): untrusted,
-      // and out of the clipboards this tab owns.
+      // not listed (it may have gone while this tab was closed): untrusted.
       const gone = new Set(
         [...listed, ...identity.trusted.map((t) => t.deviceId)].filter(
           (id) => !now.has(id),
