@@ -66,6 +66,11 @@ export interface ItemsDeps {
   records: Records;
   view: ItemsView;
   limits(): Event_Limits | null;
+  /**
+   * A bare not_found answered a call that named `streamId`: the stream is
+   * reopened, if it's still the open one, to see what's gone.
+   */
+  recheck(streamId: string): void;
 }
 
 export interface Items {
@@ -90,13 +95,14 @@ export interface Items {
   download(itemId: string, sink: DownloadSink): Promise<Blob | void>;
   revealSecret(itemId: string): Promise<string>;
   /**
-   * An item call's error answer, before its caller sees it (answers.ts):
-   * the clipboard has closed (REASON_CLOSED), or, while the stream the call
-   * named is still open, a not_found: an unknown clipboard for CreateItem,
-   * else a gone item. Either goes, the clipboard as its closed snapshot would
-   * take it. A bare failed_precondition (cancel a ready item, delete or
-   * download an uploading one) changes nothing here: the item is as the
-   * stream shows it, and its next event says how it is.
+   * An item call's error answer, before its caller sees it (answers.ts).
+   * The clipboard has closed (REASON_CLOSED): it goes at once, as its closed
+   * snapshot would take it. A bare not_found can't tell an unknown clipboard
+   * or item from an unknown stream: the stream is rechecked, and the new one
+   * shows what's gone (a closed snapshot, an item it doesn't send again). A
+   * bare failed_precondition (cancel a ready item, delete or download an
+   * uploading one) changes nothing here: the item is as the stream shows it,
+   * and its next event says how it is.
    */
   answered(call: ItemCall, err: ConnectError): void;
   stop(): void;
@@ -183,21 +189,12 @@ export function createItems(deps: ItemsDeps): Items {
     publish(id);
   }
 
-  /** The API has no such item any more: it goes from the list, once. */
-  function gone(k: Known) {
-    if (registry.get(k.item.id) !== k) return;
-    retire(k);
-    registry.remove(k);
-    publish(k.clipboardId);
-  }
-
   const sender = createSender({
     ...deps,
     registry,
     keys,
     changed: publish,
     take,
-    gone,
   });
 
   /** Drops every item of the clipboard, keys and secrets first. */
@@ -345,21 +342,19 @@ export function createItems(deps: ItemsDeps): Items {
       revealSecret(reading.downloads, find(itemId)),
 
     answered(call, err) {
-      const k =
-        call.itemId === undefined ? undefined : registry.get(call.itemId);
-      const id = call.clipboardId ?? k?.clipboardId;
-      if (id === undefined) return;
       const reason = err.findDetails(ClipboardErrorSchema)[0]?.reason;
-      if (reason === ClipboardError_Reason.CLOSED) return view.dropClosed(id);
-      // Once the stream it named is gone, not_found was about the stream.
-      const { streamId } = call;
-      if (err.code !== Code.NotFound) return;
-      if (streamId === undefined || !ready.isOpen(streamId)) return;
-      if (call.method === PublicItemService.method.createItem.name) {
-        return view.dropClosed(id);
+      if (reason === ClipboardError_Reason.CLOSED) {
+        const k =
+          call.itemId === undefined ? undefined : registry.get(call.itemId);
+        const id = call.clipboardId ?? k?.clipboardId;
+        if (id !== undefined) view.dropClosed(id);
+        return;
       }
-      // AddItemKeys names items of its own: the stream shows which went.
-      if (k !== undefined) gone(k);
+      // Once the stream it named is gone, not_found was about the stream:
+      // recheck does nothing then.
+      if (err.code === Code.NotFound && call.streamId !== undefined) {
+        deps.recheck(call.streamId);
+      }
     },
 
     stop() {

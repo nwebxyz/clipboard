@@ -1,11 +1,18 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
+import { ITEM_REBUILD_WAIT } from '@clipboard/config';
 import {
+  Clipboard_State,
   ClipboardError_Reason,
   ClipboardErrorSchema,
+  type Event,
   Item_State,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
+import {
+  createTestWorld,
+  reconnected,
+  type TestWorld,
+} from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
 import { itemOf, itemsOf, lastMine, until } from './testing/items.js';
 import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining.js';
@@ -14,9 +21,11 @@ import type { ClosedClipboard, Engine } from './types.js';
 /*
  * What the tab does with the API's answer that a clipboard or an item is
  * gone (docs/clipboards.md and docs/items.md, "Errors the client acts on"):
- * a clipboard that has closed, or is unknown while the stream the call named
- * is open, goes as a closed snapshot would take it; an unknown item goes from
- * the list; a bare failed_precondition leaves the item to the stream.
+ * REASON_CLOSED drops the clipboard at once, as a closed snapshot would. A
+ * bare not_found can't tell an unknown clipboard or item from an unknown
+ * stream, so the tab reopens its stream, taking its clipboards over, and
+ * drops only what the new stream shows gone. A bare failed_precondition
+ * leaves the item to the stream.
  */
 
 const closedError = () =>
@@ -44,10 +53,37 @@ function answerOnce(method: string, err: () => ConnectError) {
   return { armed, intercept };
 }
 
+/** Hides closed snapshots from the device's streams while `hide.on`. */
+function hideClosed() {
+  const hide = { on: true };
+  async function* filter(events: AsyncIterable<Event>) {
+    for await (const e of events) {
+      const closed =
+        e.event.case === 'clipboard' &&
+        e.event.value.state === Clipboard_State.CLOSED;
+      if (hide.on && closed) continue;
+      yield e;
+    }
+  }
+  const intercept: Interceptor = (next) => async (req) => {
+    const res = await next(req);
+    if (!res.stream) return res;
+    return { ...res, message: filter(res.message as AsyncIterable<Event>) };
+  };
+  return { hide, intercept };
+}
+
 function closedOf(engine: Engine): ClosedClipboard[] {
   const closed: ClosedClipboard[] = [];
   engine.onClosed((c) => closed.push(c));
   return closed;
+}
+
+/** The device's open stream. */
+function streamOf(world: TestWorld, engine: Engine) {
+  const [stream] = world.server.debug.streams(engine.getState().self.deviceId);
+  if (stream === undefined) throw new Error('no open stream');
+  return stream;
 }
 
 async function open(
@@ -85,52 +121,122 @@ async function shared(o: { owner?: Interceptor; kiwi?: Interceptor } = {}) {
   return { world, owner, kiwi, id, itemId };
 }
 
+const call = (engine: Engine, method: string, id: string) =>
+  method === 'ExtendClipboard'
+    ? engine.extend(id)
+    : method === 'CreateClipboardCode'
+      ? engine.newCode(id)
+      : engine.close(id);
+
 describe('the owner calls on a clipboard the API says is gone', () => {
   test.each([
-    ['Extend', 'REASON_CLOSED', 'ExtendClipboard', closedError],
-    ['Extend', 'not_found', 'ExtendClipboard', notFound],
-    ['New code', 'REASON_CLOSED', 'CreateClipboardCode', closedError],
-    ['New code', 'not_found', 'CreateClipboardCode', notFound],
+    ['Extend', 'ExtendClipboard'],
+    ['New code', 'CreateClipboardCode'],
   ])(
-    '%s answered %s: rejects, and the card goes as a closed snapshot would take it',
-    async (_, __, method, err) => {
+    '%s answered REASON_CLOSED: rejects, and the card goes at once as a closed snapshot would take it',
+    async (_, method) => {
       const world = createTestWorld();
-      const { armed, intercept } = answerOnce(method, err);
+      const { armed, intercept } = answerOnce(method, closedError);
       const owner = await open(world, 'Mango', intercept);
       const id = await owner.startClipboard([]);
       const closed = closedOf(owner);
 
       armed.on = true;
-      const call =
-        method === 'ExtendClipboard' ? owner.extend(id) : owner.newCode(id);
-      await expect(call).rejects.toThrow();
+      await expect(call(owner, method, id)).rejects.toThrow();
       expect(owner.getState().clipboards).toEqual([]);
       expect(closed.map((c) => c.id)).toEqual([id]);
     },
   );
+
+  test('Close answered REASON_CLOSED: closed already, as asked; the card goes at once', async () => {
+    const world = createTestWorld();
+    const { armed, intercept } = answerOnce('CloseClipboard', closedError);
+    const owner = await open(world, 'Mango', intercept);
+    const id = await owner.startClipboard([]);
+    const closed = closedOf(owner);
+    // No closed snapshot comes meanwhile.
+    world.server.debug.holdEvents(true);
+
+    armed.on = true;
+    await owner.close(id);
+    expect(owner.getState().clipboards).toEqual([]);
+    expect(closed.map((c) => c.id)).toEqual([id]);
+  });
 
   test.each([
-    ['REASON_CLOSED', closedError],
-    ['not_found', notFound],
+    ['Extend', 'ExtendClipboard'],
+    ['New code', 'CreateClipboardCode'],
+    ['Close', 'CloseClipboard'],
   ])(
-    'Close answered %s: closed already, as asked; the card goes at once',
-    async (_, err) => {
+    '%s answered a bare not_found: rejects, the stream is reopened once, and a clipboard it shows open stays',
+    async (_, method) => {
       const world = createTestWorld();
-      const { armed, intercept } = answerOnce('CloseClipboard', err);
+      const { armed, intercept } = answerOnce(method, notFound);
       const owner = await open(world, 'Mango', intercept);
       const id = await owner.startClipboard([]);
       const closed = closedOf(owner);
-      // No closed snapshot comes meanwhile.
-      world.server.debug.holdEvents(true);
+      const old = streamOf(world, owner);
+      const subscribes = world.server.debug.calls('Subscribe');
 
       armed.on = true;
-      await owner.close(id);
-      expect(owner.getState().clipboards).toEqual([]);
-      expect(closed.map((c) => c.id)).toEqual([id]);
+      await expect(call(owner, method, id)).rejects.toThrow();
+      // Taken over: the previous stream and the clipboards it holds.
+      await reconnected(world, owner, old.id);
+      expect(streamOf(world, owner).clipboardIds).toEqual([id]);
+      expect(world.server.debug.calls('Subscribe')).toBe(subscribes + 1);
+      expect(clipboardOf(owner, id).role).toBe('owner');
+      expect(closed).toEqual([]);
+      await owner.extend(id);
     },
   );
 
-  test('a not_found that comes once the stream it named has dropped keeps the card', async () => {
+  test('a bare not_found for a clipboard that closed unseen: the reopened stream brings it closed, and it goes', async () => {
+    const world = createTestWorld();
+    const { hide, intercept: hiding } = hideClosed();
+    const { armed, intercept: answering } = answerOnce(
+      'ExtendClipboard',
+      notFound,
+    );
+    const owner = await open(world, 'Mango', (next) => hiding(answering(next)));
+    const id = await owner.startClipboard([]);
+    const closed = closedOf(owner);
+    // It closes, and the tab misses its closed snapshot.
+    await owner.close(id);
+    expect(clipboardOf(owner, id).role).toBe('owner');
+    hide.on = false;
+
+    armed.on = true;
+    await expect(owner.extend(id)).rejects.toThrow();
+    await vi.waitFor(() => expect(owner.getState().clipboards).toEqual([]));
+    expect(closed.map((c) => c.id)).toEqual([id]);
+  });
+
+  test('several bare not_founds on one stream reopen it once', async () => {
+    const world = createTestWorld();
+    const owner = await open(
+      world,
+      'Mango',
+      (next) => (req) =>
+        req.method.name === 'ExtendClipboard' ||
+        req.method.name === 'CreateClipboardCode'
+          ? Promise.reject(notFound())
+          : next(req),
+    );
+    const id = await owner.startClipboard([]);
+    const old = streamOf(world, owner);
+    const subscribes = world.server.debug.calls('Subscribe');
+
+    await Promise.all([
+      expect(owner.extend(id)).rejects.toThrow(),
+      expect(owner.newCode(id)).rejects.toThrow(),
+    ]);
+    await reconnected(world, owner, old.id);
+    await world.clock.advance(1);
+    expect(world.server.debug.calls('Subscribe')).toBe(subscribes + 1);
+    expect(clipboardOf(owner, id).role).toBe('owner');
+  });
+
+  test('a not_found that comes once the stream it named has dropped keeps the card, and reopens nothing more', async () => {
     const world = createTestWorld();
     const tab: { engine?: Engine; drop: () => void } = { drop: () => {} };
     const owner = await open(world, 'Mango', (next) => async (req) => {
@@ -146,13 +252,15 @@ describe('the owner calls on a clipboard the API says is gone', () => {
     });
     tab.engine = owner;
     const id = await owner.startClipboard([]);
-    const [stream] = world.server.debug.streams(owner.getState().self.deviceId);
-    tab.drop = () => world.server.debug.dropStream(stream?.id ?? '');
+    const subscribes = world.server.debug.calls('Subscribe');
+    tab.drop = () => world.server.debug.dropStream(streamOf(world, owner).id);
 
     await expect(owner.extend(id)).rejects.toThrow();
     world.server.debug.holdEvents(false);
     await vi.waitFor(() => expect(owner.getState().connection).toBe('open'));
     expect(clipboardOf(owner, id).role).toBe('owner');
+    // Only the reconnect after the drop.
+    expect(world.server.debug.calls('Subscribe')).toBe(subscribes + 1);
   });
 });
 
@@ -172,30 +280,40 @@ describe('item calls the API answers with a gone clipboard or item', () => {
     expect(closed).toHaveLength(1);
   });
 
-  test('not_found on a download: the item goes from the list, the clipboard stays', async () => {
+  test('a bare not_found on a download: the stream is reopened, and the item goes once the new stream leaves it out', async () => {
     const { world, owner, kiwi, id, itemId } = await shared();
+    const old = streamOf(world, kiwi);
     // Kiwi hears nothing of the delete.
     world.server.debug.holdEvents(true);
     await owner.deleteItem(itemId);
 
     await expect(kiwi.download(itemId, { kind: 'memory' })).rejects.toThrow();
-    expect(itemsOf(kiwi, id).map((i) => i.item.id)).not.toContain(itemId);
-    expect(clipboardOf(kiwi, id).clipboard.id).toBe(id);
+    // Not yet: the not_found might have been about the stream.
+    expect(itemsOf(kiwi, id).map((i) => i.item.id)).toContain(itemId);
+    world.server.debug.holdEvents(false);
+    await reconnected(world, kiwi, old.id);
+    await world.clock.advance(ITEM_REBUILD_WAIT);
+    await vi.waitFor(() =>
+      expect(itemsOf(kiwi, id).map((i) => i.item.id)).not.toContain(itemId),
+    );
+    expect(clipboardOf(kiwi, id).role).toBe('member');
   });
 
-  test('not_found on CreateItem: the clipboard is unknown, and goes', async () => {
+  test('a bare not_found on CreateItem: the stream is reopened, and a clipboard it shows open stays', async () => {
     const { armed, intercept } = answerOnce('CreateItem', notFound);
     const world = createTestWorld();
     const owner = await open(world, 'Mango', intercept);
     const id = await owner.startClipboard([]);
+    const old = streamOf(world, owner);
     const closed = closedOf(owner);
 
     armed.on = true;
     await owner
       .addItems(id, [{ kind: 'text', text: 'Hello' }])
       .catch(() => undefined);
-    await vi.waitFor(() => expect(owner.getState().clipboards).toEqual([]));
-    expect(closed.map((c) => c.id)).toEqual([id]);
+    await reconnected(world, owner, old.id);
+    expect(clipboardOf(owner, id).role).toBe('owner');
+    expect(closed).toEqual([]);
   });
 
   test('REASON_CLOSED on DeleteItem drops the clipboard', async () => {
@@ -208,15 +326,17 @@ describe('item calls the API answers with a gone clipboard or item', () => {
     ).not.toContain(id);
   });
 
-  test('a bare failed_precondition leaves the item as the stream shows it', async () => {
+  test('a bare failed_precondition leaves the item as the stream shows it, and reopens nothing', async () => {
     const { armed, intercept } = answerOnce(
       'DeleteItem',
       () => new ConnectError('Still uploading.', Code.FailedPrecondition),
     );
-    const { owner, id, itemId } = await shared({ owner: intercept });
+    const { world, owner, id, itemId } = await shared({ owner: intercept });
+    const subscribes = world.server.debug.calls('Subscribe');
     armed.on = true;
     await expect(owner.deleteItem(itemId)).rejects.toThrow();
     expect(itemOf(owner, id, itemId)?.item.state).toBe(Item_State.READY);
     expect(clipboardOf(owner, id).role).toBe('owner');
+    expect(world.server.debug.calls('Subscribe')).toBe(subscribes);
   });
 });

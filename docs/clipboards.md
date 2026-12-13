@@ -300,14 +300,14 @@ The existing `LIMIT_<TIER>_MAX_CLIPBOARDS`, `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`
 
 ## Errors the client acts on
 
-| Case                                      | Code                  | Reason                                    | The client                                                       |
-| ----------------------------------------- | --------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
-| Too many calls, or too many codes         | `resource_exhausted`  | none                                      | Backs off and retries                                            |
-| Too many streams on this IP               | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT`       | Says the network is busy, retries later                          |
-| At the clipboard limit                    | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT` | "You're already in a clipboard" (anonymous) or the limit message |
-| The clipboard has closed                  | `failed_precondition` | `ClipboardError` `REASON_CLOSED`          | Drops it                                                         |
-| Not the owner tab (or not its owner user) | `permission_denied`   | none                                      | Hides the action                                                 |
-| Unknown clipboard or stream               | `not_found`           | none                                      | Drops it                                                         |
+| Case                                      | Code                  | Reason                                    | The client                                                          |
+| ----------------------------------------- | --------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
+| Too many calls, or too many codes         | `resource_exhausted`  | none                                      | Backs off and retries                                               |
+| Too many streams on this IP               | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT`       | Says the network is busy, retries later                             |
+| At the clipboard limit                    | `resource_exhausted`  | `ClipboardError` `REASON_CLIPBOARD_LIMIT` | "You're already in a clipboard" (anonymous) or the limit message    |
+| The clipboard has closed                  | `failed_precondition` | `ClipboardError` `REASON_CLOSED`          | Drops it                                                            |
+| Not the owner tab (or not its owner user) | `permission_denied`   | none                                      | Hides the action                                                    |
+| Unknown clipboard or stream               | `not_found`           | none                                      | Reopens its stream, and drops it once the stream confirms it's gone |
 
 ## Contracts
 

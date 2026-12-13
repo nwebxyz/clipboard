@@ -1,10 +1,12 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import {
   COMPLETE_ITEM_RETRIES,
+  ITEM_REBUILD_WAIT,
   PART_RETRIES,
   PART_UPLOADS_AT_ONCE,
 } from '@clipboard/config';
 import {
+  type Event,
   Item_State,
   ItemError_Reason,
   ItemErrorSchema,
@@ -14,6 +16,7 @@ import {
   createTestWorld,
   type DeviceOptions,
   type MockServerOptions,
+  reconnected,
   type TestWorld,
 } from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
@@ -214,8 +217,9 @@ describe('a cancel that never reached the API', () => {
     expect(world.server.debug.calls('CancelItem')).toBe(1);
   });
 
-  test('a not_found answer while the stream is open drops the item, and nothing goes again', async () => {
-    // The API answers the first CancelItem: no such item.
+  test('a bare not_found answer while the stream is open: the stream is reopened, and the cancel goes again once it shows the item uploading', async () => {
+    // The first CancelItem is answered not_found before it reaches the API:
+    // about the stream, as a proxy holding a dead connection might answer.
     let answered = false;
     const intercept: Interceptor = (next) => async (req) => {
       if (req.method.name === 'CancelItem' && !answered) {
@@ -236,18 +240,64 @@ describe('a cancel that never reached the API', () => {
       expect(itemOf(owner, id, up.item.id)?.item.id).not.toMatch(/^local:/),
     );
     const itemId = lastMine(owner, id).item.id;
+    const [old] = world.server.debug.streams(deviceIdOf(owner));
     await owner.cancelItem(itemId);
-    expect(itemOf(owner, id, itemId)).toBe(undefined);
+    // Not dropped: the item may still be there.
+    expect(itemOf(owner, id, itemId)).toBeDefined();
 
-    // A new stream, and the item's events again: still nothing goes.
-    const [stream] = world.server.debug.streams(deviceIdOf(owner));
-    world.server.debug.dropStream(stream!.id);
+    await reconnected(world, owner, old!.id);
     await until(world.clock, () =>
-      expect(owner.getState().connection).toBe('open'),
+      expect(itemOf(owner, id, itemId)?.item.state).toBe(Item_State.CANCELLED),
+    );
+    expect(world.server.debug.calls('CancelItem')).toBe(1);
+  });
+
+  test('a bare not_found again on the reopened stream reopens nothing more; the item goes once the stream leaves it out', async () => {
+    // Once `forgotten` names it, the API knows the item no more: CancelItem
+    // answers not_found, and no stream sends it.
+    const forgotten = { itemId: '' };
+    async function* unforgotten(events: AsyncIterable<Event>) {
+      for await (const e of events) {
+        const item = e.event.case === 'item' ? e.event.value : undefined;
+        if (item?.id !== forgotten.itemId) yield e;
+      }
+    }
+    const { world, owner, id } = await joined(
+      { storageDelayMs: 20 * SECOND },
+      {
+        intercept: (next) => async (req) => {
+          if (req.method.name === 'CancelItem' && forgotten.itemId !== '') {
+            throw new ConnectError('Unknown item.', Code.NotFound);
+          }
+          const res = await next(req);
+          if (!res.stream) return res;
+          return {
+            ...res,
+            message: unforgotten(res.message as AsyncIterable<Event>),
+          };
+        },
+      },
+    );
+    await owner.addItems(id, [
+      { kind: 'file', file: new File([sample(600 * KB)], 'big.bin') },
+    ]);
+    const up = lastMine(owner, id);
+    await until(world.clock, () =>
+      expect(itemOf(owner, id, up.item.id)?.item.id).not.toMatch(/^local:/),
+    );
+    const itemId = lastMine(owner, id).item.id;
+    const [old] = world.server.debug.streams(deviceIdOf(owner));
+    const subscribes = world.server.debug.calls('Subscribe');
+    forgotten.itemId = itemId;
+    await owner.cancelItem(itemId);
+
+    await reconnected(world, owner, old!.id);
+    await world.clock.advance(ITEM_REBUILD_WAIT);
+    await until(world.clock, () =>
+      expect(itemOf(owner, id, itemId)).toBe(undefined),
     );
     await world.clock.advance(5 * SECOND);
-    expect(world.server.debug.calls('CancelItem')).toBe(0);
-    expect(itemOf(owner, id, itemId)).toBe(undefined);
+    expect(world.server.debug.calls('Subscribe')).toBe(subscribes + 1);
   });
 });
 

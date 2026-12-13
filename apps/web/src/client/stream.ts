@@ -29,7 +29,9 @@ import type { EngineState } from './types.js';
  *
  * `reopen` ends the stream and opens the next one at once, with no back-off:
  * after a login (the same stream, now with the token) or a logout (a fresh
- * stream for a new device).
+ * stream for a new device). A `paced` reopen (a new identity after a
+ * refusal) doesn't cut a back-off short: after an attempt that never
+ * connected, the next one still waits its RECONNECT_BACKOFF step.
  */
 
 export type Connection = EngineState['connection'];
@@ -76,9 +78,10 @@ export interface StreamRunner {
   stop(): void;
   /**
    * Ends the stream and opens the next at once: taking this one over, or,
-   * `fresh`, a new one that names no previous stream.
+   * `fresh`, a new one that names no previous stream. With `paced`, a
+   * back-off under way runs out first.
    */
-  reopen(fresh: boolean): void;
+  reopen(fresh: boolean, opts?: { paced?: boolean }): void;
   /** The ID of the last stream that connected. */
   readonly streamId: string | undefined;
 }
@@ -94,8 +97,8 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
   // Ends a back-off wait early, when the runner stops or reopens.
   let wake: (() => void) | undefined;
   // A reopen asked for: the next attempt goes at once (fresh: with no
-  // previous stream).
-  let reopening: { fresh: boolean } | undefined;
+  // previous stream), or, paced, once the back-off under way runs out.
+  let reopening: { fresh: boolean; paced: boolean } | undefined;
   // The stream whose takeover the API refused, until the next request.
   let refused: string | undefined;
 
@@ -196,8 +199,9 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
       if (stopped || deps.blocked()) break;
       report(busy ? 'busy' : 'reconnecting');
       // Reopened, or a stream that had connected ended: the next stream goes
-      // at once, and the back-off starts again.
-      if (reopening !== undefined || connected) {
+      // at once, and the back-off starts again. A paced reopen after an
+      // attempt that never connected waits its step like any retry.
+      if ((reopening !== undefined && !reopening.paced) || connected) {
         failures = 0;
         continue;
       }
@@ -233,11 +237,16 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
       disarm();
       report('stopped');
     },
-    reopen(fresh) {
+    reopen(fresh, opts = {}) {
       if (stopped) return;
-      reopening = { fresh: fresh || reopening?.fresh === true };
+      const paced = opts.paced === true;
+      reopening = {
+        fresh: fresh || reopening?.fresh === true,
+        // Paced only if every reopen asked for is.
+        paced: paced && (reopening?.paced ?? true),
+      };
       current?.abort();
-      wake?.();
+      if (!paced) wake?.();
     },
   };
 }

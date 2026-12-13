@@ -75,6 +75,19 @@ export function createEngine(deps: EngineDeps): Engine {
     streamId: () => runner?.streamId,
   });
 
+  // A bare not_found can't tell an unknown clipboard or item from an unknown
+  // stream: the stream it named is reopened, taking its clipboards over, and
+  // what the new stream shows closed or leaves out goes then. Once per
+  // stream; a stream reopened this way stands on its answers, so a call the
+  // tab sends again on every new stream can't reopen streams in a loop.
+  let rechecking = false;
+  let rechecked = false;
+  function recheck(streamId: string) {
+    if (rechecking || rechecked || !ready.isOpen(streamId)) return;
+    rechecking = true;
+    runner?.reopen(false);
+  }
+
   function setConnection(connection: EngineState['connection']) {
     store.update((s) =>
       s.connection === connection ? s : { ...s, connection },
@@ -86,6 +99,9 @@ export function createEngine(deps: EngineDeps): Engine {
     const { event } = e;
     switch (event.case) {
       case 'connected':
+        rechecked = rechecking;
+        rechecking = false;
+        devices?.onConnected();
         clipboards?.onConnected(unnamed);
         items?.onConnected();
         break;
@@ -181,6 +197,7 @@ export function createEngine(deps: EngineDeps): Engine {
       ready,
       streamId: () => runner?.streamId,
       clipboards,
+      recheck,
     });
     actions = leaving;
     devices = createDevices({
@@ -191,8 +208,8 @@ export function createEngine(deps: EngineDeps): Engine {
       presence: createClient(PublicDeviceService, transport),
       deviceInfo: deps.deviceInfo,
       makeName: deps.makeName,
-      reopen: (fresh) => runner?.reopen(fresh),
-      leaveAll: (now) => leaving.leaveAll(now),
+      reopen: (fresh, paced) => runner?.reopen(fresh, { paced }),
+      leaveAll: (o) => leaving.leaveAll(o),
     });
     const { account } = devices;
     const records = createRecords();
@@ -210,6 +227,7 @@ export function createEngine(deps: EngineDeps): Engine {
       records,
       view: clipboards,
       limits: () => store.get().limits,
+      recheck,
     });
     const heldItems = items;
     const joiningDeps = { client, ready, records, view: clipboards, account };

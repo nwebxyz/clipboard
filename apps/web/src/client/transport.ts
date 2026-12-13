@@ -1,6 +1,7 @@
 import {
   Code,
   ConnectError,
+  createContextKey,
   type Interceptor,
   type Transport,
 } from '@connectrpc/connect';
@@ -24,6 +25,15 @@ const REFUSED_DEVICE = new Set([
   DeviceError_Reason.REGISTERED_TO_ANOTHER_USER,
   DeviceError_Reason.SIGNING_KEY_CHANGED,
 ]);
+
+/**
+ * Set in a call's `contextValues`, the call goes without the login token:
+ * as this device alone (the leave before a new identity, which the API
+ * would refuse with the token of an account the device isn't on).
+ */
+export const WITHOUT_LOGIN = createContextKey(false, {
+  description: 'without the login token',
+});
 
 export interface ClientInterceptorDeps {
   /** The device secret, read on every call. Never logged or put in an error. */
@@ -51,7 +61,8 @@ export interface ClientInterceptorDeps {
  * 1. The access interceptor: fails fast once the gate is blocked, and acts on
  *    the `AccessError` of a failed call before anything else sees it.
  * 2. The identity interceptor: adds `x-device-secret` (base64url) to every
- *    call and `Authorization: Bearer` when logged in.
+ *    call and `Authorization: Bearer` when logged in, unless the call sets
+ *    `WITHOUT_LOGIN`.
  *
  * `REASON_IP_BLOCKED` blocks the gate. From then on every call is refused
  * without reaching the server, with a PermissionDenied that carries the same
@@ -109,7 +120,9 @@ export function clientInterceptors(deps: ClientInterceptorDeps): Interceptor[] {
 
   const identify: Interceptor = (next) => async (req) => {
     req.header.set('x-device-secret', toBase64Url(deps.secret()));
-    const token = await deps.token();
+    const token = req.contextValues.get(WITHOUT_LOGIN)
+      ? null
+      : await deps.token();
     if (token) req.header.set('authorization', `Bearer ${token}`);
     return await next(req);
   };

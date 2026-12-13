@@ -58,13 +58,17 @@ export interface DevicesDeps {
   deviceInfo(name: string): DeviceInfo;
   /** A random name for a new device. */
   makeName(): string;
-  /** Reopens the stream at once: taken over, or fresh for a new device. */
-  reopen(fresh: boolean): void;
+  /**
+   * Reopens the stream at once: taken over, or fresh for a new device. With
+   * `paced`, a back-off under way runs out first.
+   */
+  reopen(fresh: boolean, paced?: boolean): void;
   /**
    * Leaves every clipboard the tab holds (best effort) and drops every card.
-   * With `now`, it names the last stream rather than wait for one to open.
+   * With `now`, it names the last stream rather than wait for one to open;
+   * with `withoutLogin`, it goes without the login token.
    */
-  leaveAll(now?: boolean): Promise<void>;
+  leaveAll(o?: { now?: boolean; withoutLogin?: boolean }): Promise<void>;
 }
 
 export interface Devices {
@@ -78,6 +82,8 @@ export interface Devices {
   removeDevice(deviceId: string): Promise<void>;
   /** The account's devices, from a presence event. */
   onMyDevices(devices: readonly Device[]): void;
+  /** A stream connected, as the device the identity is now. */
+  onConnected(): void;
   /**
    * The API refused the device a call was sent as (`sentSecret`): a new
    * identity, unless this device is another one already. Never rejects.
@@ -210,25 +216,39 @@ export function createDevices(deps: DevicesDeps): Devices {
   }
 
   /** The new identity being made, so several refusals make one. */
-  let renewing: Promise<void> | undefined;
+  let renewing: Promise<boolean> | undefined;
+  /**
+   * A new identity was made and no stream has connected as it yet: refusals
+   * make no other one meanwhile. A refusal that repeats (a proxy that mangles
+   * the secret, say) then only backs off, as the stream does.
+   */
+  let unconfirmed = false;
 
   /**
    * A new identity for the device that was sent as `sent`: new secret and
    * signing key, nothing trusted, the same name. Its clipboards are left
-   * first, registered when logged in, on a fresh stream. Nothing to do when
-   * this device is another one already (renewed here, or in another tab).
+   * first, registered when logged in, on a fresh stream that waits out a
+   * back-off under way. Nothing to do when this device is another one
+   * already (renewed here, or in another tab), or while the last new
+   * identity hasn't connected. Resolves whether it made one.
    */
-  function renewFor(sent: Uint8Array): Promise<void> {
+  function renewFor(sent: Uint8Array): Promise<boolean> {
     if (renewing) return renewing;
-    if (!bytesEqual(sent, identity.secret)) return Promise.resolve();
+    if (unconfirmed || !bytesEqual(sent, identity.secret)) {
+      return Promise.resolve(false);
+    }
     renewing = (async () => {
-      // The stream may be the call refused: the last one is named.
-      await deps.leaveAll(true);
+      // The stream may be the call refused: the last one is named. Without
+      // the token: the API refuses it for a device registered to another
+      // account.
+      await deps.leaveAll({ now: true, withoutLogin: true });
       await identity.reset();
+      unconfirmed = true;
       showRenewed();
       showUnregistered(null);
       if (loggedIn()) await create().catch(() => undefined);
-      deps.reopen(true);
+      deps.reopen(true, true);
+      return true;
     })().finally(() => {
       renewing = undefined;
     });
@@ -257,8 +277,7 @@ export function createDevices(deps: DevicesDeps): Devices {
       }
     }
     // The transport told `refused` already: this waits for the same renewal.
-    await renewFor(sent);
-    return { renewed: true };
+    return { renewed: await renewFor(sent) };
   }
 
   return {
@@ -367,6 +386,10 @@ export function createDevices(deps: DevicesDeps): Devices {
 
     async refused(sent) {
       await renewFor(sent).catch(() => undefined);
+    },
+
+    onConnected() {
+      unconfirmed = false;
     },
   };
 }

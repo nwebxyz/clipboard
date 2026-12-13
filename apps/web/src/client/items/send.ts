@@ -61,8 +61,10 @@ const MAYBE_MADE = new Set([
 
 /**
  * Codes after which a CancelItem may not have reached the API: those above,
- * and not_found once the stream it named is gone (a drop). A not_found while
- * that stream is open means the item is gone: it's dropped.
+ * and not_found, which may be about the stream it named. The item calls'
+ * answers have the stream rechecked (items.ts); the cancel goes again if the
+ * new stream shows the item uploading, and an item it doesn't send again is
+ * swept.
  */
 const MAYBE_UNSENT = new Set([...MAYBE_MADE, Code.NotFound]);
 
@@ -85,8 +87,6 @@ export interface SendDeps {
   changed(clipboardId: string): void;
   /** An Item from a response, taken like a stream event. */
   take(item: Item): void;
-  /** The API has no such item any more: it goes from the list. */
-  gone(k: Known): void;
 }
 
 export interface Sender {
@@ -137,21 +137,12 @@ export function createSender(deps: SendDeps): Sender {
     k.cancelSent = true;
     k.cancelPending = false;
     k.life.abort(new Error('Cancelled.'));
-    let streamId: string | undefined;
     try {
-      streamId = await ready.streamId();
+      const streamId = await ready.streamId();
       take(await client.cancelItem({ itemId: k.item.id, streamId }));
     } catch (err) {
       k.cancelSent = false;
       const { code } = ConnectError.from(err);
-      if (
-        code === Code.NotFound &&
-        streamId !== undefined &&
-        ready.isOpen(streamId)
-      ) {
-        // docs/items.md, "Errors the client acts on": not_found drops it.
-        return deps.gone(k);
-      }
       if (!MAYBE_UNSENT.has(code)) throw err;
       k.cancelPending = true;
     }

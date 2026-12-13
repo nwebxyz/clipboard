@@ -3,6 +3,7 @@ import {
   Code,
   ConnectError,
   createClient,
+  createContextValues,
   createRouterTransport,
   type Interceptor,
 } from '@connectrpc/connect';
@@ -18,7 +19,11 @@ import {
 } from '@clipboard/proto-gen';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { accessReasonOf, createAccessGate } from './access.js';
-import { clientInterceptors, createHttpTransport } from './transport.js';
+import {
+  clientInterceptors,
+  createHttpTransport,
+  WITHOUT_LOGIN,
+} from './transport.js';
 
 const SECRET = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const SECRET_HEADER = toBase64Url(SECRET);
@@ -172,6 +177,17 @@ describe('clientInterceptors headers', () => {
       null,
     ]);
     expect(t.token).toHaveBeenCalledTimes(3);
+  });
+
+  test('a call that sets WITHOUT_LOGIN goes with the secret and no token', async () => {
+    const t = setup({ token: async () => 't' });
+    await t.device.updatePresence(
+      {},
+      { contextValues: createContextValues().set(WITHOUT_LOGIN, true) },
+    );
+    expect(t.requestHeaders[0]?.get('authorization')).toBeNull();
+    expect(t.requestHeaders[0]?.get('x-device-secret')).toBe(SECRET_HEADER);
+    expect(t.token).not.toHaveBeenCalled();
   });
 
   test('a failing token() fails the call before it reaches the server', async () => {

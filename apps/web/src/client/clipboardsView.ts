@@ -97,8 +97,8 @@ export interface ItemsView {
   /** Lines only this tab knows of: a member's own download. */
   appendLog(id: string, entries: ActivityEntry[]): void;
   /**
-   * A call's answer says the clipboard has closed, or is unknown: it goes as
-   * its closed snapshot would take it, which may not come.
+   * A call's answer says the clipboard has closed (REASON_CLOSED): it goes
+   * as its closed snapshot would take it, which may not come.
    */
   dropClosed(id: string): void;
 }

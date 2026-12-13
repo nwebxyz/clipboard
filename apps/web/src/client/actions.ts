@@ -1,4 +1,9 @@
-import { type Client, Code, ConnectError } from '@connectrpc/connect';
+import {
+  type Client,
+  Code,
+  ConnectError,
+  createContextValues,
+} from '@connectrpc/connect';
 import {
   ClipboardError_Reason,
   ClipboardErrorSchema,
@@ -6,6 +11,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { ClipboardsView } from './clipboardsView.js';
 import type { StreamReady } from './ready.js';
+import { WITHOUT_LOGIN } from './transport.js';
 
 /*
  * The calls a tab makes on a clipboard it's in (docs/clipboards.md): Extend,
@@ -13,10 +19,12 @@ import type { StreamReady } from './ready.js';
  * changes only when the stream says so; leaving drops the card at once. A
  * card the tab isn't in (another tab's, or one it only sees) can't be left.
  *
- * An answer that the clipboard has closed (REASON_CLOSED), or is unknown
- * (not_found while the stream the call named is still open, so it isn't
- * about the stream), drops the card as its closed snapshot would ("Errors
- * the client acts on"). Close then resolves: closed already, as asked.
+ * An answer that the clipboard has closed (REASON_CLOSED) drops the card as
+ * its closed snapshot would ("Errors the client acts on"); Close then
+ * resolves: closed already, as asked. A bare not_found may be about the
+ * stream rather than the clipboard: while the stream the call named is open,
+ * the tab reopens it (`recheck`), and the new stream drops the card only if
+ * it shows the clipboard closed.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -33,6 +41,11 @@ export interface ClipboardActionsDeps {
     dropAll(): void;
     dropClosed(id: string): void;
   };
+  /**
+   * A bare not_found answered a call that named `streamId`: the stream is
+   * reopened, if it's still the open one, to see what's gone.
+   */
+  recheck(streamId: string): void;
 }
 
 export interface ClipboardActions {
@@ -43,11 +56,14 @@ export interface ClipboardActions {
   leaveAllOnUnload(): void;
   /**
    * Logging out, or a new identity: leaves every clipboard it holds (best
-   * effort), drops every card. With `now`, it doesn't wait for the stream to
-   * open: it names the last one that connected (a refused device's stream may
-   * never open again).
+   * effort, one try), and drops every card. It names the open stream, once
+   * one opens within STREAM_OPEN_WAIT, else the last one that connected (the
+   * API takes a leave from a stream that's gone). With `now`, it names the
+   * last one at once (a refused device's stream may never open again). With
+   * `withoutLogin`, it goes as this device alone, one clipboard per call (an
+   * anonymous list names no more than one tier allows).
    */
-  leaveAll(now?: boolean): Promise<void>;
+  leaveAll(o?: { now?: boolean; withoutLogin?: boolean }): Promise<void>;
   /**
    * The API wouldn't let a reconnect take `ids` over from `streamId`: they're
    * left on the way out, best effort, as a tab going away leaves them.
@@ -62,19 +78,21 @@ export function createClipboardActions(
 
   /**
    * Whether `err`, answering a call on `id` that named `streamId`, says the
-   * clipboard is gone; it's dropped then.
+   * clipboard has closed; it's dropped then. A bare not_found has the stream
+   * rechecked.
    */
   function dropsOn(err: unknown, id: string, streamId: string): boolean {
     const e = ConnectError.from(err);
     const reason = e.findDetails(ClipboardErrorSchema)[0]?.reason;
-    const closed = reason === ClipboardError_Reason.CLOSED;
-    const unknown = e.code === Code.NotFound && ready.isOpen(streamId);
-    if (!closed && !unknown) return false;
-    clipboards.dropClosed(id);
-    return true;
+    if (reason === ClipboardError_Reason.CLOSED) {
+      clipboards.dropClosed(id);
+      return true;
+    }
+    if (e.code === Code.NotFound) deps.recheck(streamId);
+    return false;
   }
 
-  /** Calls `call` on the open stream; a gone clipboard is dropped. */
+  /** Calls `call` on the open stream; a closed clipboard is dropped. */
   async function onClipboard(
     id: string,
     call: (streamId: string) => Promise<unknown>,
@@ -131,16 +149,29 @@ export function createClipboardActions(
         .catch(() => undefined);
     },
 
-    async leaveAll(now = false) {
+    async leaveAll(o = {}) {
       const clipboardIds = clipboards.heldIds();
       if (clipboardIds.length > 0) {
-        const streamId = now
+        const streamId = o.now
           ? deps.streamId()
-          : await ready.streamId().catch(() => undefined);
+          : await ready.streamId().catch(() => deps.streamId());
         if (streamId !== undefined) {
-          await client
-            .leaveClipboards({ streamId, clipboardIds })
-            .catch(() => undefined);
+          const leave = (
+            ids: string[],
+            contextValues = createContextValues(),
+          ) =>
+            client
+              .leaveClipboards(
+                { streamId, clipboardIds: ids },
+                { contextValues },
+              )
+              .catch(() => undefined);
+          if (o.withoutLogin) {
+            const anonymous = createContextValues().set(WITHOUT_LOGIN, true);
+            await Promise.all(clipboardIds.map((id) => leave([id], anonymous)));
+          } else {
+            await leave(clipboardIds);
+          }
         }
       }
       clipboards.dropAll();

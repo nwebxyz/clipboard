@@ -1,11 +1,16 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
-import { SUGGESTED_HOSTED_MAX_DEVICES } from '@clipboard/config';
+import {
+  RECONNECT_BACKOFF,
+  STREAM_OPEN_WAIT,
+  SUGGESTED_HOSTED_MAX_DEVICES,
+} from '@clipboard/config';
 import {
   type Clipboard,
   Clipboard_CloseReason,
   Clipboard_State,
   DeviceError_Reason,
   DeviceErrorSchema,
+  type LeaveClipboardsRequest,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { prepareDevice, startDevice } from '../mock/testing/devices.js';
@@ -25,6 +30,9 @@ import type { Engine } from './types.js';
  * past the device limit it stays unregistered and says why; a logout makes a
  * new name too, and says so when the old device couldn't be removed.
  */
+
+/** Lets the promise chains under way settle: one real macrotask. */
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const listed = (e: Engine, deviceId: string) =>
   e.getState().myDevices.some((d) => d.id === deviceId);
@@ -93,10 +101,10 @@ describe('the API refuses this device', () => {
 
     armed.on = true;
     world.server.debug.dropStream(old?.id ?? '');
-    await vi.waitFor(() => {
-      expect(deviceIdOf(mango)).not.toBe(before);
-      expect(mango.getState().connection).toBe('open');
-    });
+    await vi.waitFor(() => expect(deviceIdOf(mango)).not.toBe(before));
+    // The refused attempt never connected: the new one waits its step.
+    await world.clock.advance(RECONNECT_BACKOFF[0]!);
+    await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
     expect(mango.getState().self.name).toBe('Mango');
     const [fresh] = world.server.debug.streams(deviceIdOf(mango));
     expect(fresh?.previousStreamId).toBeUndefined();
@@ -153,8 +161,15 @@ describe('the API refuses this device', () => {
       } else {
         await expect(mango.extend(id)).rejects.toThrow();
       }
+      await vi.waitFor(() =>
+        expect(deviceIdOf(mango)).not.toBe(prepared.deviceId),
+      );
+      // A refused stream never connected: the new one waits its step. An
+      // open stream ended by the renewal is opened again at once.
+      if (method === 'Subscribe') {
+        await world.clock.advance(RECONNECT_BACKOFF[0]!);
+      }
       await vi.waitFor(() => {
-        expect(deviceIdOf(mango)).not.toBe(prepared.deviceId);
         expect(mango.getState().connection).toBe('open');
         expect(listed(mango, deviceIdOf(mango))).toBe(true);
       });
@@ -166,6 +181,136 @@ describe('the API refuses this device', () => {
       expect(world.server.debug.calls('LeaveClipboards')).toBe(1);
     },
   );
+
+  test('a refusal that repeats makes one new identity, then backs off with it', async () => {
+    const world = createTestWorld();
+    const prepared = await prepareDevice('Mango');
+    // Every stream is refused once armed, as a proxy that mangles the
+    // secret would make it.
+    const armed = { on: false };
+    const sent: { at: number; secret: string | null }[] = [];
+    const mango = await startDevice(world, prepared, {
+      intercept: (next) => (req) => {
+        if (!armed.on || req.method.name !== 'Subscribe') return next(req);
+        sent.push({
+          at: world.clock.now(),
+          secret: req.header.get('x-device-secret'),
+        });
+        return Promise.reject(
+          deviceError(
+            Code.Unauthenticated,
+            DeviceError_Reason.DEVICE_SECRET_INVALID,
+          ),
+        );
+      },
+    });
+    try {
+      const created = world.server.debug.calls('CreateDevice');
+      const [old] = world.server.debug.streams(prepared.deviceId);
+      armed.on = true;
+      const from = world.clock.now();
+      world.server.debug.dropStream(old?.id ?? '');
+      // The stream had connected: the first reconnect goes at once, and is
+      // refused. One new identity, registered.
+      await vi.waitFor(() => {
+        expect(deviceIdOf(mango)).not.toBe(prepared.deviceId);
+        expect(world.server.debug.calls('CreateDevice')).toBe(created + 1);
+      });
+      await settled();
+      expect(sent).toHaveLength(1);
+      // Then RECONNECT_BACKOFF, as for any failed attempt: 1 s, 2 s, 4 s.
+      const [first = 0, second = 0, third = 0] = RECONNECT_BACKOFF;
+      for (const step of [first, second, third]) {
+        const before = sent.length;
+        await world.clock.advance(step - 1);
+        await settled();
+        expect(sent).toHaveLength(before);
+        await world.clock.advance(1);
+        await vi.waitFor(() => expect(sent).toHaveLength(before + 1));
+      }
+      expect(sent.map((s) => s.at - from)).toEqual([
+        0,
+        first,
+        first + second,
+        first + second + third,
+      ]);
+      // The refused one, then the new one each time: no third identity.
+      const [refused, ...after] = sent.map((s) => s.secret);
+      expect(new Set(after).size).toBe(1);
+      expect(after[0]).not.toBe(refused);
+      expect(world.server.debug.calls('CreateDevice')).toBe(created + 1);
+    } finally {
+      mango.stop();
+    }
+  });
+
+  test('once a stream of the new identity connects, a later refusal renews again', async () => {
+    const world = createTestWorld();
+    const prepared = await prepareDevice('Mango');
+    const { armed, intercept } = refuseOnce('ExtendClipboard', () =>
+      deviceError(
+        Code.PermissionDenied,
+        DeviceError_Reason.REGISTERED_TO_ANOTHER_USER,
+      ),
+    );
+    const mango = await startDevice(world, prepared, { intercept });
+    const ids = [deviceIdOf(mango)];
+    for (let i = 0; i < 2; i++) {
+      const id = await mango.startClipboard([]);
+      armed.on = true;
+      await expect(mango.extend(id)).rejects.toThrow();
+      await vi.waitFor(() => {
+        expect(deviceIdOf(mango)).not.toBe(ids.at(-1));
+        expect(mango.getState().connection).toBe('open');
+      });
+      ids.push(deviceIdOf(mango));
+    }
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  test('the leave before a new identity goes without the login token, one clipboard per call', async () => {
+    const world = createTestWorld();
+    const prepared = await prepareDevice('Mango');
+    const { armed, intercept: refuse } = refuseOnce('ExtendClipboard', () =>
+      deviceError(
+        Code.PermissionDenied,
+        DeviceError_Reason.REGISTERED_TO_ANOTHER_USER,
+      ),
+    );
+    const leaves: { ids: string[]; authorization: string | null }[] = [];
+    const mango = await startDevice(world, prepared, {
+      intercept: (next) => {
+        const refusing = refuse(next);
+        return (req) => {
+          if (req.method.name === 'LeaveClipboards' && !req.stream) {
+            leaves.push({
+              ids: [...(req.message as LeaveClipboardsRequest).clipboardIds],
+              authorization: req.header.get('authorization'),
+            });
+          }
+          return refusing(req);
+        };
+      },
+    });
+    const closed = closedOf(world);
+    // Two: more than an anonymous list may name.
+    const a = await mango.startClipboard([]);
+    const b = await mango.startClipboard([]);
+
+    armed.on = true;
+    await expect(mango.extend(a)).rejects.toThrow();
+    await vi.waitFor(() =>
+      expect(deviceIdOf(mango)).not.toBe(prepared.deviceId),
+    );
+    // The API refuses a call with the token for a device registered to
+    // another account (docs/devices.md): it goes without it.
+    expect(leaves.map((l) => l.authorization)).toEqual([null, null]);
+    expect(leaves.map((l) => l.ids).sort()).toEqual([[a], [b]].sort());
+    await vi.waitFor(() => {
+      expect(closed.get(a)?.closeReason).toBe(Clipboard_CloseReason.OWNER_LEFT);
+      expect(closed.get(b)?.closeReason).toBe(Clipboard_CloseReason.OWNER_LEFT);
+    });
+  });
 
   test('several refusals at once make one new identity', async () => {
     const world = createTestWorld();
@@ -249,6 +394,48 @@ describe('logging out', () => {
     expect(mango.getState().self.name).toBe('Kiwi');
     expect(mango.getState().self.info.name).toBe('Kiwi');
     expect((await prepared.stored()).name).toBe('Kiwi');
+  });
+
+  test('with the stream away, it still leaves its clipboards, naming the last stream', async () => {
+    const world = createTestWorld();
+    const prepared = await prepareDevice('Mango');
+    const net = { offline: false };
+    const leftOn: string[] = [];
+    const mango = await startDevice(world, prepared, {
+      intercept: (next) => (req) => {
+        if (req.method.name === 'LeaveClipboards' && !req.stream) {
+          leftOn.push((req.message as LeaveClipboardsRequest).streamId);
+        }
+        return net.offline && req.method.name === 'Subscribe'
+          ? Promise.reject(new ConnectError('Offline.', Code.Unavailable))
+          : next(req);
+      },
+    });
+    try {
+      const id = await mango.startClipboard([]);
+      const closed = closedOf(world);
+      const [old] = world.server.debug.streams(prepared.deviceId);
+      net.offline = true;
+      world.server.debug.dropStream(old?.id ?? '');
+      await vi.waitFor(() =>
+        expect(mango.getState().connection).toBe('reconnecting'),
+      );
+
+      const out = mango.logout();
+      // No stream opens within STREAM_OPEN_WAIT.
+      await vi.waitFor(async () => {
+        await world.clock.advance(STREAM_OPEN_WAIT);
+        expect(mango.getState().user).toBeNull();
+      });
+      await out;
+      expect(leftOn).toEqual([old?.id]);
+      expect(closed.get(id)?.closeReason).toBe(
+        Clipboard_CloseReason.OWNER_LEFT,
+      );
+      expect(mango.getState().clipboards).toEqual([]);
+    } finally {
+      mango.stop();
+    }
   });
 
   test('a DeleteDevice that fails: logged out all the same, and the engine says which device stays on the account', async () => {

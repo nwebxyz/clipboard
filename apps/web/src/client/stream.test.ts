@@ -19,6 +19,9 @@ import { createTestClock } from './testing/clock.js';
 
 const SECOND = 1000;
 
+/** Lets the promise chains under way settle: one real macrotask. */
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 const connected = (streamId: string): Event =>
   create(EventSchema, { event: { case: 'connected', value: { streamId } } });
 
@@ -193,6 +196,39 @@ describe('the stream runner', () => {
       { atMs: 0, previousStreamId: 's1', refusedStreamId: undefined },
       { atMs: SECOND, previousStreamId: undefined, refusedStreamId: 's1' },
     ]);
+    runner.stop();
+  });
+
+  test('a paced reopen during a back-off waits it out, then opens a fresh stream', async () => {
+    const { clock, opens, runner } = setup([
+      'connect-then-drop',
+      'fail',
+      'connect-then-hang',
+    ]);
+    await runner.start();
+    // s1 dropped; the reconnect at once failed: a 1 s back-off runs.
+    await vi.waitFor(() => expect(opens).toHaveLength(2));
+    runner.reopen(true, { paced: true });
+    // Whatever the reopen started has gone by then.
+    await settled();
+    await clock.advance(SECOND - 1);
+    await settled();
+    expect(opens).toHaveLength(2);
+    await clock.advance(1);
+    await vi.waitFor(() => expect(opens).toHaveLength(3));
+    expect(opens[2]).toMatchObject({
+      atMs: SECOND,
+      previousStreamId: undefined,
+    });
+    runner.stop();
+  });
+
+  test('a paced reopen of a stream that connected opens a fresh one at once', async () => {
+    const { opens, runner } = setup(['connect-then-hang']);
+    await runner.start();
+    runner.reopen(true, { paced: true });
+    await vi.waitFor(() => expect(opens).toHaveLength(2));
+    expect(opens[1]).toMatchObject({ atMs: 0, previousStreamId: undefined });
     runner.stop();
   });
 

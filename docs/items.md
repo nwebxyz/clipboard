@@ -361,9 +361,9 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | The caller has added too many items                      | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "You've added as many items as this clipboard allows."; `Limits` has both item limits                |
 | The owner is gone (a member sending)                     | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                                                                          |
 | Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the parts in `missing_parts` again, then completes again; cancels the item if the file changed |
-| Cancel a ready item, delete or download an uploading one | `failed_precondition` | none                                   | Refreshes the item                                                                                   |
+| Cancel a ready item, delete or download an uploading one | `failed_precondition` | none                                   | Shows the item's state from the next update                                                          |
 | The clipboard has closed                                 | `failed_precondition` | `ClipboardError` `REASON_CLOSED`       | Drops the clipboard                                                                                  |
-| The item is gone (deleted, cancelled)                    | `not_found`           | none                                   | Drops the item                                                                                       |
+| The item is gone (deleted, cancelled)                    | `not_found`           | none                                   | Reopens its stream, and drops the item once the stream confirms it's gone                            |
 | Not the side that may do this                            | `permission_denied`   | none                                   | Hides the action                                                                                     |
 
 `REASON_ITEM_LIMIT` covers both `CLIPBOARD_MAX_ITEMS` and `CLIPBOARD_MAX_UPLOADED_ITEMS`, counted for the caller only.
