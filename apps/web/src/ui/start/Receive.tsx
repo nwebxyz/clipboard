@@ -1,4 +1,4 @@
-import { CODE_LENGTH, formatCode, parseCodeInput } from '@clipboard/protocol';
+import { formatCode, parseCodeInput } from '@clipboard/protocol';
 import {
   createContext,
   type ReactNode,
@@ -15,6 +15,7 @@ import { clipboardsIn } from '../../client/clipboardsIn.js';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
 import { useEngine } from '../EngineContext.js';
 import { failureMessage } from '../messages.js';
+import { editCode } from './codeTyping.js';
 
 /*
  * Receive: a code field and Join. A typed code and the code of a `/#CODE`
@@ -27,9 +28,6 @@ import { failureMessage } from '../messages.js';
 
 const INVALID = "This isn't a clipboard code.";
 const FAILED = "Couldn't ask to join. Try again.";
-
-/** The longest code as shown (`ABC-DEF`): the field takes no more. */
-const SHOWN_LENGTH = formatCode('0'.repeat(CODE_LENGTH)).length;
 
 /** Why a join didn't go out, in words. */
 function joinFailure(err: unknown): string {
@@ -164,7 +162,6 @@ export function Receive() {
           <input
             ref={field}
             className="code-input"
-            maxLength={SHOWN_LENGTH}
             placeholder="ABC-123"
             aria-label="Clipboard code"
             aria-invalid={error === INVALID}
@@ -173,7 +170,22 @@ export function Receive() {
             autoCapitalize="characters"
             spellCheck={false}
             value={value}
-            onChange={(e) => type(e.target.value)}
+            onChange={(e) => {
+              // Shows the code with its dash as it's typed (codeTyping.ts).
+              const input = e.target;
+              const event = e.nativeEvent;
+              const edit = editCode(
+                value,
+                input.value,
+                input.selectionStart ?? input.value.length,
+                'inputType' in event ? String(event.inputType) : '',
+              );
+              // The field gets the new text before React renders it, so the
+              // caret stays by the character it was next to.
+              input.value = edit.value;
+              input.setSelectionRange(edit.caret, edit.caret);
+              type(edit.value);
+            }}
           />
           <button
             type="submit"

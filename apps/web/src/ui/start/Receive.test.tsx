@@ -57,7 +57,7 @@ describe('Receive', () => {
       ),
     ).toBeVisible();
     expect(codeField()).toHaveAttribute('placeholder', 'ABC-123');
-    expect(codeField()).toHaveAttribute('maxlength', '7');
+    expect(codeField()).not.toHaveAttribute('maxlength');
     expect(codeField()).toHaveClass('code-input');
     expect(joinButton()).toHaveClass('btn-primary');
     expect(
@@ -65,12 +65,49 @@ describe('Receive', () => {
     ).toBeVisible();
   });
 
-  test('"abc 000" and Join joins with what was typed, then clears the field', async () => {
+  test('"abc 000" and Join joins with the code as shown, then clears the field', async () => {
     const { engine, user } = renderStart();
     await user.type(codeField(), 'abc 000');
+    expect(codeField()).toHaveValue('ABC-000');
     await user.click(joinButton());
-    expect(engine.joinByCode).toHaveBeenCalledWith('abc 000');
+    expect(engine.joinByCode).toHaveBeenCalledWith('ABC-000');
     await waitFor(() => expect(codeField()).toHaveValue(''));
+  });
+
+  test('the field adds the dash after the third character and removes it again', async () => {
+    const { user } = renderStart();
+    await user.type(codeField(), 'abc');
+    expect(codeField()).toHaveValue('ABC');
+    await user.type(codeField(), '1');
+    expect(codeField()).toHaveValue('ABC-1');
+    await user.type(codeField(), '23');
+    expect(codeField()).toHaveValue('ABC-123');
+    await user.type(codeField(), '4');
+    expect(codeField()).toHaveValue('ABC-123');
+    await user.type(codeField(), '{Backspace}{Backspace}{Backspace}');
+    expect(codeField()).toHaveValue('ABC');
+  });
+
+  test('backspace just after the dash deletes the character before it', async () => {
+    const { user } = renderStart();
+    await user.type(codeField(), 'abc123');
+    await user.type(codeField(), '{Backspace}', {
+      initialSelectionStart: 4,
+      initialSelectionEnd: 4,
+    });
+    expect(codeField()).toHaveValue('AB1-23');
+    // The caret stays where the deleted character was.
+    expect(codeField().selectionStart).toBe(2);
+  });
+
+  test('a pasted code or link shows the code with its dash', async () => {
+    const { user } = renderStart();
+    await user.click(codeField());
+    await user.paste(' 7q4 kx9 ');
+    expect(codeField()).toHaveValue('7Q4-KX9');
+    await user.clear(codeField());
+    await user.paste('https://clipboard.example/#7Q4-KX9');
+    expect(codeField()).toHaveValue('7Q4-KX9');
   });
 
   test('Enter in the field joins too', async () => {
