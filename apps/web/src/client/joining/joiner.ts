@@ -39,8 +39,6 @@ export interface Joiner {
   setVisible(visible: boolean): void;
   joinByCode(input: string): Promise<string>;
   cancelJoin(id: string): Promise<void>;
-  /** Trust <owner device> on an own device's card. */
-  trustOwner(id: string): Promise<void>;
   /** The trusted list, the account's devices or login changed. */
   reconsider(): void;
   acceptInvite(id: string): Promise<void>;
@@ -50,9 +48,9 @@ export interface Joiner {
 export function createJoiner(deps: JoinerDeps): Joiner {
   const { client, ready, view } = deps;
   const attempts = createAttempts(deps);
-  const codes = createCodeJoins({ client, ready, view, attempts });
-  const invites = createInvites({ ...deps, attempts });
   const accounts = createAccountJoins({ ...deps, attempts });
+  const codes = createCodeJoins({ client, ready, view, attempts, accounts });
+  const invites = createInvites({ ...deps, attempts });
 
   return {
     decorate(s) {
@@ -85,7 +83,6 @@ export function createJoiner(deps: JoinerDeps): Joiner {
     reopens: (c) => invites.reopens(c),
     setVisible: (visible) => invites.onVisible(visible),
     joinByCode: (input) => codes.joinByCode(input),
-    trustOwner: (id) => accounts.trustOwner(id),
     reconsider: () => accounts.reconsider(),
     acceptInvite: (id) => invites.acceptInvite(id),
     declineInvite: (id) => invites.declineInvite(id),

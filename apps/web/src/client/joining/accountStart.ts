@@ -10,9 +10,9 @@ import {
 } from '@clipboard/proto-gen';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { ClipboardState } from '../types.js';
-import type { Attempt, Attempts, TrustAsk } from './attempts.js';
+import type { Attempt, Attempts } from './attempts.js';
 import type { JoinRecord } from './records.js';
-import { type Account, listedName } from './trust.js';
+import type { Account } from './trust.js';
 
 /* The start of an own device's join by itself (account.ts). */
 
@@ -36,11 +36,11 @@ export function eligible(
 }
 
 /**
- * How an attempt starts. `signed`: the owner device is trusted and signed its
- * clipboard key. `changed`: the owner's key changed or didn't check out.
+ * How an attempt starts. `ownerKey`: the owner device's signing key, for the
+ * code. `changed`: its key changed or didn't check out (its user's code join
+ * only: the card keeps the warning).
  */
 export interface How {
-  signed: boolean;
   ownerKey: Uint8Array;
   changed?: boolean;
 }
@@ -72,14 +72,6 @@ export async function prepare(
     bytesEqual(now.clipboard.ownerPublicKey, c.ownerPublicKey);
   if (!same || attempts.get(id)?.record) return undefined;
   const keys = { owner: how.ownerKey, member: account.signingPublicKey() };
-  const ownerId = c.owner?.deviceId ?? '';
-  const trust: TrustAsk = {
-    owner: {
-      deviceId: ownerId,
-      name: listedName(account, ownerId, c.owner?.info?.name ?? ''),
-    },
-    keys,
-  };
   const record: JoinRecord = {
     clipboardId: id,
     keyPair: made,
@@ -88,7 +80,6 @@ export async function prepare(
   };
   const attempt: Attempt = {
     kind: 'account',
-    ...(how.signed ? {} : { trust }),
     commitment,
     view: how.changed
       ? { phase: 'committing', warning: 'key-changed' }

@@ -67,7 +67,6 @@ export interface JoinView {
   /** `ended`: no join runs. It ended, or, with a warning, never started. */
   phase: 'committing' | 'waiting-answer' | 'revealed' | 'joined' | 'ended';
   checkCode?: string;
-  trustOwnerPrompt?: { deviceId: string; name: string };
   warning?: 'key-changed';
   error?:
     | 'closed'
@@ -126,7 +125,6 @@ export interface Engine {
   declineInvite(id: string): Promise<void>;
   cancelJoin(id: string): Promise<void>;
   trustAndAccept(id: string, memberId: string): Promise<void>;
-  trustOwner(id: string): Promise<void>;
   cancelItem(itemId: string): Promise<void>;
   deleteItem(itemId: string): Promise<void>;
   download(itemId: string, sink: DownloadSink): Promise<Blob | void>;

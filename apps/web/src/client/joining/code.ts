@@ -10,6 +10,7 @@ import {
 import { parseCodeInput } from '@clipboard/protocol';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
+import type { AccountJoins } from './account.js';
 import type { Attempt, Attempts } from './attempts.js';
 import { joinErrorOf } from './outcomes.js';
 import type { JoinRecord } from './records.js';
@@ -19,6 +20,11 @@ import type { JoinRecord } from './records.js';
  * a fresh key pair after the owner key arrived, and commit to it. A code join
  * starts with a click and is never retried by itself. A code that finds
  * nothing open gets a card of its own (`code:<CODE>`).
+ *
+ * A clipboard this tab's stream shows as the account's, owned by another of
+ * its devices, goes the own-device way instead (account.ts): signed, with
+ * the code made with both signing keys. The tab tells it by its stream's
+ * view, never by the lookup.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -30,13 +36,14 @@ export interface CodeJoinsDeps {
   ready: StreamReady;
   view: ClipboardsView;
   attempts: Attempts;
+  accounts: AccountJoins;
 }
 
 /** The card for a code that found nothing open. */
 const failedCardId = (code: string) => `code:${code}`;
 
 export function createCodeJoins(deps: CodeJoinsDeps) {
-  const { client, ready, view, attempts } = deps;
+  const { client, ready, view, attempts, accounts } = deps;
 
   /** A code that found nothing open: a card of its own, with the error. */
   function showFailure(code: string, error: 'not-found' | 'closed'): string {
@@ -82,6 +89,10 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
       const id = found.id;
       if (view.find(failedCardId(code))) view.dismiss(failedCardId(code));
       if (isIn(id)) return id;
+      if (accounts.handles(id)) {
+        await accounts.ask(id);
+        return id;
+      }
       if (found.ownerPublicKey.length !== KEY_BYTES) {
         throw new Error('The clipboard came without a valid owner key.');
       }

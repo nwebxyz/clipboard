@@ -9,38 +9,38 @@ import {
   type StartDeps,
 } from './accountStart.js';
 import type { Attempt, Attempts } from './attempts.js';
-import type { Records } from './records.js';
-import { type Account, standingOf } from './trust.js';
+import { type Account, type Standing, standingOf } from './trust.js';
 
 /*
- * An own device joining the account's clipboards by itself (docs/joining.md,
- * "My devices"). Each clipboard of the account that another device owns shows
- * here with viewer NONE, and the tab decides, from its own trusted list:
+ * An own device joining the account's clipboards (docs/joining.md, "My
+ * devices"). Each clipboard of the account that another device owns shows
+ * here with viewer NONE. The joining side trusts the API: it joins every one
+ * by itself, whether or not it trusts the owner device, and never adds the
+ * owner device to its trusted list. Its one check:
  *
- * - The owner device is trusted, and its signature on the clipboard key checks
- *   out against the trusted key (never one the API lists): it joins with no
- *   click.
- * - The trusted list has another key for that device ID, or the signature
- *   doesn't check out: the card shows the `key-changed` warning, and nothing
- *   starts by itself (docs/transfer-protocol.md, "A changed key").
- * - Not trusted: it requests by itself. The code covers both long-term
- *   signing keys: the owner's as the account's device list has it, and its
- *   own. Trust <owner device> trusts that kept key, only on its user's press,
- *   and leaves the code shown.
- * - One clipboard ID per owner key: a key held or joined under another ID
- *   (a replay; the owner's signature doesn't cover the ID) doesn't join by
- *   itself.
+ * - The owner device is on its trusted list, and either its signature on the
+ *   clipboard key doesn't check out against the trusted key, or the device
+ *   list shows another key for it: the card shows the `key-changed` warning,
+ *   and nothing starts by itself (docs/transfer-protocol.md, "A changed
+ *   key").
  *
- * Whichever way it starts, it signs its key at the reveal and shows the code
- * for as long as the clipboard is open (attempts.ts).
+ * It signs its key at the reveal, and the code covers both long-term signing
+ * keys: its own, and the owner's as the trusted list (else the account's
+ * device list) has it. It shows the code for as long as the clipboard is open
+ * (attempts.ts).
+ *
+ * Its user typing the code, or opening the link or QR, of such a clipboard
+ * starts it the same way at once (`ask`), the warning shown if there is one.
  *
  * The owner inactive, the card waits ("Open clipboard.now on <device>") and
  * tries again once it's active. Any other ending (rejected, removed, another
  * tab, a request that failed) never starts again by itself.
  */
 
+const NOT_LISTED_MESSAGE =
+  "The owner device isn't in My devices yet. Try again in a moment.";
+
 export interface AccountJoinsDeps {
-  records: Records;
   view: ClipboardsView;
   attempts: Attempts;
   account: Account;
@@ -53,12 +53,14 @@ export interface AccountJoins {
   /** Decides every card again: the trusted list or the device list changed. */
   reconsider(): void;
   forget(id: string): void;
-  /** Trust <owner device>: trusts the owner key the code was made with. */
-  trustOwner(id: string): Promise<void>;
+  /** Whether a code join of this clipboard goes the own-device way. */
+  handles(id: string): boolean;
+  /** Its user asked with the code, link or QR: starts at once, unless running. */
+  ask(id: string): Promise<void>;
 }
 
 export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
-  const { records, view, attempts, account } = deps;
+  const { view, attempts, account } = deps;
   /** Cards of the account's clipboards this tab saw. */
   const seen = new Set<string>();
   /** What a card shows before an attempt: waiting, or a warning. */
@@ -111,38 +113,43 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     if (c.ownerState !== MemberState.ACTIVE) {
       return show(id, { phase: 'ended', error: 'owner-inactive' });
     }
-    // An owner key held or joined under another ID: the owner's signature
-    // doesn't cover the ID, so it may be replayed. Not by itself. Held from
-    // here, before any wait, so replays that come together can't all pass;
-    // a join it starts keeps it held.
-    const release = records.claimOwnerKey(id, c.ownerPublicKey);
-    if (release === undefined) return show(id, undefined);
-    try {
-      await decideHeld(id, c);
-    } finally {
-      release();
-    }
+    const { changed, key } = await ownerStanding(c);
+    if (changed) return show(id, { phase: 'ended', warning: 'key-changed' });
+    // Not listed yet: decided again when "My devices" comes.
+    if (key === undefined) return;
+    await start(id, c, { ownerKey: key });
   }
 
-  async function decideHeld(id: string, c: Clipboard) {
+  /**
+   * The owner device's signing key for the code, and whether it changed: the
+   * device is trusted, and its key is listed otherwise or its signature on
+   * the clipboard key doesn't check out against the trusted key.
+   */
+  async function ownerStanding(
+    c: Clipboard,
+  ): Promise<{ changed: boolean; key: Standing['key'] }> {
     const ownerId = c.owner?.deviceId ?? '';
     const standing = standingOf(account, ownerId);
-    if (standing.state === 'trusted') {
-      const signed = await verifyOwnerKey(
-        standing.key,
-        c.ownerKeySignature ?? new Uint8Array(),
-        ownerId,
-        c.ownerPublicKey,
-      );
-      if (signed) return start(id, c, { signed: true, ownerKey: standing.key });
+    if (standing.state !== 'trusted') {
+      return { changed: standing.state === 'key-changed', key: standing.key };
     }
-    // Another key, or a signature that didn't check out: not by itself.
-    if (standing.state !== 'new') {
-      return show(id, { phase: 'ended', warning: 'key-changed' });
-    }
-    // Not listed yet: decided again when "My devices" comes.
-    if (standing.key === undefined) return;
-    await start(id, c, { signed: false, ownerKey: standing.key });
+    const signed = await verifyOwnerKey(
+      standing.key,
+      c.ownerKeySignature ?? new Uint8Array(),
+      ownerId,
+      c.ownerPublicKey,
+    );
+    return { changed: !signed, key: standing.key };
+  }
+
+  /** Its user's code join: a warning doesn't stop it, it stays shown. */
+  async function asked(id: string): Promise<void> {
+    const s = view.find(id);
+    if (!eligible(s) || attempts.get(id)?.record) return;
+    const c = s.clipboard;
+    const { changed, key } = await ownerStanding(c);
+    if (key === undefined) throw new Error(NOT_LISTED_MESSAGE);
+    await start(id, c, { ownerKey: key, changed });
   }
 
   function reconsider() {
@@ -183,21 +190,12 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
       before.delete(id);
     },
 
-    async trustOwner(id) {
-      const attempt = attempts.get(id);
-      const prompt = attempt?.view.trustOwnerPrompt;
-      const ask = attempt?.trust;
-      if (attempt === undefined || prompt === undefined || ask === undefined) {
-        throw new Error('Nothing to trust here.');
-      }
-      await account.trust({
-        deviceId: ask.owner.deviceId,
-        signingPublicKey: new Uint8Array(ask.keys.owner),
-        name: ask.owner.name,
-      });
-      const next: JoinView = { ...attempt.view };
-      delete next.trustOwnerPrompt;
-      attempts.setView(id, attempt, next);
+    handles: (id) => eligible(view.find(id)),
+
+    async ask(id) {
+      // A decision on its way finishes first: it may have started one.
+      await running.get(id);
+      await track(id, asked(id));
     },
   };
 }

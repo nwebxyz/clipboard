@@ -1,5 +1,6 @@
 import { checkCode, randomBytes } from '@clipboard/crypto';
 import { Member_Status, Member_Via, MemberState } from '@clipboard/proto-gen';
+import { formatCode } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import {
   ownDevices,
@@ -38,7 +39,6 @@ describe('own devices', () => {
       expect(clipboardOf(device, id).join?.phase).toBe('joined'),
     );
     expect(clipboardOf(device, id).role).toBe('member');
-    expect(clipboardOf(device, id).join?.trustOwnerPrompt).toBeUndefined();
     await vi.waitFor(() =>
       expect(rowOf(owner, id, device).member.status).toBe(Member_Status.JOINED),
     );
@@ -78,14 +78,11 @@ describe('own devices', () => {
     };
     expect(await checkCode({ ...values, signingKeys })).toBe(shown);
     expect(await checkCode(values)).not.toBe(shown);
-    expect(clipboardOf(device, id).join?.trustOwnerPrompt).toEqual({
-      deviceId: mango.deviceId,
-      name: 'Mango',
-    });
+    expect(clipboardOf(device, id).join).not.toHaveProperty('trustOwnerPrompt');
     expect(world.server.debug.calls('AcceptJoin')).toBe(0);
   });
 
-  test('trusting: each side trusts the other on its own click, then the next one joins by itself', async () => {
+  test('trusting: each side trusts the other only through its own Trust & accept, then they join by themselves', async () => {
     const world = createTestWorld();
     const { mango, macbook, owner, device } = await ownDevices(world);
     const id = await owner.startClipboard([]);
@@ -96,14 +93,15 @@ describe('own devices', () => {
       expect(clipboardOf(device, id).join?.phase).toBe('joined'),
     );
     expect((await mango.stored()).trusted).toEqual([macbook.trusted]);
-    // Being accepted isn't enough: the device trusts the owner on its click.
+    // Joining never trusts the owner device.
     expect((await macbook.stored()).trusted).toEqual([]);
-    expect(clipboardOf(device, id).join?.trustOwnerPrompt?.deviceId).toBe(
-      mango.deviceId,
-    );
 
-    await device.trustOwner(id);
-    expect(clipboardOf(device, id).join?.trustOwnerPrompt).toBeUndefined();
+    // Its own Trust & accept, the first time Mango joins one of its clipboards.
+    const back = await device.startClipboard([]);
+    const asked = await codesShown(device, owner, back);
+    expect(asked.row).toMatchObject({ newDevice: true });
+    expect(asked.row.checkCode).toBe(asked.shown);
+    await device.trustAndAccept(back, asked.row.member.id);
     expect((await macbook.stored()).trusted).toEqual([mango.trusted]);
 
     const next = await owner.startClipboard([]);
@@ -113,12 +111,16 @@ describe('own devices', () => {
     const later = await codesShown(owner, device, next);
     expect(later.row.checkCode).toBe(later.shown);
     expect(later.row.newDevice).toBe(false);
-    expect(world.server.debug.calls('AcceptJoin')).toBe(2);
+    expect(world.server.debug.calls('AcceptJoin')).toBe(3);
   });
 
-  test('a signing key the server swapped: two codes while untrusted', async () => {
+  test('a signing key the server swapped, owner device not trusted: joins by itself, with two codes', async () => {
     const world = createTestWorld();
-    const { mango, owner, device } = await ownDevices(world);
+    // Mango trusts Work MacBook; Work MacBook doesn't trust Mango.
+    const macbook = await prepareDevice('Work MacBook');
+    const mango = await prepareDevice('Mango', [macbook]);
+    const owner = await startDevice(world, mango);
+    const device = await startDevice(world, macbook);
     const fake = randomBytes(32);
     world.server.debug.patchDevice(mango.deviceId, { signingPublicKey: fake });
     await vi.waitFor(() =>
@@ -126,11 +128,15 @@ describe('own devices', () => {
     );
     const id = await owner.startClipboard([]);
 
+    await vi.waitFor(() =>
+      expect(clipboardOf(device, id).join?.phase).toBe('joined'),
+    );
     const { row, shown } = await codesShown(owner, device, id);
     expect(row.checkCode).not.toBe(shown);
+    expect(clipboardOf(device, id).join?.warning).toBeUndefined();
   });
 
-  test('a signing key the server swapped: a warning while trusted, and no join', async () => {
+  test('a signing key the server swapped, owner device trusted: a warning and no join, until its user types the code', async () => {
     const world = createTestWorld();
     const { mango, owner, device } = await ownDevices(world, { trusted: true });
     const fake = randomBytes(32);
@@ -141,14 +147,26 @@ describe('own devices', () => {
     const id = await owner.startClipboard([]);
 
     await vi.waitFor(() =>
-      expect(clipboardOf(device, id).join?.warning).toBe('key-changed'),
+      expect(clipboardOf(device, id).join).toEqual({
+        phase: 'ended',
+        warning: 'key-changed',
+      }),
     );
     await world.clock.advance(MINUTE);
     expect(world.server.debug.calls('RequestJoin')).toBe(0);
     expect(clipboardOf(device, id).role).toBe('none');
+
+    // Its user can still join with the code: the warning stays, and the
+    // codes differ.
+    const code = formatCode(clipboardOf(owner, id).clipboard.code);
+    expect(await device.joinByCode(code)).toBe(id);
+    const { row, shown } = await codesShown(owner, device, id);
+    expect(row.member.via).toBe(Member_Via.ACCOUNT);
+    expect(row.checkCode).not.toBe(shown);
+    expect(clipboardOf(device, id).join?.warning).toBe('key-changed');
   });
 
-  test('a rejected own device does not ask again for that clipboard', async () => {
+  test('a rejected own device does not ask again by itself, and asks again with the code', async () => {
     const world = createTestWorld();
     const { owner, device } = await ownDevices(world);
     const id = await owner.startClipboard([]);
@@ -164,6 +182,61 @@ describe('own devices', () => {
       expect(clipboardOf(owner, id).clipboard.members).toEqual([]),
     );
     expect(world.server.debug.calls('RequestJoin')).toBe(1);
+
+    // Typing the code asks again, the own-device way.
+    const code = formatCode(clipboardOf(owner, id).clipboard.code);
+    expect(await device.joinByCode(code)).toBe(id);
+    const again = await codesShown(owner, device, id);
+    expect(again.row.member.via).toBe(Member_Via.ACCOUNT);
+    expect(again.row.newDevice).toBe(true);
+    expect(again.row.checkCode).toBe(again.shown);
+    await owner.trustAndAccept(id, again.row.member.id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(device, id).join?.phase).toBe('joined'),
+    );
+  });
+
+  test('typing the code of an own clipboard goes the own-device way: one code with both signing keys, accepted by itself when trusted', async () => {
+    const world = createTestWorld();
+    const { mango, macbook, owner, device } = await ownDevices(world, {
+      trusted: true,
+    });
+    const id = await owner.startClipboard([]);
+    await vi.waitFor(() =>
+      expect(clipboardOf(device, id).join?.phase).toBe('joined'),
+    );
+    await owner.removeMember(id, rowOf(owner, id, device).member.id);
+    await vi.waitFor(() => expect(clipboardOf(device, id).role).toBe('none'));
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+
+    const code = formatCode(clipboardOf(owner, id).clipboard.code);
+    expect(await device.joinByCode(code)).toBe(id);
+    await vi.waitFor(() => {
+      expect(clipboardOf(device, id).join?.phase).toBe('joined');
+      expect(rowOf(owner, id, device).member.status).toBe(Member_Status.JOINED);
+    });
+    const { row, shown } = await codesShown(owner, device, id);
+    expect(row.member.via).toBe(Member_Via.ACCOUNT);
+    expect(row.checkCode).toBe(shown);
+    expect(world.server.debug.calls('AcceptJoin')).toBe(2);
+    const values = {
+      clipboardId: id,
+      ownerPublicKey: clipboardOf(owner, id).clipboard.ownerPublicKey,
+      memberPublicKey: row.member.publicKey,
+      ownerNonce: row.member.ownerNonce,
+    };
+    const signingKeys = {
+      owner: mango.signingPublicKey,
+      member: macbook.signingPublicKey,
+    };
+    expect(await checkCode({ ...values, signingKeys })).toBe(shown);
+  });
+
+  test('the engine has no Trust <owner device>', async () => {
+    const world = createTestWorld();
+    const { device } = await ownDevices(world);
+    expect('trustOwner' in device).toBe(false);
   });
 });
 

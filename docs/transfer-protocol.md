@@ -129,7 +129,7 @@ tab".
 | --------------------------- | --------------------------------- | --------------------------------- | ------------------------------- | -------------------------------------------- |
 | Pick "On this network"      | Devices online from the same IP   | Presses _Accept_ on the invite    | The **invited device**          | Confirmation code, on both screens           |
 | Clipboard code, link or QR  | Anyone, anywhere                  | Types the code, opens or scans it | The **owner**: _Approve_        | Confirmation code, on both screens           |
-| My devices, already trusted | The account's own devices         | Nothing: joins automatically      | Nobody                          | Both devices sign their clipboard keys       |
+| My devices, already trusted | The account's own devices         | Nothing: joins automatically      | Nobody                          | The owner checks the member's signature      |
 | My devices, new device      | An account device not yet trusted | Nothing: its request appears      | The **owner**: _Trust & accept_ | Confirmation code, then trusted from then on |
 
 The side that didn't start it approves: a device invited from "On this network" accepts, and the owner approves
@@ -184,10 +184,9 @@ whether or not they trust each other (see [trusting a new device](#my-devices-tr
   code 9HXW"); on the joining device it's the most prominent thing on the waiting card. Once the member has joined,
   it's no longer shown.
 - **Except between the account's own devices.** For a join between two of the account's devices, both sides show
-  the code in normal weight for as long as the clipboard is open: also after joining, and also when the devices
-  trust each other and the join was automatic. The owner shows it on that device's row, the joining device on the
-  clipboard's card. A device that doesn't trust the owner device yet keeps _Trust <owner device>_ until its user
-  presses it, so it always has the owner's code to compare against.
+  the code in normal weight, never highlighted, for as long as the clipboard is open: while the join waits, after
+  joining, and also when the owner accepted the device by itself. The owner shows it on that device's row, the
+  joining device on the clipboard's card. It's what the owner compares in the _Trust & accept_ pop-up.
 - A tooltip on the code explains it: the other screen shows the same code, and if it's different, reject (or
   cancel), because someone may be in between.
 - Comparing it is **optional**. The codes match unless something between the two devices swapped a key.
@@ -350,12 +349,18 @@ Every device signed in to the same account sees **every open clipboard owned by 
 whichever device started it, and joins each one on its own. Someone else's clipboard that one of my devices joined
 as a member shows on that device only: my other devices never see or join it, so its owner's approval always holds.
 
+**The joining device trusts the API here.** It joins every one by itself, whether or not it trusts the owner device,
+and checks the owner's signature only when it does (see "A changed key" below). It gets the list of items, but
+nothing downloads or reveals by itself. The owner device is the one that checks: it sends keys only to a device on
+its trusted list whose signature checks out, or one its user pressed _Trust & accept_ for. What a dishonest server
+can do with this is in [the security model](security.md#threat-model).
+
 Each device keeps a **trusted devices** list: the long-term public keys of the account's other devices that it has
 trusted, stored next to its own device key (IndexedDB on web, secure storage on mobile). Only public keys go in it.
 The account's device list on the API says which devices exist; the trusted list says which of their keys this
 device has checked.
 
-When both devices trust each other, the join is automatic:
+When the owner device trusts the joining device, the join is automatic:
 
 ```mermaid
 sequenceDiagram
@@ -364,7 +369,7 @@ sequenceDiagram
   participant O as Owner (my other device)
   D->>A: Subscribe (signed in)
   A-->>D: Clipboard 7Q4-KX9: owner device, owner public key, owner's signature
-  Note over D: Checks the owner's signature with the owner device's trusted key
+  Note over D: If it trusts the owner device: checks the owner's signature with the trusted key
   Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
   D->>A: Join request + commitment to its public key
   A-->>O: Join request from my device + commitment
@@ -373,6 +378,7 @@ sequenceDiagram
   D->>A: Member public key + signature
   A-->>O: Member public key + signature
   Note over O: Checks the key against the commitment,<br/>and the signature with the device's trusted key
+  Note over O,D: Both show the confirmation code (K7Q2), in normal weight,<br/>made with both devices' long-term signing keys too
   Note over O: Adds it as a member, no approval
   O->>A: Wrapped keys for every item
   A-->>D: Items ready
@@ -383,12 +389,14 @@ sequenceDiagram
   member's also covers the clipboard ID (the ID, not the code, so _New code_ doesn't break it). The owner's can't,
   since the API makes the ID after the owner's key exists; the owner's clipboard key is fresh for each clipboard,
   so the key itself ties it to one clipboard.
-- An own device that was rejected doesn't ask again by itself for that clipboard, only when its user asks.
+- A rejected own device doesn't ask again by itself while that tab is open; a reload or another tab may ask once
+  more. Its user can still join with the code, link or QR, which goes the same way as joining by itself.
 - This counts as activity (see [closing](#when-a-clipboard-closes)).
 - **Owner inactive:** the clipboard is listed with "Open clipboard.now on <owner device> so this device can join".
   The device joins as soon as the owner is active again, if the clipboard hasn't closed.
-- **A changed key:** if a device on the trusted list shows up with a different long-term key, the device that
-  notices shows a warning ("Work MacBook's key has changed") and doesn't join automatically. It can be trusted
+- **A changed key:** if a device on the trusted list shows up with a different long-term key, or its signature
+  doesn't check out against the trusted key, the device that notices shows a warning ("Work MacBook's key has
+  changed") and doesn't join or accept automatically. Its user can still join with the code. It can be trusted
   again only the way a new device is. The API never changes a registered device's key (a device with a new key
   registers under a new ID), so a known device showing a different key means the server isn't honest.
 
@@ -397,8 +405,8 @@ the account's other devices don't see it.
 
 ### My devices: trusting a new device
 
-A device that isn't on the other's trusted list (just logged in, or it made a new identity) still gets to the clipboard
-on its own, but as a **request**: the owner confirms it once, and so does the new device.
+A device that isn't on the owner's trusted list (just logged in, or it made a new identity) still gets to the
+clipboard on its own, but as a **request**: the owner confirms it once.
 
 ```mermaid
 sequenceDiagram
@@ -415,12 +423,11 @@ sequenceDiagram
   D->>A: Member public key + signature
   A-->>O: Member public key + signature
   Note over O,D: Both show the confirmation code (K7Q2),<br/>made with both devices' long-term signing keys too
-  Note over D: Waiting card: "Waiting for Mango to trust this device · K7Q2" · Trust Mango
+  Note over D: Waiting card: "Waiting for Mango to trust this device · K7Q2"
   Note over O: Request row: "New device: Work MacBook" · Trust & accept / Reject
   O->>A: Trust & accept (after the "Trust this device?" pop-up)
   Note over O: Adds the device's long-term key to its trusted list
   A-->>D: Accepted
-  Note over D: Trust Mango pressed: adds the owner device's long-term key to its trusted list
   O->>A: Wrapped keys for every item
   A-->>D: Items ready
 ```
@@ -430,12 +437,12 @@ sequenceDiagram
 - **The code covers the long-term keys.** Each device gets the other's long-term signing key from the account's device
   list, which comes from the API. The code is made from both of them as well as both clipboard keys, so if the server
   listed a key of its own for either device, the two screens show different codes.
-- **Each side confirms for itself.** The owner adds the new device's key when its user presses _Trust & accept_. The
-  new device adds the owner device's key only when its user presses _Trust Mango_ on its waiting card (it stays on
-  the clipboard's card after joining until pressed). Being accepted isn't enough: that news comes from the API.
-- After that, both devices are on each other's trusted lists, and later clipboards between them join
-  automatically. Each pair of devices does this once. Until both have pressed, later clipboards between them still
-  ask.
+- **Only the owner's side confirms.** The owner adds the new device's key when its user presses _Trust & accept_.
+  The new device never adds the owner device's key by joining: a device's trusted list grows only through its own
+  user's _Trust & accept_.
+- After that, later clipboards Mango owns accept Work MacBook automatically. Clipboards Work MacBook owns still ask
+  Mango in turn, until Work MacBook's user presses _Trust & accept_ for it once. Each pair of devices does this once
+  each way.
 
 ## Sending items
 

@@ -80,10 +80,12 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **Invite accepted**: the owner's row says "Kiwi accepted · check code K7Q2" with _Let in_. The owner tab sends
     it no key before that click.
   - **New own device**: its request row says "New device: <name>" with _Trust & accept_ / _Reject_. _Trust &
-    accept_ opens a "Trust this device?" pop-up with the confirmation code, _Trust_ and _Cancel_. The new device's
-    card shows the same code with _Trust <owner device>_, and keeps _Trust <owner device>_ until pressed, also after
-    joining and when the owner device accepted it by itself: it trusts the owner device only then. The code stays
-    after the press. A known device whose key changed shows a warning instead of joining.
+    accept_ opens a "Trust this device?" pop-up with the confirmation code, _Trust_ and _Cancel_. The new device
+    joins by itself: its card says "Waiting for <owner device> to trust this device" with the same code, in normal
+    weight. It never trusts the owner device by joining, and has no button for it. A known device whose key changed
+    shows a warning instead of joining by itself; its user can still join with the code. A join that ended doesn't
+    start again by itself; the code joins again. Typing the code of one of the account's clipboards goes this way
+    too.
   - **Your own items** show "You" and one action that changes with the upload: _Cancel_ while it uploads, then a
     check icon for a moment once it's uploaded, then a _Delete_ (trash) icon. The owner can also _Delete_ what a
     member sent. See [items](../../docs/items.md#cancelling-and-deleting).

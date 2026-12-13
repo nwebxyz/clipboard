@@ -14,12 +14,12 @@ import type { Engine, MemberView } from './types.js';
 
 /*
  * The member signature and the check code of an own-device join
- * (docs/joining.md, "My devices"): a device always signs the key it reveals,
- * and the owner accepts it by itself only when it trusts the device and the
- * signature checks out against the trusted key. Both sides show the code for
- * every own-device join, for as long as the clipboard is open, so a device
- * that doesn't trust the owner yet always has a code to compare its
- * Trust <owner device> with.
+ * (docs/joining.md, "My devices"): a device joins every clipboard of the
+ * account by itself and always signs the key it reveals, and the owner
+ * accepts it by itself only when it trusts the device and the signature
+ * checks out against the trusted key. Both sides show the code for every
+ * own-device join, for as long as the clipboard is open: it's what the owner
+ * compares in the Trust & accept pop-up.
  */
 
 const MINUTE = 60_000;
@@ -88,11 +88,9 @@ describe('an own-device join', () => {
     expect(sent[0]).toHaveLength(64);
     expect(world.server.debug.calls('AcceptJoin')).toBe(1);
     expect(row.warning).toBeUndefined();
-    expect(clipboardOf(device, id).join?.trustOwnerPrompt).toEqual({
-      deviceId: mango.deviceId,
-      name: 'Mango',
-    });
-    // Made with both long-term signing keys, for Trust Mango to compare.
+    // Joining doesn't trust the owner device.
+    expect((await macbook.stored()).trusted).toEqual([]);
+    // Made with both long-term signing keys.
     expect(
       await withSigningKeys(owner, id, row, { owner: mango, member: macbook }),
     ).toBe(shown);
@@ -114,7 +112,6 @@ describe('an own-device join', () => {
     expect(sent[0]).toHaveLength(64);
     expect(world.server.debug.calls('AcceptJoin')).toBe(1);
     expect(row.newDevice).toBe(false);
-    expect(clipboardOf(device, id).join?.trustOwnerPrompt).toBeUndefined();
     // Made with both long-term signing keys, as in every own-device join.
     expect(
       await withSigningKeys(owner, id, row, { owner: mango, member: macbook }),
@@ -192,24 +189,28 @@ describe('an own-device join', () => {
   });
 });
 
-describe('Trust <owner device>', () => {
-  test('trusts the owner and leaves the code shown; the next one joins by itself', async () => {
+describe('the joining side', () => {
+  test("joins an untrusted owner device's clipboard by itself, lists its items, and downloads nothing by itself", async () => {
     const world = createTestWorld();
-    const { mango, macbook, owner, device, sent } = await halfTrust(world);
-    const id = await owner.startClipboard([]);
-    const { shown } = await joinedWithCode(owner, device, id);
+    const { owner, device } = await halfTrust(world);
+    const report = new File([new Uint8Array(1000)], 'report.pdf', {
+      type: 'application/pdf',
+    });
+    const id = await owner.startClipboard([
+      { kind: 'text', text: 'hello' },
+      { kind: 'file', file: report },
+    ]);
 
-    await device.trustOwner(id);
-    expect(clipboardOf(device, id).join?.trustOwnerPrompt).toBeUndefined();
-    expect((await macbook.stored()).trusted).toEqual([mango.trusted]);
-    await stillShown(world, owner, device, id, shown);
-
-    // Both trust each other now: signed, no click, a code on both sides.
-    const next = await owner.startClipboard([]);
-    await joinedWithCode(owner, device, next);
-    expect(sent).toHaveLength(2);
-    expect(sent[1]).toHaveLength(64);
-    expect(clipboardOf(device, next).join?.trustOwnerPrompt).toBeUndefined();
-    expect(world.server.debug.calls('AcceptJoin')).toBe(2);
+    await joinedWithCode(owner, device, id);
+    await vi.waitFor(() => {
+      const items = clipboardOf(device, id).items;
+      expect(
+        items.map((i) => i.header?.fileName ?? i.header?.textPreview),
+      ).toEqual(expect.arrayContaining(['hello', 'report.pdf']));
+      expect(items.every((i) => i.readable)).toBe(true);
+    });
+    await world.clock.advance(MINUTE);
+    expect(world.server.debug.calls('GetDownloadUrl')).toBe(0);
+    expect(clipboardOf(device, id).items.every((i) => !i.download)).toBe(true);
   });
 });

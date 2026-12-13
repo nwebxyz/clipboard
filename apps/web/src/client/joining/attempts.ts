@@ -13,7 +13,7 @@ import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
 import type { ClipboardState, JoinView } from '../types.js';
 import { ENDINGS, isFinal, joinErrorOf } from './outcomes.js';
-import type { JoinRecord, Records, SigningKeys } from './records.js';
+import type { JoinRecord, Records } from './records.js';
 import type { Account } from './trust.js';
 
 /*
@@ -25,9 +25,7 @@ import type { Account } from './trust.js';
  *
  * An own device signs the key it reveals, and its code covers both long-term
  * signing keys. It shows the code for as long as the clipboard is open, once
- * joined too, as the owner device does (docs/joining.md, "My devices"). One
- * that doesn't trust the owner device shows Trust <owner device> with it
- * until its user presses it (joining/account.ts).
+ * joined too, as the owner device does (docs/joining.md, "My devices").
  *
  * A JOINED is believed only once this tab could have reached it: after its
  * reveal went out and, for an invite, after its own user accepted. Before
@@ -38,19 +36,9 @@ type ClipboardClient = Client<typeof PublicClipboardService>;
 
 const NONCE_BYTES = 32;
 
-/** An own device's join to an owner device it doesn't trust yet. */
-export interface TrustAsk {
-  /** The owner device, for Trust <owner device>. */
-  owner: { deviceId: string; name: string };
-  /** The keys the code is made with: the owner's is the one trusted on Trust. */
-  keys: SigningKeys;
-}
-
 /** One card's join, as this tab runs it. */
 export interface Attempt {
   kind: 'code' | 'invite' | 'account';
-  /** An own device's join that doesn't trust the owner device yet. */
-  trust?: TrustAsk;
   /** An invite's entry, known from the invite on. */
   memberId?: string;
   /** Set while the attempt runs. */
@@ -149,7 +137,6 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
           phase: waiting ? 'revealed' : 'joined',
           checkCode: code,
         };
-        if (attempt.trust) next.trustOwnerPrompt = { ...attempt.trust.owner };
         setView(id, attempt, next);
       } catch (err) {
         attempt.reveal = isFinal(err) ? 'refused' : 'failed';
@@ -192,8 +179,6 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
     // Ended: rejected, declined, cancelled, left or removed.
     end(id, attempt);
     const next: JoinView = { ...attempt.view, phase: 'ended' };
-    // Nothing left to trust it for.
-    delete next.trustOwnerPrompt;
     const error = ENDINGS[m.status];
     if (error) next.error = error;
     setView(id, attempt, next);
@@ -240,7 +225,7 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
         throw err;
       }
       if (attempt.view.phase === 'committing') {
-        setView(id, attempt, { phase: 'waiting-answer' });
+        setView(id, attempt, { ...attempt.view, phase: 'waiting-answer' });
       }
       return true;
     },

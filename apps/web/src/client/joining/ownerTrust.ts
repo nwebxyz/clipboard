@@ -42,8 +42,7 @@ import {
  * - The check code covers both long-term signing keys: this device's own and
  *   the other's, trusted or listed. The keys are kept on the record once set.
  *   It's shown for every own device, trusted or not, while the entry waits
- *   and once it's in (rows.ts), so the device's Trust <owner device> always
- *   has a code here to compare.
+ *   and once it's in (rows.ts): it's what Trust & accept compares.
  * - A trusted device whose signature checked out is accepted with no click.
  *   Right before AcceptJoin, with no wait in between, the device must still
  *   be trusted with the key its signature checked out against. Its key is

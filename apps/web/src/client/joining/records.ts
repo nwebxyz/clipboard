@@ -1,4 +1,4 @@
-import { type ClipboardKeyPair, toBase64Url } from '@clipboard/crypto';
+import type { ClipboardKeyPair } from '@clipboard/crypto';
 import type { Member_Via } from '@clipboard/proto-gen';
 
 /*
@@ -76,17 +76,6 @@ export interface Records {
   startJoin(record: JoinRecord): void;
   /** The attempt ended: its key pair goes. */
   endJoin(record: JoinRecord): void;
-  /**
-   * Holds an owner key for `clipboardId` while a join of it is decided, from
-   * before its first wait, and returns the release. Undefined, and nothing
-   * held, only when the key belongs to another clipboard ID: one whose
-   * decision holds it now, or one any join this tab started went with
-   * (docs/joining.md, "The signatures"). The same ID may claim it again.
-   */
-  claimOwnerKey(
-    clipboardId: string,
-    ownerPublicKey: Uint8Array,
-  ): (() => void) | undefined;
   /** The clipboard is gone: what this tab answered in it goes too. */
   forgetAnswers(clipboardId: string): void;
 }
@@ -94,10 +83,6 @@ export interface Records {
 export function createRecords(): Records {
   const answered = new Map<string, Map<string, OwnerEntryRecord>>();
   const joins = new Map<string, JoinRecord>();
-  // Owner keys by the clipboard ID that holds them: claimed while a join is
-  // decided, and every join's key, kept while the tab lives.
-  const claimed = new Map<string, string>();
-  const joinedUnder = new Map<string, string>();
   const none: ReadonlyMap<string, OwnerEntryRecord> = new Map();
 
   return {
@@ -119,23 +104,12 @@ export function createRecords(): Records {
 
     startJoin(record) {
       joins.set(record.clipboardId, record);
-      const key = toBase64Url(record.ownerPublicKey);
-      if (!joinedUnder.has(key)) joinedUnder.set(key, record.clipboardId);
     },
 
     endJoin(record) {
       if (joins.get(record.clipboardId) === record) {
         joins.delete(record.clipboardId);
       }
-    },
-
-    claimOwnerKey(clipboardId, ownerPublicKey) {
-      const key = toBase64Url(ownerPublicKey);
-      const other = (id?: string) => id !== undefined && id !== clipboardId;
-      if (other(claimed.get(key)) || other(joinedUnder.get(key))) return;
-      if (claimed.has(key)) return () => {};
-      claimed.set(key, clipboardId);
-      return () => void claimed.delete(key);
     },
 
     forgetAnswers(clipboardId) {

@@ -42,10 +42,9 @@ describe('the mock script', () => {
       expect(phone.items.every((i) => i.readable)).toBe(true);
       expect(kinds(phone.items)).toEqual([Item_Kind.TEXT, Item_Kind.IMAGE]);
     });
-    // Joined by itself: the code still shown, nothing to trust.
+    // Joined by itself: the code still shown.
     const phone = ownedBy(page, "Sam's iPhone")!;
     expect(phone.join?.checkCode).toMatch(CHECK_CODE);
-    expect(phone.join?.trustOwnerPrompt).toBeUndefined();
     const trusted = (await store.load())?.trusted.map((t) => t.name);
     expect(trusted).toEqual(["Sam's iPhone"]);
 

@@ -27,6 +27,9 @@ own devices. It builds on [clipboards.md](clipboards.md) (the stream, the owner 
   owner and itself: not the other members, nor how many there are.
 - **The API doesn't know about trust.** Trusted own devices join without a click because the owner tab's own code
   accepts them after checking the signature. To the API it's the same `AcceptJoin` as a person pressing _Approve_.
+- **An own device trusts the API to join.** A signed-in device joins every clipboard the API shows as owned by
+  another device of the account by itself; the owner tab is the side that checks before it sends any key
+  ([my devices](#my-devices)).
 - **Waiting joins are bounded.** Each clipboard holds at most `CLIPBOARD_MAX_PENDING` of them, a waiting join counts
   against the joining tab's clipboard limit, and lookups and requests are rate-limited per public IP.
 
@@ -86,11 +89,11 @@ stateDiagram-v2
   removed --> [*]: after PRESENCE_TTL
 ```
 
-| `Via`     | Starts with                                     | Who calls `AcceptJoin`                                                                                            | Check code shown                                                       |
-| --------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `INVITE`  | `InviteDevice` from the owner tab               | The **invited** tab (_Accept_); the owner tab then sends keys only after _Let in_                                 | Yes                                                                    |
-| `CODE`    | `RequestJoin` after a lookup                    | The **owner** tab (_Approve_)                                                                                     | Yes                                                                    |
-| `ACCOUNT` | `RequestJoin` from one of the account's devices | The **owner** tab: by itself if it trusts the device and the device's signature checks out, else _Trust & accept_ | On both sides, for every own-device join, also when accepted by itself |
+| `Via`     | Starts with                                                                 | Who calls `AcceptJoin`                                                                                            | Check code shown                                                                         |
+| --------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `INVITE`  | `InviteDevice` from the owner tab                                           | The **invited** tab (_Accept_); the owner tab then sends keys only after _Let in_                                 | Yes                                                                                      |
+| `CODE`    | `RequestJoin` after a lookup                                                | The **owner** tab (_Approve_)                                                                                     | Yes                                                                                      |
+| `ACCOUNT` | `RequestJoin` from one of the account's devices, by itself or with the code | The **owner** tab: by itself if it trusts the device and the device's signature checks out, else _Trust & accept_ | On both sides, in normal weight, for every own-device join, also when accepted by itself |
 
 - **A pending entry goes through three steps** before anyone can approve it, shown by the fields that are set:
   `key_commitment` (the joining tab committed, `RequestJoin`), `owner_nonce` (the owner tab answered, `AnswerJoin`)
@@ -111,8 +114,9 @@ stateDiagram-v2
 - **A rejection doesn't stick.** A device whose entry ended can request again at once, as a new entry; the ended
   one stays beside it until it's deleted. A member that reloaded rejoins this way. Per-IP rate limits and
   `CLIPBOARD_MAX_PENDING` bound it, and the owner can press _New code_: a code join must carry the **current** code,
-  so anyone who looked up the old one is stopped. An own device that was rejected **never asks again by itself** for
-  that clipboard, only when its user asks, so the owner isn't asked every minute.
+  so anyone who looked up the old one is stopped. A rejected own device **doesn't ask again by itself** while that
+  tab is open; a reload or another tab may ask once more. Its user can still join with the code. So the owner isn't
+  asked every minute.
 - **A tab that died without leaving** (a mobile browser discarding a background tab) doesn't lock its device out.
   When another tab of the device asks to join and the holding stream is no longer open, the old entry ends (left, or
   cancelled if it was waiting) and the new request goes on. While the holding stream is open, the answer is "Open
@@ -129,7 +133,7 @@ Each tab's stream gets its own view of each clipboard, built by the API when it 
 | The owner tab                                             | `OWNER`     | Every entry, waiting and ended included, with IP | Counts its `JOINED` entries for "2 of 10" |
 | A member tab (invited, waiting, joined or recently ended) | `MEMBER`    | Its own device's entries only                    | The owner                                 |
 | Another tab of a member's or owner's device               | `OTHER_TAB` | None                                             | Shows "Open in another tab"               |
-| A signed-in tab, account clipboard not joined             | `NONE`      | None                                             | `owner_key_signature`, to join with       |
+| A signed-in tab, account clipboard not joined             | `NONE`      | None                                             | `owner_key_signature`, for the key check  |
 
 - **Members never see each other.** A member can send to the owner only (see [keys](transfer-protocol.md#keys)),
   so it has no use for another member's key or device, and doesn't get them.
@@ -166,8 +170,8 @@ sequenceDiagram
   Note over O: Wraps every item's content key to Kiwi (items)
 ```
 
-- **The invite goes to the device, the membership to one tab.** Every open tab of the invited device gets it; the
-  first one to send its commitment holds it, and the others switch to "Open in another tab". A tab sends its commitment when
+- **The invite goes to the device, the membership to one tab.** Every open tab of the invited device gets it; the first
+  one to send its commitment holds it, and the others switch to "Open in another tab". A tab sends its commitment when
   the invite is first on screen in it, not while hidden in the background.
 - **A tab that opens later still gets the invite:** every stream of the invited device gets the clipboards with an
   invited entry for it, including streams opened or reconnected after `InviteDevice`. An invite ends (cancelled)
@@ -218,13 +222,20 @@ sequenceDiagram
 A signed-in tab already gets the account's clipboards on its stream (with `on_account`, from
 [clipboards.md](clipboards.md)), now with `viewer: NONE` and the owner's signature on its clipboard key.
 
+**The joining side trusts the API.** A signed-in device joins by itself every open clipboard the API shows as owned
+by another device of the account, whether or not it trusts that device, and always signs its key. It doesn't check
+the owner's signature unless it trusts the owner device, and it never adds the owner device to its trusted list.
+Joining gets it the list of items, nothing more: nothing downloads or reveals by itself. The owner side is the one
+that checks: it sends keys only to a device on its trusted list whose signature checks out, or one its user pressed
+_Trust & accept_ for. What a dishonest API can do with this is in [security.md](security.md#threat-model).
+
 ```mermaid
 sequenceDiagram
   participant D as My device (a tab)
   participant A as API
   participant O as Owner tab (my other device)
   A-->>D: Event: clipboard (viewer NONE, owner key + owner_key_signature)
-  Note over D: Owner device on my trusted list? Check its signature
+  Note over D: Owner device on my trusted list with another key, or its signature doesn't check out<br/>against the trusted key? A warning, and no join by itself. Otherwise it joins.
   Note over D: Creates a fresh clipboard key pair, signs it with its long-term key
   D->>A: RequestJoin(stream_id, clipboard_id, key_commitment)
   Note over A: Same account → Via ACCOUNT
@@ -233,18 +244,16 @@ sequenceDiagram
   A-->>D: Clipboard (owner_nonce)
   D->>A: RevealJoin(stream_id, clipboard_id, member_id, public key, key_signature)
   A-->>O: Clipboard (Work MacBook: pending, public key, signature)
+  Note over O,D: Both show the check code, made with both long-term signing keys too
   alt the owner device trusts it and the signature checks out
     O->>A: AcceptJoin (no click)
-    Note over O,D: Both show the check code all the same, made with both long-term signing keys too
-    Note over D: Trust Mango, if it doesn't trust Mango yet
   else signed, but the signature doesn't check out against the trusted key
     Note over O: Treated as a changed key: a warning, no AcceptJoin by itself
   else not trusted yet, or no signature
-    Note over O,D: Both show the check code, made with both long-term signing keys too
     Note over O: "New device: Work MacBook" · Trust & accept / Reject
-    Note over D: "Waiting for Mango to trust this device" · Trust Mango
+    Note over D: "Waiting for Mango to trust this device"
     O->>A: AcceptJoin (after "Trust this device?")
-    Note over O,D: Each adds the other's long-term key to its trusted list<br/>when its own user presses Trust
+    Note over O: Adds Work MacBook's long-term key to its trusted list
   end
   A-->>D: Clipboard (joined)
   Note over O,D: Both keep showing the check code for as long as the clipboard is open
@@ -254,31 +263,38 @@ sequenceDiagram
   others are refused with `REASON_JOINED_ON_ANOTHER_TAB` and show "Open in another tab".
 - **Owner inactive:** `RequestJoin` is refused with `REASON_OWNER_INACTIVE`. The tab shows "Open clipboard.now on
   <owner device> so this device can join" and tries again when the owner is active.
-- **A device that doesn't trust the owner device** still requests, with its signature. As in every own-device
-  join, the check code also covers both devices' long-term signing keys, taken from the account's device list (or
-  the trusted list, for a device already trusted), so a key the server swapped there shows as two different codes. Each device trusts the
-  other's key only when its own user presses: _Trust & accept_ on the owner, _Trust <owner device>_ on the new
-  device.
-- **Both show the check code for every own-device join**, also when the owner accepted by itself, and keep showing
-  it after joining, for as long as the clipboard is open: on the owner's row for that device and on the device's
-  card. Why: a device that doesn't trust the owner device yet keeps _Trust <owner device>_ until its user presses
-  it, so it always has the owner's code to compare against. The owner can't tell whether the device trusts it.
+- **The check code covers both long-term signing keys** in every own-device join, taken from the trusted list for a
+  device already trusted, else from the account's device list, so a key the server swapped there shows as two
+  different codes.
+- **Only the owner's user trusts.** A device's trusted list grows only through its own user's _Trust & accept_, on
+  a device that joins a clipboard it owns. Joining never adds the owner device. So two devices each press _Trust &
+  accept_ once, the first time each owns a clipboard the other joins.
+- **Both show the check code for every own-device join**, in normal weight, also when the owner accepted by itself,
+  and keep showing it after joining, for as long as the clipboard is open: on the owner's row for that device and on
+  the device's card. It's what the owner compares in the _Trust & accept_ pop-up. The owner can't tell whether the
+  device trusts it.
 - **A changed key** (the trusted list has another long-term key for that device ID) shows the warning from
   [transfer-protocol.md][trusted] on the device that notices, and that device doesn't join or accept by itself. A
-  signature that doesn't check out against the trusted key is treated the same way. A missing signature only means
-  the owner doesn't accept by itself: it shows the device as a new one, with the check code, and no warning.
+  signature that doesn't check out against the trusted key is treated the same way: the owner's on the joining
+  device, the member's on the owner. A missing signature only means the owner doesn't accept by itself: it shows the
+  device as a new one, with the check code, and no warning.
+- **A join that ended** (rejected, cancelled, or refused by the API) doesn't join by itself again; you can still
+  join with the code. Neither does a card with the changed-key warning. Only waiting for an inactive owner starts
+  again by itself.
+- **Typing the code**, or opening the link or QR, of a clipboard the tab's stream shows as the account's, owned by
+  another of its devices, goes the own-device way: the signature is sent, both sides show the code made with the
+  signing keys, and the owner accepts by itself if it trusts the device, else _Trust & accept_. A changed-key
+  warning stays on the card. The tab tells such a clipboard by its own stream's view, not by the lookup, so a lying
+  device list only makes the two codes differ.
 
 ### The signatures
 
 - **The owner's**, sent once with `CreateClipboard` when the tab is signed in, kept on the clipboard as
   `owner_key_signature`:
   `Sign(owner device signing key, "clipboard.now owner key v1" ‖ owner device ID ‖ owner clipboard public key)`.
-  It can't cover the clipboard ID, which the API makes only after `CreateClipboard`. It doesn't need to: the
-  clipboard key pair is fresh for each clipboard, and a replayed old key is useless to the API, which never has
-  its private key. Still, a tab joins by itself under only one clipboard ID per owner key, for as long as it's
-  open. A clipboard that shows an owner key the tab is already deciding on, or has started any join with, under
-  another ID (a replay) waits for a click. The tab holds the key from the moment it starts deciding, so replays
-  that arrive together can't all pass, and it keeps holding it after that join ends.
+  It can't cover the clipboard ID, which the API makes only after `CreateClipboard`; the clipboard key pair is fresh
+  for each clipboard, so the key itself ties it to one clipboard. Only a device that trusts the owner device checks
+  it (see "A changed key" above). A device that doesn't trust it joins without checking it.
 - **A member's**, sent with `RevealJoin` for an own-device join:
   `Sign(device signing key, "clipboard.now member key v1" ‖ clipboard ID ‖ device ID ‖ member clipboard public key)`.
 - The algorithm is the device's `signing_algorithm` from its `Device`; the public key to check against comes
@@ -308,6 +324,10 @@ The API can't be trusted with any of this, so the tabs do it, whatever the snaps
 - **It wraps keys only to a key it approved:** the revealed key of an entry its user approved (code), let in
   (invite) or trusted (_Trust & accept_), or whose signature it checked against its trusted list (a trusted own
   device). A member the API shows as joined with any other key, or that it never approved, gets nothing.
+- **A joining tab trusts the API about the account's clipboards**, with one check: an owner device on its trusted
+  list must be listed with the trusted key and have signed the clipboard key with it, else the card shows the
+  changed-key warning and nothing starts by itself. Whether a code join goes the own-device way comes from its own
+  stream's view.
 - **A joining tab uses the owner key it received** and the random value it received, and never changes them during an
   attempt.
 - **Nobody counts attempts.** The owner tab answers every request by itself, at once, and a joining tab starts every

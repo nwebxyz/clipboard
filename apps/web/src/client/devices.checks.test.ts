@@ -177,13 +177,12 @@ describe('the signing keys a code was made with', () => {
     expect(rowOf(owner, id, device).checkCode).toBe(code);
     expect(clipboardOf(device, id).join?.checkCode).toBe(code);
 
+    // Trusted with the key the code was made with, not the one listed now.
     await owner.trustAndAccept(id, rowOf(owner, id, device).member.id);
     await vi.waitFor(() =>
       expect(clipboardOf(device, id).join?.phase).toBe('joined'),
     );
-    await device.trustOwner(id);
     expect((await mango.stored()).trusted).toEqual([macbook.trusted]);
-    expect((await macbook.stored()).trusted).toEqual([mango.trusted]);
   });
 });
 
@@ -266,9 +265,6 @@ describe('device actions', () => {
     const row = rowOf(owner, id, device);
     await expect(owner.trustAndAccept(id, row.member.id)).rejects.toMatchObject(
       { reason: 'not-waiting' },
-    );
-    await expect(device.trustOwner(id)).rejects.toThrow(
-      'Nothing to trust here.',
     );
 
     // A code join is never trusted.

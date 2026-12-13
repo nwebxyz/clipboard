@@ -44,13 +44,13 @@ message Clipboard {
   // PRESENCE_TTL), without public_ip; other viewers get none. Members
   // never see each other, nor how many have joined. See docs/joining.md.
   repeated Member members = 14;
-  // Set when the owner tab was logged in at the start, so the account's own devices can check the owner's
-  // clipboard key against their trusted list:
+  // Set when the owner tab was logged in at the start, so an own device that trusts the owner device can check the
+  // owner's clipboard key against its trusted list (one that doesn't trust it joins without checking; see
+  // docs/joining.md):
   //   Sign(owner device signing key, "clipboard.now owner key v1" ‖ owner device ID ‖ owner_public_key)
   // with the owner device's signing_algorithm. It can't cover the clipboard ID, which the API makes only after
-  // CreateClipboard; the clipboard key pair is fresh for each clipboard, so the key itself ties it to one clipboard,
-  // and a replayed old key is useless to the API, which never has its private key. Clients check it only against a
-  // key on their own trusted list, never one from the API.
+  // CreateClipboard; the clipboard key pair is fresh for each clipboard, so the key itself ties it to one clipboard.
+  // Clients check it only against a key on their own trusted list, never one from the API.
   optional bytes owner_key_signature = 15;
   // Who the receiving tab is to this clipboard. Worked out per stream when the clipboard is sent.
   Viewer viewer = 16;

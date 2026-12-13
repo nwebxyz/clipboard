@@ -16,13 +16,12 @@ import {
 import { createTestWorld } from '../mock/testing/world.js';
 import { clipboardOf } from './testing/engine.js';
 import { deviceIdOf } from './testing/joining.js';
-import type { Engine } from './types.js';
 
 /*
- * An owner key replayed under another clipboard ID (docs/joining.md, "The
- * signatures"). The owner's signature covers its clipboard key, not the ID,
- * so a dishonest server can show it again under any ID. A tab joins by itself
- * under one ID per owner key, while it lives; any other doesn't join by itself.
+ * An owner key shown again under another clipboard ID. The owner's signature
+ * covers its clipboard key, not the ID, so a dishonest server can do that.
+ * The joining side trusts the API (docs/joining.md, "The signatures"): it
+ * joins such a copy like any other clipboard of the account.
  */
 
 /**
@@ -80,46 +79,24 @@ async function joinedOwnDevice(burst = 0) {
   return { world, owner, device, id, replays, nudge };
 }
 
-const phaseOf = (e: Engine, id: string) => clipboardOf(e, id).join?.phase;
-
 describe('a replayed owner key', () => {
-  test('shown under another clipboard ID while joined, it does not join by itself', async () => {
+  test('shown under another clipboard ID while joined, it joins like any other', async () => {
     const { world, device, replays, nudge } = await joinedOwnDevice();
     replays.push('replayed');
     await nudge();
     await vi.waitFor(() =>
-      expect(clipboardOf(device, 'replayed').role).toBe('none'),
+      expect(world.server.debug.calls('RequestJoin')).toBe(2),
     );
-    await world.clock.advance(1000);
-    expect(phaseOf(device, 'replayed')).toBeUndefined();
-    expect(world.server.debug.calls('RequestJoin')).toBe(1);
-  });
-
-  test('in the same burst as the original, only the original joins by itself', async () => {
-    const { world, device } = await joinedOwnDevice(3);
-    await world.clock.advance(1000);
-    for (const id of ['burst-1', 'burst-2', 'burst-3']) {
-      expect(phaseOf(device, id)).toBeUndefined();
-    }
-    expect(world.server.debug.calls('RequestJoin')).toBe(1);
-  });
-
-  test('after its join ended, it still does not join by itself', async () => {
-    const { world, owner, device, id, replays, nudge } =
-      await joinedOwnDevice();
-    const row = clipboardOf(owner, id).members.find(
-      (m) => m.member.deviceId === deviceIdOf(device),
-    );
-    await owner.removeMember(id, row!.member.id);
-    await vi.waitFor(() => expect(phaseOf(device, id)).not.toBe('joined'));
-
-    replays.push('replayed');
-    await nudge();
+    // The API has no such clipboard: the card shows the refusal.
     await vi.waitFor(() =>
-      expect(clipboardOf(device, 'replayed').role).toBe('none'),
+      expect(clipboardOf(device, 'replayed').join?.phase).toBe('ended'),
     );
-    await world.clock.advance(1000);
-    expect(phaseOf(device, 'replayed')).toBeUndefined();
-    expect(world.server.debug.calls('RequestJoin')).toBe(1);
+  });
+
+  test('in the same burst as the original, each joins like any other', async () => {
+    const { world } = await joinedOwnDevice(3);
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('RequestJoin')).toBe(4),
+    );
   });
 });

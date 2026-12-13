@@ -106,10 +106,6 @@ export function engineActions(
       await owner().trustAndAccept(id, memberId);
       reconsider();
     },
-    async trustOwner(id) {
-      await joiner().trustOwner(id);
-      reconsider();
-    },
     renameDevice: async (deviceId, name) =>
       devices().renameDevice(deviceId, name),
     async removeDevice(deviceId) {

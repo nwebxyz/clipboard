@@ -7,17 +7,13 @@ import {
 } from '@clipboard/proto-gen';
 import type { TrustedDevice } from '@clipboard/protocol';
 import type { Identity } from '../../client/identity.js';
-import type { Engine } from '../../client/types.js';
 import { SAM } from '../user.js';
 import {
-  after,
   type Cast,
   type FakeDevice,
-  firstTime,
   newIdentity,
   registerOnAccount,
   SAM_IP,
-  watch,
 } from './fakes.js';
 import { link, photo } from './samples.js';
 
@@ -30,10 +26,11 @@ import { link, photo } from './samples.js';
  * - Work MacBook owns a clipboard, then goes offline: its owner is inactive,
  *   and the page shows a waiting card. The mock leaves presence expiry out,
  *   so it stays that way until the clipboard closes on its idle TTL.
- * - Home PC is trusted by nobody. It comes online the first time the page
- *   starts a clipboard while logged in, and asks to join each of the
- *   account's clipboards as a new device. Once the page's user trusted and
- *   let it in, it trusts the page back.
+ * - Home PC is trusted by nobody and trusts nobody. It comes online the first
+ *   time the page starts a clipboard while logged in, and joins each of the
+ *   account's clipboards by itself; the page sees it as a new device. It
+ *   trusts the page only through its own Trust & accept, which the mock never
+ *   presses.
  *
  * They are on another network than the page: logged in, the page lists them
  * under "My devices" whatever the network.
@@ -124,26 +121,8 @@ export async function startSamsDevices(
   let homePc: Promise<void> | undefined;
   return {
     homePcComesOnline() {
-      homePc ??= cast.device(HOME_PC).then((pc) => trustsBack(cast, pc));
+      homePc ??= cast.device(HOME_PC).then(() => undefined);
       homePc.catch(() => undefined);
     },
   };
-}
-
-/**
- * Home PC's user: once the page let Home PC into one of its clipboards, it
- * presses Trust <page>: both trust each other then.
- */
-function trustsBack(cast: Cast, pc: Engine) {
-  const trusted = new Set<string>();
-  watch(pc, (s) => {
-    for (const c of s.clipboards) {
-      const id = c.clipboard.id;
-      if (c.join?.phase === 'joined' && c.join.trustOwnerPrompt) {
-        if (firstTime(trusted, id)) {
-          after(cast.clock, 0, () => pc.trustOwner(id));
-        }
-      }
-    }
-  });
 }
