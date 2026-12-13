@@ -1,6 +1,7 @@
 # @clipboard/web — web app
 
-> Status: planned. This file defines the app; code arrives with the first UI feature.
+> Status: built. The home page below runs on the in-tab demo (`VITE_API_URL=mock`); a build for a real API talks to
+> `services/api`, which isn't built yet. Firebase login isn't built: with a real API the app runs anonymous-only.
 
 ## Purpose
 
@@ -11,10 +12,31 @@ nearby and registered devices, and sends files, text, images or secrets to them.
   `wrangler.toml`, `_redirects` or deploy scripts here.
 - Self-hosted: built into static files and served by the `web` target of the root [`Dockerfile`](../../Dockerfile).
 
-## Stack (planned)
+## Stack
 
-Vite + React + TypeScript, React Router, a component library (MUI by default, following other NWEB frontends),
-Vitest + Testing Library. ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
+Vite + React + TypeScript. MUI for the pop-ups and menus, themed with the mockup's design tokens
+(`src/ui/theme.ts`); everything else is the mockup's own markup and CSS (`src/ui/styles/home.css`). No router yet:
+it's one page, and a `/#CODE` link is read from the fragment. Vitest + Testing Library (jsdom for the UI tests).
+ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
+
+## Code layout
+
+| Path                                                    | What it is                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/client/`                                           | The engine: the protocol against the API (the stream, devices, joining, items), encrypting through `@clipboard/crypto`. Plain TypeScript with no React, MUI or browser globals (ESLint enforces it), so it runs in node and behind any UI. What it needs from the browser comes in as dependencies (`EngineDeps` in `types.ts`). |
+| `src/platform/`                                         | The browser's parts: the IndexedDB device store, the system clipboard, image previews, saving downloads, and what the browser says about the device.                                                                                                                                                                             |
+| `src/ui/`                                               | The home page in React, from the mockup: the start area, the clipboard cards, the device lists, the pop-ups, the header, About and the FAQ. It reads the engine's state and calls its actions; it never calls the API itself.                                                                                                    |
+| `src/mock/`                                             | The in-tab demo: a mock of the API and its storage (`server/`, `storage.ts`), a simulated login (`user.ts`), the fake devices and what they do (`script.ts`, `script/`), and its URL parameters (`params.ts`). See the [README](README.md#the-demo).                                                                             |
+| `src/config.ts`                                         | `readConfig`: the `VITE_*` values, checked. `vite.config.ts` runs it too, so a bad build fails before anything is bundled.                                                                                                                                                                                                       |
+| `src/main.tsx`, `src/startPage.tsx`, `src/bootstrap.ts` | The start: the configuration and the browser's parts, the engine for the API or the demo, the page's life it follows (visibility, the warning before a reload or close, leaving as the page goes), then the app and the engine's start.                                                                                          |
+
+**The mock's boundary.** The demo runs only with `VITE_API_URL=mock`, or with it unset in `vite` dev, never in a
+build for a real API. Only `src/bootstrap.ts` reaches `src/mock`, by a dynamic `import()` behind a check Vite settles
+when it builds, so a build with a URL or a path has no mock code in it; ESLint refuses any other import of it. The mock
+reaches the engine only through the engine's dependencies (transport, storage `fetch`, login, device store, clock):
+nothing in `client` or `ui` knows it's there. The header's label ("Demo · nothing leaves this tab") comes from the
+mock too, so no real build has it. The demo keeps its device in an IndexedDB store of its own, apart from the
+browser's real one. Engine tests reach the mock only through `src/mock/testing`.
 
 ## Home page (MVP)
 
@@ -110,6 +132,10 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 - **My devices**: the user's own devices, each with its status and _Rename_ (names are saved through the API).
   No _Add_: they join the account's clipboards on their own. Logged out, a "Log in" prompt instead. Hidden
   entirely when login is off. Device cards never show which clipboards a device is in.
+  Signed in, _Manage_ opens a pop-up of the account's other devices, each with _Remove_, which asks first. Removing
+  one, such as a lost phone, takes it off the account, and the other devices stop trusting it (see
+  [logging in and out](../../docs/devices.md#logging-in-and-out)). A removal that fails says "No longer trusted on
+  this device. Still on your account." (the busy message when it's rate limited).
 - **About and Q&A** below, then the footer. The header menu is Home, Contact (`mailto:` `VITE_CONTACT_EMAIL`; hidden
   when empty) and a GitHub link (`VITE_GITHUB_URL`; hidden when empty, and on mobile, where the menu is Home and
   Contact only).
@@ -117,6 +143,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
 - **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard
   started before login stays on this device only.
+- **Logging out**: the user chip in the header opens a menu with _Log out_ (also on mobile). When this device is in
+  a clipboard, a pop-up asks first: "Logging out leaves every clipboard you're in."
 - A clipboard lives only in its owner tab's memory: warn before a reload or close ends the owner's part, and tell
   the API when the tab goes away. An empty clipboard closes; one with members stays open for them to download, and
   their cards say "<owner> has left. You can still download what they shared until it closes." with _Send
@@ -145,12 +173,13 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 `@clipboard/proto-gen`, `@clipboard/protocol`, `@clipboard/crypto`, `@clipboard/config` (types and public
 defaults only).
 
-## Commands (planned)
+## Commands
 
 ```sh
-yarn workspace @clipboard/web dev
-yarn workspace @clipboard/web build      # → dist/
-yarn workspace @clipboard/web test
+yarn workspace @clipboard/web dev        # vite; VITE_API_URL unset or mock: the in-tab demo
+yarn workspace @clipboard/web build      # → dist/; needs VITE_API_URL (a URL, a path or mock)
+yarn workspace @clipboard/web test       # vitest
+yarn workspace @clipboard/web typecheck
 ```
 
 ## Env vars (planned)

@@ -13,7 +13,7 @@ clipboard.now is a product of [NWEB](https://nweb.xyz), built with [Retask](http
 > **Status:** early development. The repository is being set up and is not open source yet; a license will be
 > announced when it opens.
 
-## Built for a server you don't trust
+## End-to-end encrypted
 
 clipboard.now assumes the network, the API and the storage can all be read, or are run by someone you don't know.
 Everything is encrypted on your device before it leaves, and only the devices you send to can decrypt it.
