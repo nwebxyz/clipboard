@@ -20,9 +20,9 @@ export function App() {
           <div className="wrap">
             <Hero />
           </div>
+          <About />
+          <Faq />
         </main>
-        <About />
-        <Faq />
         <Footer />
       </div>
     </ThemeProvider>

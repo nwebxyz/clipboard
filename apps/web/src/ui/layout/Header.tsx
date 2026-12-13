@@ -1,10 +1,8 @@
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
-import { type MouseEvent, useState } from 'react';
+import { type MouseEvent, useId, useState } from 'react';
 import { useAppInfo, useEngine, useEngineState } from '../EngineContext.js';
 import { Icon, Logo } from '../icons.js';
-
-const MENU_ID = 'site-menu';
 
 /**
  * Home is this page, and reloading it would end this tab's clipboards: a
@@ -29,6 +27,8 @@ export function Header() {
   const { demoLabel, githubUrl, contactEmail } = useAppInfo();
   const loginAvailable = useEngineState((s) => s.loginAvailable);
   const user = useEngineState((s) => s.user);
+  const menuId = useId();
+  const menuButtonId = useId();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const menuOpen = menuAnchor !== null;
   const closeMenu = () => setMenuAnchor(null);
@@ -113,22 +113,24 @@ export function Header() {
           )}
           <button
             type="button"
+            id={menuButtonId}
             className="iconbtn burger"
             aria-label="Menu"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            aria-controls={menuOpen ? MENU_ID : undefined}
+            aria-controls={menuOpen ? menuId : undefined}
             onClick={(e) => setMenuAnchor(e.currentTarget)}
           >
             <Icon name="menu" size={20} />
           </button>
           <Menu
-            id={MENU_ID}
+            id={menuId}
             anchorEl={menuAnchor}
             open={menuOpen}
             onClose={closeMenu}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
             transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            slotProps={{ list: { 'aria-labelledby': menuButtonId } }}
           >
             <MenuItem
               component="a"

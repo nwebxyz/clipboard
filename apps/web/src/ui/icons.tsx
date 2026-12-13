@@ -1,10 +1,15 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 /*
  * The mockup's icons (design/home.html): its symbol set, plus the icons it
  * draws inline (menu, GitHub, the About features). All are 24×24 line icons,
  * stroked in the current colour by home.css's `svg.ico` rules, so the
  * mockup's sizes and stroke widths carry over as props.
+ *
+ * Those rules colour an icon only while it has no `style` attribute, so an
+ * icon takes no style: its one inline style is the `stroke` colour, as in
+ * the mockup's `style="stroke: var(--brand)"`. Space or place it with a
+ * class, or with the element around it.
  */
 
 const PATHS = {
@@ -98,12 +103,18 @@ export interface IconProps {
   /** Leave unset for the mockup's default of 2. */
   strokeWidth?: number;
   className?: string;
-  /** A `stroke` here replaces the current colour, as in the mockup. */
-  style?: CSSProperties;
+  /** A colour, such as `var(--brand)`, in place of the current colour. */
+  stroke?: string;
 }
 
 /** A decorative icon: the button or text next to it carries the meaning. */
-export function Icon({ name, size, strokeWidth, className, style }: IconProps) {
+export function Icon({
+  name,
+  size,
+  strokeWidth,
+  className,
+  stroke,
+}: IconProps) {
   return (
     <svg
       className={className === undefined ? 'ico' : `ico ${className}`}
@@ -111,7 +122,7 @@ export function Icon({ name, size, strokeWidth, className, style }: IconProps) {
       height={size}
       viewBox="0 0 24 24"
       strokeWidth={strokeWidth}
-      style={style}
+      style={stroke === undefined ? undefined : { stroke }}
       aria-hidden="true"
       focusable="false"
     >

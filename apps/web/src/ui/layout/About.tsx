@@ -1,3 +1,4 @@
+import { useEngineState } from '../EngineContext.js';
 import { Icon, type IconName } from '../icons.js';
 
 const STEPS = [
@@ -12,7 +13,15 @@ const STEPS = [
   },
 ];
 
-const FEATURES: { icon: IconName; title: string; text: string }[] = [
+interface Feature {
+  icon: IconName;
+  title: string;
+  text: string;
+  /** A sentence added only when login is available. */
+  loginText?: string;
+}
+
+const FEATURES: Feature[] = [
   {
     icon: 'lock',
     title: 'End-to-end encrypted',
@@ -21,7 +30,8 @@ const FEATURES: { icon: IconName; title: string; text: string }[] = [
   {
     icon: 'user',
     title: 'No account needed',
-    text: 'Open the page and send. Log in only if you want your own devices listed everywhere.',
+    text: 'Open the page and send.',
+    loginText: 'Log in only if you want your own devices listed everywhere.',
   },
   {
     icon: 'code',
@@ -30,8 +40,12 @@ const FEATURES: { icon: IconName; title: string; text: string }[] = [
   },
 ];
 
-/** What clipboard.now is: the lead, three steps and three features. */
+/**
+ * What clipboard.now is: the lead, three steps and three features. With
+ * login off, nothing here is about logging in.
+ */
 export function About() {
+  const login = useEngineState((s) => s.loginAvailable);
   return (
     <section className="about" id="about">
       <div className="wrap">
@@ -62,7 +76,11 @@ export function About() {
                 <Icon name={f.icon} size={22} />
               </span>
               <h3>{f.title}</h3>
-              <p>{f.text}</p>
+              <p>
+                {login && f.loginText !== undefined
+                  ? `${f.text} ${f.loginText}`
+                  : f.text}
+              </p>
             </div>
           ))}
         </div>

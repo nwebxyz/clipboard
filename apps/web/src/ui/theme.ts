@@ -32,10 +32,12 @@ export const tokens = {
 const fontFamily = "'Plus Jakarta Sans', sans-serif";
 
 // From the mockup's styles: the page behind the white viewport, the pop-up
-// overlay (.overlay) and the menu's shadow (.menu).
+// overlay (.overlay), the menu's shadow (.menu) and a text button's hover
+// border (.btn-text:hover).
 const pageBackground = '#eef2f1';
 const overlay = 'rgba(14, 42, 42, 0.35)';
 const menuShadow = '0 10px 30px rgba(14, 42, 42, 0.12)';
+const textHover = `inset 0 0 0 1.5px ${tokens.btnline}`;
 
 export const theme = createTheme({
   palette: {
@@ -71,7 +73,7 @@ export const theme = createTheme({
         },
       },
     },
-    // Menus look like the mockup's .menu.
+    // Menus look like the mockup's .menu: a .paper of text buttons.
     MuiMenu: {
       styleOverrides: {
         paper: {
@@ -83,14 +85,25 @@ export const theme = createTheme({
         list: { padding: 8 },
       },
     },
+    // Menu items are the mockup's .btn.btn-text.btn-sm: like every text
+    // button, they show a border on hover (and on keyboard focus), no fill.
     MuiMenuItem: {
       styleOverrides: {
         root: {
-          borderRadius: 10,
+          minHeight: 'auto',
+          padding: '6px 12px',
+          borderRadius: 8,
           color: tokens.deep,
           fontWeight: 600,
-          fontSize: 14.5,
-          '&:hover': { backgroundColor: tokens.tint2 },
+          fontSize: 13,
+          lineHeight: 'normal',
+          letterSpacing: 'normal',
+          '&:hover': { backgroundColor: 'transparent', boxShadow: textHover },
+          '&.Mui-focusVisible': {
+            backgroundColor: 'transparent',
+            boxShadow: textHover,
+          },
+          '&.Mui-disabled': { opacity: 0.45 },
         },
       },
     },

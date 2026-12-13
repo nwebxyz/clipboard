@@ -15,7 +15,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { EngineState } from '../client/types.js';
 import { App } from './App.js';
 import { type AppInfo, EngineProvider } from './EngineContext.js';
-import { tokens } from './theme.js';
+import { Icon } from './icons.js';
+import { theme, tokens } from './theme.js';
 import { createFakeEngine } from './testing/fakeEngine.js';
 
 afterEach(cleanup);
@@ -39,6 +40,50 @@ function renderApp(
 
 const header = () => screen.getByRole('banner');
 const footer = () => screen.getByRole('contentinfo');
+const sectionOf = (name: string) => {
+  const section = screen.getByRole('heading', { name }).closest('section');
+  if (section === null) throw new Error(`no section for ${name}`);
+  return section;
+};
+
+// Read from disk: the test runner hands CSS imports over empty.
+const homeCss = readFileSync(
+  `${import.meta.dirname}/styles/home.css`,
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** home.css split into its narrow (mobile) container blocks and the rest. */
+function splitNarrow(css: string): { narrow: string; wide: string } {
+  const opening = '@container (max-width: 760px) {';
+  let narrow = '';
+  let wide = '';
+  let at = 0;
+  for (let start = css.indexOf(opening); start >= 0;) {
+    let depth = 0;
+    let end = start + opening.length - 1;
+    for (; end < css.length; end++) {
+      if (css[end] === '{') depth++;
+      if (css[end] === '}' && --depth === 0) break;
+    }
+    wide += css.slice(at, start);
+    narrow += css.slice(start + opening.length, end);
+    at = end + 1;
+    start = css.indexOf(opening, at);
+  }
+  return { narrow, wide: wide + css.slice(at) };
+}
+
+/** The declarations of every rule in `css` whose selectors include `selector`. */
+function declarationsOf(css: string, selector: string): string[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) =>
+      (m[1] ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .includes(selector),
+    )
+    .map((m) => (m[2] ?? '').replace(/\s+/g, ' ').trim());
+}
 
 describe('hero', () => {
   test('leads with "Online clipboard", in the brand colour', () => {
@@ -130,7 +175,7 @@ describe('header links', () => {
     const button = within(header()).getByRole('button', { name: 'Menu' });
     expect(button).toHaveClass('burger');
     await userEvent.click(button);
-    const menu = screen.getByRole('menu');
+    const menu = screen.getByRole('menu', { name: 'Menu' });
     expect(
       within(menu)
         .getAllByRole('menuitem')
@@ -228,42 +273,77 @@ describe('log in', () => {
 });
 
 describe('about and questions', () => {
-  test('the About and FAQ sections follow the page', () => {
+  test('About and the FAQ are part of the main content', () => {
     renderApp();
+    const main = within(screen.getByRole('main'));
     expect(
-      screen.getByRole('heading', { name: 'What is clipboard.now?' }),
+      main.getByRole('heading', { name: 'What is clipboard.now?' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Common questions' }),
+      main.getByRole('heading', { name: 'Common questions' }),
     ).toBeInTheDocument();
   });
 
   test('the FAQ names no limit or duration: those depend on the server', () => {
-    renderApp();
-    const faq = screen
-      .getByRole('heading', { name: 'Common questions' })
-      .closest('section');
-    expect(faq).not.toBeNull();
-    expect(faq?.textContent).not.toMatch(
-      /\d+\s*(devices?|minutes?|hours?|days?|[KMG]B)\b/i,
-    );
+    for (const loginAvailable of [true, false]) {
+      renderApp({ loginAvailable });
+      expect(sectionOf('Common questions').textContent).not.toMatch(
+        /\d+\s*(devices?|minutes?|hours?|days?|[KMG]B)\b/i,
+      );
+      cleanup();
+    }
   });
 
-  test('the FAQ says that your own devices trust the server to join', () => {
-    renderApp();
+  test('with login on, the login and account parts are there', () => {
+    renderApp({ loginAvailable: true });
     expect(
-      screen.getByText(/your devices join your own clipboards by themselves/),
+      within(sectionOf('What is clipboard.now?')).getByText(
+        'Open the page and send. Log in only if you want your own devices listed everywhere.',
+      ),
+    ).toBeInTheDocument();
+    const faq = within(sectionOf('Common questions'));
+    expect(faq.getByText('Do I need an account?')).toBeInTheDocument();
+    expect(
+      faq.getByText('What\'s the difference between "My devices" and a link?'),
+    ).toBeInTheDocument();
+    // Your own devices join trusting the server (docs/security.md).
+    expect(
+      faq.getByText(/your devices join your own clipboards by themselves/),
+    ).toBeInTheDocument();
+    expect(
+      faq.getByText(/which can be higher when you're logged in/),
+    ).toBeInTheDocument();
+    expect(
+      faq.getByText(/if you're logged in, your account/),
+    ).toBeInTheDocument();
+  });
+
+  test('with login off, nothing in About or the FAQ is about logging in or accounts', () => {
+    renderApp({ loginAvailable: false });
+    const about = sectionOf('What is clipboard.now?');
+    const faq = sectionOf('Common questions');
+    expect(about.textContent).not.toMatch(/log(ged|ging)? in/i);
+    expect(faq.textContent).not.toMatch(
+      /log(ged|ging)? in|account|my devices/i,
+    );
+    // The rest stays as written.
+    expect(
+      within(about).getByText('Open the page and send.'),
+    ).toBeInTheDocument();
+    expect(within(faq).getAllByRole('group')).toHaveLength(6);
+    expect(
+      within(faq).getByText(/^That depends on the server's limits\. When/),
+    ).toBeInTheDocument();
+    expect(
+      within(faq).getByText(
+        /when it was sent and downloaded, and which devices and IP addresses are involved\. Never file names or content\. Don't take/,
+      ),
     ).toBeInTheDocument();
   });
 });
 
 describe('theme', () => {
   test("its tokens are home.css's :root variables", () => {
-    // Read from disk: the test runner hands CSS imports over empty.
-    const homeCss = readFileSync(
-      `${import.meta.dirname}/styles/home.css`,
-      'utf8',
-    );
     const root = /:root\s*{([^}]*)}/.exec(homeCss)?.[1] ?? '';
     const vars = Object.fromEntries(
       [...root.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [
@@ -272,5 +352,64 @@ describe('theme', () => {
       ]),
     );
     expect(vars).toEqual(tokens);
+  });
+
+  test('menu items are text buttons: a border on hover, no fill', () => {
+    const root = theme.components?.MuiMenuItem?.styleOverrides?.root as Record<
+      string,
+      unknown
+    >;
+    // The mockup's .menu items: .btn.btn-text.btn-sm.
+    expect(root).toMatchObject({
+      color: tokens.deep,
+      fontSize: 13,
+      fontWeight: 600,
+      padding: '6px 12px',
+      borderRadius: 8,
+    });
+    expect(root['&:hover']).toEqual({
+      backgroundColor: 'transparent',
+      boxShadow: `inset 0 0 0 1.5px ${tokens.btnline}`,
+    });
+  });
+});
+
+describe('home.css', () => {
+  const { narrow, wide } = splitNarrow(homeCss);
+
+  test('no menu button on desktop: its rule outranks .iconbtn', () => {
+    expect(declarationsOf(wide, '.iconbtn').join(' ')).toContain(
+      'display: inline-flex;',
+    );
+    expect(declarationsOf(wide, 'nav .burger')).toContain('display: none;');
+    expect(declarationsOf(narrow, 'nav .burger')).toContain(
+      'display: inline-flex;',
+    );
+  });
+
+  test('no GitHub link on mobile: its rule outranks .gh', () => {
+    expect(declarationsOf(wide, '.gh').join(' ')).toContain(
+      'display: inline-flex;',
+    );
+    expect(declarationsOf(narrow, 'nav .gh')).toContain('display: none;');
+  });
+});
+
+describe('icons', () => {
+  test('without a stroke, an icon has no style, so home.css colours it', () => {
+    const { container } = render(<Icon name="lock" size={14} />);
+    const svg = container.querySelector('svg');
+    expect(svg).toHaveClass('ico');
+    expect(svg).not.toHaveAttribute('style');
+  });
+
+  test('a stroke colour replaces the current colour, as in the mockup', () => {
+    const { container } = render(
+      <Icon name="upload" size={28} stroke="var(--brand)" />,
+    );
+    expect(container.querySelector('svg')).toHaveAttribute(
+      'style',
+      'stroke: var(--brand);',
+    );
   });
 });
