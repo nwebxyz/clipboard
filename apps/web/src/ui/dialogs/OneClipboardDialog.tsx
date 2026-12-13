@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import type { ClipboardState, Engine } from '../../client/types.js';
 import { useEngine, useEngineState } from '../EngineContext.js';
 import { failureMessage } from '../messages.js';
-import { clipboardsIn } from './clipboardLimit.js';
+import { clipboardsIn } from '../../client/clipboardsIn.js';
 
 /*
  * The one-clipboard pop-up (OneClipboardProvider.tsx opens it): the

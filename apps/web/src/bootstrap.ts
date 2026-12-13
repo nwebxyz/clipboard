@@ -3,6 +3,7 @@ import {
   parseDeviceInfo,
   randomFruitName,
 } from '@clipboard/protocol';
+import { clipboardsIn } from './client/clipboardsIn.js';
 import { realClock } from './client/clock.js';
 import { createEngine } from './client/engine.js';
 import type { DeviceStore } from './client/identity.js';
@@ -11,7 +12,6 @@ import { createHttpTransport } from './client/transport.js';
 import type { Engine, EngineDeps } from './client/types.js';
 import type { AppConfig } from './config.js';
 import { makeImagePreview } from './platform/imagePreview.js';
-import { clipboardsIn } from './ui/dialogs/clipboardLimit.js';
 
 /*
  * The app's start, as `main.tsx` runs it: the engine for the configured API,
@@ -26,8 +26,11 @@ export interface PageEnv {
   search: string;
   /** What the browser says about itself (`platform/deviceInput.ts`). */
   device: DeviceInfoInput;
-  /** The device store named `name` (IndexedDB in the page). */
-  deviceStore(name: string): DeviceStore;
+  /**
+   * The device store (IndexedDB in the page): the browser's own, or the one
+   * named `name`.
+   */
+  deviceStore(name?: string): DeviceStore;
 }
 
 export interface App {
@@ -36,11 +39,10 @@ export interface App {
   demoLabel?: string;
 }
 
-/** Where this browser keeps its device. */
-const DEVICE_STORE = 'clipboard.now';
 /**
- * Where the demo keeps its own: it writes its fake devices into the trusted
- * list, which a real device's must never hold.
+ * Where the demo keeps its device, apart from the browser's own: it writes
+ * its fake devices into the trusted list, which a real device's must never
+ * hold.
  */
 const DEMO_DEVICE_STORE = 'clipboard.now demo';
 
@@ -74,7 +76,7 @@ export async function createApp(
     // The storage URLs the API signs, with the page's own fetch.
     fetch: (input, init) => globalThis.fetch(input, init),
     login: createAnonymousLogin(),
-    store: page.deviceStore(DEVICE_STORE),
+    store: page.deviceStore(),
     clock: realClock,
     imagePreview: makeImagePreview,
     ...device,
@@ -87,11 +89,12 @@ async function createDemo(
   device: Pick<EngineDeps, 'deviceInfo' | 'makeName'>,
 ): Promise<App> {
   // Settled by Vite when it builds: for a real API this is false, the
-  // import goes with it, and no demo code ships. In `vite` dev the demo is
-  // there whenever the configuration asks for it.
+  // import goes with it, and no demo code ships. The build defines the value
+  // trimmed, as readConfig reads it (vite.config.ts), so it decides as the
+  // page does; empty is unset, the demo in `vite` dev only.
   if (
     import.meta.env.VITE_API_URL === 'mock' ||
-    (import.meta.env.DEV && !import.meta.env.VITE_API_URL?.trim())
+    (import.meta.env.DEV && !import.meta.env.VITE_API_URL)
   ) {
     const { createMockBackend } = await import('./mock/index.js');
     const backend = await createMockBackend({
@@ -110,8 +113,9 @@ async function createDemo(
  * "Gone"): whether the page is visible (invites wait for a visible tab); a
  * warning before a reload or close takes the tab out of the clipboards it's
  * in; and, as the page goes away, leaving them, so the API closes an empty
- * clipboard at once and marks the owner gone in one with members. Returns
- * the function that stops it.
+ * clipboard at once and marks the owner gone in one with members. A page
+ * the browser brings back from its back/forward cache left them as it went:
+ * it reloads, so it shows what it's in. Returns the function that stops it.
  */
 export function followPage(engine: Engine, win: Window = window): () => void {
   const { document } = win;
@@ -124,14 +128,19 @@ export function followPage(engine: Engine, win: Window = window): () => void {
     event.returnValue = true;
   };
   const onPageHide = () => engine.leaveAllOnUnload();
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) win.location.reload();
+  };
 
   onVisibility();
   document.addEventListener('visibilitychange', onVisibility);
   win.addEventListener('beforeunload', onBeforeUnload);
   win.addEventListener('pagehide', onPageHide);
+  win.addEventListener('pageshow', onPageShow);
   return () => {
     document.removeEventListener('visibilitychange', onVisibility);
     win.removeEventListener('beforeunload', onBeforeUnload);
     win.removeEventListener('pagehide', onPageHide);
+    win.removeEventListener('pageshow', onPageShow);
   };
 }

@@ -54,13 +54,23 @@ function readSameOriginPath(value: string, origin: string | undefined): string {
   return `${resolved.origin}${path}`;
 }
 
+/**
+ * `VITE_API_URL` as the app reads it: trimmed, and empty when unset, so
+ * unset, empty and whitespace-only all mean "not set", and " mock" is the
+ * demo. The build defines `import.meta.env.VITE_API_URL` as this value
+ * (vite.config.ts), so the demo it leaves out or keeps (src/bootstrap.ts) is
+ * the one the page would run.
+ */
+export function readApiUrlEnv(raw: string | undefined): string {
+  return raw?.trim() ?? '';
+}
+
 function readApiTarget(
   raw: string | undefined,
   mode: 'dev' | 'build',
   origin: string | undefined,
 ): ApiTarget {
-  // Unset, empty and whitespace-only all mean "not set".
-  const value = raw?.trim() ?? '';
+  const value = readApiUrlEnv(raw);
   if (value === '') {
     if (mode === 'build') throw new Error(BUILD_NEEDS_API_URL);
     return { kind: 'mock' };

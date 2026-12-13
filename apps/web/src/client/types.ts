@@ -202,6 +202,11 @@ export interface Engine {
    * Returns the unsubscribe function.
    */
   onClosed(fn: (c: ClosedClipboard) => void): () => void;
+  /**
+   * Loads the device and connects. An action asked before this has made
+   * what it needs waits for it, and rejects with start's failure, or when
+   * the engine stops first.
+   */
   start(): Promise<void>;
   stop(): void;
   setVisible(visible: boolean): void;

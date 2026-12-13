@@ -10,8 +10,8 @@ import { createMockLogin, SAM } from './user.js';
 
 /*
  * The mock entry: everything the app needs to run with no backend
- * (`VITE_API_URL=mock`). Only `src/main.tsx` and `src/bootstrap.ts` reach it,
- * by a dynamic `import('./mock/index.js')`, so no other build carries it.
+ * (`VITE_API_URL=mock`). Only `src/bootstrap.ts` reaches it, by a dynamic
+ * `import('./mock/index.js')` that a build for a real API leaves out.
  *
  * The API is the mock server, in the tab; the page's engine talks to it over
  * Connect's in-memory router and stores parts in the mock storage, so nothing

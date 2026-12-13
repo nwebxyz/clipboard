@@ -14,7 +14,9 @@ import type { Engine, EngineState } from './types.js';
 
 /*
  * The actions the UI calls, each handed to the part the engine made for it
- * (engine.ts). Before the engine has started, they reject.
+ * (engine.ts). One called before start has made its part waits for it (a
+ * link opened as the page loads, a drop before the device is loaded), and
+ * fails with start's failure if start fails.
  */
 
 /** The parts the engine makes on start: undefined before that. */
@@ -36,55 +38,69 @@ function reasonOf(err: unknown): ClipboardError_Reason | undefined {
   return ConnectError.from(err).findDetails(ClipboardErrorSchema)[0]?.reason;
 }
 
-/** A part the engine makes on start; actions before that reject. */
-function started<T>(part: T | undefined): T {
-  if (part === undefined) throw new Error('The engine has not started.');
-  return part;
-}
-
 export function engineActions(
   parts: () => EngineParts,
+  /** Settles once start has made the parts; rejects if it can't. */
+  made: () => Promise<void>,
   store: Store<EngineState>,
   /** The trusted list changed: cards and own-device joins again. */
   reconsider: () => void,
 ): EngineActions {
-  const clipboards = () => started(parts().clipboards);
-  const items = () => started(parts().items);
-  const actions = () => started(parts().actions);
-  const owner = () => started(parts().owner);
-  const joiner = () => started(parts().joiner);
-  const devices = () => started(parts().devices);
+  /**
+   * Runs `fn` with the part `key`: in this same turn once start has made
+   * it, as a direct call would; before that, once start makes it.
+   */
+  function using<K extends keyof EngineParts, R>(
+    key: K,
+    fn: (part: NonNullable<EngineParts[K]>) => Promise<R>,
+  ): Promise<R> {
+    const now = parts()[key];
+    if (now !== undefined) return fn(now);
+    return made().then(() => {
+      const later = parts()[key];
+      if (later === undefined) throw new Error('The engine has not started.');
+      return fn(later);
+    });
+  }
 
   return {
     async startClipboard(list) {
-      const id = await clipboards().start();
-      if (list.length > 0) await items().add(id, list);
+      const id = await using('clipboards', (c) => c.start());
+      if (list.length > 0) await using('items', (i) => i.add(id, list));
       return id;
     },
-    addItems: async (id, list) => items().add(id, list),
-    cancelItem: async (itemId) => items().cancel(itemId),
-    deleteItem: async (itemId) => items().delete(itemId),
-    download: async (itemId, sink) => items().download(itemId, sink),
-    revealSecret: async (itemId) => items().revealSecret(itemId),
-    extend: async (id) => actions().extend(id),
-    newCode: async (id) => actions().newCode(id),
-    close: async (id) => actions().close(id),
-    leave: async (id) => actions().leave(id),
+    addItems: async (id, list) => using('items', (i) => i.add(id, list)),
+    cancelItem: async (itemId) => using('items', (i) => i.cancel(itemId)),
+    deleteItem: async (itemId) => using('items', (i) => i.delete(itemId)),
+    download: async (itemId, sink) =>
+      using('items', (i) => i.download(itemId, sink)),
+    revealSecret: async (itemId) =>
+      using('items', (i) => i.revealSecret(itemId)),
+    extend: async (id) => using('actions', (a) => a.extend(id)),
+    newCode: async (id) => using('actions', (a) => a.newCode(id)),
+    close: async (id) => using('actions', (a) => a.close(id)),
+    leave: async (id) => using('actions', (a) => a.leave(id)),
+    // Before start there's nothing to leave.
     leaveAllOnUnload: () => parts().actions?.leaveAllOnUnload(),
 
     // Joining with a code.
-    joinByCode: async (input) => joiner().joinByCode(input),
-    approve: async (id, memberId) => owner().approve(id, memberId),
-    reject: async (id, memberId) => owner().reject(id, memberId),
-    removeMember: async (id, memberId) => owner().removeMember(id, memberId),
-    cancelJoin: async (id) => joiner().cancelJoin(id),
+    joinByCode: async (input) => using('joiner', (j) => j.joinByCode(input)),
+    approve: async (id, memberId) =>
+      using('owner', (o) => o.approve(id, memberId)),
+    reject: async (id, memberId) =>
+      using('owner', (o) => o.reject(id, memberId)),
+    removeMember: async (id, memberId) =>
+      using('owner', (o) => o.removeMember(id, memberId)),
+    cancelJoin: async (id) => using('joiner', (j) => j.cancelJoin(id)),
 
     // Invites on this network.
     async invite(deviceId, clipboardId) {
       const id =
-        clipboardId === 'new' ? await clipboards().start() : clipboardId;
+        clipboardId === 'new'
+          ? await using('clipboards', (c) => c.start())
+          : clipboardId;
       try {
-        await owner().invite(id, deviceId);
+        await using('owner', (o) => o.invite(id, deviceId));
       } catch (err) {
         // Not on this network now: it leaves "On this network".
         if (reasonOf(err) === ClipboardError_Reason.NOT_ON_NETWORK) {
@@ -96,27 +112,29 @@ export function engineActions(
         throw err;
       }
     },
-    letIn: async (id, memberId) => owner().letIn(id, memberId),
-    cancelInvite: async (id, memberId) => owner().cancelInvite(id, memberId),
-    acceptInvite: async (id) => joiner().acceptInvite(id),
-    declineInvite: async (id) => joiner().declineInvite(id),
+    letIn: async (id, memberId) => using('owner', (o) => o.letIn(id, memberId)),
+    cancelInvite: async (id, memberId) =>
+      using('owner', (o) => o.cancelInvite(id, memberId)),
+    acceptInvite: async (id) => using('joiner', (j) => j.acceptInvite(id)),
+    declineInvite: async (id) => using('joiner', (j) => j.declineInvite(id)),
 
     // Own devices and login.
     async trustAndAccept(id, memberId) {
-      await owner().trustAndAccept(id, memberId);
+      await using('owner', (o) => o.trustAndAccept(id, memberId));
       reconsider();
     },
     renameDevice: async (deviceId, name) =>
-      devices().renameDevice(deviceId, name),
-    async removeDevice(deviceId) {
-      try {
-        await devices().removeDevice(deviceId);
-      } finally {
-        // Untrusted even if the API refused: checks redone without it.
-        reconsider();
-      }
-    },
-    login: async () => devices().login(),
-    logout: async () => devices().logout(),
+      using('devices', (d) => d.renameDevice(deviceId, name)),
+    removeDevice: async (deviceId) =>
+      using('devices', async (d) => {
+        try {
+          await d.removeDevice(deviceId);
+        } finally {
+          // Untrusted even if the API refused: checks redone without it.
+          reconsider();
+        }
+      }),
+    login: async () => using('devices', (d) => d.login()),
+    logout: async () => using('devices', (d) => d.logout()),
   };
 }

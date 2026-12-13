@@ -13,7 +13,7 @@ import {
 import { createAnonymousLogin } from './client/login.js';
 import type { AppConfig } from './config.js';
 import { createFakeEngine } from './ui/testing/fakeEngine.js';
-import { ownerClipboard } from './ui/testing/fixtures.js';
+import { memberClipboard, ownerClipboard } from './ui/testing/fixtures.js';
 
 /*
  * The bootstrap: the engine for the configured API (a URL, or the in-tab
@@ -97,6 +97,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('createApp with a real API', () => {
@@ -157,6 +158,9 @@ describe('createApp with a real API', () => {
 });
 
 describe('createApp with the demo', () => {
+  // As built for the demo, whatever the developer's own .env says.
+  beforeEach(() => vi.stubEnv('VITE_API_URL', 'mock'));
+
   test("its backend, with the page's query; its label; the engine goes to its script", async () => {
     const { createApp } = await bootstrap();
     const p = page();
@@ -194,7 +198,46 @@ describe('createApp with the demo', () => {
     await createApp(mock({ authProvider: 'firebase' }), page());
     expect(warn).not.toHaveBeenCalled();
   });
+
+  test('in `vite` dev with VITE_API_URL unset: the demo', async () => {
+    vi.stubEnv('VITE_API_URL', '');
+    vi.stubEnv('DEV', true);
+    const { createApp } = await bootstrap();
+    const { demoLabel } = await createApp(mock(), page());
+    expect(demo.imported).toHaveBeenCalledTimes(1);
+    expect(demoLabel).toBe('A demo, in this tab');
+  });
+
+  test('a build for a real API has no demo to load', async () => {
+    vi.stubEnv('VITE_API_URL', '/');
+    vi.stubEnv('DEV', false);
+    const { createApp } = await bootstrap();
+    await expect(createApp(mock(), page())).rejects.toThrow(
+      'This build has no demo',
+    );
+    expect(demo.imported).not.toHaveBeenCalled();
+  });
 });
+
+/**
+ * A window whose reload is a spy (jsdom's own location can't be changed),
+ * with the page's document.
+ */
+function fakeWindow() {
+  const reload = vi.fn();
+  const win = Object.assign(new EventTarget(), {
+    document,
+    location: { reload },
+  }) as unknown as Window;
+  return { win, reload };
+}
+
+/** The `pageshow` event: `persisted` when the page comes from the cache. */
+function pageShow(persisted: boolean): Event {
+  const event = new Event('pageshow');
+  Object.defineProperty(event, 'persisted', { value: persisted });
+  return event;
+}
 
 describe('followPage', () => {
   let visibility: DocumentVisibilityState = 'visible';
@@ -234,6 +277,14 @@ describe('followPage', () => {
     stop();
   });
 
+  test('only a member of a clipboard: the browser asks too', async () => {
+    const { followPage } = await bootstrap();
+    const engine = createFakeEngine({ clipboards: [memberClipboard()] });
+    const stop = followPage(engine, window);
+    expect(beforeUnload().defaultPrevented).toBe(true);
+    stop();
+  });
+
   test('in no clipboard: nothing asks', async () => {
     const { followPage } = await bootstrap();
     const engine = createFakeEngine();
@@ -251,6 +302,18 @@ describe('followPage', () => {
     stop();
   });
 
+  test('back from the back/forward cache: it reloads, a fresh page shown at once does not', async () => {
+    const { followPage } = await bootstrap();
+    const engine = createFakeEngine({ clipboards: [ownerClipboard()] });
+    const page = fakeWindow();
+    const stop = followPage(engine, page.win);
+    page.win.dispatchEvent(pageShow(false));
+    expect(page.reload).not.toHaveBeenCalled();
+    page.win.dispatchEvent(pageShow(true));
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
   test('once stopped, it follows nothing', async () => {
     const { followPage } = await bootstrap();
     const engine = createFakeEngine({ clipboards: [ownerClipboard()] });
@@ -261,5 +324,9 @@ describe('followPage', () => {
     expect(engine.setVisible).not.toHaveBeenCalled();
     expect(engine.leaveAllOnUnload).not.toHaveBeenCalled();
     expect(beforeUnload().defaultPrevented).toBe(false);
+    const page = fakeWindow();
+    followPage(engine, page.win)();
+    page.win.dispatchEvent(pageShow(true));
+    expect(page.reload).not.toHaveBeenCalled();
   });
 });

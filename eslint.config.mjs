@@ -12,7 +12,7 @@ const mockImportPatterns = [
   {
     group: ['**/mock', '**/mock/**'],
     message:
-      'The mock backend is loaded only by a dynamic import() in src/main.tsx or src/bootstrap.ts.',
+      'The mock backend is loaded only by a dynamic import() in src/bootstrap.ts.',
   },
 ];
 
@@ -93,32 +93,27 @@ export default [
     },
   },
   // Web app boundaries. The in-browser mock backend lives in apps/web/src/mock
-  // and is reached only through a dynamic import() in src/main.tsx and its
-  // helper src/bootstrap.ts, so a real build never bundles it. No other file
-  // outside src/mock may import it, statically or dynamically.
+  // and is reached only through a dynamic import() in src/bootstrap.ts, so a
+  // real build never bundles it. No other file outside src/mock may import
+  // it, statically or dynamically.
   {
     files: ['apps/web/src/**/*.{ts,tsx}'],
     ignores: ['apps/web/src/mock/**'],
     rules: {
-      // Covers static imports only. main.tsx and bootstrap.ts pass because
-      // they use import(), which this rule does not see.
+      // Covers static imports only. bootstrap.ts passes because it uses
+      // import(), which this rule does not see.
       'no-restricted-imports': ['error', { patterns: mockImportPatterns }],
     },
   },
   {
     files: ['apps/web/src/**/*.{ts,tsx}'],
-    ignores: [
-      'apps/web/src/mock/**',
-      'apps/web/src/main.tsx',
-      'apps/web/src/bootstrap.ts',
-    ],
+    ignores: ['apps/web/src/mock/**', 'apps/web/src/bootstrap.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
         {
           selector: String.raw`ImportExpression[source.value=/(^|\/)mock(\/|$)/]`,
-          message:
-            'Only src/main.tsx and src/bootstrap.ts may import() the mock backend.',
+          message: 'Only src/bootstrap.ts may import() the mock backend.',
         },
       ],
     },

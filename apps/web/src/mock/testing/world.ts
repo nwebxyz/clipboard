@@ -46,7 +46,10 @@ export interface TestWorld {
   clock: TestClock;
   /** What went through the keepalive transports, by proto method name. */
   keepalive: { transports: number; calls: string[] };
-  /** A started engine, on a fresh memory store unless one is given. */
+  /**
+   * A started engine (unless `start: false`), on a fresh memory store unless
+   * one is given.
+   */
   device(o: DeviceOptions): Promise<Engine>;
 }
 
@@ -77,6 +80,8 @@ export interface DeviceOptions {
   wrapFetch?: (storage: typeof fetch) => typeof fetch;
   /** The device's image preview maker: none can be made unless given. */
   imagePreview?: EngineDeps['imagePreview'];
+  /** False: the engine isn't started; the test starts it. */
+  start?: boolean;
 }
 
 export function createTestWorld(
@@ -129,7 +134,7 @@ export function createTestWorld(
         }),
       makeName: o.makeName ?? (() => o.name),
     });
-    await engine.start();
+    if (o.start !== false) await engine.start();
     return engine;
   }
 

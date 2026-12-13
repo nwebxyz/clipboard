@@ -11,7 +11,7 @@ import {
   useState,
 } from 'react';
 import { JoinError } from '../../client/types.js';
-import { clipboardsIn } from '../dialogs/clipboardLimit.js';
+import { clipboardsIn } from '../../client/clipboardsIn.js';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
 import { useEngine } from '../EngineContext.js';
 import { failureMessage } from '../messages.js';

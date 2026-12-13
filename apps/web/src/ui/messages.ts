@@ -19,6 +19,10 @@ export const FULL_MESSAGE = 'This clipboard is full';
 /** The API refused this network (REASON_IP_BLOCKED). */
 export const BLOCKED_MESSAGE = 'Access from your network is blocked.';
 
+/** The page couldn't start: it has no app to show (startPage). */
+export const START_FAILED_MESSAGE =
+  "Couldn't start in this browser. Reload the page to try again.";
+
 /**
  * What to say when something the person asked for failed: the busy message
  * when the API rate limited it, else `otherwise`. Nothing retries it: the

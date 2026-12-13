@@ -9,7 +9,8 @@ import {
 } from 'react';
 import type { ClipboardState } from '../../client/types.js';
 import { useEngine } from '../EngineContext.js';
-import { checkRoom, clipboardsIn } from './clipboardLimit.js';
+import { clipboardsIn } from '../../client/clipboardsIn.js';
+import { checkRoom } from './clipboardLimit.js';
 import { type Choice, OneClipboardDialog } from './OneClipboardDialog.js';
 
 /*

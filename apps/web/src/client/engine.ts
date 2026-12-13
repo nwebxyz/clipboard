@@ -38,6 +38,9 @@ import type {
  * (engineActions.ts).
  */
 
+/** Why an action waiting for the engine's start fails when it stops first. */
+const stoppedError = () => new Error('The engine has stopped.');
+
 export function createEngine(deps: EngineDeps): Engine {
   const store = createStore<EngineState>({
     connection: 'connecting',
@@ -68,6 +71,17 @@ export function createEngine(deps: EngineDeps): Engine {
   let unnamed: readonly string[] = [];
   // Told of each clipboard that closes, as it leaves the state.
   const closedListeners = new Set<(c: ClosedClipboard) => void>();
+  // Settles once start has made the parts the actions go to: an action
+  // called before then waits here, and fails with start's failure, or once
+  // the engine stops before they're made.
+  let partsMade!: () => void;
+  let partsFailed!: (err: unknown) => void;
+  const made = new Promise<void>((resolve, reject) => {
+    partsMade = resolve;
+    partsFailed = reject;
+  });
+  // Nobody may be waiting: start reports its own failure.
+  made.catch(() => undefined);
   // Calls that name the stream wait here while it reconnects.
   const ready = createStreamReady({
     clock: deps.clock,
@@ -263,6 +277,7 @@ export function createEngine(deps: EngineDeps): Engine {
       store.update((s) => ({ ...s, user: deps.login.current() }));
       reconsider();
     });
+    partsMade();
     // Registered first, so the stream opens with "My devices".
     await devices.register();
     await runner.start();
@@ -278,11 +293,18 @@ export function createEngine(deps: EngineDeps): Engine {
       };
     },
     start() {
-      starting ??= boot();
+      if (starting === undefined) {
+        starting = boot();
+        // Fails the waiting actions if start ends without the parts: it
+        // failed, or the engine stopped on the way. Once they're made, it
+        // changes nothing.
+        starting.then(() => partsFailed(stoppedError()), partsFailed);
+      }
       return starting;
     },
     stop() {
       stopped = true;
+      partsFailed(stoppedError());
       ready.stop();
       clipboards?.stop();
       items?.stop();
@@ -296,6 +318,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
     ...engineActions(
       () => ({ clipboards, items, actions, owner, joiner, devices }),
+      () => made,
       store,
       reconsider,
     ),
