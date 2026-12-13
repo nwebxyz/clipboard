@@ -12,6 +12,7 @@ import {
   readSystemClipboard,
 } from '../../platform/systemClipboard.js';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
+import { useShowDragOver } from '../dragOver.js';
 import { useEngine, useEngineState } from '../EngineContext.js';
 import { Icon } from '../icons.js';
 import {
@@ -128,6 +129,8 @@ export function StartArea() {
       engine.addItems(to.clipboardId, items).catch(() => {});
     }
   });
+  // A card lights up its own drop zone while a drag is over it.
+  useShowDragOver(over);
 
   /** Text or Secret: what goes wrong shows in the pop-up. */
   const send = (item: NewItem) =>

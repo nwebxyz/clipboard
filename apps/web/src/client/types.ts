@@ -21,6 +21,8 @@ import type { Login, LoginUser } from './login.js';
 
 /** Why a code join didn't start (`joinByCode` rejects with one). */
 export { JoinError, type JoinErrorReason } from './joining/outcomes.js';
+/** Why the owner tab won't approve (`approve` and the like reject with one). */
+export { ApproveError, type ApproveErrorReason } from './joining/outcomes.js';
 
 export interface EngineDeps {
   makeTransport(

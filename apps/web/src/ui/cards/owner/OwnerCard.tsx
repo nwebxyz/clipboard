@@ -1,0 +1,182 @@
+import { Member_Status } from '@clipboard/proto-gen';
+import { formatCode } from '@clipboard/protocol';
+import type { ClipboardState, ItemState } from '../../../client/types.js';
+import { useEngineState } from '../../EngineContext.js';
+import { CreationDisabled } from '../../start/CreationDisabled.js';
+import { ActivityLog } from '../ActivityLog.js';
+import { AddItems } from '../AddItems.js';
+import { ClipboardCard } from '../ClipboardCard.js';
+import { Countdown, CountdownChip } from '../Countdown.js';
+import { isListed, ItemRow } from '../ItemRow.js';
+import { useAction } from '../useAction.js';
+import { CodeShare } from './CodeShare.js';
+import { MemberRow } from './MemberRow.js';
+import { GoneRow } from './rowParts.js';
+
+/*
+ * The card of a clipboard this tab started (apps/web/CLAUDE.md, "Owner
+ * card"). Left: Add more, its own items, the code with link and QR, the
+ * countdown with Extend. Right: "In this clipboard" with the device count,
+ * a row per member and per join, Activity, Close clipboard.
+ */
+
+/** "2 of 10 devices": joined members, against max_devices when it's known. */
+function deviceCount(s: ClipboardState): string {
+  const n = s.members.filter(
+    (v) => v.member.status === Member_Status.JOINED,
+  ).length;
+  const max = s.clipboard.maxDevices;
+  if (max !== undefined) return `${n} of ${max} devices`;
+  return n === 1 ? '1 device' : `${n} devices`;
+}
+
+/** Each member's listed items, by member ID. */
+function itemsByMember(items: ItemState[]): Map<string, ItemState[]> {
+  const by = new Map<string, ItemState[]>();
+  for (const i of items) {
+    const from = i.item.memberId;
+    if (i.mine || from === undefined || !isListed(i)) continue;
+    by.set(from, [...(by.get(from) ?? []), i]);
+  }
+  return by;
+}
+
+function Members({ state }: { state: ClipboardState }) {
+  const id = state.clipboard.id;
+  const sent = itemsByMember(state.items);
+  const rows = state.members.map((view) => {
+    // A member shown as joined has its items on its row: only once it's in
+    // (let in, approved or trusted, and its key checked).
+    const joined = view.member.status === Member_Status.JOINED;
+    const items = joined ? (sent.get(view.member.id) ?? []) : [];
+    if (joined) sent.delete(view.member.id);
+    return (
+      <MemberRow
+        key={view.member.id}
+        clipboardId={id}
+        view={view}
+        items={items}
+      />
+    );
+  });
+  // Who sent something here and isn't in any more: under the name it had.
+  const gone = [...sent].map(([memberId, items]) => {
+    const name =
+      state.members.find((v) => v.member.id === memberId)?.member.info?.name ??
+      state.departed?.find((d) => d.memberId === memberId)?.name ??
+      'A device';
+    return <GoneRow key={memberId} name={name} items={items} />;
+  });
+  return (
+    <div className="mlist">
+      {rows}
+      {gone}
+    </div>
+  );
+}
+
+export function OwnerCard({ state }: { state: ClipboardState }) {
+  const createDisabled = useEngineState((s) => s.createDisabled);
+  const extend = useAction();
+  const close = useAction();
+  const c = state.clipboard;
+  const own = state.items.filter((i) => i.mine && isListed(i));
+
+  return (
+    <ClipboardCard
+      id={c.id}
+      takesItems={!createDisabled}
+      heading={
+        <div>
+          <h2 className="sec">
+            Clipboard <span className="sid">{formatCode(c.code)}</span>
+          </h2>
+          <p className="sub">
+            Started here · everyone you let in gets what you add
+          </p>
+        </div>
+      }
+      chip={<CountdownChip clipboard={c} />}
+    >
+      <div className="cbody">
+        <div>
+          {createDisabled ? (
+            <CreationDisabled compact />
+          ) : (
+            <AddItems
+              clipboardId={c.id}
+              title="Add more"
+              hint="Drop here, paste or choose · goes to everyone"
+              icon="plus"
+            />
+          )}
+          {own.length > 0 && (
+            <ul className="items">
+              {own.map((i) => (
+                <ItemRow key={i.item.id} item={i} />
+              ))}
+            </ul>
+          )}
+          <div className="divider" />
+          <CodeShare id={c.id} code={c.code} />
+          <Countdown
+            clipboard={c}
+            idleTtlMs={state.idleTtlMs}
+            extending={extend.busy}
+            onExtend={() =>
+              extend.run(
+                (engine) => engine.extend(c.id),
+                "Couldn't extend this clipboard. Try again.",
+              )
+            }
+          />
+          {extend.error !== null && (
+            <div className="note" role="alert" style={{ color: 'var(--warn)' }}>
+              {extend.error}
+            </div>
+          )}
+        </div>
+        <div>
+          <div className="sec-head">
+            <div>
+              <h3 className="sec" style={{ fontSize: 15 }}>
+                In this clipboard
+              </h3>
+              <p className="sub">
+                Each device sees only you and what you share. What they send
+                comes only to you.
+              </p>
+            </div>
+            <span className="chip">{deviceCount(state)}</span>
+          </div>
+          <Members state={state} />
+          <ActivityLog state={state} />
+          <div className="session-actions">
+            {close.error !== null && (
+              <span
+                role="alert"
+                className="sub"
+                style={{ color: 'var(--warn)' }}
+              >
+                {close.error}
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={close.busy}
+              onClick={() =>
+                close.run(
+                  (engine) => engine.close(c.id),
+                  "Couldn't close this clipboard. Try again.",
+                )
+              }
+            >
+              Close clipboard
+            </button>
+          </div>
+        </div>
+      </div>
+    </ClipboardCard>
+  );
+}

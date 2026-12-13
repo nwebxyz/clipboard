@@ -1,0 +1,50 @@
+import type { ReactNode } from 'react';
+import { Icon } from '../icons.js';
+
+/*
+ * The folding card every clipboard gets on the band (the mockup's
+ * `details.paper.clip`): a summary with its heading and a chip, and the body
+ * under it. Live ones open on their own; waiting ones are folded. A card
+ * that takes items is a drop target (`data-drop-clipboard`): pastes and
+ * drops over it go to its clipboard (paste.ts).
+ */
+
+export interface ClipboardCardProps {
+  id: string;
+  /** The summary's left side: the title and the line under it. */
+  heading: ReactNode;
+  /** The chip at the summary's end ("Open", "Closing soon", …). */
+  chip?: ReactNode;
+  /** Starts folded. */
+  folded?: boolean;
+  /** Pastes and drops over it add to this clipboard. */
+  takesItems?: boolean;
+  children?: ReactNode;
+}
+
+export function ClipboardCard({
+  id,
+  heading,
+  chip,
+  folded = false,
+  takesItems = false,
+  children,
+}: ClipboardCardProps) {
+  return (
+    <details
+      className="paper clip"
+      open={!folded}
+      data-clipboard={id}
+      data-drop-clipboard={takesItems ? id : undefined}
+    >
+      <summary className="sec-head">
+        {heading}
+        <span className="sum-end">
+          {chip}
+          <Icon name="chev" size={16} strokeWidth={2.2} className="chev" />
+        </span>
+      </summary>
+      {children}
+    </details>
+  );
+}

@@ -1,7 +1,9 @@
 import './styles/home.css';
 import { ThemeProvider } from '@mui/material/styles';
 import type { ReactNode } from 'react';
+import { Clipboards } from './cards/Clipboards.js';
 import { OneClipboardProvider } from './dialogs/OneClipboardProvider.js';
+import { DragOverProvider } from './dragOver.js';
 import { About } from './layout/About.js';
 import { Faq } from './layout/Faq.js';
 import { Footer } from './layout/Footer.js';
@@ -13,14 +15,17 @@ import { theme } from './theme.js';
 
 /**
  * What every part of the page shares, inside an EngineProvider: the theme,
- * the one-clipboard pop-up (`useOneClipboard`) and Receive's field
- * (`useJoinWithCode`, for a `/#CODE` link).
+ * the one-clipboard pop-up (`useOneClipboard`), Receive's field
+ * (`useJoinWithCode`, for a `/#CODE` link) and where a drag would drop
+ * (`useDraggedOver`).
  */
 export function AppProviders({ children }: { children?: ReactNode }) {
   return (
     <ThemeProvider theme={theme}>
       <OneClipboardProvider>
-        <ReceiveProvider>{children}</ReceiveProvider>
+        <ReceiveProvider>
+          <DragOverProvider>{children}</DragOverProvider>
+        </ReceiveProvider>
       </OneClipboardProvider>
     </ThemeProvider>
   );
@@ -39,6 +44,7 @@ export function App() {
           <div className="wrap">
             <Hero />
             <StartArea />
+            <Clipboards />
           </div>
           <About />
           <Faq />

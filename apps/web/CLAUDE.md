@@ -99,7 +99,11 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     again in a moment." and the button stays usable. Nothing retries it by itself.
   - **Your own items** show "You" and one action that changes with the upload: _Cancel_ while it uploads, then a
     check icon for a moment once it's uploaded, then a _Delete_ (trash) icon. The owner can also _Delete_ what a
-    member sent. See [items](../../docs/items.md#cancelling-and-deleting).
+    member sent. See [items](../../docs/items.md#cancelling-and-deleting). An upload stopped because the file
+    changed on disk says "This file changed while it was sending. Send it again."
+  - **Big downloads**: a _Download_ larger than `DOWNLOAD_IN_MEMORY_MAX` opens the browser's save picker on the
+    click and streams to the chosen file. A browser without one doesn't start it, and the item says "This file is too
+    big to download in this browser. Try desktop Chrome or Edge."
 - **On this network**: other devices online from the same public IP, each with its status and _Invite_.
   Signed in, _Invite_ opens a menu of the clipboards this device owns plus "+ New clipboard". This device's own
   card has _Rename_.
