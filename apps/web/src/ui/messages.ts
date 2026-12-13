@@ -1,4 +1,5 @@
 import { isRateLimited } from '../client/rateLimit.js';
+import type { EngineState } from '../client/types.js';
 
 /*
  * Messages more than one part of the page shows, in the words apps/web's
@@ -22,4 +23,20 @@ export const BLOCKED_MESSAGE = 'Access from your network is blocked.';
  */
 export function failureMessage(err: unknown, otherwise: string): string {
   return isRateLimited(err) ? BUSY_MESSAGE : otherwise;
+}
+
+/**
+ * At the clipboard limit (REASON_CLIPBOARD_LIMIT): anonymous, already in a
+ * clipboard; signed in, the limit from the stream.
+ */
+export function clipboardLimitMessage(
+  s: Pick<EngineState, 'user' | 'limits'>,
+): string {
+  if (s.user === null) return "You're already in a clipboard.";
+  const max = s.limits?.maxClipboards;
+  if (max === undefined) {
+    return "You're in as many clipboards as you can be. Leave or close one first.";
+  }
+  const howMany = max === 1 ? 'one clipboard' : `${max} clipboards`;
+  return `You can be in ${howMany} at a time. Leave or close one first.`;
 }

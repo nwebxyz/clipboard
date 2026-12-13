@@ -17,6 +17,7 @@ import { useEngine, useEngineState } from '../EngineContext.js';
 import { Icon } from '../icons.js';
 import {
   BLOCKED_MESSAGE,
+  clipboardLimitMessage,
   CREATE_DISABLED_MESSAGE,
   failureMessage,
 } from '../messages.js';
@@ -47,15 +48,7 @@ function startFailure(err: unknown, s: EngineState): string {
   if (accessReasonOf(err) === AccessError_Reason.LOGIN_REQUIRED) {
     return CREATE_DISABLED_MESSAGE;
   }
-  if (isClipboardLimit(err)) {
-    if (s.user === null) return "You're already in a clipboard.";
-    const max = s.limits?.maxClipboards;
-    if (max === undefined) {
-      return "You're in as many clipboards as you can be. Leave or close one first.";
-    }
-    const howMany = max === 1 ? 'one clipboard' : `${max} clipboards`;
-    return `You can be in ${howMany} at a time. Leave or close one first.`;
-  }
+  if (isClipboardLimit(err)) return clipboardLimitMessage(s);
   return failureMessage(err, "Couldn't start a clipboard. Try again.");
 }
 

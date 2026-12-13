@@ -1,32 +1,36 @@
-import { formatCode } from '@clipboard/protocol';
+import type { ComponentType } from 'react';
 import type { ClipboardState } from '../../client/types.js';
 import { useEngineState } from '../EngineContext.js';
-import { ClipboardCard } from './ClipboardCard.js';
+import { type CardKind, cardKind } from './cardKind.js';
+import { ClosedCard } from './ClosedCard.js';
+import { InviteCard } from './InviteCard.js';
+import { MemberCard } from './member/MemberCard.js';
+import { OtherTabCard } from './OtherTabCard.js';
+import { OwnDeviceCard } from './OwnDeviceCard.js';
 import { OwnerCard } from './owner/OwnerCard.js';
+import { WaitingCard } from './WaitingCard.js';
 
 /*
  * The clipboards band (the mockup's grey `.clips`): a folding card for every
- * clipboard this device is in, in the engine's order, which is newest first
- * by when each clipboard started. Nothing here sorts it again.
+ * clipboard this device is in and, signed in, every open clipboard of the
+ * account, in the engine's order, which is newest first by when each
+ * clipboard started. Nothing here sorts it again. Each gets the card for how
+ * this tab is in it (cardKind.ts).
  */
 
+const CARDS = {
+  owner: OwnerCard,
+  member: MemberCard,
+  invite: InviteCard,
+  waiting: WaitingCard,
+  'own-device': OwnDeviceCard,
+  ended: ClosedCard,
+  'other-tab': OtherTabCard,
+} satisfies Record<CardKind, ComponentType<{ state: ClipboardState }>>;
+
 function Card({ state }: { state: ClipboardState }) {
-  if (state.role === 'owner') return <OwnerCard state={state} />;
-  const code = state.clipboard.code;
-  return (
-    <ClipboardCard
-      id={state.clipboard.id}
-      folded
-      heading={
-        <div>
-          <h2 className="sec">
-            Clipboard{' '}
-            {code !== '' && <span className="sid">{formatCode(code)}</span>}
-          </h2>
-        </div>
-      }
-    />
-  );
+  const Kind = CARDS[cardKind(state)];
+  return <Kind state={state} />;
 }
 
 export function Clipboards() {

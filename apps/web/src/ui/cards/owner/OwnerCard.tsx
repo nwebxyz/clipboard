@@ -1,8 +1,9 @@
-import { Member_Status } from '@clipboard/proto-gen';
+import { Item_Kind, Member_Status } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
 import type { ClipboardState, ItemState } from '../../../client/types.js';
 import { deviceName } from '../../deviceInfo.js';
 import { useEngineState } from '../../EngineContext.js';
+import { plural } from '../../format.js';
 import { CreationDisabled } from '../../start/CreationDisabled.js';
 import { ActivityLog } from '../ActivityLog.js';
 import { AddItems } from '../AddItems.js';
@@ -18,7 +19,8 @@ import { GoneRow } from './rowParts.js';
  * The card of a clipboard this tab started (apps/web/CLAUDE.md, "Owner
  * card"). Left: Add more, its own items, the code with link and QR, the
  * countdown with Extend. Right: "In this clipboard" with the device count,
- * a row per member and per join, Activity, Close clipboard.
+ * a row per member and per join, Activity, Close clipboard. One started
+ * before login stays on this device only: folded, "This device only".
  */
 
 /** "2 of 10 devices": joined members, against max_devices when it's known. */
@@ -85,16 +87,26 @@ function Members({ state }: { state: ClipboardState }) {
   );
 }
 
+/** "1 file", "2 items": what it holds, as the "This device only" line says it. */
+function holds(items: ItemState[]): string {
+  const files = items.every(
+    (i) => i.item.kind === Item_Kind.FILE || i.item.kind === Item_Kind.IMAGE,
+  );
+  return plural(items.length, files ? 'file' : 'item');
+}
+
 export function OwnerCard({ state }: { state: ClipboardState }) {
   const createDisabled = useEngineState((s) => s.createDisabled);
   const extend = useAction();
   const close = useAction();
   const c = state.clipboard;
   const own = state.items.filter((i) => i.mine && isListed(i));
+  const local = state.localOnly;
 
   return (
     <ClipboardCard
       id={c.id}
+      folded={local}
       takesItems={!createDisabled}
       heading={
         <div>
@@ -102,11 +114,23 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
             Clipboard <span className="sid">{formatCode(c.code)}</span>
           </h2>
           <p className="sub">
-            Started here · everyone you let in gets what you add
+            {local
+              ? [
+                  'Started here before you logged in',
+                  ...(own.length > 0 ? [holds(own)] : []),
+                  "your other devices don't see it",
+                ].join(' · ')
+              : 'Started here · everyone you let in gets what you add'}
           </p>
         </div>
       }
-      chip={<CountdownChip clipboard={c} />}
+      chip={
+        local ? (
+          <span className="chip grey">This device only</span>
+        ) : (
+          <CountdownChip clipboard={c} />
+        )
+      }
     >
       <div className="cbody">
         <div>

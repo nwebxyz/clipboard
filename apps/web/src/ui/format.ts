@@ -42,7 +42,9 @@ export function formatClock(ms: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** A count in words: `1 item`, `3 items`. */
+export const plural = (n: number, word: string) =>
+  `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** A length of time in words: `24 hours`, `1 hour`, `90 minutes`. */
 export function formatDuration(ms: number): string {

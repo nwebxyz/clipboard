@@ -26,6 +26,11 @@ export interface ItemRowProps {
   canDelete?: boolean;
   /** Says when it was sent; by default in a member's row. */
   showTime?: boolean;
+  /**
+   * Who sends it, for an item from someone else still on its way: "Papaya
+   * is still uploading (64%)" on a member's card.
+   */
+  uploader?: string;
 }
 
 const ENDED = new Set([
@@ -103,8 +108,8 @@ function uploadFailure(
   }
 }
 
-/** Its info line: size or length, then progress, "uploaded" or the time. */
-function infoOf(i: ItemState, showTime: boolean): string {
+/** Its info line: size or length, then progress, the time or "uploaded". */
+function infoOf(i: ItemState, showTime: boolean, uploader?: string): string {
   const { item, header } = i;
   let what: string;
   if (item.kind === Item_Kind.SECRET) {
@@ -118,17 +123,21 @@ function infoOf(i: ItemState, showTime: boolean): string {
   }
   const progress = progressOf(i);
   if (i.upload?.failed !== undefined) return what;
-  if (progress !== undefined) return `${what} · uploading ${progress}%`;
+  if (progress !== undefined) {
+    return uploader === undefined || i.mine
+      ? `${what} · uploading ${progress}%`
+      : `${what} · ${uploader} is still uploading (${progress}%)`;
+  }
   if (i.download !== undefined) {
     const { received, total } = i.download;
     return `${what} · downloading ${percent(received, total)}%`;
   }
+  if (showTime && item.readyAt !== undefined) {
+    return `${what} · ${formatTime(timestampMs(item.readyAt))}`;
+  }
   const isFile = item.kind === Item_Kind.FILE || item.kind === Item_Kind.IMAGE;
   if (i.mine && isFile && item.state === Item_State.READY) {
     return `${what} · uploaded`;
-  }
-  if (showTime && item.readyAt !== undefined) {
-    return `${what} · ${formatTime(timestampMs(item.readyAt))}`;
   }
   return what;
 }
@@ -147,6 +156,7 @@ export function ItemRow({
   compact = false,
   canDelete = false,
   showTime = compact,
+  uploader,
 }: ItemRowProps) {
   const failed = i.upload?.failed;
   const failure = useEngineState((s) =>
@@ -225,7 +235,11 @@ export function ItemRow({
       <div className="meta">
         <div className="name">{itemName(i)}</div>
         <div className="info">
-          {revealed === null ? infoOf(i, showTime) : <code>{revealed}</code>}
+          {revealed === null ? (
+            infoOf(i, showTime, uploader)
+          ) : (
+            <code>{revealed}</code>
+          )}
         </div>
         {progress !== undefined && (
           <div className="bar">

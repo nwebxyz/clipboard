@@ -240,3 +240,50 @@ export function itemState(o: ItemStateOverrides = {}): ItemState {
 export function joinView(o: Partial<JoinView> = {}): JoinView {
   return { phase: 'revealed', checkCode: 'K7Q2', ...o };
 }
+
+/**
+ * This device's own entry, as a member's view shows it: Mango, joined with
+ * the code. `member` fields replace those.
+ */
+export function selfMember(member: MemberInit = {}): MemberView {
+  return memberView({
+    member: {
+      id: 'member-mango',
+      deviceId: SELF_DEVICE_ID,
+      info: emptyState().self.info,
+      ...member,
+    },
+  });
+}
+
+/** The mockup's account clipboard: from Work MacBook, M2P-8RT. */
+export const ACCOUNT_CLIPBOARD_ID = 'clipboard-m2p8rt';
+
+/**
+ * A clipboard another device of the account started, that this tab sees but
+ * isn't in yet (viewer NONE): open, its owner active, no join running.
+ */
+export function accountClipboard(o: ClipboardOverrides = {}): ClipboardState {
+  return clipboardState(
+    {
+      id: ACCOUNT_CLIPBOARD_ID,
+      code: 'M2P8RT',
+      owner: {
+        deviceId: 'device-work',
+        info: {
+          name: 'Work MacBook',
+          type: DeviceInfo_Type.DESKTOP,
+          os: DeviceInfo_Os.MACOS,
+          client: DeviceInfo_Client.SAFARI,
+        },
+      },
+      ownerState: MemberState.ACTIVE,
+      state: Clipboard_State.OPEN,
+      viewer: Clipboard_Viewer.NONE,
+      onAccount: true,
+      ...times(),
+    },
+    { role: 'none', items: [], log: [], localOnly: false },
+    o,
+  );
+}
