@@ -99,6 +99,25 @@ function failingStore(store: DeviceStore) {
   return { fail, store: wrapped };
 }
 
+/** A store whose next `update`, once `gate.hold` is set, waits for `gate.release()`. */
+function gatedStore(store: DeviceStore) {
+  let open = () => {};
+  const gate = { hold: false, held: false, release: () => open() };
+  const wrapped: DeviceStore = {
+    load: () => store.load(),
+    save: (d) => store.save(d),
+    async update(fn) {
+      if (gate.hold) {
+        gate.hold = false;
+        gate.held = true;
+        await new Promise<void>((resolve) => (open = resolve));
+      }
+      return store.update(fn);
+    },
+  };
+  return { gate, store: wrapped };
+}
+
 /**
  * Mango owns a clipboard Work MacBook joined by itself; one item went to it.
  * `wrapStore` stands in for Mango's store.
@@ -180,6 +199,44 @@ describe('removing a device from the clipboards this tab owns', () => {
     await expectNoKeyFor(world, owner, id, net);
   });
 
+  test('removed here while the trusted list is being written: a clipboard it asks to join meanwhile gets no key either', async () => {
+    let gated: ReturnType<typeof gatedStore> | undefined;
+    const { world, macbook, owner, device, net } = await joined((s) => {
+      gated = gatedStore(s);
+      return gated.store;
+    });
+    const gate = gated!.gate;
+
+    gate.hold = true;
+    const removing = owner.removeDevice(macbook.deviceId);
+    await vi.waitFor(() => expect(gate.held).toBe(true));
+    // Still on the account and still trusting Mango, Work MacBook asks to
+    // join a clipboard Mango starts now.
+    const later = await owner.startClipboard([]);
+    // Its key revealed, signed: what Mango would accept from a trusted device.
+    await until(world.clock, () =>
+      expect(rowOf(owner, later, device).member.publicKey).toHaveLength(32),
+    );
+    await world.clock.advance(2 * SECOND);
+    expect(rowOf(owner, later, device).member.status).toBe(
+      Member_Status.PENDING,
+    );
+    expect(clipboardOf(device, later).join?.phase).not.toBe('joined');
+
+    gate.release();
+    await removing;
+    await until(world.clock, () =>
+      expect(rowOf(owner, later, device).member.status).not.toBe(
+        Member_Status.PENDING,
+      ),
+    );
+    expect(rowOf(owner, later, device).member.status).not.toBe(
+      Member_Status.JOINED,
+    );
+    expect(clipboardOf(device, later).join?.phase).not.toBe('joined');
+    await expectNoKeyFor(world, owner, later, net);
+  });
+
   test('revoked at once: with RemoveMember refused, no key for its next item', async () => {
     const { world, macbook, owner, id, net } = await joined();
     net.refuse.add('RemoveMember');
@@ -259,6 +316,39 @@ describe('removing a device from the clipboards this tab owns', () => {
     );
     expect((await mango.stored()).trusted).toEqual([]);
     await expectNoKeyFor(world, owner, id, net);
+  });
+
+  test('removed from another device while the trusted list here is being written: a clipboard it asks to join meanwhile gets no key either', async () => {
+    let gated: ReturnType<typeof gatedStore> | undefined;
+    const { world, macbook, owner, device, net } = await joined((s) => {
+      gated = gatedStore(s);
+      return gated.store;
+    });
+    const gate = gated!.gate;
+    const desk = await startDevice(world, await prepareDevice('Desk'));
+
+    gate.hold = true;
+    await desk.removeDevice(macbook.deviceId);
+    await vi.waitFor(() => expect(gate.held).toBe(true));
+    const later = await owner.startClipboard([]);
+    await until(world.clock, () =>
+      expect(rowOf(owner, later, device).member.publicKey).toHaveLength(32),
+    );
+    await world.clock.advance(2 * SECOND);
+    expect(rowOf(owner, later, device).member.status).toBe(
+      Member_Status.PENDING,
+    );
+
+    gate.release();
+    await until(world.clock, () =>
+      expect(rowOf(owner, later, device).member.status).not.toBe(
+        Member_Status.PENDING,
+      ),
+    );
+    expect(rowOf(owner, later, device).member.status).not.toBe(
+      Member_Status.JOINED,
+    );
+    await expectNoKeyFor(world, owner, later, net);
   });
 
   test('a trusted device removed while this tab was closed: untrusted once the account lists this device without it', async () => {

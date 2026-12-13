@@ -14,7 +14,7 @@ import { createAnswers, isWaiting } from './answers.js';
 import { ApproveError } from './outcomes.js';
 import { ownerInvites } from './ownerInvites.js';
 import { createOwnerTrust } from './ownerTrust.js';
-import type { Records } from './records.js';
+import type { OwnerEntryRecord, Records } from './records.js';
 import { ownerRow } from './rows.js';
 import type { Account } from './trust.js';
 
@@ -85,6 +85,8 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
   const answers = createAnswers({ ...deps, trust });
 
   const owns = (id: string) => view.ownerKeyPairOf(id) !== undefined;
+  /** Entries removeDevice took out: revoked, and the API asked to end them. */
+  const takenOut = new WeakSet<OwnerEntryRecord>();
 
   function ownerOf(id: string): ClipboardState {
     const s = view.find(id);
@@ -244,12 +246,14 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
     removeDevice(deviceId) {
       // Every entry of that device revoked and turned down at once, whatever
       // the snapshot shows: a server may hide an entry, then show it JOINED.
+      // Each entry once: called again, only those answered since.
       const calls: Promise<unknown>[] = [];
       for (const id of records.answeredIds()) {
         if (!owns(id)) continue;
         const members = view.find(id)?.clipboard.members ?? [];
         for (const r of records.answered(id).values()) {
-          if (r.deviceId !== deviceId) continue;
+          if (r.deviceId !== deviceId || takenOut.has(r)) continue;
+          takenOut.add(r);
           r.revoked = true;
           refuse(id, r.memberId);
           // Then the API is asked to end it, by what the entry shows.

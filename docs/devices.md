@@ -230,10 +230,11 @@ sequenceDiagram
   key pair and its trusted list, and makes new ones. The next person on that browser is a new anonymous device.
   This keeps "My devices" from filling up with old browsers.
 - `DeleteDevice` also works for any other device of the account (a lost phone). The tab that removes it first
-  stops sending it keys in every clipboard it owns, then drops it from its own trusted list. Each of the device's
-  entries there counts as removed, whatever the snapshot shows, the API answers or the trusted list allows, so no
-  key for a later item goes to it. The tab asks the API to remove the entry (or reject the request), and calls
-  `DeleteDevice` once the device is out of its trusted list.
+  stops trusting it and sending it keys in every clipboard it owns, then drops it from its own trusted list. Each
+  of the device's entries there counts as removed, whatever the snapshot shows, the API answers or the trusted list
+  allows, so no key for a later item goes to it. That includes an entry it makes while the trusted list is being
+  written: the tab doesn't accept it by itself, and removes it once the write is done. The tab asks the API to
+  remove the entry (or reject the request), and calls `DeleteDevice` once the device is out of its trusted list.
 - The other devices do the same the next time they see the account's device list without it, even one removed
   while they were closed: they stop sending it keys in the clipboards they own, ask the API to remove its entries,
   and drop it from their trusted lists.

@@ -48,7 +48,10 @@ export interface DevicesDeps {
   reopen(fresh: boolean): void;
   /** Leaves every clipboard the tab holds (best effort) and drops every card. */
   leaveAll(): Promise<void>;
-  /** Takes a device out of the clipboards this tab owns, revoked at once. */
+  /**
+   * Takes a device out of the clipboards this tab owns, revoked at once.
+   * Called again, it takes out only entries it hasn't yet.
+   */
   removeFromClipboards(deviceId: string): void;
 }
 
@@ -81,21 +84,47 @@ export function createDevices(deps: DevicesDeps): Devices {
   const { store, login, identity, devices } = deps;
   /** Devices the account's list showed in this tab: gone from it, untrusted. */
   const listed = new Set<string>();
-  /** Devices whose untrust is on its way: taken out once, not again meanwhile. */
+  /** Gone devices whose untrust is on its way: pruned once, not again meanwhile. */
   const pruning = new Set<string>();
+  /**
+   * Devices being taken out, by how many takeOut calls: trusted no more while
+   * the trusted list is written, though the identity still lists them.
+   */
+  const untrusting = new Map<string, number>();
   const loggedIn = () => store.get().user !== null;
 
+  function count(deviceId: string, by: 1 | -1) {
+    const n = (untrusting.get(deviceId) ?? 0) + by;
+    if (n > 0) untrusting.set(deviceId, n);
+    else untrusting.delete(deviceId);
+  }
+
   /**
-   * Gone from the account: out of the clipboards this tab owns at once, then
-   * untrusted. An untrust that fails is tried again on the next list.
+   * Takes a device out: trusted no more and out of the clipboards this tab
+   * owns at once, then untrusted on the store. Its entries are revoked again
+   * once that settles, worked or not: the device kept asking meanwhile. Only
+   * then is the identity's list the one joining reads again.
+   */
+  async function takeOut(deviceId: string): Promise<void> {
+    count(deviceId, 1);
+    deps.removeFromClipboards(deviceId);
+    try {
+      await identity.untrust(deviceId);
+    } finally {
+      deps.removeFromClipboards(deviceId);
+      count(deviceId, -1);
+    }
+  }
+
+  /**
+   * Gone from the account: taken out. An untrust that fails is tried again on
+   * the next list.
    */
   function prune(deviceId: string) {
     listed.delete(deviceId);
     if (pruning.has(deviceId)) return;
     pruning.add(deviceId);
-    deps.removeFromClipboards(deviceId);
-    void identity
-      .untrust(deviceId)
+    void takeOut(deviceId)
       .catch(() => undefined)
       .finally(() => pruning.delete(deviceId));
   }
@@ -112,7 +141,10 @@ export function createDevices(deps: DevicesDeps): Devices {
         publicKey,
       ),
     myDevices: () => store.get().myDevices,
-    trusted: () => identity.trusted,
+    trusted: () =>
+      untrusting.size === 0
+        ? identity.trusted
+        : identity.trusted.filter((t) => !untrusting.has(t.deviceId)),
     trust: (d) => identity.trust(d),
   };
 
@@ -238,12 +270,12 @@ export function createDevices(deps: DevicesDeps): Devices {
         throw new Error('To remove this device, log out.');
       }
       if (!loggedIn()) throw new Error('Log in to remove your devices.');
-      // Out of the clipboards this tab owns first, whatever happens next: no
-      // key goes to it there. Then untrusted, before the API is asked, so
-      // whatever it answers this device accepts it by itself no more.
-      deps.removeFromClipboards(deviceId);
+      // Taken out before the API is asked, whatever the trusted list's write
+      // does: out of the clipboards this tab owns, and not accepted by itself
+      // from the first moment. An entry it made during the write is revoked
+      // too. Untrusted, it isn't accepted by itself whatever the API answers.
       listed.delete(deviceId);
-      await identity.untrust(deviceId);
+      await takeOut(deviceId);
       await devices.deleteDevice({ id: deviceId });
       store.update((s) => ({
         ...s,
