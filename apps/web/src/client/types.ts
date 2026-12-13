@@ -110,7 +110,12 @@ export interface ItemState {
   upload?: {
     sent: number;
     total: number;
-    failed?: 'too-large' | 'item-limit' | 'owner-gone' | 'network';
+    /**
+     * Why it failed. `changed`: the file changed on disk before a part
+     * storage lost could go again, and the item was cancelled; the card says
+     * "This file changed while it was sending. Send it again."
+     */
+    failed?: 'too-large' | 'item-limit' | 'owner-gone' | 'network' | 'changed';
   };
   download?: { received: number; total: number };
   secret?: string;

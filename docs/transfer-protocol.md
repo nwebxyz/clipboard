@@ -623,8 +623,11 @@ body key   = HKDF-SHA256(content key, salt = empty, info = "clipboard.now body v
 
 **A content key is used for exactly one encryption: one header and one body.** The body's nonces are chunk positions,
 not random values, so a second body under the same key would repeat them, and repeating a nonce under AES-GCM breaks
-both secrecy and integrity. Re-encrypting an item means a new content key and a new item. A retried part upload
-resends the ciphertext it already made, the same bytes: it never encrypts again.
+both secrecy and integrity. Re-encrypting an item means a new content key and a new item. A part upload retried
+after a dropped connection resends the ciphertext it already made, the same bytes: it never encrypts again. A part
+sent again after `REASON_UPLOAD_INCOMPLETE`, whose bytes the tab no longer holds, is encrypted again from the file
+and sent only if its bytes match the fingerprint (SHA-256) of its first send, so the same key and IV never send
+different content.
 
 ### The encrypted header
 

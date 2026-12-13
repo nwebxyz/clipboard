@@ -15,7 +15,8 @@ import type { StreamReady } from '../ready.js';
  * item"). A part is a slice of ciphertext, never encrypted again. The tab
  * keeps each part's bytes until storage has them, so a part that fails is
  * sent again with those very bytes: the stream is read once, and nothing is
- * encrypted twice.
+ * encrypted twice. (Parts storage lost after it confirmed them come from a
+ * second stream, transfer.ts, each checked before it goes.)
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -55,10 +56,11 @@ export function partsFit(
  * may be shorter), and puts each with `putPart`, numbered from 1, with at
  * most `concurrency` parts in flight and no reading ahead while they are. A
  * part's buffer is made only once it may go, at its own size, so at most
- * `concurrency` exist. A part that fails goes again, with the same bytes, up
- * to `retries` more times; past that the upload stops reading and rejects
- * once the parts in flight settle. `onProgress` gets the bytes storage has
- * confirmed so far.
+ * `concurrency` exist. `prepare` sees each part once before its first PUT;
+ * its rejection stops the upload with no retry. A part that fails goes
+ * again, with the same bytes, up to `retries` more times; past that the
+ * upload stops reading and rejects once the parts in flight settle.
+ * `onProgress` gets the bytes storage has confirmed so far.
  */
 export async function uploadParts(
   source: ReadableStream<Uint8Array>,
@@ -67,6 +69,7 @@ export async function uploadParts(
   opts: {
     concurrency: number;
     retries: number;
+    prepare?(part: number, body: Uint8Array<ArrayBuffer>): Promise<void>;
     onProgress(sent: number): void;
   },
 ): Promise<void> {
@@ -80,6 +83,7 @@ export async function uploadParts(
   let parts = 0;
 
   async function send(part: number, body: Uint8Array<ArrayBuffer>) {
+    await opts.prepare?.(part, body);
     for (let attempt = 0; ; attempt++) {
       try {
         await putPart(part, body);

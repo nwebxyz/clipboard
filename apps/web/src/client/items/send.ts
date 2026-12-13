@@ -22,7 +22,7 @@ import {
 } from './memory.js';
 import { addPreview, type Outgoing, outgoing } from './outgoing.js';
 import { createItemSeal } from './seal.js';
-import { runUpload } from './transfer.js';
+import { runUpload, type UploadBody } from './transfer.js';
 
 /*
  * Adding items (docs/items.md, "Adding an item"). Each item shows at once, in
@@ -194,15 +194,20 @@ export function createSender(deps: SendDeps): Sender {
     const seal = createItemSeal(o.kind);
     k.seal = seal;
     let res: CreateItemResponse;
-    let body: () => ReadableStream<Uint8Array>;
+    let body: UploadBody;
     try {
       const encryptedHeader = await seal.sealHeader(o.header);
       if (o.text) {
+        // Held sealed for the upload: sent again, it's these bytes.
         const sealed = await seal.sealBytes(o.text);
-        body = () => new Blob([sealed]).stream();
+        const bytes = () => new Blob([sealed]).stream();
+        body = { first: bytes, again: bytes };
       } else {
         const file = o.file!;
-        body = () => seal.sealStream(file.stream());
+        body = {
+          first: () => seal.sealStream(file.stream()),
+          again: () => seal.resealStream(file.stream()),
+        };
       }
       const wrapped = await keys.forCreate(k.clipboardId, seal);
       k.sealedHeader = encryptedHeader;
@@ -245,9 +250,9 @@ export function createSender(deps: SendDeps): Sender {
       .catch(() => undefined);
   }
 
-  function onUploadFailed(k: Known) {
+  function onUploadFailed(k: Known, failure: UploadFailure) {
     if (k.cancelRequested || k.ended || isFinal(k.item.state)) return;
-    if (k.upload) k.upload.failed = 'network';
+    if (k.upload) k.upload.failed = failure;
     changed(k.clipboardId);
     void cancelRemote(k).catch(() => undefined);
   }

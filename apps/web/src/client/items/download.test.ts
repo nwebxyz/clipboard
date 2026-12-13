@@ -221,6 +221,23 @@ describe('createItemSeal', () => {
     );
   });
 
+  test('seals a streamed body again once, only after it streamed, to the same bytes', async () => {
+    const plain = new Uint8Array(200_000).map((_, i) => i & 0xff);
+    const sealed = async (s: ReadableStream<Uint8Array>) =>
+      new Uint8Array(await new Response(s).arrayBuffer());
+    const once = createItemSeal(Item_Kind.FILE);
+    expect(() => once.resealStream(new Blob([plain]).stream())).toThrow(
+      'A content key seals one header and one body.',
+    );
+    const seal = createItemSeal(Item_Kind.FILE);
+    const first = await sealed(seal.sealStream(new Blob([plain]).stream()));
+    const again = await sealed(seal.resealStream(new Blob([plain]).stream()));
+    expect(again).toEqual(first);
+    expect(() => seal.resealStream(new Blob([plain]).stream())).toThrow(
+      'A content key seals one header and one body.',
+    );
+  });
+
   test('a wiped key is of no use', async () => {
     const seal = createItemSeal(Item_Kind.FILE);
     seal.wipe();

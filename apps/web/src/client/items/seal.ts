@@ -16,6 +16,14 @@ import type { Item_Kind, ItemHeader } from '@clipboard/proto-gen';
  * instead. A part that fails is sent again from the bytes already sealed
  * (upload.ts), never sealed again.
  *
+ * One case reads a file's body again: a part storage confirmed and then
+ * turned out not to have (REASON_UPLOAD_INCOMPLETE), whose bytes the tab no
+ * longer holds. `resealStream` seals the same file again under the same key
+ * and positions, which gives the very same bytes when the file hasn't
+ * changed. A part from it goes only if it matches the fingerprint of its
+ * first send (fingerprints.ts), so different content under this key never
+ * leaves the tab.
+ *
  * Wrapping the key to a reader doesn't encrypt anything under it, so that may
  * happen once per reader: in CreateItem, and in AddItemKeys for members who
  * join later. The key never leaves this object any other way.
@@ -29,6 +37,12 @@ export interface ItemSeal {
   sealStream(source: ReadableStream<Uint8Array>): ReadableStream<Uint8Array>;
   /** Seals a body held in memory. Once, and not with `sealStream` too. */
   sealBytes(plain: Uint8Array): Promise<Uint8Array<ArrayBuffer>>;
+  /**
+   * Seals a streamed body again from the same source, to send again parts
+   * storage lost; each goes only if it matches its first send. Once, and only
+   * after `sealStream`.
+   */
+  resealStream(source: ReadableStream<Uint8Array>): ReadableStream<Uint8Array>;
   /** The key wrapped for `ctx.readerPublicKey`, with this tab's private key. */
   wrapFor(
     ownPrivateKey: CryptoKey,
@@ -44,6 +58,8 @@ export function createItemSeal(kind: Item_Kind): ItemSeal {
   const contentKey = generateContentKey();
   let headerSealed = false;
   let bodySealed = false;
+  let streamed = false;
+  let resealed = false;
   let wiped = false;
 
   function keyNow(): Uint8Array<ArrayBuffer> {
@@ -68,6 +84,13 @@ export function createItemSeal(kind: Item_Kind): ItemSeal {
 
     sealStream(source) {
       claimBody();
+      streamed = true;
+      return source.pipeThrough(createEncryptStream(keyNow()));
+    },
+
+    resealStream(source) {
+      if (!streamed || resealed) throw new Error(ONCE);
+      resealed = true;
       return source.pipeThrough(createEncryptStream(keyNow()));
     },
 

@@ -28,8 +28,10 @@ import type { Engine } from './types.js';
 /*
  * Uploads (docs/items.md, "Adding an item" and "An item"): a short text or
  * secret takes three calls, a part sent again after a dropped connection is
- * the very ciphertext sent before, and a cancel that didn't reach the API is
- * sent again once the stream is back.
+ * the very ciphertext sent before, a cancel that didn't reach the API is
+ * sent again once the stream is back, and a part storage lost after it
+ * confirmed it goes again only as the very ciphertext first sent: a file
+ * that changed meanwhile is cancelled.
  */
 
 const SECOND = 1000;
@@ -199,6 +201,110 @@ describe('a cancel that never reached the API', () => {
         Item_State.CANCELLED,
       ),
     );
+    expect(world.server.debug.calls('CancelItem')).toBe(1);
+  });
+});
+
+/** The item as `engine` sees it once it's no longer uploading. */
+async function ended(
+  world: TestWorld,
+  engine: Engine,
+  id: string,
+  itemId: string,
+) {
+  await until(world.clock, () => {
+    const state = itemOf(engine, id, itemId)?.item.state;
+    expect(state).toBeDefined();
+    expect(state).not.toBe(Item_State.UPLOADING);
+  });
+  return itemOf(engine, id, itemId);
+}
+
+describe('a part storage confirmed but lost', () => {
+  /**
+   * Storage answers the first PUT of part 2 as if it kept it, but doesn't:
+   * CompleteItem then finds it missing. Records every body sent for part 2.
+   */
+  function losePart2(bodies: Uint8Array[]) {
+    let lost = false;
+    return (storage: typeof fetch): typeof fetch =>
+      async (input, init) => {
+        const url = new URL(String(input));
+        if (init?.method === 'PUT' && url.pathname.endsWith('/2')) {
+          bodies.push(new Uint8Array(init.body as Uint8Array));
+          if (!lost) {
+            lost = true;
+            return new Response(null, { status: 200 });
+          }
+        }
+        return storage(input, init);
+      };
+  }
+
+  /** A file whose bytes are `first` when read once, and `later` after that. */
+  class ChangingFile extends File {
+    reads = 0;
+    constructor(
+      private readonly first: Uint8Array<ArrayBuffer>,
+      private readonly later: Uint8Array<ArrayBuffer>,
+      name: string,
+    ) {
+      super([first], name);
+    }
+    override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+      this.reads++;
+      return new Blob([this.reads === 1 ? this.first : this.later]).stream();
+    }
+  }
+
+  test('is sent again, the very ciphertext first sent, and the item completes', async () => {
+    const bodies: Uint8Array[] = [];
+    const { world, owner, joiner, id } = await joined(
+      {},
+      { wrapFetch: losePart2(bodies) },
+    );
+    const bytes = sample(600 * KB);
+    await owner.addItems(id, [
+      { kind: 'file', file: new File([bytes], 'report.pdf') },
+    ]);
+    const sent = lastMine(owner, id);
+    const final = await ended(world, joiner, id, sent.item.id);
+    expect(final).toMatchObject({
+      readable: true,
+      item: { state: Item_State.READY },
+    });
+    expect(world.server.debug.calls('CompleteItem')).toBe(2);
+    expect(bodies).toHaveLength(2);
+    expect(await digest(bodies[1]!)).toBe(await digest(bodies[0]!));
+    const blob = await settle(
+      world.clock,
+      joiner.download(sent.item.id, { kind: 'memory' }),
+    );
+    expect(await digest(blob as Blob)).toBe(await digest(bytes));
+  });
+
+  test('a file that changed before it is sent again is cancelled, and the changed part never goes', async () => {
+    const bodies: Uint8Array[] = [];
+    const { world, owner, joiner, id } = await joined(
+      {},
+      { wrapFetch: losePart2(bodies) },
+    );
+    const bytes = sample(600 * KB);
+    const changed = new Uint8Array(bytes);
+    // In part 2's ciphertext: chunk 6 (plaintext from 384 KiB on).
+    changed[400 * KB] = changed[400 * KB]! ^ 0xff;
+    const file = new ChangingFile(bytes, changed, 'report.pdf');
+    await owner.addItems(id, [{ kind: 'file', file }]);
+    const sent = lastMine(owner, id);
+    const final = await ended(world, joiner, id, sent.item.id);
+    expect(final?.item.state).toBe(Item_State.CANCELLED);
+    expect(itemOf(owner, id, sent.item.id)).toMatchObject({
+      item: { state: Item_State.CANCELLED },
+      upload: { failed: 'changed' },
+    });
+    expect(file.reads).toBe(2);
+    expect(bodies).toHaveLength(1);
+    expect(world.server.debug.calls('CompleteItem')).toBe(1);
     expect(world.server.debug.calls('CancelItem')).toBe(1);
   });
 });

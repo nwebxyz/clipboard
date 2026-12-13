@@ -4,14 +4,17 @@ import {
   PART_RETRIES,
   PART_UPLOADS_AT_ONCE,
 } from '@clipboard/config';
-import type {
-  CreateItemResponse,
-  Item,
-  PublicItemService,
+import {
+  type CreateItemResponse,
+  type Item,
+  ItemError_Reason,
+  ItemErrorSchema,
+  type PublicItemService,
 } from '@clipboard/proto-gen';
 import type { Clock } from '../clock.js';
 import type { StreamReady } from '../ready.js';
-import { isFinal, type Known } from './memory.js';
+import { ContentChanged, createFingerprints } from './fingerprints.js';
+import { isFinal, type Known, type UploadFailure } from './memory.js';
 import {
   createPartUrls,
   createProgressPacer,
@@ -25,9 +28,16 @@ import {
  * in parts through the injected `fetch` (upload.ts), progress goes to the API
  * at most once a clock second until the last part is in, and CompleteItem
  * ends it: a text or a secret, in one part, takes three calls (create,
- * upload, complete). A part storage
- * refuses for good, or a CompleteItem that finds parts missing, fails the
- * upload; the caller then cancels the item.
+ * upload, complete). A part storage refuses for good fails the upload; the
+ * caller then cancels the item.
+ *
+ * A CompleteItem that finds a part missing (REASON_UPLOAD_INCOMPLETE) means
+ * storage lost a part it had confirmed, and the tab can't tell which: it
+ * sends every part again, then completes again. The tab no longer holds
+ * their bytes, so the body is sealed again from its source, and each part
+ * goes only if it's the very ciphertext first sent (fingerprints.ts). One
+ * that isn't (the file changed) stops the upload, and the item is cancelled
+ * as `changed`. Parts missing a second time fail the upload.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -41,7 +51,24 @@ export interface TransferDeps {
   /** CompleteItem's answer. */
   complete(item: Item): void;
   /** The upload failed: the caller cancels the item. */
-  failed(k: Known): void;
+  failed(k: Known, failure: UploadFailure): void;
+}
+
+/** The sealed body, as first sent and sealed again from its source. */
+export interface UploadBody {
+  first(): ReadableStream<Uint8Array>;
+  /** Once, after `first`: the same bytes unless the source changed. */
+  again(): ReadableStream<Uint8Array>;
+}
+
+/** Whether CompleteItem found a part missing. */
+function incomplete(err: unknown): boolean {
+  const e = ConnectError.from(err);
+  return (
+    e.code === Code.FailedPrecondition &&
+    e.findDetails(ItemErrorSchema)[0]?.reason ===
+      ItemError_Reason.UPLOAD_INCOMPLETE
+  );
 }
 
 async function putPart(
@@ -81,11 +108,13 @@ export async function runUpload(
   k: Known,
   size: number,
   res: CreateItemResponse,
-  body: () => ReadableStream<Uint8Array>,
+  body: UploadBody,
 ): Promise<void> {
   if (k.ended || k.cancelRequested || isFinal(k.item.state)) return;
   // Parts that don't fit the declared size fail the item: no byte goes.
-  if (!partsFit(size, res.partSize, res.partCount)) return deps.failed(k);
+  if (!partsFit(size, res.partSize, res.partCount)) {
+    return deps.failed(k, 'network');
+  }
   const signal = k.life.signal;
   const urls = createPartUrls({
     client: deps.client,
@@ -102,30 +131,65 @@ export async function runUpload(
       uploadedSize: BigInt(sent),
     }),
   );
+  const prints = createFingerprints(res.partCount);
+  const put = (part: number, bytes: Uint8Array<ArrayBuffer>) =>
+    putPart(deps, urls, part, bytes, signal);
+  const partSize = Number(res.partSize);
   try {
-    await uploadParts(
-      body(),
-      Number(res.partSize),
-      (part, bytes) => putPart(deps, urls, part, bytes, signal),
-      {
-        concurrency: PART_UPLOADS_AT_ONCE,
-        retries: PART_RETRIES,
-        onProgress(sent) {
-          if (k.upload) k.upload.sent = sent;
-          deps.changed(k.clipboardId);
-          // Storage has every part: CompleteItem comes next, and no report
-          // after the last part (a short item takes three calls).
-          if (sent >= size) pacer.stop();
-          else pacer.update(sent);
-        },
+    await uploadParts(body.first(), partSize, put, {
+      concurrency: PART_UPLOADS_AT_ONCE,
+      retries: PART_RETRIES,
+      prepare: prints.keep,
+      onProgress(sent) {
+        if (k.upload) k.upload.sent = sent;
+        deps.changed(k.clipboardId);
+        // Storage has every part: CompleteItem comes next, and no report
+        // after the last part (a short item takes three calls).
+        if (sent >= size) pacer.stop();
+        else pacer.update(sent);
       },
-    );
+    });
     pacer.stop();
     signal.throwIfAborted();
-    deps.complete(await complete(deps, k));
-  } catch {
-    deps.failed(k);
+    let done: Item;
+    try {
+      done = await complete(deps, k);
+    } catch (err) {
+      if (!incomplete(err)) throw err;
+      await sendAgain(body, partSize, res.partCount, put, prints.check);
+      signal.throwIfAborted();
+      done = await complete(deps, k);
+    }
+    deps.complete(done);
+  } catch (err) {
+    deps.failed(k, err instanceof ContentChanged ? 'changed' : 'network');
   } finally {
     pacer.stop();
   }
+}
+
+/**
+ * Every part again, from the body sealed again, each only if `check` finds
+ * it's the very ciphertext first sent. Rejects with ContentChanged at the
+ * first that isn't, or when the parts don't come out as many as before.
+ */
+async function sendAgain(
+  body: UploadBody,
+  partSize: number,
+  partCount: number,
+  put: (part: number, bytes: Uint8Array<ArrayBuffer>) => Promise<void>,
+  check: (part: number, bytes: Uint8Array<ArrayBuffer>) => Promise<void>,
+): Promise<void> {
+  let parts = 0;
+  await uploadParts(body.again(), partSize, put, {
+    concurrency: PART_UPLOADS_AT_ONCE,
+    retries: PART_RETRIES,
+    async prepare(part, bytes) {
+      parts++;
+      await check(part, bytes);
+    },
+    // Storage had them all once: the bar stays full.
+    onProgress: () => undefined,
+  });
+  if (parts !== partCount) throw new ContentChanged();
 }
