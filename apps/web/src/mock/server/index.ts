@@ -2,6 +2,7 @@ import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect';
 import {
   AuthDeviceService,
   type Clipboard,
+  Clipboard_State,
   type Device,
   type Event_Limits,
   type Item,
@@ -11,6 +12,7 @@ import {
   PublicItemService,
   PublicStreamService,
 } from '@clipboard/proto-gen';
+import { normalizeCode } from '@clipboard/protocol';
 import type { Clock } from '../../client/clock.js';
 import type { LoginUser } from '../../client/login.js';
 import { guard } from './callers.js';
@@ -25,6 +27,7 @@ import { deviceService } from './presence.js';
 import {
   createState,
   newId,
+  now,
   ownerKeyPatchId,
   type ServerState,
 } from './state.js';
@@ -91,6 +94,13 @@ export interface MockServer {
     patchDevice(deviceId: string, patch: Partial<Device>): void;
     /** The next `n` part uploads fail (only those of `part`, when given). */
     failNextPartUploads(n: number, part?: number): void;
+    /**
+     * For the script: LookupClipboard waits for `fn` on a valid code no
+     * clipboard has had, then looks again. Only one at a time.
+     */
+    onUnknownCode(fn: (code: string) => Promise<void>): () => void;
+    /** For the script: an open clipboard's code becomes `code`, if no clipboard has had it. */
+    assignCode(clipboardId: string, code: string): void;
   };
 }
 
@@ -105,6 +115,25 @@ const PATCHABLE = [
   'via',
   'info',
 ] as const;
+
+/** Gives an open clipboard a code of the script's choosing. Its old code just goes. */
+function assignCode(state: ServerState, clipboardId: string, input: string) {
+  const code = normalizeCode(input);
+  if (code === null) throw new Error('Not a clipboard code.');
+  const entry = state.clipboards.get(clipboardId);
+  if (entry?.record.state !== Clipboard_State.OPEN) {
+    throw new Error('No open clipboard with this ID.');
+  }
+  if (state.codes.has(code) || state.retiredCodes.has(code)) {
+    throw new Error('Another clipboard has had this code.');
+  }
+  const r = entry.record;
+  state.codes.delete(r.code);
+  r.code = code;
+  r.updatedAt = now(state);
+  state.codes.set(code, r.id);
+  publishClipboard(state, entry);
+}
 
 /** A dishonest server: changes a stored entry, then sends it as usual. */
 function patchMember(
@@ -208,6 +237,13 @@ export function createMockServer(
       patchDevice: (deviceId, patch) => patchDevice(state, deviceId, patch),
       failNextPartUploads: (n, part) =>
         state.storage.failNextPartUploads(n, part),
+      onUnknownCode(fn) {
+        state.unknownCode = fn;
+        return () => {
+          if (state.unknownCode === fn) state.unknownCode = undefined;
+        };
+      },
+      assignCode: (clipboardId, code) => assignCode(state, clipboardId, code),
     },
   };
 }

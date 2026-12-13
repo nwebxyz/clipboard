@@ -81,7 +81,12 @@ export function joiningService(
       callerStream(state, caller, req.streamId);
       // As typed: case and the dash don't matter.
       const code = normalizeCode(req.code);
-      const id = code === null ? undefined : state.codes.get(code);
+      let id = code === null ? undefined : state.codes.get(code);
+      if (id === undefined && code !== null && !state.retiredCodes.has(code)) {
+        // The mock's script may make one for it (debug.onUnknownCode).
+        await state.unknownCode?.(code).catch(() => undefined);
+        id = state.codes.get(code);
+      }
       if (id === undefined) {
         if (code !== null && state.retiredCodes.has(code)) throw closedError();
         throw new ConnectError('No clipboard with this code.', Code.NotFound);

@@ -1,0 +1,39 @@
+import { defaultOptions } from './server/limits.js';
+
+/*
+ * The mock's URL parameters (the spec's "Switching user" and "Timers"):
+ *
+ * - `?user=anonymous` opens the page logged out; otherwise it's Sam.
+ * - `?idle=2m` and `?life=5m` set the clipboard idle TTL and lifetime, so a
+ *   demo reaches "Closing soon" and "Closing" without waiting. A duration is
+ *   a positive whole number of `s`, `m` or `h`, up to a day; anything else
+ *   leaves the suggested hosted value.
+ */
+
+export interface MockParams {
+  user: 'sam' | 'anonymous';
+  idleTtlMs: number;
+  lifetimeMs: number;
+}
+
+const UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000 } as const;
+
+/** The longest a parameter may set: also well inside what a timer can wait. */
+const MAX_MS = 24 * UNIT_MS.h;
+
+function durationOf(value: string | null): number | undefined {
+  const m = value === null ? null : /^([1-9]\d*)([smh])$/.exec(value);
+  if (m === null) return undefined;
+  const ms = Number(m[1]) * UNIT_MS[m[2] as keyof typeof UNIT_MS];
+  return ms <= MAX_MS ? ms : undefined;
+}
+
+export function readMockParams(search: string): MockParams {
+  const q = new URLSearchParams(search);
+  const hosted = defaultOptions();
+  return {
+    user: q.get('user') === 'anonymous' ? 'anonymous' : 'sam',
+    idleTtlMs: durationOf(q.get('idle')) ?? hosted.idleTtlMs,
+    lifetimeMs: durationOf(q.get('life')) ?? hosted.lifetimeMs,
+  };
+}

@@ -87,6 +87,11 @@ export interface ServerState {
   readonly calls: Map<string, number>;
   heartbeatsPaused: boolean;
   eventsHeld: boolean;
+  /**
+   * The mock's script, asked about a valid code no clipboard has (in use or
+   * retired) before LookupClipboard answers: it may give one the code.
+   */
+  unknownCode: ((code: string) => Promise<void>) | undefined;
   readonly listeners: {
     clipboard: Set<(c: Clipboard) => void>;
     item: Set<(i: Item) => void>;
@@ -116,6 +121,7 @@ export function createState(opts: MockServerOptions): ServerState {
     calls,
     heartbeatsPaused: false,
     eventsHeld: false,
+    unknownCode: undefined,
     listeners: { clipboard: new Set(), item: new Set() },
   };
 }
