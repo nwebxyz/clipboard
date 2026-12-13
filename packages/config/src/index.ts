@@ -18,19 +18,24 @@ export {
   CLIPBOARD_MAX_LIFETIME,
   CLIPBOARD_MAX_PENDING,
 } from './clipboards.js';
-export { MAX_DEVICES, PRESENCE_TTL } from './devices.js';
+export { PRESENCE_TTL, SUGGESTED_HOSTED_MAX_DEVICES } from './devices.js';
 export {
   CLIPBOARD_MAX_ITEMS,
   CLIPBOARD_MAX_UPLOADED_ITEMS,
   ITEM_DOWNLOAD_URL_TTL,
   ITEM_HEADER_MAX_SIZE,
+  ITEM_MAX_PARTS,
   ITEM_MAX_SIZE,
   ITEM_PART_SIZE,
   ITEM_PART_SIZE_MAX,
   ITEM_PART_SIZE_MIN,
   ITEM_UPLOAD_URL_TTL,
 } from './items.js';
-export { TIER_LIMITS, type TierLimits, type TierName } from './tiers.js';
+export {
+  SUGGESTED_HOSTED_TIER_LIMITS,
+  type TierLimits,
+  type TierName,
+} from './tiers.js';
 export {
   type Bytes,
   GiB,

@@ -3,7 +3,7 @@ import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
   DEVICE_NAME_MAX_LENGTH,
   DEVICE_NAME_MIN_LENGTH,
-  MAX_DEVICES,
+  SUGGESTED_HOSTED_MAX_DEVICES,
 } from '@clipboard/config';
 import { bytesEqual } from '@clipboard/crypto';
 import {
@@ -130,7 +130,7 @@ export function authDeviceService(
         const count = [...state.devices.values()].filter(
           (d) => d.userId === caller.user.id,
         ).length;
-        if (count >= MAX_DEVICES[tier]) {
+        if (count >= SUGGESTED_HOSTED_MAX_DEVICES[tier]) {
           throw deviceError(
             Code.ResourceExhausted,
             DeviceError_Reason.DEVICE_LIMIT,

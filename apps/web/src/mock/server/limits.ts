@@ -7,7 +7,7 @@ import {
   CLIPBOARD_MAX_UPLOADED_ITEMS,
   KiB,
   PRESENCE_TTL,
-  TIER_LIMITS,
+  SUGGESTED_HOSTED_TIER_LIMITS,
   type TierLimits,
   type TierName,
 } from '@clipboard/config';
@@ -37,7 +37,11 @@ import { countsTowardLimit } from './views.js';
  * Also the clipboard limit itself: how many clipboards a caller is in.
  */
 
-/** The mock storage's part size, in place of ITEM_PART_SIZE. */
+/**
+ * The mock storage's part size, in place of ITEM_PART_SIZE (mock only: below
+ * the 5 MiB S3 needs). An item too large for ITEM_MAX_PARTS of them gets
+ * parts just large enough instead (items.ts).
+ */
 const MOCK_PART_SIZE = 256 * KiB;
 /** The mock storage's delay per 256 KiB transferred. */
 const MOCK_STORAGE_DELAY_MS = 200;
@@ -60,9 +64,9 @@ export function defaultOptions(): Omit<MockServerOptions, 'clock'> {
     partSize: MOCK_PART_SIZE,
     storageDelayMs: MOCK_STORAGE_DELAY_MS,
     limits: {
-      anonymous: limits(TIER_LIMITS.anonymous),
-      free: limits(TIER_LIMITS.free),
-      paid: limits(TIER_LIMITS.paid),
+      anonymous: limits(SUGGESTED_HOSTED_TIER_LIMITS.anonymous),
+      free: limits(SUGGESTED_HOSTED_TIER_LIMITS.free),
+      paid: limits(SUGGESTED_HOSTED_TIER_LIMITS.paid),
     },
   };
 }

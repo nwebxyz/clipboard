@@ -16,7 +16,7 @@ export const PRESENCE_TTL: Milliseconds = MINUTE;
  * hosted values (the open-source default is unlimited). Anonymous devices
  * aren't registered.
  */
-export const MAX_DEVICES: Readonly<
+export const SUGGESTED_HOSTED_MAX_DEVICES: Readonly<
   Record<Exclude<TierName, 'anonymous'>, number>
 > = {
   free: 20,

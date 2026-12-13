@@ -19,7 +19,9 @@ export interface TierLimits {
   readonly maxClipboards: number;
 }
 
-export const TIER_LIMITS: Readonly<Record<TierName, TierLimits>> = {
+export const SUGGESTED_HOSTED_TIER_LIMITS: Readonly<
+  Record<TierName, TierLimits>
+> = {
   anonymous: {
     maxItemSize: 10 * MiB,
     clipboardMaxDevices: 3,

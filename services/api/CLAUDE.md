@@ -105,8 +105,9 @@ must allow the header.
   or MongoDB call. With `ANONYMOUS_CREATE_DISABLED=true`, anonymous `CreateClipboard` and `CreateItem` get
   `permission_denied` with `AccessError` `REASON_LOGIN_REQUIRED`, and `Event.Limits.create_disabled`
   is set for anonymous streams.
-- Right after `Connected`, every stream gets `Event.Limits`: the caller's tier limits and `create_disabled`, so
-  the client checks before it starts. The API still enforces every limit itself.
+- Right after `Connected`, every stream gets `Event.Limits`: the caller's tier limits, `create_disabled` and
+  `presence_ttl` (the API's `PRESENCE_TTL`: the tab reconnects after that long without an event), so the client
+  checks before it starts. The API still enforces every limit itself.
 - Errors the client must tell apart carry a `<Domain>Error` detail
   ([proto rule 11](../../packages/proto/CLAUDE.md)). A bare `resource_exhausted` means "rate limited".
 

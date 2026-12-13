@@ -14,6 +14,7 @@ import {
   HOUR,
   ITEM_DOWNLOAD_URL_TTL,
   ITEM_HEADER_MAX_SIZE,
+  ITEM_MAX_PARTS,
   ITEM_MAX_SIZE,
   ITEM_PART_SIZE,
   ITEM_PART_SIZE_MAX,
@@ -21,7 +22,6 @@ import {
   ITEM_REBUILD_WAIT,
   ITEM_UPLOAD_URL_TTL,
   KiB,
-  MAX_DEVICES,
   MiB,
   MINUTE,
   PART_RETRIES,
@@ -32,7 +32,8 @@ import {
   RECONNECT_BACKOFF,
   SECOND,
   STREAM_OPEN_WAIT,
-  TIER_LIMITS,
+  SUGGESTED_HOSTED_MAX_DEVICES,
+  SUGGESTED_HOSTED_TIER_LIMITS,
   UPLOAD_URL_MARGIN,
 } from './index.js';
 
@@ -50,7 +51,7 @@ describe('units', () => {
 
 describe('tiers (docs/configuration.md, suggested hosted values)', () => {
   test('max item size, devices per clipboard and clipboards at once', () => {
-    expect(TIER_LIMITS).toEqual({
+    expect(SUGGESTED_HOSTED_TIER_LIMITS).toEqual({
       anonymous: {
         maxItemSize: 10 * 1024 ** 2,
         clipboardMaxDevices: 3,
@@ -70,13 +71,13 @@ describe('tiers (docs/configuration.md, suggested hosted values)', () => {
   });
 
   test('no tier is over the largest item', () => {
-    for (const tier of Object.values(TIER_LIMITS)) {
+    for (const tier of Object.values(SUGGESTED_HOSTED_TIER_LIMITS)) {
       expect(tier.maxItemSize).toBeLessThanOrEqual(ITEM_MAX_SIZE);
     }
   });
 
   test('registered devices per account (docs/devices.md)', () => {
-    expect(MAX_DEVICES).toEqual({ free: 20, paid: 100 });
+    expect(SUGGESTED_HOSTED_MAX_DEVICES).toEqual({ free: 20, paid: 100 });
   });
 });
 
@@ -107,6 +108,14 @@ describe('items (docs/items.md)', () => {
     expect(ITEM_MAX_SIZE).toBe(10 * 1024 ** 3);
     // About 640 parts at most: well under S3's 10,000.
     expect(Math.ceil(ITEM_MAX_SIZE / ITEM_PART_SIZE_MAX)).toBe(640);
+  });
+
+  test('the most parts an item has: the largest item in the smallest parts', () => {
+    expect(ITEM_MAX_PARTS).toBe(Math.ceil(ITEM_MAX_SIZE / ITEM_PART_SIZE_MIN));
+    expect(ITEM_MAX_PARTS).toBe(2048);
+    expect(Number.isInteger(ITEM_MAX_PARTS)).toBe(true);
+    // Under the 10,000 parts S3 allows.
+    expect(ITEM_MAX_PARTS).toBeLessThan(10_000);
   });
 });
 

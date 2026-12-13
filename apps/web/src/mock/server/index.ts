@@ -46,6 +46,10 @@ export interface MockServerOptions {
   lifetimeMs: number;
   /** PRESENCE_TTL: sent in Limits, and the heartbeat comes after a third of it. */
   presenceTtlMs: number;
+  /**
+   * The part size CreateItem gives, in place of ITEM_PART_SIZE; larger for
+   * an item that would otherwise have more than ITEM_MAX_PARTS parts.
+   */
   partSize: number;
   /** The mock storage's delay per 256 KiB transferred, on `clock`. */
   storageDelayMs: number;

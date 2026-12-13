@@ -15,11 +15,13 @@ is a bug.
 ## Owns
 
 - The config schema (validated at startup; a bad value fails fast with a clear message). Waiting for the API.
-- Defaults for the open-source build.
+- Defaults for the open-source build. Built where they agree with the suggested hosted values; the tier and
+  device-count defaults (unlimited) come with the config schema.
 - The tier table and how a tier maps to limits.
 - Typed defaults (built): the values of the docs' tables, durations in milliseconds and sizes in bytes (powers of
   1024). Where the open-source default and the suggested hosted value differ, the code has the suggested hosted
-  value, which the mock API uses, and says so.
+  value under a `SUGGESTED_HOSTED_` name (`SUGGESTED_HOSTED_TIER_LIMITS`, `SUGGESTED_HOSTED_MAX_DEVICES`), which
+  the mock API uses.
 - [The browser's values](#browser-values) (built).
 
 ## Tiers
@@ -74,6 +76,7 @@ arrives, the web app also uses `PRESENCE_TTL`'s default; after it, the presence 
 | `PART_UPLOADS_AT_ONCE`, `PART_RETRIES`             | 4, 3                      | Part uploads at once, and how often a failed one is sent again             |
 | `COMPLETE_ITEM_RETRIES`                            | 3                         | How often `CompleteItem` is sent again while the API is briefly away       |
 | `PART_SIZE_ACCEPTED_MAX`                           | 16 MiB                    | The largest part a `CreateItem` answer may have (`ITEM_PART_SIZE_MAX`)     |
+| `ITEM_MAX_PARTS`                                   | 2,048                     | The most parts a `CreateItem` answer may have (10 GB in 5 MiB parts)       |
 | `PROGRESS_INTERVAL`                                | 1 s                       | Upload progress goes to the API at most this often                         |
 | `UPLOAD_URL_MARGIN`                                | 30 s                      | An upload URL this close to its expiry is signed again first               |
 | `DOWNLOAD_IN_MEMORY_MAX`                           | 100 MB                    | The largest download kept in memory; a larger one streams to disk          |

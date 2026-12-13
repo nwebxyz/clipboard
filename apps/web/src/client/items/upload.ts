@@ -1,5 +1,6 @@
 import type { Client } from '@connectrpc/connect';
 import {
+  ITEM_MAX_PARTS,
   PART_SIZE_ACCEPTED_MAX,
   PROGRESS_INTERVAL,
   UPLOAD_URL_MARGIN,
@@ -25,12 +26,13 @@ const URLS_PER_CALL = 100;
 /**
  * Whether CreateItem's parts fit the size this tab declared (docs/items.md):
  * every part `partSize` bytes but the last, so `partCount` of them cover
- * `size` exactly, and the largest part this tab will hold no larger than
- * PART_SIZE_ACCEPTED_MAX (16 MiB: four parts in flight hold about 64 MB). The
- * server's answer is checked, never trusted: it decides how much memory each
- * part takes. The largest part is the item itself when there is one part (a
- * part is cut at its own size, uploadParts), so one part passes with any
- * `partSize` that covers the size.
+ * `size` exactly, no more than ITEM_MAX_PARTS of them, and the largest part
+ * this tab will hold no larger than PART_SIZE_ACCEPTED_MAX (16 MiB: four
+ * parts in flight hold about 64 MB). The server's answer is checked, never
+ * trusted: it decides how much memory each part takes, and how many URLs this
+ * tab asks for, keeps and PUTs to. The largest part is the item itself when
+ * there is one part (a part is cut at its own size, uploadParts), so one part
+ * passes with any `partSize` that covers the size.
  */
 export function partsFit(
   size: number,
@@ -39,6 +41,7 @@ export function partsFit(
 ): boolean {
   if (!Number.isSafeInteger(size) || size <= 0) return false;
   if (!Number.isInteger(partCount) || partCount < 1) return false;
+  if (partCount > ITEM_MAX_PARTS) return false;
   if (partSize < 1n) return false;
   const total = BigInt(size);
   const largest = partCount === 1 ? total : partSize;

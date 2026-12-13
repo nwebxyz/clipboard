@@ -35,6 +35,16 @@ export const ITEM_PART_SIZE_MAX: Bytes = 16 * MiB;
  */
 export const ITEM_MAX_SIZE: Bytes = 10 * GiB;
 
+/**
+ * The most parts an item has: the largest item (ITEM_MAX_SIZE) cut into the
+ * smallest parts (ITEM_PART_SIZE_MIN), so 2,048, well under the 10,000 S3
+ * allows. docs/items.md: every part is ITEM_PART_SIZE (5 to 16 MiB) but the
+ * last, and the largest item is 10 GB, so no item has more. A CreateItem
+ * answer with more parts breaks those rules, and the web app refuses it: it
+ * would mean as many signed URLs and PUTs.
+ */
+export const ITEM_MAX_PARTS = Math.ceil(ITEM_MAX_SIZE / ITEM_PART_SIZE_MIN);
+
 /** How long an upload URL is valid. */
 export const ITEM_UPLOAD_URL_TTL: Milliseconds = 15 * MINUTE;
 /** How long a download URL is valid (a download already under way may finish). */

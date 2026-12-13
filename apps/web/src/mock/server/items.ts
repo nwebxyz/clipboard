@@ -1,7 +1,11 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { Code, type ServiceImpl } from '@connectrpc/connect';
-import { CLIPBOARD_MAX_ITEMS, ITEM_DOWNLOAD_URL_TTL } from '@clipboard/config';
+import {
+  CLIPBOARD_MAX_ITEMS,
+  ITEM_DOWNLOAD_URL_TTL,
+  ITEM_MAX_PARTS,
+} from '@clipboard/config';
 import {
   Item_State,
   ItemError_Reason,
@@ -72,7 +76,12 @@ export function itemService(
       const size = Number(req.size);
 
       const at = now(state);
-      const partSize = state.opts.partSize;
+      // Mock only: small parts, so progress bars move, but never more than
+      // ITEM_MAX_PARTS: a larger item gets parts just large enough.
+      const partSize = Math.max(
+        state.opts.partSize,
+        Math.ceil(size / ITEM_MAX_PARTS),
+      );
       const id = newId();
       const rec = create(ItemRecordSchema, {
         id,

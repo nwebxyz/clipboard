@@ -1,6 +1,11 @@
 import { concatBytes } from '@clipboard/crypto';
 import { describe, expect, test } from 'vitest';
-import { GiB, ITEM_MAX_SIZE, PART_SIZE_ACCEPTED_MAX } from '@clipboard/config';
+import {
+  GiB,
+  ITEM_MAX_PARTS,
+  ITEM_MAX_SIZE,
+  PART_SIZE_ACCEPTED_MAX,
+} from '@clipboard/config';
 import { partsFit, uploadParts } from './upload.js';
 
 /*
@@ -195,6 +200,19 @@ describe('partsFit', () => {
     expect(partsFit(huge, BigInt(Math.ceil(huge / 10_000)), 10_000)).toBe(
       false,
     );
+  });
+
+  test('refuses more than ITEM_MAX_PARTS parts, however small each is', () => {
+    // 100 MiB in parts of 1 byte: they fit the size, but would be ~100
+    // million PUTs and as many URLs held.
+    expect(partsFit(100 * MiB, 1n, 104_857_600)).toBe(false);
+    // One part over the bound, then exactly at it.
+    const size = ITEM_MAX_PARTS * 1000 + 1;
+    expect(partsFit(size, 1000n, ITEM_MAX_PARTS + 1)).toBe(false);
+    expect(partsFit(ITEM_MAX_PARTS * 1000, 1000n, ITEM_MAX_PARTS)).toBe(true);
+    // The largest item in the smallest parts S3 accepts is at the bound.
+    const min = 5n * BigInt(MiB);
+    expect(partsFit(ITEM_MAX_SIZE, min, ITEM_MAX_PARTS)).toBe(true);
   });
 
   test('caps the largest part this tab holds: the item itself when there is one part', () => {

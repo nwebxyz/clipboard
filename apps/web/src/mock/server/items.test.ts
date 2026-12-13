@@ -13,8 +13,12 @@ import {
   ItemErrorSchema,
   WrapAlgorithm,
 } from '@clipboard/proto-gen';
+import { ITEM_MAX_PARTS, ITEM_MAX_SIZE } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
+import { partsFit } from '../../client/items/upload.js';
 import { rejection, setup } from '../testing/raw.js';
+import type { MockServerOptions } from './index.js';
+import { defaultOptions } from './limits.js';
 
 /* The mock's item RPCs and its storage, called directly. */
 
@@ -24,8 +28,8 @@ const MINUTE = 60_000;
 const SIZE = 614_561;
 
 /** An owner tab, and a member that joined it with the code. */
-async function scene() {
-  const s = setup();
+async function scene(opts: Partial<MockServerOptions> = {}) {
+  const s = setup(opts);
   const owner = s.device();
   const ownerTab = await owner.tab();
   const c = await owner.start(ownerTab.streamId);
@@ -123,6 +127,23 @@ describe('the mock item service and storage', () => {
         ),
       );
     }
+  });
+
+  test('a 10 GB item gets larger parts, no more than ITEM_MAX_PARTS of them', async () => {
+    // Everyone may send what the paid tier may: items up to 10 GB.
+    const paid = defaultOptions().limits.paid;
+    const { create } = await scene({
+      limits: { anonymous: paid, free: paid, paid },
+    });
+    const res = await create({ size: BigInt(ITEM_MAX_SIZE) });
+    expect(res.partCount).toBeLessThanOrEqual(ITEM_MAX_PARTS);
+    // As large as they must be, and no larger.
+    expect(res.partSize).toBe(
+      BigInt(Math.ceil(ITEM_MAX_SIZE / ITEM_MAX_PARTS)),
+    );
+    expect(res.uploadUrls).toHaveLength(100);
+    // The web app takes these parts.
+    expect(partsFit(ITEM_MAX_SIZE, res.partSize, res.partCount)).toBe(true);
   });
 
   test('CompleteItem refuses missing parts with UPLOAD_INCOMPLETE, then completes, and the member sees it', async () => {

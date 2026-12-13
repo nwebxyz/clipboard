@@ -2,7 +2,7 @@
 
 > Status: partly built — typed defaults (tier table, clipboard, item, presence and device limits) and the browser's values. The env schema comes with the API.
 
-Typed configuration for clipboard.now: tier limits, clipboard timing and feature flags (such as login on/off), with open-source defaults.
+Typed configuration for clipboard.now: tier limits, clipboard timing and feature flags (such as login on/off), with their documented defaults. Where the open-source default and the suggested hosted value differ (the tier table and devices per account), the typed defaults hold the suggested hosted values, named `SUGGESTED_HOSTED_*`; the open-source defaults (unlimited) come with the env schema.
 
 ```sh
 yarn workspace @clipboard/config test

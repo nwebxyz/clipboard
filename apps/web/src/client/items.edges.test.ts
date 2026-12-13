@@ -1,12 +1,13 @@
 import { create } from '@bufbuild/protobuf';
 import type { Interceptor } from '@connectrpc/connect';
 import {
+  type CreateItemRequest,
   type CreateItemResponse,
   type Event,
   Event_LimitsSchema,
   Item_State,
 } from '@clipboard/proto-gen';
-import { ITEM_REBUILD_WAIT } from '@clipboard/config';
+import { ITEM_MAX_PARTS, ITEM_REBUILD_WAIT } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
 import { deviceIdOf } from './testing/joining.js';
@@ -139,6 +140,37 @@ describe("the server's parts are checked against the declared size", () => {
       expect(world.server.debug.calls('CancelItem')).toBe(1);
     },
   );
+
+  test('parts of 1 byte, one per byte of the item, are refused before any URL is asked for', async () => {
+    const world = createTestWorld({ limits: largeItems() });
+    let declared = 0;
+    const rewrite: Interceptor = (next) => async (req) => {
+      const res = await next(req);
+      if (req.method.name === 'CreateItem' && !res.stream) {
+        // They fit the declared size exactly, but are far too many.
+        declared = Number((req.message as CreateItemRequest).size);
+        const msg = res.message as CreateItemResponse;
+        msg.partSize = 1n;
+        msg.partCount = declared;
+      }
+      return res;
+    };
+    const owner = await open(world, rewrite);
+    const id = await owner.startClipboard([
+      { kind: 'file', file: new File([sample(600 * KB)], 'f.bin') },
+    ]);
+    const up = lastMine(owner, id);
+    await until(world.clock, () =>
+      expect(itemOf(owner, id, up.item.id)).toMatchObject({
+        upload: { failed: 'network' },
+        item: { state: Item_State.CANCELLED },
+      }),
+    );
+    expect(declared).toBeGreaterThan(ITEM_MAX_PARTS);
+    expect(world.server.debug.calls('GetUploadUrls')).toBe(0);
+    expect(world.server.debug.calls('storage.put')).toBe(0);
+    expect(world.server.debug.calls('CancelItem')).toBe(1);
+  });
 
   test('a small item still goes when ITEM_PART_SIZE is above the cap: its one part is the item', async () => {
     const world = createTestWorld({ partSize: 128 * MiB });
