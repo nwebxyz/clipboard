@@ -1,6 +1,10 @@
 import { deviceIdFromSecret } from '@clipboard/crypto';
 import { describe, expect, test, vi } from 'vitest';
-import { prepareDevice, startDevice } from '../mock/testing/devices.js';
+import {
+  prepareDevice,
+  registerTrusted,
+  startDevice,
+} from '../mock/testing/devices.js';
 import { createTestWorld, SAM } from '../mock/testing/world.js';
 import type { DeviceStore } from './identity.js';
 import { deviceIdOf } from './testing/joining.js';
@@ -31,6 +35,7 @@ describe('logging out', () => {
         return Promise.reject(new Error('The disk is full.'));
       },
     };
+    await registerTrusted(world, store);
     const owner = await world.device({ user: SAM, name: 'Mango', store });
     const other = await startDevice(world, macbook);
     await vi.waitFor(() => expect(lists(other, mango.deviceId)).toBe(true));

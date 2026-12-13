@@ -12,10 +12,12 @@ import {
 import { describe, expect, test, vi } from 'vitest';
 import {
   prepareDevice,
+  registerTrusted,
   startDevice,
   trustEachOther,
 } from '../mock/testing/devices.js';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
+import { createTestWorld, SAM, type TestWorld } from '../mock/testing/world.js';
+import type { DeviceStore } from './identity.js';
 import { clipboardOf } from './testing/engine.js';
 import { itemOf, lastMine, until } from './testing/items.js';
 import { codesShown, deviceIdOf, rowOf } from './testing/joining.js';
@@ -82,14 +84,38 @@ async function send(world: TestWorld, owner: Engine, id: string, text: string) {
   return sent;
 }
 
-/** Mango owns a clipboard Work MacBook joined by itself; one item went to it. */
-async function joined() {
+/** A store that refuses its next `update` once `fail.next` is set, as a full disk. */
+function failingStore(store: DeviceStore) {
+  const fail = { next: false };
+  const wrapped: DeviceStore = {
+    load: () => store.load(),
+    save: (d) => store.save(d),
+    update(fn) {
+      if (!fail.next) return store.update(fn);
+      fail.next = false;
+      return Promise.reject(new Error('The disk is full.'));
+    },
+  };
+  return { fail, store: wrapped };
+}
+
+/**
+ * Mango owns a clipboard Work MacBook joined by itself; one item went to it.
+ * `wrapStore` stands in for Mango's store.
+ */
+async function joined(wrapStore: (s: DeviceStore) => DeviceStore = (s) => s) {
   const world = createTestWorld();
   const mango = await prepareDevice('Mango');
   const macbook = await prepareDevice('Work MacBook');
   await trustEachOther(mango, macbook);
   const net = ownerNet();
-  const owner = await startDevice(world, mango, { intercept: net.intercept });
+  await registerTrusted(world, mango.store);
+  const owner = await world.device({
+    user: SAM,
+    name: mango.name,
+    store: wrapStore(mango.store),
+    intercept: net.intercept,
+  });
   const device = await startDevice(world, macbook);
   const id = await owner.startClipboard([]);
   await vi.waitFor(() =>
@@ -116,6 +142,44 @@ async function expectNoKeyFor(
 }
 
 describe('removing a device from the clipboards this tab owns', () => {
+  test('removed here: RemoveMember lands, the entry is REMOVED, and no key for its next item', async () => {
+    const { world, macbook, owner, device, id, net } = await joined();
+
+    await owner.removeDevice(macbook.deviceId);
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('RemoveMember')).toBe(1),
+    );
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, device).member.status).toBe(
+        Member_Status.REMOVED,
+      ),
+    );
+    await expectNoKeyFor(world, owner, id, net);
+  });
+
+  test('removed here while the trusted list cannot be written: out of the clipboards all the same', async () => {
+    let fail = { next: false };
+    const { world, macbook, owner, device, id, net } = await joined((s) => {
+      const failing = failingStore(s);
+      fail = failing.fail;
+      return failing.store;
+    });
+
+    fail.next = true;
+    await expect(owner.removeDevice(macbook.deviceId)).rejects.toThrow(
+      'The disk is full.',
+    );
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('RemoveMember')).toBe(1),
+    );
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, device).member.status).toBe(
+        Member_Status.REMOVED,
+      ),
+    );
+    await expectNoKeyFor(world, owner, id, net);
+  });
+
   test('revoked at once: with RemoveMember refused, no key for its next item', async () => {
     const { world, macbook, owner, id, net } = await joined();
     net.refuse.add('RemoveMember');
@@ -181,12 +245,44 @@ describe('removing a device from the clipboards this tab owns', () => {
   });
 
   test('removed from another device: untrusted here, and no key for its next item', async () => {
-    const { world, mango, macbook, owner, id, net } = await joined();
+    const { world, mango, macbook, owner, device, id, net } = await joined();
     const desk = await startDevice(world, await prepareDevice('Desk'));
 
     await desk.removeDevice(macbook.deviceId);
-    await vi.waitFor(() => expect(net.tried).toContain('RemoveMember'));
+    await vi.waitFor(() =>
+      expect(world.server.debug.calls('RemoveMember')).toBe(1),
+    );
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, device).member.status).toBe(
+        Member_Status.REMOVED,
+      ),
+    );
     expect((await mango.stored()).trusted).toEqual([]);
     await expectNoKeyFor(world, owner, id, net);
+  });
+
+  test('a trusted device removed while this tab was closed: untrusted once the account lists this device without it', async () => {
+    const world = createTestWorld();
+    const macbook = await prepareDevice('Work MacBook');
+    const mango = await prepareDevice('Mango', [macbook]);
+    // Work MacBook registers, then logs out: its device is deleted.
+    const gone = await startDevice(world, macbook);
+    await gone.logout();
+    gone.stop();
+
+    // Not through startDevice, which would register Work MacBook again.
+    const owner = await world.device({
+      user: SAM,
+      name: mango.name,
+      store: mango.store,
+    });
+    await vi.waitFor(() =>
+      expect(owner.getState().myDevices.map((d) => d.id)).toEqual([
+        mango.deviceId,
+      ]),
+    );
+    await vi.waitFor(async () =>
+      expect((await mango.stored()).trusted).toEqual([]),
+    );
   });
 });

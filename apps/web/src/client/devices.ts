@@ -26,8 +26,10 @@ import type { EngineState } from './types.js';
  * - Logging out leaves every clipboard, deletes the device on the API, and
  *   makes a new device: new secret, new signing key, an empty trusted list,
  *   on a fresh stream.
- * - A device the account's list showed and no longer shows (removed, or
- *   logged out) leaves the trusted list and the clipboards this tab owns.
+ * - A device missing from the account's list leaves the trusted list and
+ *   the clipboards this tab owns: one the list showed before (removed, or
+ *   logged out), and a trusted one the tab never saw listed (removed while
+ *   it was closed).
  *
  * The device secret and signing private key never leave the identity: only
  * the public key and signatures are sent.
@@ -79,7 +81,24 @@ export function createDevices(deps: DevicesDeps): Devices {
   const { store, login, identity, devices } = deps;
   /** Devices the account's list showed in this tab: gone from it, untrusted. */
   const listed = new Set<string>();
+  /** Devices whose untrust is on its way: taken out once, not again meanwhile. */
+  const pruning = new Set<string>();
   const loggedIn = () => store.get().user !== null;
+
+  /**
+   * Gone from the account: out of the clipboards this tab owns at once, then
+   * untrusted. An untrust that fails is tried again on the next list.
+   */
+  function prune(deviceId: string) {
+    listed.delete(deviceId);
+    if (pruning.has(deviceId)) return;
+    pruning.add(deviceId);
+    deps.removeFromClipboards(deviceId);
+    void identity
+      .untrust(deviceId)
+      .catch(() => undefined)
+      .finally(() => pruning.delete(deviceId));
+  }
 
   const account: Account = {
     loggedIn,
@@ -219,11 +238,12 @@ export function createDevices(deps: DevicesDeps): Devices {
         throw new Error('To remove this device, log out.');
       }
       if (!loggedIn()) throw new Error('Log in to remove your devices.');
-      // Untrusted first: whatever the API answers, this device accepts it by
-      // itself no more, and no key goes to it in a clipboard this tab owns.
-      await identity.untrust(deviceId);
+      // Out of the clipboards this tab owns first, whatever happens next: no
+      // key goes to it there. Then untrusted, before the API is asked, so
+      // whatever it answers this device accepts it by itself no more.
       deps.removeFromClipboards(deviceId);
       listed.delete(deviceId);
+      await identity.untrust(deviceId);
       await devices.deleteDevice({ id: deviceId });
       store.update((s) => ({
         ...s,
@@ -235,13 +255,15 @@ export function createDevices(deps: DevicesDeps): Devices {
       // A list without this device isn't the account's yet (not registered).
       if (!list.some((d) => d.id === identity.deviceId)) return;
       const now = new Set(list.map((d) => d.id));
-      // Listed, then gone (removed elsewhere, or logged out): untrusted, and
-      // out of the clipboards this tab owns, once.
-      for (const id of [...listed].filter((x) => !now.has(x))) {
-        listed.delete(id);
-        void identity.untrust(id).catch(() => undefined);
-        deps.removeFromClipboards(id);
-      }
+      // Listed, then gone (removed elsewhere, or logged out), or trusted and
+      // not listed (it may have gone while this tab was closed): untrusted,
+      // and out of the clipboards this tab owns.
+      const gone = new Set(
+        [...listed, ...identity.trusted.map((t) => t.deviceId)].filter(
+          (id) => !now.has(id),
+        ),
+      );
+      for (const id of gone) prune(id);
       for (const id of now) listed.add(id);
     },
   };
