@@ -373,6 +373,24 @@ describe('theme', () => {
       boxShadow: `inset 0 0 0 1.5px ${tokens.btnline}`,
     });
   });
+
+  test("a menu's heading is the mockup's .menu .label", () => {
+    const list = theme.components?.MuiMenu?.styleOverrides?.list as Record<
+      string,
+      unknown
+    >;
+    const label = /\.menu \.label\s*{([^}]*)}/.exec(homeCss)?.[1] ?? '';
+    expect(label).toMatch(/font-size:\s*12px/);
+    expect(label).toMatch(/padding:\s*4px 12px/);
+    expect(list['& .label']).toEqual({
+      fontSize: 12,
+      fontWeight: 700,
+      color: tokens.muted,
+      textTransform: 'uppercase',
+      letterSpacing: '0.08em',
+      padding: '4px 12px',
+    });
+  });
 });
 
 describe('home.css', () => {

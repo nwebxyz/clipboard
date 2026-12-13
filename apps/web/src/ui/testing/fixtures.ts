@@ -10,9 +10,11 @@ import {
   Clipboard_State,
   Clipboard_Viewer,
   ClipboardSchema,
+  type Device,
   DeviceInfo_Client,
   DeviceInfo_Os,
   DeviceInfo_Type,
+  DeviceSchema,
   Item_Kind,
   Item_State,
   ItemHeaderSchema,
@@ -21,6 +23,8 @@ import {
   Member_Via,
   MemberSchema,
   MemberState,
+  type NearbyDevice,
+  NearbyDeviceSchema,
 } from '@clipboard/proto-gen';
 import type {
   ClipboardState,
@@ -48,6 +52,8 @@ type ClipboardInit = Init<typeof ClipboardSchema>;
 type MemberInit = Init<typeof MemberSchema>;
 type ItemInit = Init<typeof ItemSchema>;
 type ItemHeaderInit = Init<typeof ItemHeaderSchema>;
+type NearbyDeviceInit = Init<typeof NearbyDeviceSchema>;
+type DeviceInit = Init<typeof DeviceSchema>;
 
 export interface ClipboardOverrides extends Partial<
   Omit<ClipboardState, 'clipboard'>
@@ -288,4 +294,36 @@ export function accountClipboard(o: ClipboardOverrides = {}): ClipboardState {
     { role: 'none', items: [], log: [], localOnly: false },
     o,
   );
+}
+
+/** A device on this network, as the stream lists it: Kiwi, Windows · Edge. */
+export function nearbyDevice(o: NearbyDeviceInit = {}): NearbyDevice {
+  return create(NearbyDeviceSchema, {
+    id: 'device-kiwi',
+    info: {
+      name: 'Kiwi',
+      type: DeviceInfo_Type.DESKTOP,
+      os: DeviceInfo_Os.WINDOWS,
+      client: DeviceInfo_Client.EDGE,
+    },
+    ...o,
+  });
+}
+
+/**
+ * One of the account's devices, as "My devices" lists it: Sam's iPhone,
+ * iOS · app, online.
+ */
+export function accountDevice(o: DeviceInit = {}): Device {
+  return create(DeviceSchema, {
+    id: 'device-iphone',
+    info: {
+      name: "Sam's iPhone",
+      type: DeviceInfo_Type.MOBILE,
+      os: DeviceInfo_Os.IOS,
+      client: DeviceInfo_Client.APP,
+    },
+    online: true,
+    ...o,
+  });
 }

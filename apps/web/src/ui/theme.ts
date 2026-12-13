@@ -82,7 +82,18 @@ export const theme = createTheme({
           boxShadow: menuShadow,
           minWidth: 200,
         },
-        list: { padding: 8 },
+        list: {
+          padding: 8,
+          // A menu's heading, as the mockup's `.menu .label` ("Invite Kiwi to").
+          '& .label': {
+            fontSize: 12,
+            fontWeight: 700,
+            color: tokens.muted,
+            textTransform: 'uppercase',
+            letterSpacing: '0.08em',
+            padding: '4px 12px',
+          },
+        },
       },
     },
     // Menu items are the mockup's .btn.btn-text.btn-sm: like every text

@@ -3,6 +3,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { Clipboards } from './cards/Clipboards.js';
 import { OneClipboardProvider } from './dialogs/OneClipboardProvider.js';
+import { Devices } from './devices/Devices.js';
 import { DropZonesProvider } from './dropZones.js';
 import { About } from './layout/About.js';
 import { Faq } from './layout/Faq.js';
@@ -45,6 +46,7 @@ export function App() {
             <Hero />
             <StartArea />
             <Clipboards />
+            <Devices />
           </div>
           <About />
           <Faq />

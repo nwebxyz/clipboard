@@ -1,0 +1,154 @@
+import {
+  AccessError_Reason,
+  Clipboard_State,
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
+  type NearbyDevice,
+} from '@clipboard/proto-gen';
+import { formatCode } from '@clipboard/protocol';
+import { ConnectError } from '@connectrpc/connect';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import { useId, useMemo, useState } from 'react';
+import { accessReasonOf } from '../../client/access.js';
+import type { ClipboardState, EngineState } from '../../client/types.js';
+import type { Action } from '../cards/useAction.js';
+import { deviceName } from '../deviceInfo.js';
+import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
+import { useEngine, useEngineState } from '../EngineContext.js';
+import {
+  clipboardLimitMessage,
+  CREATE_DISABLED_MESSAGE,
+  failureMessage,
+} from '../messages.js';
+
+/*
+ * Invite on a device of "On this network" (docs/joining.md, "Inviting a
+ * device on this network"). Anonymous, it invites the device to the
+ * clipboard this tab owns, or starts a new one with it. Signed in (or
+ * owning several), it opens a menu of the clipboards this tab owns plus
+ * "+ New clipboard". The menu lists every one of them, whoever is in it, so
+ * it never shows which clipboards the device is in. A new clipboard goes
+ * through the one-clipboard pop-up like any start.
+ */
+
+const ownsOpen = (c: ClipboardState) =>
+  c.role === 'owner' && c.clipboard.state === Clipboard_State.OPEN;
+
+function clipboardReasonOf(err: unknown): ClipboardError_Reason | undefined {
+  if (!(err instanceof ConnectError)) return undefined;
+  return err.findDetails(ClipboardErrorSchema)[0]?.reason;
+}
+
+/**
+ * Why an invite failed, in words (docs/joining.md, "Errors the client acts
+ * on"). A device no longer on this network says nothing: the engine takes
+ * it off the list.
+ */
+function inviteFailure(err: unknown, s: EngineState): string | null {
+  if (accessReasonOf(err) === AccessError_Reason.LOGIN_REQUIRED) {
+    return CREATE_DISABLED_MESSAGE;
+  }
+  switch (clipboardReasonOf(err)) {
+    case ClipboardError_Reason.NOT_ON_NETWORK:
+      return null;
+    case ClipboardError_Reason.CLIPBOARD_LIMIT:
+      return clipboardLimitMessage(s);
+    case ClipboardError_Reason.FULL:
+      return 'This clipboard is full';
+    default:
+      return failureMessage(err, "Couldn't invite this device. Try again.");
+  }
+}
+
+export function InviteButton({
+  device,
+  action,
+}: {
+  device: NearbyDevice;
+  /** The card's: one invite at a time, and what went wrong shows on it. */
+  action: Action;
+}) {
+  const engine = useEngine();
+  const withRoom = useOneClipboard();
+  const user = useEngineState((s) => s.user);
+  const clipboards = useEngineState((s) => s.clipboards);
+  const owned = useMemo(() => clipboards.filter(ownsOpen), [clipboards]);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const menuId = useId();
+  const labelId = useId();
+  const name = deviceName(device.info);
+  const withMenu = user !== null || owned.length > 1;
+  const open = anchor !== null;
+  const close = () => setAnchor(null);
+
+  /** Invites it to clipboard `to`, or to a new one. */
+  const invite = (to: string | 'new') =>
+    action.run(
+      (engine) =>
+        to === 'new'
+          ? withRoom(() => engine.invite(device.id, 'new'))
+          : engine.invite(device.id, to),
+      (err) => inviteFailure(err, engine.getState()),
+    );
+
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn-outline btn-sm invite"
+        aria-label={`Invite ${name}`}
+        disabled={action.busy}
+        {...(withMenu && {
+          'aria-haspopup': 'menu' as const,
+          'aria-expanded': open,
+          'aria-controls': open ? menuId : undefined,
+        })}
+        onClick={(e) => {
+          if (withMenu) setAnchor(e.currentTarget);
+          else invite(owned[0]?.clipboard.id ?? 'new');
+        }}
+      >
+        Invite
+      </button>
+      {withMenu && (
+        <Menu
+          id={menuId}
+          anchorEl={anchor}
+          open={open}
+          onClose={close}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          slotProps={{ list: { 'aria-labelledby': labelId } }}
+        >
+          <li className="label" id={labelId} role="presentation">
+            Invite {name} to
+          </li>
+          {owned.map((c) => (
+            <MenuItem
+              key={c.clipboard.id}
+              onClick={() => {
+                close();
+                invite(c.clipboard.id);
+              }}
+            >
+              {/* One flex item, so the space stays. */}
+              <span>
+                Clipboard{' '}
+                <span className="sid">{formatCode(c.clipboard.code)}</span>
+              </span>
+            </MenuItem>
+          ))}
+          <MenuItem
+            onClick={() => {
+              close();
+              invite('new');
+            }}
+          >
+            + New clipboard
+          </MenuItem>
+        </Menu>
+      )}
+    </>
+  );
+}

@@ -3,6 +3,7 @@ import MenuItem from '@mui/material/MenuItem';
 import { type MouseEvent, useId, useState } from 'react';
 import { useAppInfo, useEngine, useEngineState } from '../EngineContext.js';
 import { Icon, Logo } from '../icons.js';
+import { UserMenu } from './UserMenu.js';
 
 /**
  * Home is this page, and reloading it would end this tab's clipboards: a
@@ -18,7 +19,8 @@ function goHome(e: MouseEvent<HTMLElement>) {
 }
 
 /**
- * The page header. On desktop: Home, Contact, GitHub and Log in. On mobile
+ * The page header. On desktop: Home, Contact, GitHub and Log in, or the
+ * user's chip with Log out (UserMenu.tsx) once logged in. On mobile
  * (home.css hides the nav links and shows the menu button): a menu with Home
  * and Contact only. Contact and GitHub show only when configured.
  */
@@ -100,17 +102,7 @@ export function Header() {
               Log in
             </button>
           )}
-          {user !== null && (
-            <span
-              className="user-chip pill"
-              style={{ padding: '6px 12px 6px 6px' }}
-            >
-              <span className="dot" aria-hidden="true">
-                {[...user.name][0]?.toUpperCase()}
-              </span>
-              {user.name}
-            </span>
-          )}
+          {user !== null && <UserMenu user={user} />}
           <button
             type="button"
             id={menuButtonId}

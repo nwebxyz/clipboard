@@ -63,3 +63,17 @@ const TIME = new Intl.DateTimeFormat(undefined, {
 export function formatTime(ms: number): string {
   return TIME.format(ms);
 }
+
+/** A calendar day, for "3 days ago": a unit, not a limit. */
+const DAY = 24 * HOUR;
+
+/**
+ * How long ago, as "Last seen …" says it: `just now`, `5 min ago`,
+ * `2 h ago`, `3 days ago`; whole units, rounded down.
+ */
+export function formatAgo(ms: number): string {
+  if (ms < MINUTE) return 'just now';
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min ago`;
+  if (ms < DAY) return `${Math.floor(ms / HOUR)} h ago`;
+  return `${plural(Math.floor(ms / DAY), 'day')} ago`;
+}
