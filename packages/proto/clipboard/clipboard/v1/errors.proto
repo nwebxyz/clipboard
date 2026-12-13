@@ -4,7 +4,8 @@ syntax = "proto3";
 package clipboard.clipboard.v1;
 
 // Attached as a ConnectRPC error detail. The client switches on the reason, never on the message text.
-// A bare resource_exhausted without this detail always means "rate limited: back off and retry".
+// A bare resource_exhausted without this detail always means "rate limited": the person retries what they asked
+// for, and the tab sends its own background steps again later.
 message ClipboardError {
   Reason reason = 1;
 

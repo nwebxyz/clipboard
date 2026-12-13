@@ -41,7 +41,8 @@ service PublicItemService {
   rpc UpdateUploadProgress(UpdateUploadProgressRequest) returns (UpdateUploadProgressResponse);
   // Ends the upload: the API lists the stored parts, checks they add up to exactly size, and has storage join them
   // into one object. The item becomes READY. Repeating it on a ready item returns the item unchanged.
-  // Errors: failed_precondition with ItemError REASON_UPLOAD_INCOMPLETE.
+  // Errors: failed_precondition with ItemError REASON_UPLOAD_INCOMPLETE, whose missing_parts lists the parts the
+  // client sends again before it completes again.
   rpc CompleteItem(CompleteItemRequest) returns (Item);
   // The uploader stops its upload: the API aborts the multipart upload and the item becomes CANCELLED.
   // Errors: failed_precondition on a READY item (use DeleteItem).
