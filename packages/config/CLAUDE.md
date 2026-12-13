@@ -17,7 +17,8 @@ is a bug.
 
 - The config schema (validated at startup; a bad value fails fast with a clear message). Waiting for the API.
 - Defaults for the open-source build. Built where they agree with the suggested hosted values; the tier defaults
-  (items of up to 10 GB, unlimited counts) and the device-count defaults (unlimited) come with the config schema.
+  (items of up to 10 GB, unlimited devices per clipboard, unlimited clipboards at once except one for anonymous
+  users) and the device-count defaults (unlimited) come with the config schema.
 - The tier table and how a tier maps to limits.
 - Typed defaults (built): the values of the docs' tables, durations in milliseconds and sizes in bytes (powers of
   1024). Where the open-source default and the suggested hosted value differ, the code has the suggested hosted

@@ -16,7 +16,10 @@ export interface AppConfig {
   api: ApiTarget;
   /** Source code link for the header and footer. Undefined hides it. */
   githubUrl?: string;
-  /** The header's Contact link is `mailto:` this address. Undefined hides it. */
+  /**
+   * The Contact link in the header and footer is `mailto:` this address.
+   * Undefined hides it.
+   */
   contactEmail?: string;
   authProvider: 'none' | 'firebase';
 }
@@ -63,6 +66,8 @@ function readApiTarget(
     return { kind: 'mock' };
   }
   if (value === 'mock') return { kind: 'mock' };
+  // A base URL carries no query or fragment: method paths go after it.
+  if (value.includes('?') || value.includes('#')) throw new Error(BAD_API_URL);
   if (value.startsWith('/')) {
     return { kind: 'url', url: readSameOriginPath(value, origin) };
   }

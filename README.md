@@ -57,9 +57,9 @@ All limits are configurable. Suggested values for the hosted service:
 | Free         | 100 MB        | 10                    | 10                 |
 | Paid (later) | 10 GB         | 1000                  | 100                |
 
-Self-hosted defaults: **unlimited** (item sizes up to 10 GB), except one clipboard at a time for anonymous users.
-Items are kept until their clipboard closes. See
-[docs/configuration.md](docs/configuration.md).
+Self-hosted defaults: items of up to 10 GB (the largest item), and **no limit** on devices per clipboard or
+clipboards at once, except one clipboard at a time for anonymous users. Items are kept until their clipboard closes.
+See [docs/configuration.md](docs/configuration.md).
 
 ## Quick start
 

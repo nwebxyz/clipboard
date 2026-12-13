@@ -75,6 +75,15 @@ describe('readConfig', () => {
       '//evil.example.test',
       '/\\evil.example.test',
       `//${secret}@evil.example.test`,
+      // A query or a fragment, which a base URL can't carry, in either form.
+      '/api?x',
+      '/api?',
+      '/#x',
+      `/api?token=${secret}`,
+      'https://api.example.test/?x=1',
+      'https://api.example.test?',
+      'https://api.example.test/#frag',
+      `https://api.example.test/v1?token=${secret}`,
     ]) {
       for (const mode of ['dev', 'build'] as const) {
         for (const origin of [undefined, 'https://clip.example.test']) {

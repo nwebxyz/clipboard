@@ -39,7 +39,7 @@ Each of these is a row in the [threat model](#threat-model) below, with what it 
 ## Invariants
 
 1. Plaintext content, file names and keys never leave the devices that add or read an item (for the one exception,
-   where the server holds a reader's key pair, see invariant 2).
+   where the server holds the owner key pair, see invariant 2).
 2. The server never learns a key or anything that lets it derive one. One exception: in a fake clipboard that looks
    like it comes from one of your devices (see invariant 4), the server holds the owner key pair, so it can derive
    the content keys of what you send back in it.

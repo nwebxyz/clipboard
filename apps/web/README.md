@@ -9,8 +9,8 @@ See [CLAUDE.md](./CLAUDE.md) for details and rules.
 ## The demo
 
 With `VITE_API_URL=mock` (or unset, in `vite` dev), the app runs on an in-tab mock of the API and its storage
-(`src/mock/`), with fake devices that join, invite and send: nothing leaves the tab. A build with a URL doesn't
-include it.
+(`src/mock/`), with fake devices that join, invite and send: nothing leaves the tab. A build with a URL or a path
+doesn't include it.
 
 ### What the mock leaves out
 

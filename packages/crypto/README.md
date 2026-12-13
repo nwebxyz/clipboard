@@ -1,6 +1,6 @@
 # @clipboard/crypto
 
-> Status: built — the item envelope, key wrapping, key pairs, check code, device IDs and signatures, on WebCrypto alone. The trusted devices list and key storage helpers are not built yet.
+> Status: built — the item envelope, key wrapping, key pairs, check code, device IDs and signatures, on WebCrypto alone. The trusted devices list and key storage aren't this package's: each app keeps its own.
 
 End-to-end encryption for clipboard.now, shared by every client. The server and storage only ever see ciphertext.
 
