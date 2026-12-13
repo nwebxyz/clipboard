@@ -50,6 +50,8 @@ export async function createMockBackend(o: {
     pageStore: o.store,
     loggedIn: user !== null,
   });
+  // Once the fake devices hold their streams: only new ones are refused.
+  if (params.networkBusy) server.debug.setStreamsFull(PAGE_IP, true);
   return {
     deps: {
       makeTransport: routerTransports(server, PAGE_IP),

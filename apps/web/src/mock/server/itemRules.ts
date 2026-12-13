@@ -69,7 +69,10 @@ interface At {
   rec: ItemRecord;
 }
 
-/** The item, its open clipboard and the calling stream. */
+/**
+ * The item, its open clipboard and the calling stream. An item of a closed
+ * clipboard is REASON_CLOSED, though it went with the clipboard.
+ */
 export function itemAt(
   state: ServerState,
   caller: Caller,
@@ -77,6 +80,8 @@ export function itemAt(
   streamId: string,
 ): At {
   const stream = callerStream(state, caller, streamId);
+  const clipboardId = state.itemClipboards.get(itemId);
+  if (clipboardId !== undefined) assertOpen(entryOf(state, clipboardId));
   const rec = itemOf(state, itemId);
   const entry = entryOf(state, rec.clipboardId);
   assertOpen(entry);

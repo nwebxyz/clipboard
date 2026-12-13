@@ -6,9 +6,11 @@ import { type Bytes, MiB, type Milliseconds, SECOND } from './units.js';
  */
 
 /**
- * The wait before each stream reconnect, by how many attempts in a row have
- * failed, and before a dropped upload or download call goes again, by how
- * many drops in a row it has had; the last one repeats.
+ * The wait before a stream reconnect once an attempt has failed, by how many
+ * attempts in a row have failed (a stream that had connected is opened again
+ * at once), and before a dropped upload or download call goes again, by how
+ * many drops in a row it has had (a download try that received bytes starts
+ * them again); the last one repeats.
  */
 export const RECONNECT_BACKOFF: readonly Milliseconds[] = [
   1 * SECOND,
@@ -33,8 +35,10 @@ export const ITEM_REBUILD_WAIT: Milliseconds = 10 * SECOND;
 export const PART_UPLOADS_AT_ONCE = 4;
 export const PART_RETRIES = 3;
 /**
- * How often CompleteItem is sent again while the API is briefly away: its
- * unavailable answers only (a dropped connection isn't counted).
+ * How often CompleteItem is sent again after an error answer it counts: an
+ * unavailable answer (the API briefly away), or a REASON_UPLOAD_INCOMPLETE
+ * whose missing_parts list is empty or names a part the item doesn't have.
+ * A dropped connection isn't counted.
  */
 export const COMPLETE_ITEM_RETRIES = 3;
 /**

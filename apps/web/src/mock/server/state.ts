@@ -78,6 +78,11 @@ export interface ServerState {
    */
   readonly items: Map<string, ItemRecord>;
   /**
+   * The clipboard of every item ever made, ended ones included, so a call
+   * on an item of a closed clipboard says the clipboard closed.
+   */
+  readonly itemClipboards: Map<string, string>;
+  /**
    * Items each uploader ever created in a clipboard, ended ones included
    * (CLIPBOARD_MAX_UPLOADED_ITEMS), by `uploaderKey`.
    */
@@ -117,6 +122,7 @@ export function createState(opts: MockServerOptions): ServerState {
     users: new Map(),
     devices: new Map(),
     items: new Map(),
+    itemClipboards: new Map(),
     uploaded: new Map(),
     storage: createMockStorage({
       clock: opts.clock,

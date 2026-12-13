@@ -6,6 +6,8 @@ import {
   randomBytes,
 } from '@clipboard/crypto';
 import {
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
   Clipboard_KeyAlgorithm,
   Item_Kind,
   Item_State,
@@ -355,6 +357,85 @@ describe('the mock item service and storage', () => {
       streamId: ownerTab.streamId,
     });
     expect((await get(url)).status).toBe(404);
+  });
+
+  test('item calls on a closed clipboard answer REASON_CLOSED, though its items are gone', async () => {
+    const { owner, ownerTab, member, memberTab, c, create, put } =
+      await scene();
+    const ready = await create({ size: 100n });
+    const readyId = ready.item!.id;
+    await put(ready.uploadUrls[0]!.url, new Uint8Array(100));
+    await owner.items.completeItem({
+      itemId: readyId,
+      streamId: ownerTab.streamId,
+    });
+    const uploading = (await create({ size: 100n })).item!.id;
+    await owner.clipboards.closeClipboard({
+      id: c.id,
+      streamId: ownerTab.streamId,
+    });
+
+    const asOwner = (itemId: string) => ({
+      itemId,
+      streamId: ownerTab.streamId,
+    });
+    const calls = [
+      owner.items.getUploadUrls({ ...asOwner(uploading), firstPart: 1 }),
+      owner.items.updateUploadProgress({
+        ...asOwner(uploading),
+        uploadedSize: 1n,
+      }),
+      owner.items.completeItem(asOwner(uploading)),
+      owner.items.cancelItem(asOwner(uploading)),
+      owner.items.deleteItem(asOwner(readyId)),
+      member.items.getDownloadUrl({
+        itemId: readyId,
+        streamId: memberTab.streamId,
+      }),
+      create({ size: 100n }),
+    ];
+    for (const call of calls) {
+      const err = await rejection(call);
+      expect(err.code).toBe(Code.FailedPrecondition);
+      expect(err.findDetails(ClipboardErrorSchema)[0]?.reason).toBe(
+        ClipboardError_Reason.CLOSED,
+      );
+    }
+    // An item no clipboard ever had is still unknown.
+    const unknown = await rejection(owner.items.deleteItem(asOwner('nope')));
+    expect(unknown.code).toBe(Code.NotFound);
+  });
+
+  test('a member that left or was removed may not delete what it sent', async () => {
+    const { owner, ownerTab, member, memberTab, memberId, c, put } =
+      await scene();
+    const back = await member.items.createItem({
+      clipboardId: c.id,
+      streamId: memberTab.streamId,
+      kind: Item_Kind.TEXT,
+      size: 100n,
+      encryptedHeader: randomBytes(40),
+      wrapAlgorithm: WrapAlgorithm.X25519_AES_256_GCM,
+      keys: [{ wrappedKey: randomBytes(61) }],
+    });
+    const itemId = back.item!.id;
+    await put(back.uploadUrls[0]!.url, new Uint8Array(100));
+    await member.items.completeItem({ itemId, streamId: memberTab.streamId });
+    await owner.clipboards.removeMember({
+      clipboardId: c.id,
+      streamId: ownerTab.streamId,
+      memberId,
+    });
+
+    const err = await rejection(
+      member.items.deleteItem({ itemId, streamId: memberTab.streamId }),
+    );
+    expect(err.code).toBe(Code.PermissionDenied);
+    // The owner still may.
+    expect(
+      (await owner.items.deleteItem({ itemId, streamId: ownerTab.streamId }))
+        .state,
+    ).toBe(Item_State.DELETED);
   });
 
   test('a member that leaves: its upload fails, and its keys go', async () => {

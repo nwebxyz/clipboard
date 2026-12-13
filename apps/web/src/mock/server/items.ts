@@ -108,6 +108,7 @@ export function itemService(
         updatedAt: at,
       });
       state.items.set(id, rec);
+      state.itemClipboards.set(id, rec.clipboardId);
       const key = uploaderKey(entry.record.id, member?.id);
       state.uploaded.set(key, (state.uploaded.get(key) ?? 0) + 1);
       // Adding an item is activity.
@@ -216,8 +217,15 @@ export function itemService(
         req.itemId,
         req.streamId,
       );
-      const uploader = rec.streamId === stream.id;
-      if (!uploader && !isOwnerTab(entry, stream)) {
+      const owner = isOwnerTab(entry, stream);
+      // Its uploader while still in the clipboard: a member who left or was
+      // removed sees none of its items any more.
+      const uploader =
+        rec.streamId === stream.id &&
+        (rec.memberId === undefined
+          ? owner
+          : joinedEntryOf(entry, stream)?.id === rec.memberId);
+      if (!uploader && !owner) {
         throw denied('Only the uploader or the owner deletes.');
       }
       if (rec.state === Item_State.UPLOADING) {

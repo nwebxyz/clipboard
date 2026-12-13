@@ -1,4 +1,4 @@
-import { type Client, ConnectError } from '@connectrpc/connect';
+import { type Client, Code, ConnectError } from '@connectrpc/connect';
 import {
   ClipboardError_Reason,
   ClipboardErrorSchema,
@@ -12,6 +12,11 @@ import type { StreamReady } from './ready.js';
  * New code and Close as its owner, and leaving as owner or member. The state
  * changes only when the stream says so; leaving drops the card at once. A
  * card the tab isn't in (another tab's, or one it only sees) can't be left.
+ *
+ * An answer that the clipboard has closed (REASON_CLOSED), or is unknown
+ * (not_found while the stream the call named is still open, so it isn't
+ * about the stream), drops the card as its closed snapshot would ("Errors
+ * the client acts on"). Close then resolves: closed already, as asked.
  */
 
 type ClipboardClient = Client<typeof PublicClipboardService>;
@@ -23,7 +28,11 @@ export interface ClipboardActionsDeps {
   ready: StreamReady;
   /** The tab's last stream, for `leaveAllOnUnload`, which can't wait. */
   streamId(): string | undefined;
-  clipboards: ClipboardsView & { heldIds(): string[]; dropAll(): void };
+  clipboards: ClipboardsView & {
+    heldIds(): string[];
+    dropAll(): void;
+    dropClosed(id: string): void;
+  };
 }
 
 export interface ClipboardActions {
@@ -50,27 +59,51 @@ export function createClipboardActions(
   deps: ClipboardActionsDeps,
 ): ClipboardActions {
   const { client, ready, clipboards } = deps;
-  return {
-    async extend(id) {
-      await client.extendClipboard({ id, streamId: await ready.streamId() });
-    },
 
-    async newCode(id) {
-      await client.createClipboardCode({
-        id,
-        streamId: await ready.streamId(),
-      });
-    },
+  /**
+   * Whether `err`, answering a call on `id` that named `streamId`, says the
+   * clipboard is gone; it's dropped then.
+   */
+  function dropsOn(err: unknown, id: string, streamId: string): boolean {
+    const e = ConnectError.from(err);
+    const reason = e.findDetails(ClipboardErrorSchema)[0]?.reason;
+    const closed = reason === ClipboardError_Reason.CLOSED;
+    const unknown = e.code === Code.NotFound && ready.isOpen(streamId);
+    if (!closed && !unknown) return false;
+    clipboards.dropClosed(id);
+    return true;
+  }
+
+  /** Calls `call` on the open stream; a gone clipboard is dropped. */
+  async function onClipboard(
+    id: string,
+    call: (streamId: string) => Promise<unknown>,
+  ): Promise<void> {
+    const streamId = await ready.streamId();
+    try {
+      await call(streamId);
+    } catch (err) {
+      dropsOn(err, id, streamId);
+      throw err;
+    }
+  }
+
+  return {
+    extend: (id) =>
+      onClipboard(id, (streamId) => client.extendClipboard({ id, streamId })),
+
+    newCode: (id) =>
+      onClipboard(id, (streamId) =>
+        client.createClipboardCode({ id, streamId }),
+      ),
 
     async close(id) {
       const streamId = await ready.streamId();
       try {
         await client.closeClipboard({ id, streamId });
       } catch (err) {
-        // Closed already, as asked: its closed snapshot is on its way.
-        const reason =
-          ConnectError.from(err).findDetails(ClipboardErrorSchema)[0]?.reason;
-        if (reason !== ClipboardError_Reason.CLOSED) throw err;
+        // Closed already, as asked.
+        if (!dropsOn(err, id, streamId)) throw err;
       }
     },
 

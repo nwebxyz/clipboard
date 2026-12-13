@@ -1,12 +1,14 @@
-import type { Client } from '@connectrpc/connect';
+import { type Client, Code, type ConnectError } from '@connectrpc/connect';
 import { ITEM_REBUILD_WAIT } from '@clipboard/config';
 import { bytesEqual } from '@clipboard/crypto';
 import {
   Clipboard_State,
+  ClipboardError_Reason,
+  ClipboardErrorSchema,
   type Event_Limits,
   type Item,
   Item_State,
-  type PublicItemService,
+  PublicItemService,
 } from '@clipboard/proto-gen';
 import type { ItemsView } from '../clipboardsView.js';
 import type { Clock } from '../clock.js';
@@ -19,6 +21,7 @@ import type {
   EngineDeps,
   NewItem,
 } from '../types.js';
+import type { ItemCall } from './answers.js';
 import { downloadItem, revealSecret } from './download.js';
 import { createItemKeys } from './keys.js';
 import {
@@ -86,6 +89,16 @@ export interface Items {
   delete(itemId: string): Promise<void>;
   download(itemId: string, sink: DownloadSink): Promise<Blob | void>;
   revealSecret(itemId: string): Promise<string>;
+  /**
+   * An item call's error answer, before its caller sees it (answers.ts):
+   * the clipboard has closed (REASON_CLOSED), or, while the stream the call
+   * named is still open, a not_found: an unknown clipboard for CreateItem,
+   * else a gone item. Either goes, the clipboard as its closed snapshot would
+   * take it. A bare failed_precondition (cancel a ready item, delete or
+   * download an uploading one) changes nothing here: the item is as the
+   * stream shows it, and its next event says how it is.
+   */
+  answered(call: ItemCall, err: ConnectError): void;
   stop(): void;
 }
 
@@ -170,17 +183,21 @@ export function createItems(deps: ItemsDeps): Items {
     publish(id);
   }
 
+  /** The API has no such item any more: it goes from the list, once. */
+  function gone(k: Known) {
+    if (registry.get(k.item.id) !== k) return;
+    retire(k);
+    registry.remove(k);
+    publish(k.clipboardId);
+  }
+
   const sender = createSender({
     ...deps,
     registry,
     keys,
     changed: publish,
     take,
-    gone(k) {
-      retire(k);
-      registry.remove(k);
-      publish(k.clipboardId);
-    },
+    gone,
   });
 
   /** Drops every item of the clipboard, keys and secrets first. */
@@ -326,6 +343,24 @@ export function createItems(deps: ItemsDeps): Items {
 
     revealSecret: async (itemId) =>
       revealSecret(reading.downloads, find(itemId)),
+
+    answered(call, err) {
+      const k =
+        call.itemId === undefined ? undefined : registry.get(call.itemId);
+      const id = call.clipboardId ?? k?.clipboardId;
+      if (id === undefined) return;
+      const reason = err.findDetails(ClipboardErrorSchema)[0]?.reason;
+      if (reason === ClipboardError_Reason.CLOSED) return view.dropClosed(id);
+      // Once the stream it named is gone, not_found was about the stream.
+      const { streamId } = call;
+      if (err.code !== Code.NotFound) return;
+      if (streamId === undefined || !ready.isOpen(streamId)) return;
+      if (call.method === PublicItemService.method.createItem.name) {
+        return view.dropClosed(id);
+      }
+      // AddItemKeys names items of its own: the stream shows which went.
+      if (k !== undefined) gone(k);
+    },
 
     stop() {
       if (rebuild !== undefined) clock.clearTimeout(rebuild);

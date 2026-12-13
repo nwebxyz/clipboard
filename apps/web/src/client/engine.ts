@@ -14,6 +14,7 @@ import { joiningHooks } from './clipboardsView.js';
 import { createDevices, type Devices, ownerKeySigner } from './devices.js';
 import { engineActions } from './engineActions.js';
 import { type Identity, loadIdentity } from './identity.js';
+import { itemAnswers } from './items/answers.js';
 import { createItems, type Items } from './items/items.js';
 import { createJoiner, type Joiner } from './joining/joiner.js';
 import { createOwnerJoining, type OwnerJoining } from './joining/owner.js';
@@ -195,8 +196,13 @@ export function createEngine(deps: EngineDeps): Engine {
     });
     const { account } = devices;
     const records = createRecords();
+    // Item calls' error answers reach the items first, whoever called.
+    const itemTransport = deps.makeTransport([
+      itemAnswers((call, err) => items?.answered(call, err)),
+      ...interceptors,
+    ]);
     items = createItems({
-      client: createClient(PublicItemService, transport),
+      client: createClient(PublicItemService, itemTransport),
       ready,
       clock: deps.clock,
       fetch: deps.fetch,

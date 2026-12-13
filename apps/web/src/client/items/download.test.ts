@@ -10,6 +10,7 @@ import {
   ItemHeaderSchema,
   ItemSchema,
 } from '@clipboard/proto-gen';
+import { RECONNECT_BACKOFF } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestClock } from '../testing/clock.js';
 import { type DownloadDeps, downloadItem, revealSecret } from './download.js';
@@ -111,6 +112,93 @@ function recordingSink() {
   };
   return { got, sink: { kind: 'writable' as const, open } };
 }
+
+/** A body that drops (a TypeError, as fetch gives) after `after` bytes. */
+function droppingBody(body: Uint8Array, after: number) {
+  let pulls = 0;
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulls++ === 0) controller.enqueue(body.slice(0, after));
+        else controller.error(new TypeError('network error'));
+      },
+    }),
+  );
+}
+
+describe('downloadItem and its sink', () => {
+  test.each([
+    ['opening it rejects', 'open'],
+    ['writing to it fails', 'write'],
+  ])(
+    'a sink that fails (%s), even with a TypeError, ends the download: no new try',
+    async (_, where) => {
+      const { k, deps, calls } = await scene(false);
+      let cancelled = false;
+      const fetch = deps.fetch;
+      deps.fetch = async (url, init) => {
+        const res = await fetch(url, init);
+        const reader = res.body!.getReader();
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              const { done, value } = await reader.read();
+              if (done) controller.close();
+              else controller.enqueue(value);
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        );
+      };
+      const failure = new TypeError('The disk is gone.');
+      const sink = {
+        kind: 'writable' as const,
+        open: async () => {
+          if (where === 'open') throw failure;
+          return new WritableStream<Uint8Array>({
+            write() {
+              throw failure;
+            },
+          });
+        },
+      };
+      await expect(downloadItem(deps, k, sink)).rejects.toBe(failure);
+      expect(calls.urls).toBe(1);
+      expect(k.download).toBe(undefined);
+      // A sink that never opened leaves no body open. (One that failed
+      // writing is cancelled by the pipe, unless storage sent it all.)
+      if (where === 'open') expect(cancelled).toBe(true);
+    },
+  );
+
+  test('a try that drops shows nothing received until the next brings bytes', async () => {
+    const { k, deps } = await scene(false);
+    const contentKey = k.contentKey!;
+    const body = await encryptBytes(contentKey, PLAIN);
+    let gets = 0;
+    const seen: number[] = [];
+    deps.changed = () => {
+      if (k.download) seen.push(k.download.received);
+    };
+    deps.fetch = async () => {
+      gets++;
+      return gets === 1 ? droppingBody(body, 1000) : new Response(body);
+    };
+    const done = downloadItem(deps, k, { kind: 'memory' });
+    await vi.waitFor(() => expect(seen).toContain(1000));
+    // Dropped: back to nothing at once, before the back-off ends.
+    await vi.waitFor(() => expect(seen.at(-1)).toBe(0));
+    expect(gets).toBe(1);
+    await (deps.clock as ReturnType<typeof createTestClock>).advance(
+      RECONNECT_BACKOFF[0]!,
+    );
+    const blob = (await done) as Blob;
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(PLAIN);
+    expect(gets).toBe(2);
+  });
+});
 
 describe('downloadItem', () => {
   test('an authentic body comes out whole, in a Blob of its type', async () => {

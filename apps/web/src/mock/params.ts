@@ -14,12 +14,17 @@ import { defaultOptions } from './server/limits.js';
  *   demo reaches "Closing soon" and "Closing" without waiting. A duration is
  *   a positive whole number of `s`, `m` or `h`, up to a day; anything else
  *   leaves the suggested hosted value.
+ * - `?network=busy` takes the page's network as holding as many streams as
+ *   it may: the page's stream is refused with REASON_STREAM_LIMIT, so the
+ *   demo shows the network busy. The fake devices' streams, open by then,
+ *   stay.
  */
 
 export interface MockParams {
   user: 'sam' | 'anonymous';
   idleTtlMs: number;
   lifetimeMs: number;
+  networkBusy: boolean;
 }
 
 const UNIT_MS = { s: SECOND, m: MINUTE, h: HOUR } as const;
@@ -44,5 +49,6 @@ export function readMockParams(search: string): MockParams {
     user: q.get('user') === 'anonymous' ? 'anonymous' : 'sam',
     idleTtlMs: durationOf(q.get('idle')) ?? hosted.idleTtlMs,
     lifetimeMs: durationOf(q.get('life')) ?? hosted.lifetimeMs,
+    networkBusy: q.get('network') === 'busy',
   };
 }

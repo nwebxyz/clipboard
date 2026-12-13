@@ -9,7 +9,9 @@ import type { StreamReady } from '../ready.js';
  * progress and CompleteItem, and a download, which starts again from the
  * first byte (download.ts). A call that got no answer, or found the stream
  * away, goes again after the next RECONNECT_BACKOFF step, once the stream is
- * open again, for as long as it takes. Such a drop isn't counted:
+ * open again, for as long as it takes. The steps count drops in a row: a try
+ * that got somewhere (a download that received bytes) starts them again.
+ * Such a drop isn't counted:
  * PART_RETRIES and COMPLETE_ITEM_RETRIES count only error answers from
  * storage or the API. It stops when the call's signal aborts (the item ended,
  * the user cancelled) or the stream is gone for good (the engine stopped, or
@@ -67,24 +69,31 @@ function backoff(clock: Clock, drops: number, signal: AbortSignal) {
 
 /**
  * `call`'s answer, with the open stream's ID, however many dropped
- * connections it takes. Rejects with the first error answer, when `signal`
- * aborts, or once the stream is gone for good.
+ * connections it takes. `call` tells `progressed` once its try got
+ * somewhere. Rejects with the first error answer, when `signal` aborts, or
+ * once the stream is gone for good.
  */
 export async function rideOut<T>(
   deps: DropDeps,
   signal: AbortSignal,
-  call: (streamId: string) => Promise<T>,
+  call: (streamId: string, progressed: () => void) => Promise<T>,
 ): Promise<T> {
-  for (let drops = 0; ; drops++) {
+  let drops = 0;
+  for (;;) {
     signal.throwIfAborted();
     let streamId: string | undefined;
+    let progressed = false;
     try {
       streamId = await deps.ready.streamId();
-      return await call(streamId);
+      return await call(streamId, () => {
+        progressed = true;
+      });
     } catch (err) {
       signal.throwIfAborted();
       if (!dropped(deps.ready, err, streamId)) throw err;
     }
+    if (progressed) drops = 0;
     await backoff(deps.clock, drops, signal);
+    drops++;
   }
 }

@@ -1,3 +1,4 @@
+import { clone } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import {
   type ClipboardKeyPair,
@@ -7,6 +8,7 @@ import {
   type Clipboard,
   Clipboard_KeyAlgorithm,
   Clipboard_State,
+  ClipboardSchema,
   Clipboard_Viewer,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
@@ -291,6 +293,17 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       // A closed clipboard's log is gone.
       if (e === undefined || !views.has(id)) return;
       put({ ...e, log: [...e.log, ...entries] });
+    },
+
+    dropClosed(id) {
+      const e = find(id);
+      // Gone, or going, already.
+      if (e === undefined || closing.has(id)) return;
+      if (e.clipboard.state === Clipboard_State.CLOSED) return;
+      // Its last snapshot, closed: why is unknown here.
+      const c = clone(ClipboardSchema, e.clipboard);
+      c.state = Clipboard_State.CLOSED;
+      close(c, e.role, e);
     },
 
     async start() {

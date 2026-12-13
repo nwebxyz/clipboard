@@ -6,7 +6,8 @@ import { openPage } from './testing/page.js';
 /*
  * The mock's URL parameters (the spec's "Switching user" and "Timers"):
  * `?user=anonymous` starts logged out, `?idle=` and `?life=` shorten the
- * clipboard timers, in s, m or h.
+ * clipboard timers, in s, m or h, and `?network=busy` shows the network
+ * busy: too many streams on it.
  */
 
 const MINUTE = 60_000;
@@ -18,6 +19,7 @@ describe('the mock parameters', () => {
       user: 'anonymous',
       idleTtlMs: 120_000,
       lifetimeMs: 24 * HOUR,
+      networkBusy: false,
     });
   });
 
@@ -26,7 +28,21 @@ describe('the mock parameters', () => {
       user: 'sam',
       idleTtlMs: 10 * MINUTE,
       lifetimeMs: 24 * HOUR,
+      networkBusy: false,
     });
+  });
+
+  test('?network=busy, and nothing else, makes the network busy', () => {
+    expect(readMockParams('?network=busy').networkBusy).toBe(true);
+    for (const other of ['', '?network=', '?network=full', '?busy=1']) {
+      expect(readMockParams(other).networkBusy).toBe(false);
+    }
+  });
+
+  test('?network=busy: the page is refused its stream for too many streams on this network', async () => {
+    const { page } = await openPage('?network=busy');
+    expect(page.getState().connection).toBe('busy');
+    expect(page.getState().blocked).toBe(false);
   });
 
   test('every unit, and values that are not durations are left out', () => {

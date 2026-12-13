@@ -94,6 +94,32 @@ describe('rideOut', () => {
     expect(calls).toBe(9);
   });
 
+  test('the back-off steps count drops in a row: a try that got somewhere starts them again', async () => {
+    const { clock, deps } = scene();
+    const at: number[] = [];
+    const result = rideOut(
+      deps,
+      new AbortController().signal,
+      async (_id, progressed) => {
+        at.push(clock.now());
+        // The third try got bytes before it dropped.
+        if (at.length === 3) progressed();
+        if (at.length <= 4)
+          throw ConnectError.from(new TypeError('Failed to fetch'));
+        return 'answer';
+      },
+    );
+    const [first = 0, second = 0] = RECONNECT_BACKOFF;
+    for (const ms of [first, second, first, second]) {
+      await settled();
+      await clock.advance(ms);
+    }
+    expect(await result).toBe('answer');
+    // After the third, the steps start again from the first.
+    const waits = at.slice(1).map((t, i) => t - at[i]!);
+    expect(waits).toEqual([first, second, first, second]);
+  });
+
   test('a stream gone for good, or an abort, ends it', async () => {
     const { state, deps } = scene();
     state.gone = true;

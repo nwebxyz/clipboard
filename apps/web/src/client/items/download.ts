@@ -23,10 +23,14 @@ import { downloadEnded, type Known } from './memory.js';
  * the tab leaves the clipboard or the user cancels while the download runs.
  *
  * A download whose connection drops (drops.ts) doesn't resume: what it got
- * goes as above, and it starts again from the first byte with a fresh URL,
- * after the next RECONNECT_BACKOFF step, uncounted. An error answer from
- * storage or the API ends it. It doesn't start again once the item, its
- * clipboard or the tab has ended, or the user cancelled.
+ * goes as above, its progress shows nothing again, and it starts again from
+ * the first byte with a fresh URL, after the next RECONNECT_BACKOFF step,
+ * uncounted; a try that received bytes starts the steps again. Only a fetch
+ * that failed, or a body that broke off, is a drop. An error answer from
+ * storage or the API ends it, and so does the sink failing to open or to
+ * take what comes (whatever error it throws): the body is cancelled, and the
+ * caller gets the sink's own error. It doesn't start again once the item,
+ * its clipboard or the tab has ended, or the user cancelled.
  *
  * A download already under way when its item is deleted or its clipboard
  * closes may finish (docs/transfer-protocol.md, "When a clipboard closes"):
@@ -81,16 +85,63 @@ async function fetchBody(
   return res;
 }
 
-/** Counts the ciphertext bytes as they arrive, for the progress bar. */
-function counter(deps: DownloadDeps, k: Known) {
+/**
+ * Counts the ciphertext bytes as they arrive, for the progress bar, and
+ * tells `progressed` the try got somewhere.
+ */
+function counter(deps: DownloadDeps, k: Known, progressed: () => void) {
   return new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
+      if (chunk.length > 0) progressed();
       if (k.download) {
         k.download.received += chunk.length;
         deps.changed(k);
       }
       controller.enqueue(chunk);
     },
+  });
+}
+
+/** The sink failed: the download ends with `error`, never a drop. */
+class SinkFailed extends Error {
+  constructor(readonly error: unknown) {
+    super('The sink failed.');
+  }
+}
+
+/** Opens the sink's stream; a failure cancels the body it was for. */
+async function openSink(
+  sink: Extract<DownloadSink, { kind: 'writable' }>,
+  body: ReadableStream<Uint8Array>,
+): Promise<WritableStream<Uint8Array>> {
+  try {
+    return await sink.open();
+  } catch (err) {
+    await body.cancel(err).catch(() => undefined);
+    throw new SinkFailed(err);
+  }
+}
+
+/**
+ * `inner`, whose own failures come out as SinkFailed, so that a TypeError
+ * of the sink's isn't taken for a dropped connection. An abort goes through
+ * as it is: it tells the sink to throw away what it wrote.
+ */
+function guarded(
+  inner: WritableStream<Uint8Array>,
+): WritableStream<Uint8Array> {
+  const writer = inner.getWriter();
+  const failing = async (step: Promise<void>) => {
+    try {
+      await step;
+    } catch (err) {
+      throw new SinkFailed(err);
+    }
+  };
+  return new WritableStream<Uint8Array>({
+    write: (chunk) => failing(writer.write(chunk)),
+    close: () => failing(writer.close()),
+    abort: (reason) => writer.abort(reason).catch(() => undefined),
   });
 }
 
@@ -139,25 +190,35 @@ export async function downloadItem(
   k.download = progress;
   k.downloads++;
   deps.changed(k);
-  let tries = 0;
   try {
-    return await rideOut(deps, between.signal, async (streamId) => {
-      if (tries++ > 0) {
-        // From the first byte again: nothing of the try before is kept.
-        progress.received = 0;
-        deps.changed(k);
+    return await rideOut(deps, between.signal, async (streamId, progressed) => {
+      try {
+        const res = await fetchBody(deps, k, streamId, reading.signal);
+        const body = res.body!;
+        if (sink.kind === 'writable') {
+          const out = guarded(await openSink(sink, body));
+          const plain = body
+            .pipeThrough(counter(deps, k, progressed))
+            .pipeThrough(createDecryptStream(key));
+          // On any failure, drop or abort, pipeTo aborts what it opened.
+          await plain.pipeTo(out, { signal: reading.signal });
+          return;
+        }
+        const plain = body
+          .pipeThrough(counter(deps, k, progressed))
+          .pipeThrough(createDecryptStream(key));
+        return new Blob(await collect(plain), { type: mimeType });
+      } catch (err) {
+        // Nothing of a failed try is kept: its progress goes at once.
+        if (progress.received > 0) {
+          progress.received = 0;
+          deps.changed(k);
+        }
+        throw err;
       }
-      const res = await fetchBody(deps, k, streamId, reading.signal);
-      const plain = res
-        .body!.pipeThrough(counter(deps, k))
-        .pipeThrough(createDecryptStream(key));
-      if (sink.kind === 'writable') {
-        // On any failure, drop or abort, pipeTo aborts what it opened.
-        await plain.pipeTo(await sink.open(), { signal: reading.signal });
-        return;
-      }
-      return new Blob(await collect(plain), { type: mimeType });
     });
+  } catch (err) {
+    throw err instanceof SinkFailed ? err.error : err;
   } finally {
     reading.done();
     between.done();
