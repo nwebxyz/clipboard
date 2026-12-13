@@ -8,8 +8,11 @@ See [CLAUDE.md](./CLAUDE.md) for details and rules.
 
 ## Running it
 
+From the repository root (Node 26 has no Yarn built in: see the [quick start](../../README.md#quick-start)):
+
 ```sh
 yarn install
+yarn codegen                                           # once, and after the contracts change
 yarn workspace @clipboard/web dev                      # the demo, on http://localhost:5173
 yarn workspace @clipboard/web test
 VITE_API_URL=mock yarn workspace @clipboard/web build  # the demo as static files, in dist/

@@ -76,6 +76,18 @@ docker compose up -d       # Redis, MongoDB and S3 storage (RustFS) for local de
 Running the whole app with one command (`docker compose --profile app up`) arrives with the first release. See
 [docs/self-hosting.md](docs/self-hosting.md).
 
+### Try the web app
+
+Until the API is built, the web app runs on an in-tab demo: a mock of the API with fake devices that join, invite
+and send, so nothing leaves your browser and Docker isn't needed. After `yarn install` and `yarn codegen`:
+
+```sh
+yarn workspace @clipboard/web dev   # http://localhost:5173
+```
+
+You're logged in as Sam; open `/?user=anonymous` to try it logged out. What the fake devices do, the codes to type
+under "Receive" and the other URL parameters are in [the demo](apps/web/README.md#the-demo).
+
 ## Repository map
 
 | Path                                       | What it is                                      |
