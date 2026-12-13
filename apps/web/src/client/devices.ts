@@ -202,12 +202,27 @@ export function createDevices(deps: DevicesDeps): Devices {
   }
 
   /**
+   * A CreateDevice that failed for any other reason than a refusal of the
+   * device or the device limit (rate limited, say): one of the tab's own
+   * steps, it goes again by itself on the next reconnect. `skip` lets the
+   * stream that opens right after it (start, login, a new identity) go by,
+   * so it isn't sent again at once.
+   */
+  const again = { due: false, skip: false };
+  /** Registers again on the next reconnect; `opening`: a stream opens next. */
+  function goAgain(opening: boolean) {
+    again.due = true;
+    again.skip = opening;
+  }
+
+  /**
    * CreateDevice for this device. Past the account's device limit it stays
    * unregistered, and says why. Rejects on any other error.
    */
   async function create(): Promise<void> {
     try {
       await createDevice();
+      again.due = false;
       showUnregistered(null);
     } catch (err) {
       if (reasonOf(err) !== DeviceError_Reason.DEVICE_LIMIT) throw err;
@@ -246,7 +261,7 @@ export function createDevices(deps: DevicesDeps): Devices {
       unconfirmed = true;
       showRenewed();
       showUnregistered(null);
-      if (loggedIn()) await create().catch(() => undefined);
+      if (loggedIn()) await create().catch(() => goAgain(true));
       deps.reopen(true, true);
       return true;
     })().finally(() => {
@@ -259,8 +274,10 @@ export function createDevices(deps: DevicesDeps): Devices {
    * Registers this device. Refused as a device (its ID taken by another
    * account, another signing key), it becomes a new device (`renewed`), on a
    * fresh stream. Past the account's device limit it stays unregistered.
+   * Failing otherwise, it goes again on the next reconnect; `opening`: a
+   * stream opens right after this (start, login), which doesn't count.
    */
-  async function register(): Promise<{ renewed: boolean }> {
+  async function register(opening = true): Promise<{ renewed: boolean }> {
     if (!loggedIn()) return { renewed: false };
     const sent = identity.secret;
     try {
@@ -273,6 +290,7 @@ export function createDevices(deps: DevicesDeps): Devices {
         reason !== DeviceError_Reason.SIGNING_KEY_CHANGED &&
         reason !== DeviceError_Reason.DEVICE_SECRET_INVALID
       ) {
+        goAgain(opening);
         return { renewed: false };
       }
     }
@@ -311,7 +329,8 @@ export function createDevices(deps: DevicesDeps): Devices {
       try {
         await identity.reset(deps.makeName());
       } catch (err) {
-        await register().catch(() => undefined);
+        // The same stream goes on: no stream opens after this one.
+        await register(false).catch(() => undefined);
         throw err;
       }
       try {
@@ -390,6 +409,13 @@ export function createDevices(deps: DevicesDeps): Devices {
 
     onConnected() {
       unconfirmed = false;
+      if (!again.due) return;
+      if (again.skip) {
+        again.skip = false;
+        return;
+      }
+      again.due = false;
+      void register(false).catch(() => undefined);
     },
   };
 }

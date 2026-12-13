@@ -17,6 +17,7 @@ import { prepareDevice, startDevice } from '../mock/testing/devices.js';
 import {
   createTestWorld,
   MOCK_LOGIN_DELAY_MS,
+  reconnected,
   SAM,
   streamLasts,
   type TestWorld,
@@ -405,6 +406,123 @@ describe('the API refuses this device', () => {
       expect(mango.getState().connection).toBe('open');
     });
     expect(world.server.debug.calls('CreateDevice')).toBe(created + 1);
+  });
+});
+
+describe('a registration that fails', () => {
+  /** Answers CreateDevice rate limited while `armed.on`; counts its tries. */
+  function limitCreate() {
+    const armed = { on: false, tries: 0 };
+    const intercept: Interceptor = (next) => (req) => {
+      if (req.method.name !== 'CreateDevice') return next(req);
+      armed.tries++;
+      if (!armed.on) return next(req);
+      return Promise.reject(
+        new ConnectError('Too many calls.', Code.ResourceExhausted),
+      );
+    };
+    return { armed, intercept };
+  }
+
+  /** Drops the stream once it lasted a heartbeat: reopened at once. */
+  async function reconnect(world: TestWorld, engine: Engine) {
+    await streamLasts(world, engine);
+    const [old] = world.server.debug.streams(deviceIdOf(engine));
+    world.server.debug.dropStream(old?.id ?? '');
+    await reconnected(world, engine, old?.id ?? '');
+  }
+
+  test('rate limited at start: it goes again by itself on the next reconnect, not before', async () => {
+    const world = createTestWorld();
+    const prepared = await prepareDevice('Mango');
+    const { armed, intercept } = limitCreate();
+    armed.on = true;
+    const mango = await startDevice(world, prepared, { intercept });
+    try {
+      await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
+      expect(armed.tries).toBe(1);
+      expect(mango.getState().unregistered).toBeNull();
+      // Not on the stream that was opening as it failed.
+      await streamLasts(world, mango);
+      expect(armed.tries).toBe(1);
+      expect(listed(mango, prepared.deviceId)).toBe(false);
+
+      armed.on = false;
+      await reconnect(world, mango);
+      await vi.waitFor(() =>
+        expect(listed(mango, prepared.deviceId)).toBe(true),
+      );
+      expect(armed.tries).toBe(2);
+      expect(world.server.debug.calls('CreateDevice')).toBe(1);
+      // Registered: nothing more goes.
+      await reconnect(world, mango);
+      expect(armed.tries).toBe(2);
+    } finally {
+      mango.stop();
+    }
+  });
+
+  test('rate limited again on the reconnect: it goes again on the one after', async () => {
+    const world = createTestWorld();
+    const prepared = await prepareDevice('Mango');
+    const { armed, intercept } = limitCreate();
+    armed.on = true;
+    const mango = await startDevice(world, prepared, { intercept });
+    try {
+      await reconnect(world, mango);
+      await vi.waitFor(() => expect(armed.tries).toBe(2));
+      armed.on = false;
+      await reconnect(world, mango);
+      await vi.waitFor(() =>
+        expect(listed(mango, prepared.deviceId)).toBe(true),
+      );
+      expect(armed.tries).toBe(3);
+    } finally {
+      mango.stop();
+    }
+  });
+
+  test("a new identity's CreateDevice rate limited: it goes again on the next reconnect", async () => {
+    const world = createTestWorld();
+    const prepared = await prepareDevice('Mango');
+    const { armed: refusing, intercept: refuse } = refuseOnce(
+      'ExtendClipboard',
+      () =>
+        deviceError(
+          Code.PermissionDenied,
+          DeviceError_Reason.REGISTERED_TO_ANOTHER_USER,
+        ),
+    );
+    const { armed, intercept: limit } = limitCreate();
+    const mango = await startDevice(world, prepared, {
+      intercept: (next) => refuse(limit(next)),
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(listed(mango, prepared.deviceId)).toBe(true),
+      );
+      const id = await mango.startClipboard([]);
+      await streamLasts(world, mango);
+      const tries = armed.tries;
+      armed.on = true;
+      refusing.on = true;
+      await expect(mango.extend(id)).rejects.toThrow();
+      await vi.waitFor(() => {
+        expect(deviceIdOf(mango)).not.toBe(prepared.deviceId);
+        expect(mango.getState().connection).toBe('open');
+      });
+      const renewed = deviceIdOf(mango);
+      expect(armed.tries).toBe(tries + 1);
+      expect(listed(mango, renewed)).toBe(false);
+
+      armed.on = false;
+      await reconnect(world, mango);
+      await vi.waitFor(() => expect(listed(mango, renewed)).toBe(true));
+      expect(armed.tries).toBe(tries + 2);
+      expect(deviceIdOf(mango)).toBe(renewed);
+    } finally {
+      mango.stop();
+    }
   });
 });
 
