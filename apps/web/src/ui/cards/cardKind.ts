@@ -69,21 +69,27 @@ export function joinHow(s: ClipboardState): JoinHow {
   if (via === Member_Via.INVITE) return 'invite';
   if (via === Member_Via.ACCOUNT) return 'account';
   if (via === Member_Via.CODE) return 'code';
-  if (s.join !== undefined) return s.join.how ?? 'code';
+  if (s.join !== undefined) return s.join.how;
   return s.clipboard.onAccount ? 'account' : 'code';
 }
 
-/** An invite ended by someone: nothing on its card works any more. */
+/**
+ * An invite that is over, whatever the snapshot still shows: ended by
+ * someone, or its clipboard closed. Nothing on its card works any more (the
+ * API refuses Decline too).
+ */
 const ENDINGS = new Set<JoinView['error']>([
   'rejected',
   'declined',
   'cancelled',
+  'closed',
 ]);
 
 /**
  * An invite whose join ended: over once it was ended (declined, cancelled,
- * rejected) or its entry is; a start that failed or was refused while the
- * invite is still open keeps the invite card, where Decline still works.
+ * rejected), its clipboard closed, or its entry is no longer open; a start
+ * that failed or was refused while the invite is still open keeps the
+ * invite card, where Decline still works.
  */
 function inviteOver(entry: Member | undefined, join: JoinView): boolean {
   const open =

@@ -8,7 +8,11 @@ import {
 } from '@clipboard/proto-gen';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { ClipboardState, JoinView } from '../../client/types.js';
+import type {
+  ClipboardState,
+  JoinProgress,
+  JoinView,
+} from '../../client/types.js';
 import {
   ACCOUNT_CLIPBOARD_ID,
   accountClipboard,
@@ -34,8 +38,12 @@ const card = () => cardOf(MEMBER_CLIPBOARD_ID);
 const account = () => cardOf(ACCOUNT_CLIPBOARD_ID);
 
 /** A code join this tab started, refused or ended: no entry of its own. */
-const ended = (join: JoinView) =>
-  memberClipboard({ role: 'none', members: [], join });
+const ended = (join: JoinProgress) =>
+  memberClipboard({
+    role: 'none',
+    members: [],
+    join: { ...join, how: 'code' },
+  });
 
 describe('a code join waiting', () => {
   test('from the lookup on, before the stream shows this tab’s entry', () => {
@@ -44,7 +52,7 @@ describe('a code join waiting', () => {
         role: 'none',
         members: [],
         clipboard: { viewer: Clipboard_Viewer.NONE },
-        join: { phase: 'committing' },
+        join: { phase: 'committing', how: 'code' },
       }),
     ]);
     expect(
@@ -115,7 +123,7 @@ describe('a join that ended, or was refused', () => {
         role: 'none',
         members: [],
         clipboard: { id: 'code:7Q4KX9', code: '7Q4KX9', owner: undefined },
-        join: { phase: 'ended', error: 'other-tab' },
+        join: { phase: 'ended', error: 'other-tab', how: 'code' },
       }),
     ]);
     const lookup = cardOf('code:7Q4KX9');
@@ -280,12 +288,12 @@ describe('one of the account’s clipboards', () => {
 describe('an invite', () => {
   /** Papaya invited this device; its entry as the invite has it. */
   const invited = (
-    join: JoinView = joinView(),
+    join: JoinProgress = joinView(),
     status = Member_Status.INVITED,
   ): ClipboardState =>
     memberClipboard({
       members: [selfMember({ via: Member_Via.INVITE, status })],
-      join,
+      join: { ...join, how: 'invite' },
     });
 
   test('who invites, and the code with its tip', () => {
@@ -415,10 +423,7 @@ describe('an invite', () => {
 
   test('an invite that ended while shown as a member: the closed card, with Dismiss and no Accept or Decline', async () => {
     const { engine, user } = renderCards([
-      invited(
-        { phase: 'ended', error: 'cancelled', how: 'invite' },
-        Member_Status.CANCELLED,
-      ),
+      invited({ phase: 'ended', error: 'cancelled' }, Member_Status.CANCELLED),
     ]);
     expect(card().querySelector('.timer.warn')).toHaveTextContent(
       'The invite was cancelled',
@@ -441,7 +446,7 @@ describe('an invite', () => {
             status: Member_Status.CANCELLED,
           }),
         ],
-        join: { phase: 'ended', error: 'cancelled' },
+        join: { phase: 'ended', error: 'cancelled', how: 'invite' },
       }),
     ]);
     expect(within(card()).getByText('The invite was cancelled')).toBeVisible();

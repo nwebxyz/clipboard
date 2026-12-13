@@ -1,7 +1,7 @@
 import { verifyOwnerKey } from '@clipboard/crypto';
 import { type Clipboard, MemberState } from '@clipboard/proto-gen';
 import type { ClipboardsView } from '../clipboardsView.js';
-import type { ClipboardState, JoinView } from '../types.js';
+import type { ClipboardState, JoinProgress } from '../types.js';
 import {
   eligible as isEligible,
   type How,
@@ -46,7 +46,7 @@ export interface AccountJoinsDeps {
 
 export interface AccountJoins {
   /** What a card shows before its attempt starts, if anything. */
-  viewOf(id: string): JoinView | undefined;
+  viewOf(id: string): JoinProgress | undefined;
   onSnapshot(s: ClipboardState): void;
   /** Decides every card again: the trusted list or the device list changed. */
   reconsider(): void;
@@ -62,7 +62,7 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
   /** Cards of the account's clipboards this tab saw. */
   const seen = new Set<string>();
   /** What a card shows before an attempt: waiting, or a warning. */
-  const before = new Map<string, JoinView>();
+  const before = new Map<string, JoinProgress>();
   /** One decision per card at a time; one asked for meanwhile runs after. */
   const running = new Map<string, Promise<void>>();
   const again = new Set<string>();
@@ -75,7 +75,7 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     beginning: (id) => before.delete(id),
   };
 
-  function show(id: string, next: JoinView | undefined) {
+  function show(id: string, next: JoinProgress | undefined) {
     if (next === undefined ? before.delete(id) : before.set(id, next)) {
       view.refresh(id);
     }

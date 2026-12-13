@@ -1,5 +1,5 @@
 import type { EngineState, JoinView } from '../../client/types.js';
-import { clipboardLimitMessage } from '../messages.js';
+import { clipboardLimitMessage, FULL_MESSAGE } from '../messages.js';
 import type { JoinHow } from './cardKind.js';
 
 /*
@@ -26,7 +26,7 @@ export function joinMessage(
     case 'not-found':
       return 'No clipboard with this code';
     case 'full':
-      return 'This clipboard is full';
+      return FULL_MESSAGE;
     case 'owner-inactive':
       return `Open clipboard.now on ${owner} so this device can join`;
     case 'other-tab':

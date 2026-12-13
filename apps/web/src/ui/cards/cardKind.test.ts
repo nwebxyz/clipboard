@@ -45,6 +45,22 @@ describe('an invite that ended', () => {
     expect(cardKind(s)).toBe('ended');
   });
 
+  test.each<[string, Member_Status]>([
+    ['INVITED', Member_Status.INVITED],
+    ['PENDING', Member_Status.PENDING],
+  ])(
+    'refused because the clipboard closed, while the snapshot still shows it %s: the closed card (the API would refuse Decline)',
+    (_, status) => {
+      const s = invited(status, {
+        phase: 'ended',
+        error: 'closed',
+        how: 'invite',
+      });
+      expect(s.role).toBe('member');
+      expect(cardKind(s)).toBe('ended');
+    },
+  );
+
   test('a start that failed while the invite is open keeps the invite card, where Decline works', () => {
     for (const error of ['failed', 'full', 'too-many-requests'] as const) {
       const s = invited(Member_Status.INVITED, {
@@ -84,16 +100,6 @@ describe('a code join that ended', () => {
     });
     expect(joinHow(s)).toBe('code');
     expect(cardKind(s)).toBe('ended');
-  });
-
-  test('without the way it joined, on_account alone never makes it an own-device join', () => {
-    const s = memberClipboard({
-      role: 'none',
-      members: [],
-      clipboard: { viewer: Clipboard_Viewer.NONE, onAccount: true },
-      join: { phase: 'ended', error: 'full' },
-    });
-    expect(joinHow(s)).toBe('code');
   });
 });
 

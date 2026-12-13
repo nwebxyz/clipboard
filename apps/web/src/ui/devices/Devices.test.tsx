@@ -139,6 +139,14 @@ function clipboardError(reason: ClipboardError_Reason, code = Code.Unknown) {
   ]);
 }
 
+const loginRequired = () =>
+  new ConnectError('Log in.', Code.PermissionDenied, undefined, [
+    {
+      desc: AccessErrorSchema,
+      value: { reason: AccessError_Reason.LOGIN_REQUIRED },
+    },
+  ]);
+
 describe('On this network', () => {
   test('this device first, as "This device" with Rename; then the devices around it, each Online with Invite', () => {
     renderDevices({ nearby: [KIWI, PLUM] });
@@ -336,6 +344,72 @@ describe('Invite', () => {
     );
   });
 
+  test('two quick anonymous invites: the second goes to the clipboard the first started, once it is in', async () => {
+    const { engine, user } = renderDevices({
+      nearby: [KIWI, PLUM],
+      limits: limitsOf(1),
+    });
+    const first = deferred();
+    engine.invite.mockReturnValueOnce(first.promise);
+    await user.click(screen.getByRole('button', { name: 'Invite Kiwi' }));
+    expect(engine.invite).toHaveBeenCalledWith('device-kiwi', 'new');
+    await user.click(screen.getByRole('button', { name: 'Invite Plum' }));
+    expect(engine.invite).toHaveBeenCalledTimes(1);
+
+    act(() => engine.set({ clipboards: [ownerClipboard()] }));
+    await act(async () => first.resolve());
+    await waitFor(() =>
+      expect(engine.invite).toHaveBeenLastCalledWith(
+        'device-plum',
+        OWNER_CLIPBOARD_ID,
+      ),
+    );
+    expect(engine.invite).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('two quick anonymous invites, the first failing: the second starts its own clipboard', async () => {
+    const { engine, user } = renderDevices({
+      nearby: [KIWI, PLUM],
+      limits: limitsOf(1),
+    });
+    const first = deferred();
+    engine.invite.mockReturnValueOnce(first.promise);
+    await user.click(screen.getByRole('button', { name: 'Invite Kiwi' }));
+    await user.click(screen.getByRole('button', { name: 'Invite Plum' }));
+    await act(async () => first.reject(new Error('offline')));
+    await waitFor(() =>
+      expect(engine.invite).toHaveBeenLastCalledWith('device-plum', 'new'),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('anonymous creation off: its card says so with Log in, which logs in', async () => {
+    const { engine, user } = renderDevices({
+      loginAvailable: true,
+      nearby: [KIWI],
+    });
+    engine.invite.mockRejectedValueOnce(loginRequired());
+    await user.click(screen.getByRole('button', { name: 'Invite Kiwi' }));
+    const alert = await within(deviceOf('Kiwi')).findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Anonymous sharing is temporarily unavailable. Log in to continue.',
+    );
+    await user.click(within(alert).getByRole('button', { name: 'Log in' }));
+    expect(engine.login).toHaveBeenCalledTimes(1);
+  });
+
+  test('anonymous creation off with login off: the message, no Log in', async () => {
+    const { engine, user } = renderDevices({ nearby: [KIWI] });
+    engine.invite.mockRejectedValueOnce(loginRequired());
+    await user.click(screen.getByRole('button', { name: 'Invite Kiwi' }));
+    const alert = await within(deviceOf('Kiwi')).findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Anonymous sharing is temporarily unavailable. Log in to continue.',
+    );
+    expect(within(alert).queryByRole('button')).toBeNull();
+  });
+
   test('signed in: a menu of the clipboards this device owns, plus "+ New clipboard"', async () => {
     const second = ownerClipboard({
       clipboard: { id: 'clipboard-c6n5tb', code: 'C6N5TB' },
@@ -413,17 +487,6 @@ describe('Invite', () => {
       'a full clipboard',
       () => clipboardError(ClipboardError_Reason.FULL, Code.ResourceExhausted),
       'This clipboard is full',
-    ],
-    [
-      'anonymous creation off',
-      () =>
-        new ConnectError('Log in.', Code.PermissionDenied, undefined, [
-          {
-            desc: AccessErrorSchema,
-            value: { reason: AccessError_Reason.LOGIN_REQUIRED },
-          },
-        ]),
-      'Anonymous sharing is temporarily unavailable. Log in to continue.',
     ],
     [
       'the clipboard limit',
@@ -680,6 +743,56 @@ describe('Manage', () => {
       within(dialog).getByRole('button', { name: 'Remove Work MacBook' }),
     );
     expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  test('switching between the list and the question moves focus to its heading', async () => {
+    const { user } = renderDevices(SIGNED_IN);
+    await user.click(screen.getByRole('button', { name: 'Manage' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: "Remove Sam's iPhone" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('heading', { name: "Remove Sam's iPhone?" }),
+      ).toHaveFocus(),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('heading', { name: 'Manage devices' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  test('the device leaves the account while its removal is asked about: back to the list, for good', async () => {
+    const { engine, user } = renderDevices(SIGNED_IN);
+    await user.click(screen.getByRole('button', { name: 'Manage' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: "Remove Sam's iPhone" }),
+    );
+    expect(
+      within(dialog).getByRole('heading', { name: "Remove Sam's iPhone?" }),
+    ).toBeVisible();
+
+    act(() => engine.set({ myDevices: [MANGO, MACBOOK] }));
+    expect(
+      within(dialog).getByRole('heading', { name: 'Manage devices' }),
+    ).toBeVisible();
+    expect(names(dialog)).toEqual(['Work MacBook']);
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('heading', { name: 'Manage devices' }),
+      ).toHaveFocus(),
+    );
+
+    // Back on the account later: the list stays, nothing asks again.
+    act(() => engine.set({ myDevices: [MANGO, IPHONE, MACBOOK] }));
+    expect(
+      within(dialog).getByRole('heading', { name: 'Manage devices' }),
+    ).toBeVisible();
+    expect(engine.removeDevice).not.toHaveBeenCalled();
   });
 
   test('one removal at a time', async () => {

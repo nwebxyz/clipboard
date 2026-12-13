@@ -21,6 +21,8 @@ export interface DeviceCardProps {
   children?: ReactNode;
   /** What went wrong with one of its buttons, under them. */
   error?: string | null;
+  /** In place of `error`: a notice with a button of its own. */
+  notice?: ReactNode;
 }
 
 export function DeviceCard({
@@ -29,6 +31,7 @@ export function DeviceCard({
   status,
   children,
   error = null,
+  notice,
 }: DeviceCardProps) {
   return (
     <div className={self ? 'device self' : 'device'}>
@@ -45,10 +48,16 @@ export function DeviceCard({
         {status}
         {children}
       </div>
-      {error !== null && (
-        <div className="dm" role="alert" style={{ color: 'var(--warn)' }}>
-          {error}
+      {notice ? (
+        <div role="alert" style={{ marginTop: 12 }}>
+          {notice}
         </div>
+      ) : (
+        error !== null && (
+          <div className="dm" role="alert" style={{ color: 'var(--warn)' }}>
+            {error}
+          </div>
+        )
       )}
     </div>
   );

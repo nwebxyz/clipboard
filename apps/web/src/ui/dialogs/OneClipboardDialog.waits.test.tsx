@@ -55,7 +55,7 @@ const asking = () =>
       viewer: Clipboard_Viewer.NONE,
       members: [],
     },
-    join: { phase: 'committing' },
+    join: { phase: 'committing', how: 'code' },
   });
 
 describe('a start or join on its way counts', () => {

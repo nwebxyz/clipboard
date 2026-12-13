@@ -11,7 +11,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
-import type { ClipboardState, JoinView } from '../types.js';
+import type { ClipboardState, JoinProgress } from '../types.js';
 import type { Attempt, Attempts } from './attempts.js';
 import { ENDINGS, joinErrorOf } from './outcomes.js';
 import type { JoinRecord } from './records.js';
@@ -178,7 +178,7 @@ export function createInvites(deps: InvitesDeps) {
     onSnapshot,
 
     /** What an invite's card shows before its attempt runs. */
-    viewOf(id: string): JoinView | undefined {
+    viewOf(id: string): JoinProgress | undefined {
       return offers.has(id) ? { phase: 'committing' } : undefined;
     },
 
@@ -209,7 +209,7 @@ export function createInvites(deps: InvitesDeps) {
       }
       attempt.accepting = true;
       if (attempt.view.error !== undefined) {
-        const next: JoinView = { ...attempt.view };
+        const next: JoinProgress = { ...attempt.view };
         delete next.error;
         attempts.setView(id, attempt, next);
       }

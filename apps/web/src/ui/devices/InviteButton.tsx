@@ -20,16 +20,20 @@ import {
   clipboardLimitMessage,
   CREATE_DISABLED_MESSAGE,
   failureMessage,
+  FULL_MESSAGE,
 } from '../messages.js';
 
 /*
  * Invite on a device of "On this network" (docs/joining.md, "Inviting a
  * device on this network"). Anonymous, it invites the device to the
- * clipboard this tab owns, or starts a new one with it. Signed in (or
- * owning several), it opens a menu of the clipboards this tab owns plus
- * "+ New clipboard". The menu lists every one of them, whoever is in it, so
- * it never shows which clipboards the device is in. A new clipboard goes
- * through the one-clipboard pop-up like any start.
+ * clipboard this tab owns, or starts a new one with it; which, it decides
+ * once the starts on their way are in, so a second quick Invite goes to the
+ * clipboard the first one started. Signed in (or owning several), it opens
+ * a menu of the clipboards this tab owns plus "+ New clipboard". The menu
+ * lists every one of them, whoever is in it, so it never shows which
+ * clipboards the device is in. A new clipboard goes through the
+ * one-clipboard pop-up like any start. With anonymous creation off, the
+ * card says so with Log in (NearbyDevices.tsx).
  */
 
 const ownsOpen = (c: ClipboardState) =>
@@ -55,7 +59,7 @@ function inviteFailure(err: unknown, s: EngineState): string | null {
     case ClipboardError_Reason.CLIPBOARD_LIMIT:
       return clipboardLimitMessage(s);
     case ClipboardError_Reason.FULL:
-      return 'This clipboard is full';
+      return FULL_MESSAGE;
     default:
       return failureMessage(err, "Couldn't invite this device. Try again.");
   }
@@ -82,15 +86,30 @@ export function InviteButton({
   const open = anchor !== null;
   const close = () => setAnchor(null);
 
-  /** Invites it to clipboard `to`, or to a new one. */
+  const explain = (err: unknown) => inviteFailure(err, engine.getState());
+
+  /** Invites it to clipboard `to`, or to a new one: the menu's choice. */
   const invite = (to: string | 'new') =>
     action.run(
       (engine) =>
         to === 'new'
           ? withRoom(() => engine.invite(device.id, 'new'))
           : engine.invite(device.id, to),
-      (err) => inviteFailure(err, engine.getState()),
+      explain,
     );
+
+  /**
+   * Anonymous, with no menu: to the clipboard this tab owns, else a new
+   * one. Chosen once the starts and joins on their way have settled.
+   */
+  const inviteHere = () =>
+    action.run((engine) => {
+      const ownedNow = () =>
+        engine.getState().clipboards.find(ownsOpen)?.clipboard.id;
+      return withRoom(() => engine.invite(device.id, ownedNow() ?? 'new'), {
+        needed: () => ownedNow() === undefined,
+      });
+    }, explain);
 
   return (
     <>
@@ -106,7 +125,7 @@ export function InviteButton({
         })}
         onClick={(e) => {
           if (withMenu) setAnchor(e.currentTarget);
-          else invite(owned[0]?.clipboard.id ?? 'new');
+          else inviteHere();
         }}
       >
         Invite

@@ -13,6 +13,9 @@ export const BUSY_MESSAGE = 'Too busy right now. Try again in a moment.';
 export const CREATE_DISABLED_MESSAGE =
   'Anonymous sharing is temporarily unavailable. Log in to continue.';
 
+/** The clipboard has as many devices as it can have (REASON_FULL). */
+export const FULL_MESSAGE = 'This clipboard is full';
+
 /** The API refused this network (REASON_IP_BLOCKED). */
 export const BLOCKED_MESSAGE = 'Access from your network is blocked.';
 

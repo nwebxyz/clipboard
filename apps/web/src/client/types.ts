@@ -106,15 +106,18 @@ export interface MemberView {
   warning?: 'key-mismatch' | 'not-approved' | 'key-changed';
 }
 
-export interface JoinView {
-  /** `ended`: no join runs. It ended, or, with a warning, never started. */
-  phase: 'committing' | 'waiting-answer' | 'revealed' | 'joined' | 'ended';
+export interface JoinView extends JoinProgress {
   /**
    * How this tab joins, as it started the join: with the code (link or
-   * QR), from an invite, or as one of the account's devices. Set on every
-   * join the state shows.
+   * QR), from an invite, or as one of the account's devices.
    */
-  how?: 'code' | 'invite' | 'account';
+  how: 'code' | 'invite' | 'account';
+}
+
+/** Where a join is, as the engine keeps it; the state adds how it started. */
+export interface JoinProgress {
+  /** `ended`: no join runs. It ended, or, with a warning, never started. */
+  phase: 'committing' | 'waiting-answer' | 'revealed' | 'joined' | 'ended';
   checkCode?: string;
   warning?: 'key-changed';
   /** `failed`: the request didn't get through (no refusal the card names). */

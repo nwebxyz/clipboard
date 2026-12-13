@@ -233,7 +233,7 @@ describe('one clipboard at a time', () => {
         viewer: Clipboard_Viewer.NONE,
         members: [],
       },
-      join: { phase: 'committing' },
+      join: { phase: 'committing', how: 'code' },
     });
     const { engine, user } = renderStart(inOne([waiting]));
     dropFile();
@@ -257,7 +257,7 @@ describe('one clipboard at a time', () => {
         viewer: Clipboard_Viewer.UNKNOWN,
         members: [],
       },
-      join: { phase: 'ended', error: 'not-found' },
+      join: { phase: 'ended', error: 'not-found', how: 'code' },
     });
     const { engine } = renderStart(inOne([failed]));
     dropFile();

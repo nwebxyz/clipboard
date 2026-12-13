@@ -31,8 +31,16 @@ import { type Choice, OneClipboardDialog } from './OneClipboardDialog.js';
  * one, or logged in. The room is held until `fn` settles. Resolves `false`,
  * without calling `fn`, when they cancelled; `fn`'s rejection comes through
  * as it is. Adding to a clipboard needs no room.
+ *
+ * With `needed`, `fn` may not start a clipboard at all (an Invite that goes
+ * to the clipboard this tab owns, if it owns one by then): `needed` is asked
+ * once the starts and joins on their way have settled, and when it says no,
+ * `fn` runs at once, with no room held and nothing asked.
  */
-export type WithRoom = (fn: () => Promise<unknown>) => Promise<boolean>;
+export type WithRoom = (
+  fn: () => Promise<unknown>,
+  opts?: { needed(): boolean },
+) => Promise<boolean>;
 
 /** A place for one more clipboard, held while a start or join is on its way. */
 interface Room {
@@ -114,7 +122,21 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
       }
     }
 
-    return async (fn) => {
+    /** Once no start or join holds a room. */
+    async function settled(): Promise<void> {
+      while (held.current > 0) {
+        await new Promise<void>((wake) => waiting.current.push(wake));
+      }
+    }
+
+    return async (fn, opts) => {
+      if (opts !== undefined) {
+        await settled();
+        if (!opts.needed()) {
+          await fn();
+          return true;
+        }
+      }
       const room = await ensureRoom();
       if (room === null) return false;
       try {

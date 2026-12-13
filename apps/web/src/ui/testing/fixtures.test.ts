@@ -59,7 +59,7 @@ describe('fixtures', () => {
     const c = memberClipboard();
     expect(c.role).toBe('member');
     expect(c.clipboard.owner?.info?.name).toBe('Papaya');
-    expect(c.join).toEqual({ phase: 'joined' });
+    expect(c.join).toEqual({ phase: 'joined', how: 'code' });
     expect(c.members.map((v) => v.member.deviceId)).toEqual([
       createFakeEngine().getState().self.deviceId,
     ]);
@@ -77,8 +77,12 @@ describe('fixtures', () => {
     expect(itemState({ header: null }).header).toBeUndefined();
   });
 
-  test('a join waits with its check code', () => {
-    expect(joinView()).toEqual({ phase: 'revealed', checkCode: 'K7Q2' });
+  test('a code join waits with its check code', () => {
+    expect(joinView()).toEqual({
+      phase: 'revealed',
+      checkCode: 'K7Q2',
+      how: 'code',
+    });
   });
 });
 

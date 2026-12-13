@@ -11,7 +11,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { ClipboardsView } from '../clipboardsView.js';
 import type { StreamReady } from '../ready.js';
-import type { ClipboardState, JoinView } from '../types.js';
+import type { ClipboardState, JoinProgress } from '../types.js';
 import { ENDINGS, isFinal, joinErrorOf } from './outcomes.js';
 import type { JoinRecord, Records } from './records.js';
 import type { Account } from './trust.js';
@@ -47,7 +47,7 @@ export interface Attempt {
   record?: JoinRecord;
   /** The commitment it sent: its entry is the one with it. */
   commitment: Uint8Array;
-  view: JoinView;
+  view: JoinProgress;
   reveal: 'idle' | 'sending' | 'sent' | 'failed' | 'refused';
   /** An invite its user accepted: AcceptJoin is on its way or went through. */
   accepting: boolean;
@@ -66,7 +66,7 @@ export interface Attempts {
   set(id: string, attempt: Attempt): void;
   delete(id: string): void;
   /** Shows the attempt's new view, if it's still the card's. */
-  setView(id: string, attempt: Attempt, next: JoinView): void;
+  setView(id: string, attempt: Attempt, next: JoinProgress): void;
   /** Starts an attempt: its key pair is kept. */
   begin(id: string, attempt: Attempt, record: JoinRecord): void;
   /**
@@ -88,7 +88,7 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
   const { client, ready, records, view, account } = deps;
   const attempts = new Map<string, Attempt>();
 
-  function setView(id: string, attempt: Attempt, next: JoinView) {
+  function setView(id: string, attempt: Attempt, next: JoinProgress) {
     attempt.view = next;
     if (attempts.get(id) === attempt) view.refresh(id);
   }
@@ -104,8 +104,8 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
     c.members.find((m) => bytesEqual(m.keyCommitment, attempt.commitment));
 
   /** Joined: a code join's check code goes. */
-  function joined(attempt: Attempt, v: JoinView): JoinView {
-    const next: JoinView = { ...v, phase: 'joined' };
+  function joined(attempt: Attempt, v: JoinProgress): JoinProgress {
+    const next: JoinProgress = { ...v, phase: 'joined' };
     if (attempt.kind === 'code') delete next.checkCode;
     return next;
   }
@@ -140,7 +140,7 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
             }))(),
         ]);
         attempt.reveal = 'sent';
-        const next: JoinView = { ...attempt.view, checkCode: code };
+        const next: JoinProgress = { ...attempt.view, checkCode: code };
         setView(
           id,
           attempt,
@@ -188,7 +188,7 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
     }
     // Ended: rejected, declined, cancelled, left or removed.
     end(id, attempt);
-    const next: JoinView = { ...attempt.view, phase: 'ended' };
+    const next: JoinProgress = { ...attempt.view, phase: 'ended' };
     const error = ENDINGS[m.status];
     if (error) next.error = error;
     setView(id, attempt, next);

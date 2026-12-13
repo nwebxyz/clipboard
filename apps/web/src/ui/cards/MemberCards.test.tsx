@@ -123,7 +123,7 @@ const ownDevice = (o: Parameters<typeof memberClipboard>[0] = {}) =>
   member({
     clipboard: { onAccount: true },
     members: [selfMember({ via: Member_Via.ACCOUNT })],
-    join: { phase: 'joined', checkCode: 'K7Q2' },
+    join: { phase: 'joined', checkCode: 'K7Q2', how: 'account' },
     ...o,
   });
 
@@ -297,7 +297,7 @@ describe('the member card', () => {
         member({
           clipboard: { onAccount: true },
           members: [selfMember({ via: Member_Via.INVITE })],
-          join: { phase: 'joined', checkCode: 'K7Q2' },
+          join: { phase: 'joined', checkCode: 'K7Q2', how: 'invite' },
         }),
       ],
       { user: SAM, myDevices: [papayaDevice()] },
@@ -350,7 +350,7 @@ describe('the member card', () => {
     renderCards([
       member({
         members: [selfMember({ via: Member_Via.INVITE })],
-        join: { phase: 'joined', checkCode: 'K7Q2' },
+        join: { phase: 'joined', checkCode: 'K7Q2', how: 'invite' },
       }),
     ]);
     const c = card();
@@ -432,7 +432,7 @@ describe('waiting for approval', () => {
   });
 
   test('until the code is in, the card waits without it', () => {
-    renderCards([asking({ phase: 'waiting-answer' })]);
+    renderCards([asking({ phase: 'waiting-answer', how: 'code' })]);
     expect(
       within(card()).getByRole('heading', {
         name: 'Waiting for Papaya to let you in',
@@ -477,7 +477,7 @@ describe('a new own device', () => {
           status,
         }),
       ],
-      join: { phase, checkCode: 'K7Q2' },
+      join: { phase, checkCode: 'K7Q2', how: 'account' },
     });
 
   test('"Waiting for Mango to trust this device", the code K7Q2 in normal weight, no button; still so once joined', () => {
@@ -592,7 +592,7 @@ describe('a code that found a closed clipboard', () => {
         role: 'none',
         members: [],
         clipboard: { id: 'code:7Q4KX9', code: '7Q4KX9', owner: undefined },
-        join: { phase: 'ended', error: 'closed' },
+        join: { phase: 'ended', error: 'closed', how: 'code' },
       }),
     ]);
     const c = cardOf('code:7Q4KX9');
@@ -610,7 +610,7 @@ describe('a full clipboard, and the clipboard limit', () => {
     memberClipboard({
       role: 'none',
       members: [],
-      join: { phase: 'ended', error },
+      join: { phase: 'ended', error, how: 'code' },
     });
 
   test('full: "This clipboard is full"', () => {

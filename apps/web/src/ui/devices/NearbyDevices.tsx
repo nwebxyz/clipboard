@@ -1,6 +1,8 @@
 import type { NearbyDevice } from '@clipboard/proto-gen';
 import { useAction } from '../cards/useAction.js';
 import { useEngineState } from '../EngineContext.js';
+import { CREATE_DISABLED_MESSAGE } from '../messages.js';
+import { CreationDisabled } from '../start/CreationDisabled.js';
 import { DeviceCard, OnlineStatus } from './DeviceCard.js';
 import { InviteButton } from './InviteButton.js';
 import { RenameButton } from './RenameDialog.js';
@@ -17,11 +19,15 @@ const WHOLE_ROW = { gridColumn: '1 / -1' };
 
 function NearbyCard({ device }: { device: NearbyDevice }) {
   const action = useAction();
+  // Anonymous creation is off: the message with Log in, as in place of
+  // anything else that would start a clipboard.
+  const disabled = action.error === CREATE_DISABLED_MESSAGE;
   return (
     <DeviceCard
       info={device.info}
       status={<OnlineStatus />}
       error={action.error}
+      notice={disabled && <CreationDisabled compact />}
     >
       <InviteButton device={device} action={action} />
     </DeviceCard>

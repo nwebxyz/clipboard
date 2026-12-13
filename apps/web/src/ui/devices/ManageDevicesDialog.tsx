@@ -1,6 +1,6 @@
 import type { Device } from '@clipboard/proto-gen';
 import Dialog from '@mui/material/Dialog';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../cards/useAction.js';
 import { deviceName } from '../deviceInfo.js';
 import { AccountDeviceStatus, DeviceCard } from './DeviceCard.js';
@@ -11,7 +11,9 @@ import { AccountDeviceStatus, DeviceCard } from './DeviceCard.js';
  * one (a lost phone, say) takes it off the account (DeleteDevice); this
  * device stops trusting it at once, whatever the API answers, and the
  * account's other devices once they see the list without it. This device
- * goes by logging out instead.
+ * goes by logging out instead. A device that leaves the account while its
+ * removal is asked about takes the question with it. Switching between the
+ * list and the question moves focus to the heading of what shows.
  */
 
 /** "My devices" and Manage with only this device on the account. */
@@ -43,8 +45,20 @@ export function ManageDevicesDialog({
   /** The asking the last removal was for. */
   const [ranFor, setRanFor] = useState(0);
   const device = devices.find((d) => d.id === asking?.id);
+  // Gone from the account meanwhile: the question goes, for good.
+  if (asking !== null && device === undefined) setAsking(null);
   const error = asking?.n === ranFor ? remove.error : null;
   const ask = (id: string) => setAsking({ id, n: ++asked.current });
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** What shows: the list, or the question about one device. */
+  const view = device?.id ?? null;
+  const shown = useRef(view);
+  useEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    heading.current?.focus();
+  }, [view]);
 
   return (
     <Dialog
@@ -57,7 +71,7 @@ export function ManageDevicesDialog({
     >
       {device === undefined ? (
         <>
-          <h2 className="sec" id={titleId}>
+          <h2 className="sec" id={titleId} ref={heading} tabIndex={-1}>
             Manage devices
           </h2>
           <p className="sub" id={textId} style={{ marginTop: 8 }}>
@@ -95,7 +109,7 @@ export function ManageDevicesDialog({
         </>
       ) : (
         <>
-          <h2 className="sec" id={titleId}>
+          <h2 className="sec" id={titleId} ref={heading} tabIndex={-1}>
             Remove {deviceName(device.info)}?
           </h2>
           <p className="sub" id={textId} style={{ marginTop: 8 }}>

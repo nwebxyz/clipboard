@@ -29,6 +29,7 @@ import {
 import type {
   ClipboardState,
   ItemState,
+  JoinProgress,
   JoinView,
   MemberView,
 } from '../../client/types.js';
@@ -180,7 +181,7 @@ export function memberClipboard(o: ClipboardOverrides = {}): ClipboardState {
       items: [],
       log: [],
       localOnly: false,
-      join: { phase: 'joined' },
+      join: { phase: 'joined', how: 'code' },
     },
     o,
   );
@@ -242,9 +243,9 @@ export function itemState(o: ItemStateOverrides = {}): ItemState {
   };
 }
 
-/** This tab's join, its key revealed, waiting for the owner: code K7Q2. */
+/** This tab's code join, its key revealed, waiting for the owner: code K7Q2. */
 export function joinView(o: Partial<JoinView> = {}): JoinView {
-  return { phase: 'revealed', checkCode: 'K7Q2', ...o };
+  return { phase: 'revealed', checkCode: 'K7Q2', how: 'code', ...o };
 }
 
 /**
@@ -265,13 +266,25 @@ export function selfMember(member: MemberInit = {}): MemberView {
 /** The mockup's account clipboard: from Work MacBook, M2P-8RT. */
 export const ACCOUNT_CLIPBOARD_ID = 'clipboard-m2p8rt';
 
+export interface AccountClipboardOverrides extends Omit<
+  ClipboardOverrides,
+  'join'
+> {
+  /** This tab's join: an own-device join unless it says how. */
+  join?: JoinProgress & Partial<Pick<JoinView, 'how'>>;
+}
+
 /**
  * A clipboard another device of the account started, that this tab sees but
  * isn't in yet (viewer NONE): open, its owner active, no join running. A
  * join given is an own-device join unless it says how.
  */
-export function accountClipboard(o: ClipboardOverrides = {}): ClipboardState {
-  if (o.join !== undefined) o = { ...o, join: { how: 'account', ...o.join } };
+export function accountClipboard({
+  join,
+  ...rest
+}: AccountClipboardOverrides = {}): ClipboardState {
+  const o: ClipboardOverrides =
+    join === undefined ? rest : { ...rest, join: { how: 'account', ...join } };
   return clipboardState(
     {
       id: ACCOUNT_CLIPBOARD_ID,
