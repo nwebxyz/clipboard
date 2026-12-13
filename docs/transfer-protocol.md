@@ -434,8 +434,9 @@ sequenceDiagram
   A-->>D: Items ready
 ```
 
-- _Trust & accept_ opens a pop-up: "Trust Work MacBook? Check that it shows K7Q2. Once trusted, it joins this
-  account's clipboards on its own." with _Trust_ and _Cancel_.
+- _Trust & accept_ opens a pop-up: "Trust this device? Work MacBook · macOS · Chrome is signed in to your account.
+  Check that it shows the code K7Q2. Once trusted, it joins your clipboards on its own." with _Trust_ and _Cancel_.
+  It names the device by its name, OS and browser, and shows the real check code.
 - **The code covers the long-term keys.** Each device gets the other's long-term signing key from the account's device
   list, which comes from the API. The code is made from both of them as well as both clipboard keys, so if the server
   listed a key of its own for either device, the two screens show different codes.
