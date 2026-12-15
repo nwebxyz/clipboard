@@ -18,6 +18,10 @@
       "dependsOn": ["^codegen", "codegen"],
       "cache": false,
       "persistent": true
+    },
+    "test:integration": {
+      "dependsOn": ["^codegen", "codegen"],
+      "cache": false
     }
   }
 }

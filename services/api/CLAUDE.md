@@ -170,12 +170,14 @@ end. See [docs/joining.md](../../docs/joining.md).
 (`deviceIdFromSecret`, `fromBase64Url`). Redis, PostgreSQL, MongoDB, S3, GCS and Firebase Admin client libraries,
 and `rate-limiter-flexible`.
 
-## Commands (planned)
+## Commands
 
 ```sh
-yarn workspace @clipboard/api dev
-yarn workspace @clipboard/api build
-yarn workspace @clipboard/api test
+yarn workspace @clipboard/api dev               # tsx watch; reads the repo-root .env
+yarn workspace @clipboard/api build             # esbuild → dist/main.js
+yarn workspace @clipboard/api start             # node dist/main.js
+yarn workspace @clipboard/api test              # unit tests: no Docker
+yarn workspace @clipboard/api test:integration  # needs: docker compose up -d --wait redis postgres mongo
 ```
 
 The build bundles the service (e.g. esbuild): its relative imports have no extension and the workspace packages
