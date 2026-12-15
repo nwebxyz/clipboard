@@ -1,6 +1,8 @@
 # @clipboard/api — backend service
 
-> Status: planned. This file defines the service; code arrives with the first backend feature.
+> Status: partly built. Built: the foundation (env config, the HTTP server with CORS, the per-call pipeline,
+> `PublicHandler` / `AuthHandler`, error helpers, and the user and rate-limit stores on Redis, PostgreSQL and
+> MongoDB). No domain RPCs yet: devices, clipboards and items add theirs in `src/services/`.
 
 ## Purpose
 
@@ -54,6 +56,25 @@ or storage client directly.
 
 The database holds only signed-in users' data. With login off (`AUTH_PROVIDER=none`, or the fallback to `none`), the
 API doesn't connect to one at all.
+
+## Code layout
+
+| Path                          | What it is                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src/main.ts`                 | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server               |
+| `src/server/`                 | The `node:http` server (`app.ts`), CORS, and service registration by name (`routes.ts`)                |
+| `src/pipeline.ts`             | The per-call pipeline: one interceptor on every RPC, and `CallerCheck` for checks on signed-in callers |
+| `src/auth/`                   | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)   |
+| `src/services/`               | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each          |
+| `src/stores/`                 | Store interfaces (`RateLimiter`, `UserStore`) and the proto record codec (`records.ts`)                |
+| `src/db/`                     | `Database`: PostgreSQL (with its migrations) and MongoDB, plus an in-memory one for unit tests         |
+| `src/net/ip.ts`               | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                     |
+| `src/errors.ts`, `src/log.ts` | Typed error helpers; one JSON line per log event                                                       |
+| `src/testing/`                | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores      |
+
+Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
+Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations live in
+`src/db/postgres/migrations.ts` and run at startup under an advisory lock: add the next one, never edit a shipped one.
 
 ## Must not
 
@@ -183,7 +204,7 @@ yarn workspace @clipboard/api test:integration  # needs: docker compose up -d --
 The build bundles the service (e.g. esbuild): its relative imports have no extension and the workspace packages
 export TypeScript source, so plain `tsc` output can't run on Node as it is.
 
-## Env vars (planned)
+## Env vars
 
 | Var                                                                                 | Default                                                   | Notes                                                               |
 | ----------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -209,4 +230,4 @@ export TypeScript source, so plain `tsc` output can't run on Node as it is.
 | `ANONYMOUS_CREATE_DISABLED`                                                         | `false`                                                   | `true`: anonymous callers can't start clipboards or add items       |
 | `DEFAULT_TIER`                                                                      | `free`                                                    | Tier for new users                                                  |
 
-Tier limits and clipboard timing are listed in [`docs/configuration.md`](../../docs/configuration.md).
+Tier limits, abuse limits and clipboard timing are listed in [`docs/configuration.md`](../../docs/configuration.md).

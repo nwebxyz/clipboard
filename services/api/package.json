@@ -20,11 +20,14 @@
     "@connectrpc/connect": "^2.4.1",
     "@connectrpc/connect-node": "^2.4.1",
     "firebase-admin": "^14.6.0",
+    "mongodb": "^7.10.0",
+    "pg": "^8.23.1",
     "rate-limiter-flexible": "~11.7.1",
     "redis": "^6.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "~6.0.0",
