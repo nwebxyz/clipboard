@@ -12,7 +12,7 @@ flowchart LR
     A["services/api<br/>ConnectRPC, stateless"]
   end
   R[(Redis<br/>ephemeral)]
-  D[(MongoDB<br/>durable)]
+  D[(Database<br/>durable, login only)]
   S[(Object storage<br/>ciphertext only)]
   F[[Firebase Auth<br/>optional]]
 
@@ -32,7 +32,7 @@ flowchart LR
 | `apps/mobile`  | iOS and Android app (React Native + Expo). Adds mDNS discovery and real device names.      |
 | `services/api` | The one backend: auth, devices, presence, clipboards and membership, items, blob clean-up. |
 | Redis          | Presence (TTL), clipboards and members (idle TTL), clipboard event pub/sub, rate limits.   |
-| MongoDB        | Users (with `tier`), devices and their long-term public keys.                              |
+| Database       | Users (with `tier`), devices and their long-term public keys. PostgreSQL or MongoDB.       |
 | Object storage | Encrypted item blobs, deleted when their clipboard closes. S3-compatible, GCS or disk.     |
 | Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                    |
 | API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it.   |

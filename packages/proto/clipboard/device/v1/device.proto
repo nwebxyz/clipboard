@@ -72,7 +72,7 @@ message Device {
   }
 }
 
-// A logged-in device. MongoDB collection `devices`. Never returned by the API: it returns Device.
+// A logged-in device. Database table or collection `devices`. Never returned by the API: it returns Device.
 // The name here wins over the name a Subscribe stream sends. Type, OS and client are refreshed from each
 // CreateDevice and each Subscribe stream open when they've changed.
 message DeviceRecord {

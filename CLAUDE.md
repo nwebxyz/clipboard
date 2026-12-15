@@ -46,7 +46,8 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
   and so do Vite and Vitest. ESLint enforces it (`yarn lint:fix` removes them). Code that Node runs directly
   (`scripts/`, `.js`/`.mjs` files) keeps the extension.
 - Web: React + Vite. Mobile: React Native + Expo. Backend: ConnectRPC (`@connectrpc/connect-node`).
-- Contracts: Protobuf 3 + buf + `protoc-gen-es` v2. Redis, MongoDB, S3-compatible object storage.
+- Contracts: Protobuf 3 + buf + `protoc-gen-es` v2. Redis, PostgreSQL (default) or MongoDB, S3-compatible
+  object storage.
 - Login: Firebase (optional): `AUTH_PROVIDER=firebase|none` for the API, `VITE_AUTH_PROVIDER` for the web app.
   With login off, the app is anonymous-only. The web app reads all its configuration from `VITE_*` env vars;
   there is no config endpoint.
@@ -56,7 +57,7 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
 1. **End-to-end encryption is the product.** Plaintext content and keys never reach the server, logs or
    storage. Every item gets its own key, wrapped only to the devices meant to read it. Clipboard keys live in tab
    memory only.
-2. **Contracts first.** Every RPC, every MongoDB document and every Redis value is a Protobuf message in
+2. **Contracts first.** Every RPC, every database record and every Redis value is a Protobuf message in
    `packages/proto` (plain counters and ID indexes excepted, see its rule 8). Follow [its rules](packages/proto/CLAUDE.md). Never hand-edit generated code.
 3. **Config, not constants.** Sizes, lifetimes and TTLs come from `@clipboard/config`, never literals.
 4. **Self-hostable.** Nothing may require Firebase, a specific cloud or Cloudflare to run. Every external
@@ -75,6 +76,6 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
     itself far less against them than against logged-in users. Pick the design that stores, streams and connects
     the least per anonymous caller: nothing stored per device secret, one stream per tab, no new record or
     connection when an existing one can carry it. Everything an anonymous call can create is capped per stream or
-    per public IP (never per device) and expires; anonymous calls never touch MongoDB. A design doc that adds
+    per public IP (never per device) and expires; anonymous calls never touch the database. A design doc that adds
     something an anonymous caller can create says what bounds it (see the flood tables in
     [docs/devices.md](docs/devices.md) and [docs/clipboards.md](docs/clipboards.md)).

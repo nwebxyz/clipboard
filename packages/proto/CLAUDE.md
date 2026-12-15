@@ -2,7 +2,7 @@
 
 The **source of truth for every API and every stored data shape** in clipboard.now. All communication between
 clients (web, mobile) and services uses ConnectRPC with the messages defined here, and every database document
-(MongoDB) and cached value (Redis) is a Protobuf message defined here too.
+(PostgreSQL or MongoDB) and cached value (Redis) is a Protobuf message defined here too.
 
 TypeScript code is generated into [`@clipboard/proto-gen`](../proto-gen/CLAUDE.md). Never hand-edit generated
 code; change the `.proto` and regenerate.
@@ -43,7 +43,7 @@ Domains (create the rest when their feature is built, not before):
 | `stream`    | The one live stream per tab: presence, clipboard and item events                 |
 | `item`      | Items (file / text / image / secret), wrapped keys, upload and download URLs     |
 
-A domain's DB documents live in that domain (e.g. the Mongo `DeviceRecord` document is in `device/v1/device.proto`).
+A domain's database records live in that domain (e.g. the `DeviceRecord` record is in `device/v1/device.proto`).
 
 ## Rules
 
@@ -143,11 +143,15 @@ message DeviceInfo {
 
 ### 8. Stored entities
 
-- Every MongoDB document and Redis value is a message here. The one exception is plain counters and indexes of
+- Every database record and Redis value is a message here. The one exception is plain counters and indexes of
   IDs: a rate-limit counter, a per-IP stream count, a set or sorted set of IDs (such as the blob expiry index).
   Those stay plain Redis numbers and sets, and the doc that adds one says what it holds.
 - Stored entities that users create or change carry `google.protobuf.Timestamp created_at` and `updated_at`.
 - Expiring items carry `google.protobuf.Timestamp expires_at`.
+- **How a message is stored** in the database (PostgreSQL or MongoDB): fields named as in the proto (snake_case);
+  the message's `id` is the primary key in PostgreSQL and `_id` in MongoDB; `google.protobuf.Timestamp` fields are
+  native dates (`timestamptz`, BSON date); enums are stored by value name (`tier: "TIER_PAID"`). Systems outside
+  this repo that write a record (the payments system writes `User.tier`) use the same form.
 
 ### 9. ConnectRPC, not REST
 

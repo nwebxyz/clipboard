@@ -50,7 +50,7 @@ product rule, not a capacity limit). Self-hosters change them through env vars.
 
 ## Where a user's tier comes from
 
-- A `tier` field on the MongoDB user document. An external payments system (not part of this repo) writes it.
+- A `tier` field on the user's database record. An external payments system (not part of this repo) writes it.
 - New users get `DEFAULT_TIER` (default `free`).
 - With login disabled, everyone is `anonymous`.
 
@@ -117,7 +117,9 @@ Lengths the crypto algorithms fix (32-byte keys) aren't bounds a contract choose
 
 ## Must not
 
-- Read secrets for other packages (credentials stay in the service that uses them).
+- Read the environment itself. The API passes its env in (`process.env`); config never reads `process`. It does
+  read the API's credentials and connection URLs (`S3_SECRET_ACCESS_KEY`, `POSTGRES_URL`, `MONGODB_URI`,
+  `REDIS_URL`) to validate them, but never logs one or puts its value in an error message.
 - Contain plan or payment logic. This repo only reads a tier.
 
 ## May depend on

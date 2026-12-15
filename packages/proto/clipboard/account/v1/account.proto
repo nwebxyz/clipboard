@@ -17,7 +17,7 @@ enum Tier {
   TIER_PAID = 3;
 }
 
-// A logged-in user. MongoDB collection `users`.
+// A logged-in user. Database table or collection `users`.
 // Created by the API on the user's first logged-in call, with tier DEFAULT_TIER.
 message User {
   // The login provider's user ID, taken from the verified login token.
