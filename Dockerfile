@@ -1,12 +1,11 @@
 # syntax=docker/dockerfile:1
 #
-# SKELETON — the web, api and all-in-one targets are completed when apps/web
-# and services/api have code. The shared base/deps/build stages are complete.
+# SKELETON — the web and api targets are completed when apps/web and
+# services/api have code. The shared base/deps/build stages are complete.
 #
 # Targets:
 #   docker build --target web        -t clipboard-web .   # static web app
 #   docker build --target api        -t clipboard-api .   # ConnectRPC backend
-#   docker build --target all-in-one -t clipboard .       # web + api + Redis + MongoDB
 #
 # The web app's configuration is fixed at build time, and .env never reaches an
 # image build (.dockerignore): pass VITE_API_URL as a build argument, e.g.
@@ -56,12 +55,3 @@ FROM build AS api
 ENV PORT=8080
 EXPOSE 8080
 CMD ["node", "-e", "console.log('clipboard api: skeleton target, not implemented yet')"]
-
-# ── all-in-one: web + api + Redis + MongoDB in one container ─────────────────
-FROM build AS all-in-one
-# TODO: add Redis and MongoDB, a process supervisor (config in .ci/docker/),
-#       STORAGE_DRIVER=disk with a /data volume, and serve web + api on 8080,
-#       the web app built with VITE_API_URL=/ (both on one origin).
-VOLUME ["/data"]
-EXPOSE 8080
-CMD ["node", "-e", "console.log('clipboard all-in-one: skeleton target, not implemented yet')"]

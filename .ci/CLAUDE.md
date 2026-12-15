@@ -15,7 +15,7 @@ only call these scripts, so CI behavior never lives only in YAML.
     proto-breaking.sh  buf breaking against origin/main (or main); skips until main has .proto files,
                        with PROTO_BREAKING_ALLOWED=true (proto-breaking-allowed label) it lists
                        breaking changes without failing
-  docker/           support files for the root Dockerfile (entrypoints, all-in-one supervisor config) — planned
+  docker/           support files for the root Dockerfile (entrypoints) — planned
 ```
 
 Workflows:
@@ -23,7 +23,7 @@ Workflows:
 | Workflow                        | Trigger                    | Does                                                                 |
 | ------------------------------- | -------------------------- | -------------------------------------------------------------------- |
 | `.github/workflows/ci.yml`      | pull requests, push `main` | `check.sh`, `proto-breaking.sh` on PRs, Docker builds (when enabled) |
-| `.github/workflows/release.yml` | manual (skeleton)          | builds and pushes `ghcr.io/nwebxyz/clipboard{,-web,-api}`            |
+| `.github/workflows/release.yml` | manual (skeleton)          | builds and pushes `ghcr.io/nwebxyz/clipboard-{web,api}`              |
 
 ## Rules
 
