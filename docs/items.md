@@ -60,7 +60,7 @@ flowchart LR
 | Object storage     | The encrypted blob, one object per item (uploaded in parts, joined by storage)             | The client, signed | Until the clipboard closes or the item is deleted; the sweep's backstop |
 
 The API never has a content key, a private key, a file name or a byte of plaintext, and writes nothing about items
-to MongoDB.
+to the database.
 
 ## An item
 
@@ -320,7 +320,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | Bigger or extra parts            | Nothing                                                                   | The signed size of each part, URLs only for parts that exist, the total checked at `CompleteItem`        |
 | `GetDownloadUrl`                 | Nothing (storage traffic)                                                 | `RATE_LIMIT_DOWNLOADS_PER_IP`; `RATE_LIMIT_DOWNLOAD_BYTES_PER_IP`, the item's size per URL; URL lifetime |
 | Fetching one URL again and again | Nothing (storage traffic and operations)                                  | `ITEM_DOWNLOAD_URL_TTL` (download) or `ITEM_UPLOAD_URL_TTL` (re-sending a part, which overwrites it)     |
-| Anything in MongoDB              | **Nothing.** Never                                                        |                                                                                                          |
+| Anything in the database         | **Nothing.** Never                                                        |                                                                                                          |
 
 - **The upload bytes limit is per public IP for anonymous tabs** and per account for signed-in users, with a
   higher default. The declared `size` counts when the item is created, and nothing is given back on cancel,

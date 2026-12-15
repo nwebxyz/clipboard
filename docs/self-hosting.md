@@ -5,43 +5,34 @@
 
 clipboard.now runs anywhere Docker runs. It needs no Firebase, no specific cloud and no Cloudflare.
 
-## Option 1: all-in-one container (quick try-out)
+## Option 1: Docker Compose (recommended)
 
-One container with the web app, the API, Redis and MongoDB, storing blobs on a volume.
+Each component runs in its own container. Out of the box it needs only Redis: the API stores blobs on a volume
+(`STORAGE_DRIVER=disk`), and with login off (the default) it uses no database.
 
-```sh
-docker run -p 8080:8080 -v clipboard-data:/data ghcr.io/nwebxyz/clipboard
-```
-
-The web app and the API share port 8080, and the web app calls the API on its own origin (`VITE_API_URL=/`), so
-the image works behind any hostname. Good for trying it out or a small personal instance. For anything serious,
-use Compose.
-
-## Option 2: Docker Compose (recommended)
-
-Each component runs in its own container:
-
-| Service | Image / target       | Purpose                         |
-| ------- | -------------------- | ------------------------------- |
-| `web`   | `Dockerfile` → `web` | Static web app                  |
-| `api`   | `Dockerfile` → `api` | ConnectRPC backend              |
-| `redis` | `redis:7`            | Ephemeral state                 |
-| `mongo` | `mongo:8`            | Durable state                   |
-| `s3`    | `rustfs/rustfs`      | S3-compatible storage for blobs |
+| Service    | Image / target       | Profile    | Purpose                                                        |
+| ---------- | -------------------- | ---------- | -------------------------------------------------------------- |
+| `web`      | `Dockerfile` → `web` | `app`      | Static web app                                                 |
+| `api`      | `Dockerfile` → `api` | `app`      | ConnectRPC backend, blobs on the `blob-data` volume            |
+| `redis`    | `redis:7`            | (always)   | Ephemeral state                                                |
+| `postgres` | `postgres:17`        | `postgres` | The database, needed once login is on                          |
+| `mongo`    | `mongo:8`            | `mongodb`  | The database instead of PostgreSQL (`DATABASE_DRIVER=mongodb`) |
+| `s3`       | `rustfs/rustfs`      | `s3`       | S3-compatible storage for blobs (`STORAGE_DRIVER=s3`)          |
 
 ```sh
 cp .env.sample .env      # adjust as needed
 docker compose --profile app up -d
 ```
 
-Without `--profile app`, only `redis`, `mongo` and `s3` start. That's the development setup.
+Add `--profile postgres` when you turn login on, and `--profile s3` to store blobs in RustFS instead of on disk.
+Without `--profile app`, only `redis` starts (plus the profiles you name). That's the development setup.
 
 The web app's configuration is built into the `web` image. Compose passes `VITE_API_URL` from `.env` to the image
 build as a build argument, and defaults it to `http://localhost:8080`, where `api` listens. That matches the
 default `CORS_ORIGINS`, `http://localhost:5173`, where `web` listens. On a server, set `VITE_API_URL` to the API's
 public URL and `CORS_ORIGINS` to the web app's in `.env`, then rebuild: `docker compose --profile app up -d --build`.
 
-## Option 3: your own platform
+## Option 2: your own platform
 
 Build the images and run them wherever you like (Kubernetes, Cloud Run, Fly, a VM):
 
@@ -60,13 +51,15 @@ add the web app's origin to the API's `CORS_ORIGINS`:
 docker build --target web --build-arg VITE_API_URL=https://api.example.com -t clipboard-web .
 ```
 
-The API is stateless, so run as many instances as you need, pointed at the same Redis, MongoDB and storage.
+The API is stateless, so run as many instances as you need, pointed at the same Redis, database and storage.
 
 ## Storage
 
-- `STORAGE_DRIVER=disk`: blobs on a local path (`STORAGE_DISK_PATH`). Simple, single instance only.
+- `STORAGE_DRIVER=disk` (the default): blobs on a local path (`STORAGE_DISK_PATH`). Simple, single instance only.
 - `STORAGE_DRIVER=s3`: any S3-compatible service (RustFS, MinIO, AWS S3, Cloudflare R2, GCS through its S3 interop).
-  Required when you run more than one API instance.
+- `STORAGE_DRIVER=gcs`: Google Cloud Storage (`GCS_BUCKET`).
+
+`s3` or `gcs` is required when you run more than one API instance.
 
 Blobs are always end-to-end encrypted before upload. Expired items are removed by the API's cleanup job.
 Configure a bucket lifecycle rule too, as a safety net.
@@ -77,6 +70,10 @@ Login is off by default (`AUTH_PROVIDER=none`), giving an anonymous-only instanc
 Firebase project and set `AUTH_PROVIDER=firebase` and `FIREBASE_PROJECT_ID` for the API, and
 `VITE_AUTH_PROVIDER=firebase` plus the `VITE_FIREBASE_*` variables when building the web app.
 `VITE_AUTH_PROVIDER=firebase` has no effect yet: the web app runs anonymous-only and logs one warning.
+
+Login needs a database for the signed-in users and their devices: PostgreSQL by default (`POSTGRES_URL`; with
+Compose, add `--profile postgres`), or MongoDB (`DATABASE_DRIVER=mongodb`, `MONGODB_URI`, `--profile mongodb`). The
+API creates its PostgreSQL tables itself when it starts. With login off, it connects to no database.
 
 ## HTTPS
 

@@ -20,11 +20,10 @@ Docker builds of the `web` and `api` targets are added to CI once those targets 
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) builds and publishes images to the GitHub
 Container Registry:
 
-| Image                           | Dockerfile target | Contents                                   |
-| ------------------------------- | ----------------- | ------------------------------------------ |
-| `ghcr.io/nwebxyz/clipboard-web` | `web`             | Static web app behind a small web server   |
-| `ghcr.io/nwebxyz/clipboard-api` | `api`             | ConnectRPC backend                         |
-| `ghcr.io/nwebxyz/clipboard`     | `all-in-one`      | Web + API + Redis + MongoDB, one container |
+| Image                           | Dockerfile target | Contents                                 |
+| ------------------------------- | ----------------- | ---------------------------------------- |
+| `ghcr.io/nwebxyz/clipboard-web` | `web`             | Static web app behind a small web server |
+| `ghcr.io/nwebxyz/clipboard-api` | `api`             | ConnectRPC backend                       |
 
 The release workflow is a skeleton for now and only runs on manual dispatch.
 

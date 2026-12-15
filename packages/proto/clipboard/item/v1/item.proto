@@ -1,7 +1,7 @@
 // Items: one thing in a clipboard (a file, text, image or secret), encrypted on the device that adds it and
 // uploaded to storage as ciphertext. See docs/items.md.
 //
-// The API keeps items in Redis only, never in MongoDB. It never has a content key, a private key, a file name or a
+// The API keeps items in Redis only, never in the database. It never has a content key, a private key, a file name or a
 // byte of plaintext: it stores the size, the encrypted header and each reader's wrapped content key.
 syntax = "proto3";
 

@@ -17,7 +17,7 @@ closes. Device identity and presence are in [devices.md](devices.md).
 - A clipboard belongs to the **tab** that started it, through that tab's stream. Its keys never leave the tab.
 - Each change to a clipboard sends that clipboard's **full state** on the stream. The client replaces what it
   had. Its activity log is built from what changes, by the client.
-- Clipboards live in Redis only, with TTLs. Nothing about a clipboard is ever written to MongoDB.
+- Clipboards live in Redis only, with TTLs. Nothing about a clipboard is ever written to the database.
 - Everything an anonymous tab can make the API store is capped per stream or per public IP, and expires.
 
 ## What each store holds
@@ -51,7 +51,7 @@ flowchart LR
 | Redis close-time index      | Clipboard IDs by the time they're due to close          | The API       | Entries are removed when their clipboard closes |
 | Redis account index         | IDs of the open clipboards a signed-in user is in       | The API       | Entries are removed when their clipboard closes |
 
-The API never stores a private key, a content key, or anything about a clipboard in MongoDB.
+The API never stores a private key, a content key, or anything about a clipboard in the database.
 
 ## One stream per tab
 
@@ -274,7 +274,7 @@ creates is capped by that stream or its public IP, and expires.
 | Starting a clipboard                      | `ClipboardRecord`, `ClipboardCodeRecord`, an index | `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` per stream; closes on time             |
 | Starting or closing in a loop, _New code_ | One tombstone per code (~60 bytes)                 | `RATE_LIMIT_CODES_PER_IP`; each expires after `CLIPBOARD_CODE_COOLDOWN` |
 | Reconnecting with clipboard IDs           | Nothing (lookups only)                             | At most `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` IDs per call                   |
-| Anything in MongoDB                       | **Nothing.** Never                                 | Clipboards live in Redis only                                           |
+| Anything in the database                  | **Nothing.** Never                                 | Clipboards live in Redis only                                           |
 
 - **No new per-tab connection.** Presence and clipboards share the stream, so the per-IP stream cap covers both.
 - **Open clipboards are bounded without a new limit:** at most `STREAM_MAX_PER_IP` × `LIMIT_ANONYMOUS_MAX_CLIPBOARDS`

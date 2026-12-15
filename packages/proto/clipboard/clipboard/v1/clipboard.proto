@@ -1,6 +1,6 @@
 // Clipboards: a live, end-to-end encrypted sharing space owned by one browser tab. See docs/clipboards.md.
 //
-// The API keeps clipboards in Redis only, never in MongoDB, and never has a private or content key: it stores
+// The API keeps clipboards in Redis only, never in the database, and never has a private or content key: it stores
 // the owner's clipboard public key so joining devices can get it.
 syntax = "proto3";
 

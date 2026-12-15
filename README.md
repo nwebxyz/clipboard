@@ -70,7 +70,7 @@ works), or prefix every command with `npx` (`npx yarn install`).
 ```sh
 yarn install
 yarn codegen               # generate TypeScript from the protobuf contracts
-docker compose up -d       # Redis, MongoDB and S3 storage (RustFS) for local development
+docker compose up -d       # Redis for local development (--profile postgres adds PostgreSQL, for login)
 ```
 
 Running the whole app with one command (`docker compose --profile app up`) arrives with the first release. See

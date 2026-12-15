@@ -12,8 +12,9 @@ how the API keeps anonymous devices from flooding it.
 - Every device makes a random **device secret** on first run. Its **device ID** is a hash of that secret.
 - Every call sends the secret in a header. The API recomputes the ID from it. Nothing is stored to check it, so
   an anonymous device costs the API **no storage at all** until it does something.
-- Anonymous devices are never written to MongoDB. They exist only as presence entries in Redis, with a short TTL.
-- A logged-in device is registered in MongoDB once, after login. Only authenticated calls ever touch MongoDB.
+- Anonymous devices are never written to the database. They exist only as presence entries in Redis, with a short TTL.
+- A logged-in device is registered in the database once, after login. Only authenticated calls ever touch the
+  database.
 - "On this network" is the devices with an open stream from the same public IP (the same `/64` for
   IPv6). "My devices" is the account's registered devices, with online or last seen.
 
@@ -32,7 +33,7 @@ flowchart LR
     I["presence index per public IP<br/>(capped)"]
     L["rate-limit counters"]
   end
-  subgraph Mongo["MongoDB (durable, logged-in only)"]
+  subgraph Mongo["Database: PostgreSQL or MongoDB (durable, logged-in only)"]
     U["User<br/>id, tier"]
     D["DeviceRecord<br/>id, user_id, info, signing key, last seen"]
   end
@@ -46,8 +47,8 @@ flowchart LR
 | Device storage (IndexedDB on the web) | Device secret, signing key pair, trusted list, name     | The client                           | Until logout or the user clears it       |
 | Redis `PresenceRecord`                | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a stream is open      | `PRESENCE_TTL` after the last heartbeat  |
 | Redis presence index                  | Device IDs online from one public IP                    | The API                              | Entries expire with their record         |
-| MongoDB `User`                        | ID (from the login token), tier                         | The API, on the first logged-in call | Durable                                  |
-| MongoDB `DeviceRecord`                | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
+| Database `User`                       | ID (from the login token), tier                         | The API, on the first logged-in call | Durable                                  |
+| Database `DeviceRecord`               | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
 
 The API stores no email, name or picture for a user. The web app reads those from the login provider.
 
@@ -81,24 +82,30 @@ sequenceDiagram
   participant C as Client
   participant A as API
   participant R as Redis
-  participant M as MongoDB
+  participant M as Database
   Note over C: First run: makes the device secret,<br/>a signing key pair and a fruit name
   C->>A: Any call + x-device-secret (+ Authorization when logged in)
+  Note over A: Public IP blocked? → permission_denied (no I/O)
   Note over A: Checks the header's shape (no I/O)
   Note over A: device ID = hash(secret)
-  A->>R: Rate limit for this public IP
+  opt Public RPC
+    A->>R: Rate limit for this public IP
+  end
   alt Logged in
     Note over A: Verifies the login token
-    A->>M: DeviceRecord for this ID (cached)
+    opt Authenticated RPC
+      A->>R: Rate limit for this user
+    end
+    A->>M: User (tier), DeviceRecord for this ID (cached)
     Note over A: Registered to another user → permission_denied
   else Anonymous
-    Note over A: Nothing else. Never reads MongoDB
+    Note over A: Nothing else. Never reads the database
   end
   A-->>C: Result
 ```
 
 - A missing or malformed header → `unauthenticated` with `REASON_DEVICE_SECRET_INVALID`, before any Redis or
-  MongoDB call. A bare `unauthenticated`, without that reason, is about the login token: the client refreshes its
+  database call. A bare `unauthenticated`, without that reason, is about the login token: the client refreshes its
   login and keeps its identity.
 - An authenticated call whose device ID is registered to **another** user → `permission_denied`. The client then
   makes a new device secret, a new signing key pair and a new ID (it keeps its fruit name), and registers it.
@@ -181,7 +188,7 @@ sequenceDiagram
   participant C as Client
   participant A as API
   participant R as Redis
-  participant M as MongoDB
+  participant M as Database
   alt Not registered: rename this device
     Note over C: Saves the new name locally
     C->>A: UpdatePresence(info)
@@ -194,8 +201,8 @@ sequenceDiagram
   end
 ```
 
-Device names are 1 to 64 characters. For a registered device, the name in MongoDB wins: the API uses it in
-presence, whatever the stream request says. Type, OS and client are different: the API refreshes them in MongoDB
+Device names are 1 to 64 characters. For a registered device, the name in the database wins: the API uses it in
+presence, whatever the stream request says. Type, OS and client are different: the API refreshes them in the database
 from each `CreateDevice` and each stream open when they've changed (after a browser update, say). So
 `UpdateDevice` only renames.
 
@@ -207,7 +214,7 @@ Login happens in a pop-up, so the tab keeps its device secret, its clipboards an
 sequenceDiagram
   participant C as Client
   participant A as API
-  participant M as MongoDB
+  participant M as Database
   Note over C: Logs in (pop-up), gets a login token
   C->>A: CreateDevice(info, signing public key, ED25519)<br/>+ x-device-secret + Authorization
   A->>M: User for this login (create with DEFAULT_TIER if new)
@@ -253,23 +260,24 @@ or by account, never by device.
 | Opening a stream           | One `PresenceRecord` (~300 bytes)  | `STREAM_MAX_PER_IP`; gone `PRESENCE_TTL` after close                   |
 | Starting clipboards        | See [clipboards.md](clipboards.md) | `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` per stream, `RATE_LIMIT_CODES_PER_IP` |
 | Uploading items            | Covered in the item PR             | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`, clipboard lifetime                    |
-| Anything in MongoDB        | **Nothing.** Never                 | Only authenticated calls write MongoDB                                 |
+| Anything in the database   | **Nothing.** Never                 | Only authenticated calls write the database                            |
 
 ### The limits
 
 1. **Cheap rejects first.** The header's shape is checked before any I/O. A request that fails it never reaches
    Redis.
-2. **Per-IP request rate limit** on every public RPC (a Redis counter per IPv4 address or IPv6 `/64`):
-   `RATE_LIMIT_PUBLIC_PER_IP`. Hosted deployments can add an edge limit in front (outside this repo); the
-   built-in one is what a self-hosted server gets.
+2. **Request rate limits on every RPC:** public RPCs per public IP (a Redis counter per IPv4 address or IPv6
+   `/64`), `RATE_LIMIT_PUBLIC_PER_IP`; authenticated RPCs per user, `RATE_LIMIT_AUTH_PER_USER`.
+   `RATE_LIMIT_ENABLED=false` turns both off (for a deployment that limits at its edge instead). Hosted deployments
+   can add an edge limit in front (outside this repo); the built-in one is what a self-hosted server gets.
 3. **Stream cap per IP:** `STREAM_MAX_PER_IP` open streams from one public IP. Past it, a new tab gets
    `resource_exhausted` and no stream at all (so no clipboards either), and the app says the network is busy.
    Many people can share one carrier IP, so the default is high (`1000`).
 4. **Bounded presence lists.** A snapshot never lists more than `PRESENCE_MAX_NEARBY` nearby devices, so a busy IP
    can't make snapshots huge. Someone with many tabs on the same IP can still crowd the list; that only hides
    devices, it can't join or invite anything.
-5. **MongoDB is for logged-in devices only,** behind a verified login token, and capped per account by
-   `LIMIT_<TIER>_MAX_DEVICES`. Flooding MongoDB means making accounts, which the login provider limits.
+5. **The database is for logged-in devices only,** behind a verified login token, and capped per account by
+   `LIMIT_<TIER>_MAX_DEVICES`. Flooding the database means making accounts, which the login provider limits.
 6. **Redis memory has a ceiling you can work out:** about `STREAM_MAX_PER_IP` × 300 bytes per active IP, plus
    small counters. Nothing anonymous lives longer than its TTL.
 
@@ -281,10 +289,12 @@ or by account, never by device.
 | `STREAM_MAX_PER_IP`        | `1000`              | `1000`                 | Open streams per public IP (IPv6: per `/64`)            |
 | `PRESENCE_MAX_NEARBY`      | `50`                | `50`                   | Most devices listed under "On this network"             |
 | `RATE_LIMIT_PUBLIC_PER_IP` | `600/1m`            | `600/1m`               | Public RPC calls per public IP                          |
+| `RATE_LIMIT_AUTH_PER_USER` | `600/1m`            | `600/1m`               | Authenticated RPC calls per signed-in user              |
+| `RATE_LIMIT_ENABLED`       | `true`              | `true`                 | `false` turns off the two limits above                  |
 | `LIMIT_FREE_MAX_DEVICES`   | `unlimited`         | `20`                   | Registered devices per account, free tier               |
 | `LIMIT_PAID_MAX_DEVICES`   | `unlimited`         | `100`                  | Registered devices per account, paid tier               |
 
-The abuse limits (the first four) have real defaults even when self-hosted, unlike the tier limits: a
+The abuse limits (the first six) have real defaults even when self-hosted, unlike the tier limits: a
 self-hosted server open to the internet needs them just as much.
 
 ## Contracts
@@ -292,10 +302,10 @@ self-hosted server open to the internet needs them just as much.
 ```
 packages/proto/clipboard/
   account/v1/
-    account.proto         Tier, User (MongoDB)
+    account.proto         Tier, User (database)
   device/v1/
     errors.proto          DeviceError (error detail with a reason)
-    device.proto          DeviceInfo (Type, Os, Client), Device, DeviceRecord (MongoDB)
+    device.proto          DeviceInfo (Type, Os, Client), Device, DeviceRecord (database)
     presence.proto        PresenceRecord (Redis), NearbyDevice, PresenceEvent
     public_service.proto  PublicDeviceService
     auth_service.proto    AuthDeviceService
@@ -313,7 +323,7 @@ packages/proto/clipboard/
 
 - `Tier`: `TIER_UNKNOWN`, `TIER_ANONYMOUS` (never stored on a `User`; the clipboard PR reuses it for the owner's
   tier), `TIER_FREE`, `TIER_PAID`.
-- `Device` (what the API returns) and `DeviceRecord` (what MongoDB stores) are separate messages, so a stored
+- `Device` (what the API returns) and `DeviceRecord` (what the database stores) are separate messages, so a stored
   field such as `user_id` can't end up in a response by mistake.
 - `Device.KeyAlgorithm`: `KEY_ALGORITHM_UNKNOWN`, `KEY_ALGORITHM_ED25519`.
 - There's no account service yet: nothing calls one.
@@ -325,7 +335,7 @@ packages/proto/clipboard/
 - [security.md](security.md): the device secret is a credential, never logged; the threat model covers "someone
   flooding the API with anonymous devices" and "someone who knows another device's ID".
 - [services/api/CLAUDE.md](../services/api/CLAUDE.md): the `x-device-secret` header, `caller.device`, CORS
-  allowing the header, anonymous calls never reading MongoDB.
+  allowing the header, anonymous calls never reading the database.
 - [packages/proto/CLAUDE.md](../packages/proto/CLAUDE.md): requests never carry the caller's device or user ID;
   errors the client acts on carry a typed reason.
 - [configuration.md](configuration.md) and `.env.sample` gain the variables above when the API code lands.

@@ -17,7 +17,7 @@ import type { StreamQueue } from './stream';
 /*
  * Everything the mock server knows, in plain in-memory maps. The records are
  * the contracts' messages (ClipboardRecord, MemberRecord, ItemRecord in Redis,
- * DeviceRecord in MongoDB), as the real API keeps them; what a caller sees is built from them in
+ * DeviceRecord in the database), as the real API keeps them; what a caller sees is built from them in
  * views.ts and itemViews.ts. The blobs are in the mock storage.
  */
 
@@ -70,7 +70,7 @@ export interface ServerState {
   readonly offlineSince: Map<string, number>;
   /** Login tokens → users. */
   readonly users: Map<string, LoginUser>;
-  /** Registered (logged-in) devices by ID: the API's MongoDB `devices`. */
+  /** Registered (logged-in) devices by ID: the API's database `devices`. */
   readonly devices: Map<string, DeviceRecord>;
   /**
    * Items that aren't over: UPLOADING or READY. A final one is sent once and

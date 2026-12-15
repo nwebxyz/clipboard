@@ -63,7 +63,7 @@ flowchart LR
 | Redis `ClipboardRecord` | Gains the owner's signature on its clipboard key (account only) | The API       | Unchanged                                                                                                  |
 
 The API never stores a private key or a content key, never decides whether a device is trusted, and writes
-nothing about joining to MongoDB.
+nothing about joining to the database.
 
 [trusted]: transfer-protocol.md#my-devices-trusted-devices-join-automatically
 
@@ -382,7 +382,7 @@ per stream or per public IP, and expires.
 | Requesting and giving up in a loop | Ended entries                   | They count toward `CLIPBOARD_MAX_PENDING` until deleted after `PRESENCE_TTL`                |
 | `AnswerJoin`, `RevealJoin`         | Fields on an existing entry     | The entry's own bounds; each is set once                                                    |
 | `InviteDevice`                     | One `MemberRecord`              | Owner tab only, a device on the same network; `CLIPBOARD_MAX_PENDING`                       |
-| Anything in MongoDB                | **Nothing.** Never              |                                                                                             |
+| Anything in the database           | **Nothing.** Never              |                                                                                             |
 
 - **A waiting join counts as a clipboard for the joining tab.** An anonymous tab is in at most
   `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` clipboards, owned, joined or waiting ("You're already in a clipboard"), so it can

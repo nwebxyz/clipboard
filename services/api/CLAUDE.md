@@ -37,12 +37,23 @@ target) only when there's a concrete reason, such as scaling clipboard events on
 | Store          | Holds                                                                                                                                                                                                                                                         |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, the blob expiry index (outlives clipboards), event pub/sub, rate limits |
-| MongoDB        | Durable: users (with `tier`), devices and their long-term public keys                                                                                                                                                                                         |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=s3` (any S3-compatible service; RustFS in docker-compose), `gcs` or `disk`                                                                                                                                              |
+| Database       | Durable, signed-in users only: users (with `tier`), devices and their long-term public keys. `DATABASE_DRIVER=postgres` (default) or `mongodb`. Not connected with login off                                                                                  |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=disk` (default), `s3` (any S3-compatible service; RustFS in docker-compose) or `gcs`                                                                                                                                    |
 
-Every MongoDB document and Redis value is a Protobuf message from `@clipboard/proto`, except plain counters and
+Every database record and Redis value is a Protobuf message from `@clipboard/proto`, except plain counters and
 indexes of IDs (rate limits, stream counts, the blob expiry index), which stay plain Redis numbers and sets
-([proto rule 8](../../packages/proto/CLAUDE.md)).
+([proto rule 8](../../packages/proto/CLAUDE.md), which also says how a message is stored).
+
+### Stores behind interfaces
+
+Every store is reached through an interface, one per job (`UserStore`, `DeviceStore`, `RateLimiter`, the presence
+and clipboard stores, the event bus, `BlobStorage`), never a generic key-value layer, so each backend can use what
+it's good at (a transaction in PostgreSQL, an upsert in MongoDB, a Lua script in Redis). Each backend is its own
+implementation, and every interface also has an in-memory one for unit tests. Handlers never use a Redis, database
+or storage client directly.
+
+The database holds only signed-in users' data. With login off (`AUTH_PROVIDER=none`, or the fallback to `none`), the
+API doesn't connect to one at all.
 
 ## Must not
 
@@ -52,7 +63,10 @@ indexes of IDs (rate limits, stream counts, the blob expiry index), which stay p
 - Hard-code limits or lifetimes. Read them from `@clipboard/config`. The API is the one place limits are
   enforced; oversize or expired requests get a clear error the clients can show.
 - Trust the client for its IP. Read it from the configured `TRUSTED_IP_HEADER`, and only when running behind a
-  proxy that sets it.
+  proxy that sets it. When the header holds a list (`X-Forwarded-For`), the API takes the **last** entry, the one
+  the proxy in front of it added; when it's missing or isn't an IP, the socket address. Behind several proxies, use
+  a single-value header such as `CF-Connecting-IP`. The choice sits behind a `ClientIpResolver` interface, so
+  another rule can be added later.
 
 ## Authentication
 
@@ -76,7 +90,7 @@ account). The split is visible everywhere:
 
 Both callers also carry `clientIp` (from `TRUSTED_IP_HEADER`) and `device: { id }`. `user` is
 `{ id, email?, name?, picture? }`.
-`tier` comes from the user's MongoDB document (`DEFAULT_TIER` for a new user), or is `anonymous`. Handlers make
+`tier` comes from the user's database record (`DEFAULT_TIER` for a new user), or is `anonymous`. Handlers make
 their decisions (limits, lifetimes, what to list) from this result only, never from raw headers.
 
 A public API that receives an **invalid or expired** token rejects it with `unauthenticated`, instead of
@@ -90,19 +104,26 @@ is anonymous.
 
 Every call sends the device secret in the `x-device-secret` header; the device ID is a hash of it (see
 [docs/devices.md](../../docs/devices.md)). Both base classes derive `caller.device` from it, with no I/O: a missing
-or malformed header is rejected with `unauthenticated` and `DeviceError` `REASON_DEVICE_SECRET_INVALID` before any Redis or MongoDB call. `CORS_ORIGINS` handling
+or malformed header is rejected with `unauthenticated` and `DeviceError` `REASON_DEVICE_SECRET_INVALID` before any Redis or database call. `CORS_ORIGINS` handling
 must allow the header.
 
-- Anonymous calls never read or write MongoDB. Only authenticated calls do.
-- Public RPCs are rate-limited per public IP (IPv6 grouped by `/64`), streams are capped per IP
-  (`STREAM_MAX_PER_IP`), and clipboard codes are rate limited (`RATE_LIMIT_CODES_PER_USER` signed in, `RATE_LIMIT_CODES_PER_IP`
-  anonymous). The proposed variables
-  are listed in [docs/devices.md](../../docs/devices.md) and [docs/clipboards.md](../../docs/clipboards.md); they're added to
+- Anonymous calls never read or write the database. Only signed-in calls do.
+- Every RPC is rate-limited: public RPCs per public IP (`RATE_LIMIT_PUBLIC_PER_IP`; IPv6 grouped by `/64`),
+  checked before the login; authenticated RPCs per user (`RATE_LIMIT_AUTH_PER_USER`), checked after it.
+  `RATE_LIMIT_ENABLED=false` turns both off; the domain limits stay on. A call refused for a bad device secret or a
+  missing or invalid login isn't counted: it's refused before any Redis call. Limits sit behind a `RateLimiter`
+  interface (Redis by default, through `rate-limiter-flexible`, fixed windows), written as an amount per period
+  (`600/1m`, `10GB/1h`).
+- Streams are capped per IP (`STREAM_MAX_PER_IP`), and clipboard codes are rate limited
+  (`RATE_LIMIT_CODES_PER_USER` signed in, `RATE_LIMIT_CODES_PER_IP` anonymous). The proposed variables are listed in
+  [docs/devices.md](../../docs/devices.md), [docs/clipboards.md](../../docs/clipboards.md),
+  [docs/joining.md](../../docs/joining.md) and [docs/items.md](../../docs/items.md); they're added to
   `docs/configuration.md` with the code that reads them.
 - Operator switches ([docs/security.md](../../docs/security.md#operator-switches)): a caller whose public IP
   matches `BLOCKED_IPS` (addresses and CIDR ranges, parsed once at startup) gets `permission_denied` with
   `AccessError` `REASON_IP_BLOCKED` on every RPC, right after the IP is read and before rate limits or any Redis
-  or MongoDB call. With `ANONYMOUS_CREATE_DISABLED=true`, anonymous `CreateClipboard` and `CreateItem` get
+  or database call. Entries match the caller's full address: an IPv6 entry without a prefix blocks that one
+  address, and a whole network is blocked by writing its prefix (`2001:db8:1:2::/64`). With `ANONYMOUS_CREATE_DISABLED=true`, anonymous `CreateClipboard` and `CreateItem` get
   `permission_denied` with `AccessError` `REASON_LOGIN_REQUIRED`, and `Event.Limits.create_disabled`
   is set for anonymous streams.
 - Right after `Connected`, every stream gets `Event.Limits`: the caller's tier limits, `create_disabled` and
@@ -145,8 +166,9 @@ end. See [docs/joining.md](../../docs/joining.md).
 
 ## May depend on
 
-`@clipboard/proto-gen`, `@clipboard/protocol`, `@clipboard/config`. Redis, MongoDB, S3 and Firebase Admin client
-libraries.
+`@clipboard/proto-gen`, `@clipboard/protocol`, `@clipboard/config`, and `@clipboard/crypto` for the device ID
+(`deviceIdFromSecret`, `fromBase64Url`). Redis, PostgreSQL, MongoDB, S3, GCS and Firebase Admin client libraries,
+and `rate-limiter-flexible`.
 
 ## Commands (planned)
 
@@ -161,22 +183,28 @@ export TypeScript source, so plain `tsc` output can't run on Node as it is.
 
 ## Env vars (planned)
 
-| Var                                                                                 | Default                               | Notes                                                         |
-| ----------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------- |
-| `PORT`                                                                              | `8080`                                |                                                               |
-| `CORS_ORIGINS`                                                                      | `http://localhost:5173`               | Comma-separated web origins                                   |
-| `REDIS_URL`                                                                         | `redis://localhost:6379`              |                                                               |
-| `MONGODB_URI`                                                                       | `mongodb://localhost:27017/clipboard` |                                                               |
-| `STORAGE_DRIVER`                                                                    | `disk`                                | `s3` or `disk`                                                |
-| `STORAGE_DISK_PATH`                                                                 | `./data/blobs`                        | When `disk`                                                   |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | —                                     | When `s3`                                                     |
-| `AUTH_PROVIDER`                                                                     | `none`                                | `firebase` or `none`                                          |
-| `AUTH_VERIFIER`                                                                     | `firebase`                            | `firebase` or `gateway`                                       |
-| `AUTH_GATEWAY_HEADER`                                                               | `X-Endpoint-API-UserInfo`             | When `gateway`                                                |
-| `FIREBASE_PROJECT_ID`                                                               | —                                     | Needed with `firebase` verifier                               |
-| `TRUSTED_IP_HEADER`                                                                 | —                                     | e.g. `CF-Connecting-IP`, `X-Forwarded-For`                    |
-| `BLOCKED_IPS`                                                                       | —                                     | Comma-separated IPs and CIDR ranges, refused on every call    |
-| `ANONYMOUS_CREATE_DISABLED`                                                         | `false`                               | `true`: anonymous callers can't start clipboards or add items |
-| `DEFAULT_TIER`                                                                      | `free`                                | Tier for new users                                            |
+| Var                                                                                 | Default                                                   | Notes                                                               |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
+| `PORT`                                                                              | `8080`                                                    |                                                                     |
+| `CORS_ORIGINS`                                                                      | `http://localhost:5173`                                   | Comma-separated web origins                                         |
+| `REDIS_URL`                                                                         | `redis://localhost:6379`                                  |                                                                     |
+| `DATABASE_DRIVER`                                                                   | `postgres`                                                | `postgres` or `mongodb`. Not connected with login off               |
+| `POSTGRES_URL`                                                                      | `postgres://clipboard:clipboard@localhost:5432/clipboard` | When `postgres`                                                     |
+| `MONGODB_URI`                                                                       | `mongodb://localhost:27017/clipboard`                     | When `mongodb`                                                      |
+| `STORAGE_DRIVER`                                                                    | `disk`                                                    | `disk`, `s3` or `gcs`                                               |
+| `STORAGE_DISK_PATH`                                                                 | `./data/blobs`                                            | When `disk`                                                         |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | —                                                         | When `s3`                                                           |
+| `GCS_BUCKET`                                                                        | —                                                         | When `gcs`                                                          |
+| `AUTH_PROVIDER`                                                                     | `none`                                                    | `firebase` or `none`                                                |
+| `AUTH_VERIFIER`                                                                     | `firebase`                                                | `firebase` or `gateway`                                             |
+| `AUTH_GATEWAY_HEADER`                                                               | `X-Endpoint-API-UserInfo`                                 | When `gateway`                                                      |
+| `FIREBASE_PROJECT_ID`                                                               | —                                                         | Needed with `firebase` verifier                                     |
+| `TRUSTED_IP_HEADER`                                                                 | —                                                         | e.g. `CF-Connecting-IP`, `X-Forwarded-For`                          |
+| `BLOCKED_IPS`                                                                       | —                                                         | Comma-separated IPs and CIDR ranges, refused on every call          |
+| `RATE_LIMIT_ENABLED`                                                                | `true`                                                    | `false` turns off the per-call limits below (not the domain limits) |
+| `RATE_LIMIT_PUBLIC_PER_IP`                                                          | `600/1m`                                                  | Public RPC calls per public IP                                      |
+| `RATE_LIMIT_AUTH_PER_USER`                                                          | `600/1m`                                                  | Authenticated RPC calls per signed-in user                          |
+| `ANONYMOUS_CREATE_DISABLED`                                                         | `false`                                                   | `true`: anonymous callers can't start clipboards or add items       |
+| `DEFAULT_TIER`                                                                      | `free`                                                    | Tier for new users                                                  |
 
 Tier limits and clipboard timing are listed in [`docs/configuration.md`](../../docs/configuration.md).

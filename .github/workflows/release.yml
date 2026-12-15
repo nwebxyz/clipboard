@@ -19,8 +19,6 @@ jobs:
             image: ghcr.io/nwebxyz/clipboard-web
           - target: api
             image: ghcr.io/nwebxyz/clipboard-api
-          - target: all-in-one
-            image: ghcr.io/nwebxyz/clipboard
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
