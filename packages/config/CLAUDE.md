@@ -1,8 +1,8 @@
 # @clipboard/config — limits, tiers and feature flags
 
-> Status: partly built. Built: typed defaults (the tier table and the clipboard, item, presence and device limits),
-> the browser's values and the contracts' bounds. Waiting for the API: the env schema, which reads and validates
-> the env vars.
+> Status: built. Typed defaults (the tier table and the clipboard, item, presence and device limits), the browser's
+> values, the contracts' bounds, and the API's env schema (`loadServerConfig` in `src/env/`), which validates the env
+> vars and applies the open-source defaults.
 
 ## Purpose
 
@@ -15,10 +15,11 @@ is a bug.
 
 ## Owns
 
-- The config schema (validated at startup; a bad value fails fast with a clear message). Waiting for the API.
-- Defaults for the open-source build. Built where they agree with the suggested hosted values; the tier defaults
-  (items of up to 10 GB, unlimited devices per clipboard, unlimited clipboards at once except one for anonymous
-  users) and the device-count defaults (unlimited) come with the config schema.
+- The API's env schema, `loadServerConfig(env)`: every variable in [`docs/configuration.md`](../../docs/configuration.md),
+  validated at startup. A bad value fails fast with a `ConfigError` naming every bad variable, never its value.
+- Defaults for the open-source build: the env schema's, written as the docs write them (`'10m'`, `'600/1m'`). The tier
+  defaults are items of up to 10 GB, unlimited devices per clipboard, and unlimited clipboards at once except one for
+  anonymous users; the device-count defaults are unlimited.
 - The tier table and how a tier maps to limits.
 - Typed defaults (built): the values of the docs' tables, durations in milliseconds and sizes in bytes (powers of
   1024). Where the open-source default and the suggested hosted value differ, the code has the suggested hosted
@@ -137,4 +138,9 @@ yarn workspace @clipboard/config typecheck
 
 - Every key is documented in [`docs/configuration.md`](../../docs/configuration.md) and listed in
   [`.env.sample`](../../.env.sample) in the same PR that adds it.
-- Unlimited is an explicit value (e.g. `unlimited` or `0` documented as unlimited), never a missing variable.
+- Unlimited is the explicit value `unlimited`, never a missing variable, and only the `LIMIT_<TIER>_*` variables
+  accept it (for an item size it means 10 GB). Abuse limits always have a number.
+- An empty value counts as unset, so `.env.sample` loads as it is; a test checks that, and that it lists every
+  variable the schema reads.
+- Env vars the schema reads go in `src/env/server.ts`; the value formats (`parseSize`, `parseDuration`, `parseRate`)
+  in `src/env/formats.ts`.

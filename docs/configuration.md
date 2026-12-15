@@ -33,31 +33,69 @@ isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone 
 
 ## API (`services/api`)
 
-| Variable                    | Default                               | Description                                                                                                                                                      |
-| --------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                      | `8080`                                | HTTP port                                                                                                                                                        |
-| `CORS_ORIGINS`              | `http://localhost:5173`               | Comma-separated web origins allowed to call the API                                                                                                              |
-| `REDIS_URL`                 | `redis://localhost:6379`              | Redis connection                                                                                                                                                 |
-| `MONGODB_URI`               | `mongodb://localhost:27017/clipboard` | MongoDB connection                                                                                                                                               |
-| `STORAGE_DRIVER`            | `disk`                                | `disk` or `s3`                                                                                                                                                   |
-| `STORAGE_DISK_PATH`         | `./data/blobs`                        | Blob directory when `disk`                                                                                                                                       |
-| `S3_ENDPOINT`               | —                                     | S3-compatible endpoint when `s3` (RustFS, R2, GCS interop, …)                                                                                                    |
-| `S3_REGION`                 | —                                     |                                                                                                                                                                  |
-| `S3_BUCKET`                 | —                                     |                                                                                                                                                                  |
-| `S3_ACCESS_KEY_ID`          | —                                     |                                                                                                                                                                  |
-| `S3_SECRET_ACCESS_KEY`      | —                                     |                                                                                                                                                                  |
-| `AUTH_PROVIDER`             | `none`                                | `firebase` or `none`. `none` means anonymous-only                                                                                                                |
-| `AUTH_VERIFIER`             | `firebase`                            | How a logged-in caller is verified: `firebase` (token checked by the API) or `gateway` ([details](../services/api/CLAUDE.md#authentication))                     |
-| `AUTH_GATEWAY_HEADER`       | `X-Endpoint-API-UserInfo`             | With `gateway`: header carrying the verified token claims (base64url JSON)                                                                                       |
-| `FIREBASE_PROJECT_ID`       | —                                     | Needed with the `firebase` verifier; if missing, the server falls back to `none` with a warning. With `gateway`, optional: when set, the token issuer is checked |
-| `TRUSTED_IP_HEADER`         | —                                     | Header with the real client IP behind a trusted proxy (e.g. `CF-Connecting-IP`)                                                                                  |
-| `BLOCKED_IPS`               | —                                     | Comma-separated IPs and CIDR ranges refused on every call, logged in or not ([operator switches](security.md#operator-switches))                                 |
-| `ANONYMOUS_CREATE_DISABLED` | `false`                               | `true`: anonymous callers can't start clipboards or add items and are asked to log in ([operator switches](security.md#operator-switches))                       |
+| Variable                    | Default                                                   | Description                                                                                                                                                                                                               |
+| --------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                      | `8080`                                                    | HTTP port                                                                                                                                                                                                                 |
+| `CORS_ORIGINS`              | `http://localhost:5173`                                   | Comma-separated web origins allowed to call the API                                                                                                                                                                       |
+| `REDIS_URL`                 | `redis://localhost:6379`                                  | Redis connection                                                                                                                                                                                                          |
+| `DATABASE_DRIVER`           | `postgres`                                                | The database for signed-in users and their devices: `postgres` or `mongodb`. Not connected with login off                                                                                                                 |
+| `POSTGRES_URL`              | `postgres://clipboard:clipboard@localhost:5432/clipboard` | PostgreSQL connection when `postgres`. The API creates its tables when it starts                                                                                                                                          |
+| `MONGODB_URI`               | `mongodb://localhost:27017/clipboard`                     | MongoDB connection when `mongodb`                                                                                                                                                                                         |
+| `STORAGE_DRIVER`            | `disk`                                                    | `disk`, `s3` or `gcs`. `disk` is one instance only                                                                                                                                                                        |
+| `STORAGE_DISK_PATH`         | `./data/blobs`                                            | Blob directory when `disk`                                                                                                                                                                                                |
+| `S3_ENDPOINT`               | —                                                         | S3-compatible endpoint when `s3` (RustFS, R2, GCS interop, …)                                                                                                                                                             |
+| `S3_REGION`                 | —                                                         |                                                                                                                                                                                                                           |
+| `S3_BUCKET`                 | —                                                         |                                                                                                                                                                                                                           |
+| `S3_ACCESS_KEY_ID`          | —                                                         |                                                                                                                                                                                                                           |
+| `S3_SECRET_ACCESS_KEY`      | —                                                         |                                                                                                                                                                                                                           |
+| `GCS_BUCKET`                | —                                                         | The bucket when `gcs`. Credentials come from Google's standard environment                                                                                                                                                |
+| `AUTH_PROVIDER`             | `none`                                                    | `firebase` or `none`. `none` means anonymous-only                                                                                                                                                                         |
+| `AUTH_VERIFIER`             | `firebase`                                                | How a logged-in caller is verified: `firebase` (token checked by the API) or `gateway` ([details](../services/api/CLAUDE.md#authentication))                                                                              |
+| `AUTH_GATEWAY_HEADER`       | `X-Endpoint-API-UserInfo`                                 | With `gateway`: header carrying the verified token claims (base64url JSON)                                                                                                                                                |
+| `FIREBASE_PROJECT_ID`       | —                                                         | Needed with the `firebase` verifier; if missing, the server falls back to `none` with a warning. With `gateway`, optional: when set, the token issuer is checked                                                          |
+| `TRUSTED_IP_HEADER`         | —                                                         | Header with the real client IP behind a trusted proxy (e.g. `CF-Connecting-IP`). From a list (`X-Forwarded-For`), the last entry                                                                                          |
+| `BLOCKED_IPS`               | —                                                         | Comma-separated IPs and CIDR ranges refused on every call, logged in or not ([operator switches](security.md#operator-switches)). An IPv6 address blocks that address; write a prefix (`2001:db8:1:2::/64`) for a network |
+| `ANONYMOUS_CREATE_DISABLED` | `false`                                                   | `true`: anonymous callers can't start clipboards or add items and are asked to log in ([operator switches](security.md#operator-switches))                                                                                |
+
+An empty value counts as unset. A bad value stops the API at startup with a message naming every bad variable (never
+its value, since some hold credentials).
+
+## Value formats
+
+- **Sizes:** a number of bytes or a value with a unit, in powers of 1024: `8KB`, `10MB`, `10GB`.
+- **Durations:** a whole number with `s`, `m`, `h` or `d`: `30s`, `10m`, `24h`, `7d`.
+- **Rates:** an amount per duration: `600/1m`, or a size for byte limits, `10GB/1h`.
+- **Counts:** a whole number, at least 1.
+- **`unlimited`:** only for the `LIMIT_<TIER>_*` variables. For an item size it means 10 GB, the largest item. The
+  abuse limits below always have a number.
+
+## Abuse limits
+
+These have real defaults even when self-hosted: a server open to the internet needs them as much as the hosted one.
+See [docs/devices.md](devices.md#keeping-anonymous-devices-from-flooding-the-api), [docs/clipboards.md](clipboards.md),
+[docs/joining.md](joining.md) and [docs/items.md](items.md).
+
+| Variable                           | Default    | Description                                                                               |
+| ---------------------------------- | ---------- | ----------------------------------------------------------------------------------------- |
+| `RATE_LIMIT_ENABLED`               | `true`     | `false` turns off the two per-call limits below, for a server limited at its edge instead |
+| `RATE_LIMIT_PUBLIC_PER_IP`         | `600/1m`   | Public RPC calls per public IP (IPv6: per `/64`)                                          |
+| `RATE_LIMIT_AUTH_PER_USER`         | `600/1m`   | Authenticated RPC calls per signed-in user                                                |
+| `RATE_LIMIT_CODES_PER_IP`          | `100/1h`   | Clipboard codes issued to anonymous callers per public IP (new clipboards and _New code_) |
+| `RATE_LIMIT_CODES_PER_USER`        | `30/1h`    | Clipboard codes issued per signed-in user                                                 |
+| `RATE_LIMIT_LOOKUPS_PER_IP`        | `30/1m`    | Code lookups per public IP                                                                |
+| `RATE_LIMIT_JOINS_PER_IP`          | `60/1h`    | Join requests per public IP                                                               |
+| `RATE_LIMIT_UPLOAD_BYTES_PER_IP`   | `10GB/1h`  | Bytes anonymous tabs may declare for upload per public IP                                 |
+| `RATE_LIMIT_UPLOAD_BYTES_PER_USER` | `100GB/1h` | Bytes a signed-in user may declare for upload, across all its devices                     |
+| `RATE_LIMIT_DOWNLOADS_PER_IP`      | `6000/1h`  | Download URLs per public IP                                                               |
+| `RATE_LIMIT_DOWNLOAD_BYTES_PER_IP` | `100GB/1h` | Bytes anonymous tabs may download per public IP                                           |
+| `PRESENCE_TTL`                     | `1m`       | How long a device stays online after its last heartbeat                                   |
+| `STREAM_MAX_PER_IP`                | `1000`     | Open streams per public IP (IPv6: per `/64`)                                              |
+| `PRESENCE_MAX_NEARBY`              | `50`       | Most devices listed under "On this network"                                               |
+| `CLIPBOARD_MAX_PENDING`            | `20`       | Waiting (and recently ended) join requests one clipboard holds                            |
 
 ## Tiers and limits (`packages/config`)
 
-Sizes are a number of bytes or a value with a unit (`10MB`, `100MB`, `10GB`), or `unlimited` (for an item size: up
-to 10 GB). Device counts are a number or `unlimited`. Durations are values such as `10m`, `1h`, `24h` or `7d`.
+Sizes, durations and `unlimited` as in [value formats](#value-formats).
 
 | Variable                                | Open-source default | Suggested hosted value |
 | --------------------------------------- | ------------------- | ---------------------- |
@@ -71,10 +109,22 @@ to 10 GB). Device counts are a number or `unlimited`. Durations are values such 
 | `LIMIT_PAID_MAX_ITEM_SIZE`              | `10GB`              | `10GB`                 |
 | `LIMIT_PAID_CLIPBOARD_MAX_DEVICES`      | `unlimited`         | `1000`                 |
 | `LIMIT_PAID_MAX_CLIPBOARDS`             | `unlimited`         | `100`                  |
+| `LIMIT_FREE_MAX_DEVICES`                | `unlimited`         | `20`                   |
+| `LIMIT_PAID_MAX_DEVICES`                | `unlimited`         | `100`                  |
 | `CLIPBOARD_IDLE_TTL`                    | `10m`               | `10m`                  |
 | `CLIPBOARD_MAX_LIFETIME`                | `24h`               | `24h`                  |
 | `ITEM_STORAGE_GRACE`                    | `20m`               | `20m`                  |
 | `CLIPBOARD_CODE_COOLDOWN`               | `7d`                | `7d`                   |
+| `CLIPBOARD_MAX_ITEMS`                   | `100`               | `100`                  |
+| `CLIPBOARD_MAX_UPLOADED_ITEMS`          | `300`               | `300`                  |
+| `ITEM_HEADER_MAX_SIZE`                  | `8KB`               | `8KB`                  |
+| `ITEM_PART_SIZE`                        | `16MB`              | `16MB`                 |
+| `ITEM_UPLOAD_URL_TTL`                   | `15m`               | `15m`                  |
+| `ITEM_DOWNLOAD_URL_TTL`                 | `5m`                | `5m`                   |
+
+`LIMIT_<TIER>_MAX_DEVICES` caps the devices registered to one account. `CLIPBOARD_MAX_ITEMS` and
+`CLIPBOARD_MAX_UPLOADED_ITEMS` count one uploader's items in a clipboard, at once and ever. `ITEM_PART_SIZE` is from
+5MB to 16MB. See [docs/items.md](items.md).
 
 A clipboard closes after `CLIPBOARD_IDLE_TTL` with no activity (a device joining or an item being added), or after
 `CLIPBOARD_MAX_LIFETIME` in total. The owner can extend an idle clipboard back to the full `CLIPBOARD_IDLE_TTL`.
