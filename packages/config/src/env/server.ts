@@ -31,6 +31,20 @@ export type RateLimitName =
   | 'downloadsPerIp'
   | 'downloadBytesPerIp';
 
+/** Every rate limit, in the order of ServerConfig['rateLimits']. */
+export const RATE_LIMIT_NAMES: readonly RateLimitName[] = [
+  'publicPerIp',
+  'authPerUser',
+  'codesPerIp',
+  'codesPerUser',
+  'lookupsPerIp',
+  'joinsPerIp',
+  'uploadBytesPerIp',
+  'uploadBytesPerUser',
+  'downloadsPerIp',
+  'downloadBytesPerIp',
+];
+
 /** A tier's limits. `null` is unlimited. */
 export interface ServerTierLimits {
   readonly maxItemSize: Bytes;

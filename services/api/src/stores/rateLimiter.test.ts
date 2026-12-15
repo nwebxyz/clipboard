@@ -1,5 +1,6 @@
 import {
   GiB,
+  loadServerConfig,
   MINUTE,
   type RateLimit,
   type RateLimitName,
@@ -53,6 +54,13 @@ describe('flexibleRateLimiter (memory)', () => {
     expect(await limiter.consume('uploadBytesPerIp', 'a', 6 * GiB)).toBe(false);
     expect(await limiter.consume('uploadBytesPerIp', 'a', 4 * GiB)).toBe(true);
     expect(await limiter.consume('uploadBytesPerIp', 'a', 1)).toBe(false);
+  });
+
+  test('takes the config rate limits as they are', async () => {
+    const { config } = loadServerConfig({ RATE_LIMIT_PUBLIC_PER_IP: '1/1m' });
+    const limiter = flexibleRateLimiter(config.rateLimits, 'memory');
+    expect(await limiter.consume('publicPerIp', 'a')).toBe(true);
+    expect(await limiter.consume('publicPerIp', 'a')).toBe(false);
   });
 
   test('a new window starts after the period', async () => {

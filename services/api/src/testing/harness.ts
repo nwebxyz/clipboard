@@ -1,0 +1,169 @@
+import { create, type DescService } from '@bufbuild/protobuf';
+import { loadServerConfig } from '@clipboard/config';
+import {
+  AuthDeviceService,
+  DevicesResponseSchema,
+  type Event,
+  EventSchema,
+  PublicDeviceService,
+  PublicStreamService,
+  UpdatePresenceResponseSchema,
+} from '@clipboard/proto-gen';
+import {
+  type Client,
+  createClient,
+  type HandlerContext,
+  type Interceptor,
+} from '@connectrpc/connect';
+import { createConnectTransport } from '@connectrpc/connect-node';
+import type { AddressInfo } from 'node:net';
+import type { PublicCaller } from '../auth/caller';
+import { AuthHandler, PublicHandler } from '../auth/handlers';
+import {
+  type Identity,
+  type IdentityVerifier,
+  InvalidCredentialsError,
+} from '../auth/identity';
+import { memoryDatabase } from '../db/memory';
+import { createIpBlocklist } from '../net/ip';
+import type { CallerCheck } from '../pipeline';
+import { createApiServer } from '../server/app';
+import type { ServiceRegistration } from '../server/routes';
+import { flexibleRateLimiter, type RateLimiter } from '../stores/rateLimiter';
+import type { UserStore } from '../stores/users';
+
+/*
+ * A real API on a free port with in-memory stores, for tests of the per-call
+ * pipeline and of handlers. The caller's IP comes from the `x-test-ip` header
+ * (TRUSTED_IP_HEADER), so tests can act from any address.
+ */
+
+export const TEST_IP_HEADER = 'x-test-ip';
+
+/**
+ * `Bearer user:<id>` → that user; `Bearer down` → the login service fails;
+ * any other credentials are invalid.
+ */
+export const testVerifier: IdentityVerifier = {
+  async verify(headers) {
+    const authorization = headers.get('authorization');
+    if (authorization === null) return null;
+    if (authorization === 'Bearer down') throw new Error('login service down');
+    const userId = /^Bearer user:(.+)$/.exec(authorization)?.[1];
+    if (userId === undefined) throw new InvalidCredentialsError();
+    return { userId } satisfies Identity;
+  },
+};
+
+export interface TestApiOptions {
+  /** Env vars over the defaults (TRUSTED_IP_HEADER=x-test-ip). */
+  env?: Record<string, string>;
+  /** null: login off, no Auth*Service mounted. Default: testVerifier. */
+  verifier?: IdentityVerifier | null;
+  rateLimiter?: RateLimiter;
+  users?: UserStore;
+  checks?: CallerCheck[];
+  services?: {
+    public: ServiceRegistration[];
+    auth: ServiceRegistration[];
+  };
+}
+
+export interface TestApi {
+  readonly url: string;
+  /** What `this.caller(ctx)` returned in each stub handler call, in order. */
+  readonly callers: PublicCaller[];
+  client<T extends DescService>(
+    service: T,
+    headers?: Record<string, string>,
+  ): Client<T>;
+  close(): Promise<void>;
+}
+
+export async function startTestApi(
+  options: TestApiOptions = {},
+): Promise<TestApi> {
+  const { config } = loadServerConfig({
+    TRUSTED_IP_HEADER: TEST_IP_HEADER,
+    ...options.env,
+  });
+  const callers: PublicCaller[] = [];
+  const verifier =
+    options.verifier === undefined ? testVerifier : options.verifier;
+  const server = createApiServer({
+    config,
+    services: options.services ?? stubServices(callers),
+    deps: {
+      blocklist: createIpBlocklist(config.blockedIps),
+      verifier,
+      rateLimiter:
+        options.rateLimiter ?? flexibleRateLimiter(config.rateLimits, 'memory'),
+      users:
+        verifier === null ? null : (options.users ?? memoryDatabase().users),
+      checks: options.checks,
+    },
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  return {
+    url,
+    callers,
+    client(service, headers = {}) {
+      const setHeaders: Interceptor = (next) => (req) => {
+        for (const [name, value] of Object.entries(headers)) {
+          req.header.set(name, value);
+        }
+        return next(req);
+      };
+      return createClient(
+        service,
+        createConnectTransport({
+          baseUrl: url,
+          httpVersion: '1.1',
+          interceptors: [setHeaders],
+        }),
+      );
+    },
+    async close() {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      );
+    },
+  };
+}
+
+/** Handlers that record their caller and answer with an empty response. */
+function stubServices(callers: PublicCaller[]) {
+  class Presence extends PublicHandler {
+    async updatePresence(_req: unknown, ctx: HandlerContext) {
+      callers.push(this.caller(ctx));
+      return create(UpdatePresenceResponseSchema);
+    }
+  }
+  class Stream extends PublicHandler {
+    async *subscribe(
+      _req: unknown,
+      ctx: HandlerContext,
+    ): AsyncGenerator<Event> {
+      callers.push(this.caller(ctx));
+      yield create(EventSchema, {
+        event: { case: 'connected', value: { streamId: 's1' } },
+      });
+    }
+  }
+  class Devices extends AuthHandler {
+    async getDevices(_req: unknown, ctx: HandlerContext) {
+      callers.push(this.caller(ctx));
+      return create(DevicesResponseSchema);
+    }
+  }
+  return {
+    public: [
+      { service: PublicDeviceService, impl: new Presence() },
+      { service: PublicStreamService, impl: new Stream() },
+    ],
+    auth: [{ service: AuthDeviceService, impl: new Devices() }],
+  };
+}

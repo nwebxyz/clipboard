@@ -103,6 +103,14 @@ here. Changing one changes the contract.
 
 Lengths the crypto algorithms fix (32-byte keys) aren't bounds a contract chooses, so they aren't here.
 
+## API values
+
+Not env vars: fixed values of the API itself (`src/api.ts`).
+
+| Value                    | Default | Meaning                                               |
+| ------------------------ | ------- | ----------------------------------------------------- |
+| `CORS_PREFLIGHT_MAX_AGE` | 2 h     | How long a browser may cache the API's CORS preflight |
+
 ## Login
 
 - `AUTH_PROVIDER=firebase | none` (default `none`).

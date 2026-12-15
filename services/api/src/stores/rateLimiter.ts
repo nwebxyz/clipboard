@@ -1,4 +1,8 @@
-import type { RateLimit, RateLimitName } from '@clipboard/config';
+import {
+  RATE_LIMIT_NAMES,
+  type RateLimit,
+  type RateLimitName,
+} from '@clipboard/config';
 import {
   type RateLimiterAbstract,
   RateLimiterMemory,
@@ -37,10 +41,8 @@ export function flexibleRateLimiter(
   store: { redis: RedisClientType } | 'memory',
 ): RateLimiter {
   const limiters = new Map<RateLimitName, RateLimiterAbstract>();
-  for (const [name, { amount, period }] of Object.entries(limits) as [
-    RateLimitName,
-    RateLimit,
-  ][]) {
+  for (const name of RATE_LIMIT_NAMES) {
+    const { amount, period } = limits[name];
     const options = {
       keyPrefix: `rl:${name}`,
       points: amount,
