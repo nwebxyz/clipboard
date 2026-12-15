@@ -1,0 +1,172 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { act, screen, waitFor } from '@testing-library/react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  createMemoryDeviceStore,
+  type DeviceStore,
+} from './client/identity.js';
+import type { AppConfig } from './config.js';
+import { type PageSetup, startPage } from './startPage.js';
+
+/*
+ * The page's start: the app, then the engine's start. What the page asks
+ * before the engine has started waits for it; a start that fails leaves the
+ * page saying so, and logs nothing.
+ */
+
+const START_FAILED =
+  "Couldn't start in this browser. Reload the page to try again.";
+const DESKTOP_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+const real: AppConfig = {
+  api: { kind: 'url', url: 'https://api.example.test' },
+  authProvider: 'none',
+};
+const demo: AppConfig = { api: { kind: 'mock' }, authProvider: 'none' };
+
+function setup(
+  config: AppConfig,
+  store: DeviceStore,
+): () => Promise<PageSetup> {
+  return async () => ({
+    config,
+    page: {
+      search: window.location.search,
+      device: { userAgent: DESKTOP_UA },
+      deviceStore: () => store,
+    },
+  });
+}
+
+/** A cancelable `beforeunload` on the window; returns the event. */
+function beforeUnload(): Event {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event;
+}
+
+/** Every way the page could log. */
+function watchConsole() {
+  return (['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
+    vi.spyOn(console, name).mockImplementation(() => {}),
+  );
+}
+
+let rootElement: HTMLElement;
+let root: Root;
+/** Every page a test started: each is stopped after it, once it resolves. */
+let pages: Promise<() => void>[] = [];
+
+/** Starts the page in this test's root. */
+function start(from: () => Promise<PageSetup>): Promise<() => void> {
+  const page = startPage(root, from);
+  pages.push(page);
+  return page;
+}
+
+beforeEach(() => {
+  rootElement = document.createElement('div');
+  document.body.append(rootElement);
+  root = createRoot(rootElement);
+  pages = [];
+});
+
+afterEach(() => {
+  for (const page of pages) void page.then((stop) => stop());
+  act(() => root.unmount());
+  rootElement.remove();
+  window.history.replaceState(null, '', '/');
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('a start that fails', () => {
+  test("the browser can't keep the device: the page says so, in place of the app, and logs nothing", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal('fetch', fetch);
+    const logs = watchConsole();
+    const broken: DeviceStore = {
+      ...createMemoryDeviceStore(),
+      load: () => Promise.reject(new Error('No storage in this browser.')),
+    };
+    await start(setup(real, broken));
+    expect(await screen.findByRole('alert')).toHaveTextContent(START_FAILED);
+    expect(screen.queryByText('Drop anything')).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+
+  test("the browser's parts can't be read: the same", async () => {
+    const logs = watchConsole();
+    await start(() => Promise.reject(new Error('No user agent.')));
+    expect(await screen.findByRole('alert')).toHaveTextContent(START_FAILED);
+    for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe('a /#CODE link opened as the page loads', () => {
+  test('the app asks before the engine has started: it joins once it has', async () => {
+    vi.stubEnv('VITE_API_URL', 'mock');
+    window.history.replaceState(null, '', '/?user=anonymous#abc-000');
+    // The demo's script makes the device first; the engine's own load waits.
+    const memory = createMemoryDeviceStore();
+    let loads = 0;
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    const slow: DeviceStore = {
+      ...memory,
+      async load() {
+        if (++loads > 1) await opened;
+        return memory.load();
+      },
+    };
+    const started = start(setup(demo, slow));
+
+    // The link is read: Receive has the code, the fragment is gone.
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole<HTMLInputElement>('textbox', {
+            name: 'Clipboard code',
+            hidden: true,
+          }),
+        ).toHaveValue('ABC-000'),
+      { timeout: 3000 },
+    );
+    expect(window.location.hash).toBe('');
+
+    open();
+    expect(
+      await screen.findByText(/Waiting for Papaya to let you in/, undefined, {
+        timeout: 3000,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // The page follows its life until stopped: a reload warns while the
+    // join waits, and nothing does once the page and its engine stop.
+    const stop = await started;
+    expect(beforeUnload().defaultPrevented).toBe(true);
+    stop();
+    expect(beforeUnload().defaultPrevented).toBe(false);
+  }, 10_000);
+});
+
+describe('the demo on a busy network', () => {
+  test('?network=busy: the page says the network is busy', async () => {
+    vi.stubEnv('VITE_API_URL', 'mock');
+    window.history.replaceState(null, '', '/?network=busy');
+    await start(setup(demo, createMemoryDeviceStore()));
+    expect(
+      await screen.findByText(
+        'This network is busy. Trying again in a moment.',
+        undefined,
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument();
+  });
+});

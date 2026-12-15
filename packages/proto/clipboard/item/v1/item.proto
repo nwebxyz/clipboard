@@ -122,7 +122,7 @@ message ItemRecord {
   string storage_key = 17;
   // The storage driver's multipart upload ID. Empty once the item is ready.
   string upload_id = 18;
-  // The larger of ITEM_PART_SIZE and size / 10000 rounded up (S3 allows at most 10,000 parts).
+  // ITEM_PART_SIZE (5 to 16 MiB): every part is this size except the last.
   uint64 part_size = 19;
   uint32 part_count = 20;
   // created_at + CLIPBOARD_MAX_LIFETIME + ITEM_STORAGE_GRACE. The same deadline is also kept outside this record,

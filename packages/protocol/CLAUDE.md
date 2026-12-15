@@ -1,6 +1,8 @@
 # @clipboard/protocol — transfer protocol logic
 
-> Status: planned. This file defines the package; code arrives with the first transfer feature.
+> Status: partly built. Built: clipboard codes and links, clipboard timing, state transitions, trusted devices,
+> item headers, activity log entries, fruit names and device-info parsing. Waiting for the API: the code cool-down,
+> clipboard limits and the API-side state machines. Each item under "Owns" says which it is.
 
 ## Purpose
 
@@ -11,26 +13,38 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
 ## Owns
 
 - **Clipboard codes** — random generation, normalisation and validation of the public 6-character clipboard
-  code, and the cool-down rule (`CLIPBOARD_CODE_COOLDOWN`). See
-  [the clipboard code](../../docs/transfer-protocol.md#the-clipboard-code).
-  - Alphabet: 32 symbols, digits + uppercase letters **without look-alikes** (no `0/O`, `1/I/L`). Input is
-    case-insensitive and the UI shows it as `ABC-DEF`; the canonical form is 6 characters with no separator.
+  code (built), and the cool-down rule (`CLIPBOARD_CODE_COOLDOWN`; waiting for the API). See
+  [the clipboard code](../../docs/transfer-protocol.md#the-clipboard-code) and the
+  [wire format](../../docs/transfer-protocol.md#the-clipboard-code-and-link).
+  - Alphabet: 32 symbols, Crockford base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`: the digits and capital letters
+    without `I`, `L`, `O` and `U`). Input is normalised: case-insensitive, whitespace and `-` ignored, `O` read as `0`,
+    `I` and `L` as `1`. Anything else, `U` included, is rejected, never half-accepted. The UI shows it as `ABC-DEF`;
+    the canonical form is 6 characters with no separator.
   - Never sequential.
-- **Clipboard link** — `https://<host>/#<code>` (`clipboard.now/#7Q4-KX9`), also encoded as a QR code. Opening
-  it is the same as typing the code. Build and parse helpers live here.
-- **Join order** — the joining device takes the owner's public key **before** it creates and sends its own fresh
-  key pair. That order is what keeps the 4-character confirmation code safe (see
-  [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code)); the code itself comes from
-  `@clipboard/crypto`.
-- **Trusted devices** — when a join between the account's devices is automatic (both trust each other), when it
-  becomes a _Trust & accept_ request (either one doesn't), and when to warn (a known device's key changed).
+- **Clipboard link** (built) — `https://<host>/#<code>` (`clipboard.now/#7Q4-KX9`), also encoded as a QR code.
+  Opening it is the same as typing the code. Build and parse helpers live here.
+- **Join order** (not built here: the apps and the API run the steps in this order) — the joining device takes the
+  owner's public key **before** it creates its own fresh key pair, sends a commitment to the key, takes the owner's
+  random value, and only then reveals the key. The owner tab answers each entry once and checks the reveal against
+  the commitment. That order stops a dishonest server from choosing a key that makes both codes match (see
+  [what a dishonest server can try](../../docs/transfer-protocol.md#what-a-dishonest-server-can-try)); the code
+  itself comes from `@clipboard/crypto`.
+- **Trusted devices** (built) — when the owner device accepts a join between the account's devices by itself (it
+  trusts the device, and the device's signature checks out), when it becomes a _Trust & accept_ request (otherwise),
+  and when to warn (a known device's key changed). The check code of every join between the account's devices
+  covers both long-term keys. A device's trusted list grows only through its own user's _Trust & accept_: the
+  joining side never trusts the owner device.
 - **State machines** — the states and allowed transitions of a clipboard, of each member and of each item (see
-  [transfer protocol](../../docs/transfer-protocol.md#states)):
-  - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed with no members, from another device on the
-    account); owner presence `active ⇄ inactive → gone` while open (gone: tab closed with members; members can
-    only download).
-  - member: `invited | requested → joined | declined | rejected | expired`, then `joined → left | removed`; an
-    own device whose owner is inactive is `waiting → joined`, or `waiting → requested` when not trusted yet.
+  [transfer protocol](../../docs/transfer-protocol.md#states)). Built: the member and item transitions
+  (`canMemberMove`, `canItemMove`). Waiting for the API: the clipboard, owner presence and clipboard code machines.
+  - clipboard: `open → closed` (idle, max lifetime, by owner, owner's tab closed with no members, the owner was
+    already gone and the last member left, from another device on the account); owner presence
+    `active ⇄ inactive → gone` while open (gone: tab closed with members; members can only download).
+  - member (`Member.Status`, the `stateDiagram-v2` in [joining.md](../../docs/joining.md#a-member-entry)):
+    `invited → pending → joined`, then `joined → left | removed`. A code request or an own device's request starts
+    at `pending`. An `invited` entry can end as `declined` or `cancelled`, and a `pending` one as `declined`,
+    `rejected` (the owner said no to a code or own-device request) or `cancelled`. While the owner is inactive, new
+    requests are refused with `REASON_OWNER_INACTIVE`.
   - clipboard code: `in use → cooling down → free`.
   - item: `uploading → ready | failed | cancelled`, then `ready → deleted` (by its uploader or the owner); every
     item goes when the clipboard closes.
@@ -39,22 +53,23 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
   - Who sees what: the owner sees every member and item; a member sees only the owner, the owner's items and its
     own. An account's devices see the clipboards the account owns, never other people's clipboards one of them
     joined.
-- **Clipboard limits** — whether another member may join, from the owner's tier and
+- **Clipboard limits** (waiting for the API) — whether another member may join, from the owner's tier and
   `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included; not the owner device), and whether a user may start or
   join another clipboard, from `LIMIT_<TIER>_MAX_CLIPBOARDS` (a clipboard several of the user's devices are in
   counts once).
-- **Clipboard timing** — when a clipboard is idle or past its maximum lifetime, given its open time, its activity
-  (joins and items), extensions, and `CLIPBOARD_IDLE_TTL` / `CLIPBOARD_MAX_LIFETIME`. Pure functions of
+- **Clipboard timing** (built) — when a clipboard is idle or past its maximum lifetime, given its open time, its
+  activity (joins and items), extensions, and `CLIPBOARD_IDLE_TTL` / `CLIPBOARD_MAX_LIFETIME`. Pure functions of
   timestamps; callers own the clock and the timers.
-- **Activity log entries** — the event types of the per-device clipboard log, and which events an owner and a
+- **Activity log entries** (built) — the event types of the per-device clipboard log, and which events an owner and a
   member each see. The log itself is kept by the client, in memory.
-- **Item kinds** — file, text, image, secret; per-kind rules (e.g. secrets are never previewed in lists and a
-  member fetches one once, then reveals or copies it from memory until the clipboard closes). Pasting from the
+- **Item kinds and headers** (built: item headers) — file, text, image, secret; per-kind rules (e.g. secrets are
+  never previewed in lists and a member fetches one once, then reveals or copies it from memory until the clipboard
+  closes), and building the item header with its file name and text preview cut by code points. Pasting from the
   system clipboard isn't a kind: it produces a text, image or file item.
-- **Device naming** — the fruit-name fallback (`Mango`, `Kiwi`, `Plum`, …) used when the platform can't tell us a
-  real name (always the case in browsers). Generated once per device and persisted by the client.
-- **Device info parsing** — device type (`desktop`, `mobile`, `tablet`, `watch`) and OS (macOS, Windows, Linux,
-  Android, iOS, …) from User-Agent and Client Hints, into the `device.v1` proto messages.
+- **Device naming** (built) — the fruit-name fallback (`Mango`, `Kiwi`, `Plum`, …) used when the platform can't tell
+  us a real name (always the case in browsers). Generated once per device and persisted by the client.
+- **Device info parsing** (built) — device type (`desktop`, `mobile`, `tablet`, `watch`) and OS (macOS, Windows,
+  Linux, Android, iOS, …) from User-Agent and Client Hints, into the `device.v1` proto messages.
 
 ## Must not
 
@@ -66,7 +81,7 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
 
 `@clipboard/proto-gen`, `@clipboard/crypto`, `@clipboard/config`. Small pure libraries only (UA parsing is fine).
 
-## Commands (planned)
+## Commands
 
 ```sh
 yarn workspace @clipboard/protocol test        # vitest

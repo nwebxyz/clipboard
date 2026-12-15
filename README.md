@@ -13,7 +13,7 @@ clipboard.now is a product of [NWEB](https://nweb.xyz), built with [Retask](http
 > **Status:** early development. The repository is being set up and is not open source yet; a license will be
 > announced when it opens.
 
-## Built for a server you don't trust
+## End-to-end encrypted
 
 clipboard.now assumes the network, the API and the storage can all be read, or are run by someone you don't know.
 Everything is encrypted on your device before it leaves, and only the devices you send to can decrypt it.
@@ -25,8 +25,6 @@ Everything is encrypted on your device before it leaves, and only the devices yo
 | Storage                    | Encrypted blobs and their sizes            | Content, file names, keys          |
 
 - **Keys never leave your devices.** Every item gets its own key, wrapped only to the devices meant to read it.
-- **You can check who you're talking to.** Both screens show the same 4-character code before anyone is approved,
-  so a dishonest server can't swap in its own keys unnoticed.
 - **Don't take our word for it.** The code is open, and you can run the whole service yourself.
 
 Details and limits: [Security model](docs/security.md).
@@ -57,11 +55,11 @@ All limits are configurable. Suggested values for the hosted service:
 | ------------ | ------------- | --------------------- | ------------------ |
 | Anonymous    | 10 MB         | 3                     | 1                  |
 | Free         | 100 MB        | 10                    | 10                 |
-| Paid (later) | 1 TB          | 1000                  | 100                |
+| Paid (later) | 10 GB         | 1000                  | 100                |
 
-Self-hosted defaults: **unlimited**, except one clipboard at a time for anonymous users. Items are kept until
-their clipboard closes. See
-[docs/configuration.md](docs/configuration.md).
+Self-hosted defaults: items of up to 10 GB (the largest item), and **no limit** on devices per clipboard or
+clipboards at once, except one clipboard at a time for anonymous users. Items are kept until their clipboard closes.
+See [docs/configuration.md](docs/configuration.md).
 
 ## Quick start
 
@@ -77,6 +75,18 @@ docker compose up -d       # Redis, MongoDB and S3 storage (RustFS) for local de
 
 Running the whole app with one command (`docker compose --profile app up`) arrives with the first release. See
 [docs/self-hosting.md](docs/self-hosting.md).
+
+### Try the web app
+
+Until the API is built, the web app runs on an in-tab demo: a mock of the API with fake devices that join, invite
+and send, so nothing leaves your browser and Docker isn't needed. After `yarn install` and `yarn codegen`:
+
+```sh
+yarn workspace @clipboard/web dev   # http://localhost:5173
+```
+
+You're logged in as Sam; open `/?user=anonymous` to try it logged out. What the fake devices do, the codes to type
+under "Receive" and the other URL parameters are in [the demo](apps/web/README.md#the-demo).
 
 ## Repository map
 

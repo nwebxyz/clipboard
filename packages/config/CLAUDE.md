@@ -1,21 +1,31 @@
 # @clipboard/config — limits, tiers and feature flags
 
-> Status: planned. This file defines the package; code arrives with the first feature that needs a limit.
+> Status: partly built. Built: typed defaults (the tier table and the clipboard, item, presence and device limits),
+> the browser's values and the contracts' bounds. Waiting for the API: the env schema, which reads and validates
+> the env vars.
 
 ## Purpose
 
 One typed place for every configurable value in clipboard.now: tier limits, clipboard timing and
-feature flags like login on/off. Everything comes from environment variables: the API reads its own, and the
-web app gets its public settings from `VITE_*` variables at build time (there's no config endpoint).
+feature flags like login on/off. Everything configurable comes from environment variables: the API reads its own,
+and the web app gets its public settings from `VITE_*` variables at build time (there's no config endpoint).
 
 **Rule:** feature code reads limits only from here. A size, lifetime or TTL written as a literal anywhere else
 is a bug.
 
 ## Owns
 
-- The config schema (validated at startup; a bad value fails fast with a clear message).
-- Defaults for the open-source build.
+- The config schema (validated at startup; a bad value fails fast with a clear message). Waiting for the API.
+- Defaults for the open-source build. Built where they agree with the suggested hosted values; the tier defaults
+  (items of up to 10 GB, unlimited devices per clipboard, unlimited clipboards at once except one for anonymous
+  users) and the device-count defaults (unlimited) come with the config schema.
 - The tier table and how a tier maps to limits.
+- Typed defaults (built): the values of the docs' tables, durations in milliseconds and sizes in bytes (powers of
+  1024). Where the open-source default and the suggested hosted value differ, the code has the suggested hosted
+  value under a `SUGGESTED_HOSTED_` name (`SUGGESTED_HOSTED_TIER_LIMITS`, `SUGGESTED_HOSTED_MAX_DEVICES`), which
+  the mock API uses.
+- [The browser's values](#browser-values) (built).
+- [The contracts' bounds](#contract-bounds) (built).
 
 ## Tiers
 
@@ -23,15 +33,18 @@ is a bug.
 | ------------ | ------------- | --------------------- | ------------------ |
 | Anonymous    | 10 MB         | 3                     | 1                  |
 | Free         | 100 MB        | 10                    | 10                 |
-| Paid (later) | 1 TB          | 1000                  | 100                |
+| Paid (later) | 10 GB         | 1000                  | 100                |
 
 These are the **suggested values for the hosted clipboard.now**, set there through env vars
 (`LIMIT_<TIER>_MAX_ITEM_SIZE`, `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`, `LIMIT_<TIER>_MAX_CLIPBOARDS`).
 
-**Open-source defaults:** everything **unlimited**, except `LIMIT_ANONYMOUS_MAX_CLIPBOARDS=1` (anonymous users
-are in one clipboard at a time; a product rule, not a capacity limit). Self-hosters change them through env vars.
+**Open-source defaults:** items of up to 10 GB (`LIMIT_<TIER>_MAX_ITEM_SIZE=10GB`, the largest item), and everything
+else **unlimited**, except `LIMIT_ANONYMOUS_MAX_CLIPBOARDS=1` (anonymous users are in one clipboard at a time; a
+product rule, not a capacity limit). Self-hosters change them through env vars.
 
-- Max item size applies to every item (every item is uploaded) and uses the uploader's tier.
+- Max item size applies to every item (every item is uploaded) and uses the uploader's tier. The largest item is
+  10 GB: the API refuses a larger `LIMIT_<TIER>_MAX_ITEM_SIZE` at startup, and operators can set lower values per
+  tier.
 - Devices per clipboard counts members, not the owner or the owner's own devices, and uses the owner's tier.
 - Clipboards at once counts distinct clipboards a user is in, as owner or member.
 
@@ -51,6 +64,43 @@ are in one clipboard at a time; a product rule, not a capacity limit). Self-host
 | `CLIPBOARD_CODE_COOLDOWN` | `7d`    | A closed or replaced clipboard code isn't given to another clipboard for this long        |
 
 `CLIPBOARD_MAX_LIFETIME` must be at least `CLIPBOARD_IDLE_TTL`; startup fails otherwise.
+
+## Browser values
+
+Not limits the API sets and not env vars: how the web app itself behaves. Until the stream's `Limits` event
+arrives, the web app also uses `PRESENCE_TTL`'s default; after it, the presence TTL the event carries.
+
+| Value                                              | Default                   | Meaning                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RECONNECT_BACKOFF`                                | 1, 2, 4, 8, 16, then 30 s | The wait before a stream reconnect once an attempt has failed, by failed attempts in a row (a stream that stayed open at least one heartbeat interval, `PRESENCE_TTL / 3`, is reopened at once; one that ended sooner counts as a failed attempt), and before a dropped upload or download call goes again, by drops in a row |
+| `STREAM_OPEN_WAIT`                                 | 10 s                      | A call that names the stream waits this long for it to open                                                                                                                                                                                                                                                                   |
+| `CREATE_WAIT`                                      | 10 s                      | A reconnect waits this long for `CreateClipboard` calls still on their way                                                                                                                                                                                                                                                    |
+| `ITEM_REBUILD_WAIT`                                | 10 s                      | After a reconnect, items the stream hasn't sent again by then are gone                                                                                                                                                                                                                                                        |
+| `CALL_WAIT`                                        | 30 s                      | A request/response call waits this long for its answer; one that gets none fails as a dropped connection does. Not for the stream (it has its own watchdog) or `CompleteItem` (the API's check of a large item can take longer)                                                                                               |
+| `PART_UPLOADS_AT_ONCE`, `PART_RETRIES`             | 4, 3                      | Part uploads at once, and how often a failed one is sent again (a dropped connection isn't counted)                                                                                                                                                                                                                           |
+| `COMPLETE_ITEM_RETRIES`                            | 3                         | How often `CompleteItem` is sent again after an `unavailable` answer, or a `missing_parts` list that is empty or names a part the item doesn't have (a dropped connection isn't counted)                                                                                                                                      |
+| `PART_SIZE_ACCEPTED_MAX`                           | 16 MiB                    | The largest part a `CreateItem` answer may have (`ITEM_PART_SIZE_MAX`)                                                                                                                                                                                                                                                        |
+| `ITEM_MAX_PARTS`                                   | 2,048                     | The most parts a `CreateItem` answer may have (10 GB in 5 MiB parts)                                                                                                                                                                                                                                                          |
+| `PROGRESS_INTERVAL`                                | 1 s                       | Upload progress goes to the API at most this often                                                                                                                                                                                                                                                                            |
+| `UPLOAD_URL_MARGIN`                                | 30 s                      | An upload URL this close to its expiry is signed again first                                                                                                                                                                                                                                                                  |
+| `DOWNLOAD_IN_MEMORY_MAX`                           | 100 MB                    | The largest download kept in memory; a larger one streams to disk                                                                                                                                                                                                                                                             |
+| `DEVICE_NAME_MIN_LENGTH`, `DEVICE_NAME_MAX_LENGTH` | 1, 64                     | Characters in a device name                                                                                                                                                                                                                                                                                                   |
+| `CLOSING_SOON`                                     | 2 min                     | A clipboard card says "Closing soon" once it has this long left                                                                                                                                                                                                                                                               |
+| `UPLOADED_CHECK_SHOWN`                             | 2 s                       | An own upload that finished shows a check this long, then _Delete_                                                                                                                                                                                                                                                            |
+
+## Contract bounds
+
+Not env vars either: the most a contract field may hold, as the `.proto` comments in
+[`packages/proto`](../proto/CLAUDE.md) give them. The API refuses more, and the web app and its mock read them from
+here. Changing one changes the contract.
+
+| Value                      | Default   | Meaning                                                                                                    |
+| -------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| `UPLOAD_URLS_PER_CALL_MAX` | 100       | Upload URLs a `GetUploadUrls` call asks for, and a `CreateItem` or `GetUploadUrls` answer holds, at most   |
+| `WRAPPED_KEY_MAX_SIZE`     | 128 bytes | A wrapped content key (`CreateItem`, `AddItemKeys`)                                                        |
+| `SIGNATURE_MAX_SIZE`       | 128 bytes | A signature on a clipboard key (`CreateClipboard`'s `owner_key_signature`, `RevealJoin`'s `key_signature`) |
+
+Lengths the crypto algorithms fix (32-byte keys) aren't bounds a contract chooses, so they aren't here.
 
 ## Login
 
@@ -74,7 +124,7 @@ are in one clipboard at a time; a product rule, not a capacity limit). Self-host
 
 A small schema-validation library (e.g. `zod`). Nothing from the apps or services.
 
-## Commands (planned)
+## Commands
 
 ```sh
 yarn workspace @clipboard/config test

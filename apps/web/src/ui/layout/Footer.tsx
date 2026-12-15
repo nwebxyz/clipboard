@@ -1,0 +1,50 @@
+import type { ReactNode } from 'react';
+import { useAppInfo } from '../EngineContext.js';
+
+/** The repository's security policy (SECURITY.md), as GitHub shows it. */
+function securityUrl(githubUrl: string): string {
+  return `${githubUrl.replace(/\/+$/, '')}/security/policy`;
+}
+
+/** Contact, GitHub and Security, each shown only when it's configured. */
+export function Footer() {
+  const { githubUrl, contactEmail } = useAppInfo();
+  const links: ReactNode[] = [];
+  if (contactEmail !== undefined) {
+    links.push(
+      <a key="contact" href={`mailto:${contactEmail}`}>
+        Contact
+      </a>,
+    );
+  }
+  if (githubUrl !== undefined) {
+    links.push(
+      <a
+        key="github"
+        href={githubUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        GitHub
+      </a>,
+      <a
+        key="security"
+        href={securityUrl(githubUrl)}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Security
+      </a>,
+    );
+  }
+  return (
+    <footer>
+      <div className="wrap">
+        <span>© 2026 clipboard.now</span>
+        <span>
+          {links.flatMap((link, i) => (i === 0 ? [link] : [' · ', link]))}
+        </span>
+      </div>
+    </footer>
+  );
+}

@@ -1,0 +1,251 @@
+{
+  "description": "Test vectors for the clipboard.now crypto protocol, version 1, made by packages/crypto/scripts/make-vectors.ts with node:crypto alone. Every byte string is lowercase hex (fields ending in Hex, and sealedSha256). Every key, nonce and secret is given in hex: they were made as SHA-256(\"vector \" + <internal seed label>) cut to size, and the label is not necessarily the name of the entry. A blob plaintext is pattern(size): byte i is i % 251. sealedFirst64Hex is the first 64 bytes of the sealed blob.",
+  "deviceId": [
+    {
+      "name": "device secret one",
+      "secretHex": "6a9c3019f77bfc9af1cd048451ff60ee37245b1ff58c8a236401b74e75c178e6",
+      "id": "rpsv3urn2dzapuayiwrigloiii"
+    },
+    {
+      "name": "device secret two",
+      "secretHex": "7c4fa24241c82239af12f9e7e8a3f320bb171687789483ac94616924a77d099d",
+      "id": "grw3qv24h3ts4xiper4dw2rokm"
+    },
+    {
+      "name": "device secret three",
+      "secretHex": "04bf481ec57a3386cccf92f660c38086241ae5b4c182eecebb22106c715942f1",
+      "id": "auplggxfbcwbplksojpkcy53le"
+    }
+  ],
+  "header": [
+    {
+      "name": "file with all three fields",
+      "contentKeyHex": "acd1b9f4bdd67e828215168b00fa6a42ffc5698ca3c890320c0a015aae74b962",
+      "kind": 1,
+      "nonceHex": "2971131bdf0598fc3a079a8c",
+      "header": {
+        "fileName": "report.pdf",
+        "mimeType": "application/pdf",
+        "contentSize": "1234"
+      },
+      "headerBytesHex": "0a0a7265706f72742e706466120f6170706c69636174696f6e2f70646618d209",
+      "sealedHex": "012971131bdf0598fc3a079a8c3489884e751c892d808ee88c95817679c722dc6e718fcd79d31ccd65bf1cf84ae12b2474f88626f371b48efa99bc85f1"
+    },
+    {
+      "name": "text has no file name",
+      "contentKeyHex": "aa79cbefc2b30b7cdcf2bbbb5c93a81b55e04f606711c9609a1d3f7ca7a30451",
+      "kind": 2,
+      "nonceHex": "73b238d107a4ae00873bde59",
+      "header": {
+        "mimeType": "text/plain",
+        "contentSize": "11"
+      },
+      "headerBytesHex": "120a746578742f706c61696e180b",
+      "sealedHex": "0173b238d107a4ae00873bde5917b9e9f7a4e92e1fe31957bce63f1927a1e9af369ed7805936a1d726db63"
+    },
+    {
+      "name": "image with a non-ASCII name and a size over 32 bits",
+      "contentKeyHex": "1939e754427239c256b59119339a09c7118b372984c2af2dea4ea868db5da48b",
+      "kind": 3,
+      "nonceHex": "e72c83c78c89c29f45d4807c",
+      "header": {
+        "fileName": "résumé 📄.png",
+        "mimeType": "image/png",
+        "contentSize": "1099511627781"
+      },
+      "headerBytesHex": "0a1172c3a973756dc3a920f09f93842e706e671209696d6167652f706e6718858080808020",
+      "sealedHex": "01e72c83c78c89c29f45d4807c84a7983a28992cf9d44b065abf91ea02651a32dfe999520199532019ec55d2303c11732f12413ca675b9e79a5e43b04a9b0966d698"
+    },
+    {
+      "name": "a 200-byte name needs a two-byte length",
+      "contentKeyHex": "843c440247b118824c1c59d66ef875a7018398574176b8de1cfdb396f94c489b",
+      "kind": 1,
+      "nonceHex": "e47c9e72a089fa315e948b61",
+      "header": {
+        "fileName": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "mimeType": "application/octet-stream",
+        "contentSize": "127"
+      },
+      "headerBytesHex": "0ac8016e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e12186170706c69636174696f6e2f6f637465742d73747265616d187f",
+      "sealedHex": "01e47c9e72a089fa315e948b61a9cb30e2343602b87c303bdc3b809fd714c9f9b4faae41e4581a5fc112a40b4c6872428fcd2d337be166f7ce9a50bc2e7104ba0eceb6c45e0398c18b8ec9a200602bd049952a81b518dff5bc48fb18e87009373d28d094a8da83f35e77bdc81173f1229002e159d0a3d251722cb50b500b6da7ed54160839ca89784d4163f0380410f86afdf6e7497aae47682ccfcbe6197226cdd884c0c5256c925cb6a8db7eb6aa5f6c74ca8486598c8cba933c4a2a6613dbf0cb2acc32bced4ce16d94b39f605f25e3b4ddff3c7e4bfce680681beaa76308a4a04391437e9703cfb98c79db37e1f9870e3b746b557c280ffd1fbfcd7faba96d64f05d"
+    },
+    {
+      "name": "an empty file name is still written",
+      "contentKeyHex": "420d577dca0eb5e8839e6cf7af1c69063ebb84951ffb6431affd72a5b7213373",
+      "kind": 1,
+      "nonceHex": "0c0a17810c9e3e6bcc92e478",
+      "header": {
+        "fileName": "",
+        "mimeType": "text/csv",
+        "contentSize": "128"
+      },
+      "headerBytesHex": "0a001208746578742f637376188001",
+      "sealedHex": "010c0a17810c9e3e6bcc92e478566810e01ed4a8b708a4a8a859271bf49720c1ae66c66e79cdebfde2574bab"
+    },
+    {
+      "name": "defaults are left out, so the header is empty",
+      "contentKeyHex": "064291caff4544be377105a64ba9b25a8c98038fdc073d5412cf5b52b165d760",
+      "kind": 4,
+      "nonceHex": "f273f4494bf6a91d850ee1a0",
+      "header": {
+        "mimeType": "",
+        "contentSize": "0"
+      },
+      "headerBytesHex": "",
+      "sealedHex": "01f273f4494bf6a91d850ee1a010a775fe9ff93613d72a11b4ca3b5c09"
+    }
+  ],
+  "blob": [
+    {
+      "name": "0 bytes of pattern",
+      "contentKeyHex": "74cc5314f9b663e481ccbe238c0c0c68a461d2d52e2a8b4757408a2b1e60983a",
+      "size": 0,
+      "sealedSize": 17,
+      "sealedHex": "013708cdeccc275f8382c6b62d5e701ac0"
+    },
+    {
+      "name": "1 bytes of pattern",
+      "contentKeyHex": "851863a12d567d43a342883912201ab01d3492a52ab2820ad0c7b1e0d79d9648",
+      "size": 1,
+      "sealedSize": 18,
+      "sealedHex": "0192a95e00970f3d334134e89c0f11c13cab"
+    },
+    {
+      "name": "65535 bytes of pattern",
+      "contentKeyHex": "e5c57c6851d6534e2e97b009d5d620ef3847603dbd725da1f91c2db1b6119788",
+      "size": 65535,
+      "sealedSize": 65552,
+      "sealedSha256": "71e185a149dc63ba5cf5a8f2f5eaa531986c23525423dcb9cdfc3a735a9e5e71",
+      "sealedFirst64Hex": "010f95d4bfb9efad381304366ec9c983b41d554f5a452790f7b4dc379ac737d5bab98dbe2cb1aa8c00db473a747803750eeb871884f07be4cffc726f182df7bd"
+    },
+    {
+      "name": "65536 bytes of pattern",
+      "contentKeyHex": "6d439782f39e3f2013240b53ec4a8938fafb7e2628b70faa9b3e29fce2586413",
+      "size": 65536,
+      "sealedSize": 65553,
+      "sealedSha256": "e5a92a820d39427d3e5fd2d5876545ccbec188c268bc9a49c15e68c597de0898",
+      "sealedFirst64Hex": "0149904d910dc9dbc8ecdfd31188efa2d6d25449be351fdfcd3ffed8ae97044b84f6150ba3f3590b7add91c2ff1955318ea9cda43802f87e318307551e7f68b1"
+    },
+    {
+      "name": "65537 bytes of pattern",
+      "contentKeyHex": "624e3b70e79e9a7522a0733c1d84addd472e0310e31b3abbb585d0aa4460c926",
+      "size": 65537,
+      "sealedSize": 65570,
+      "sealedSha256": "fb5ef63fa626f6828802edbfea540da2f52b5add7f7a1f0ab91478b0ff6c6433",
+      "sealedFirst64Hex": "01dd4f20139f6d2830731a4a631f882be8c9e3c2d41eaab83720460a6cdd32bcee220154092427c91c2f85a7206746bbb195c50613a8baa2893942937e94a2b2"
+    },
+    {
+      "name": "200000 bytes of pattern",
+      "contentKeyHex": "c9aaec48716755169787fde670a2bfb1acfee4258e5570326715d2d200385ad9",
+      "size": 200000,
+      "sealedSize": 200065,
+      "sealedSha256": "a2fa2b1082b6a4c484ff4284560495e7a824548c6ee2d1711e69070585e3b31c",
+      "sealedFirst64Hex": "01e43b9df773a62ee2dd8cb264070eac66041d34924351156eca6ac733401680202ac0772bdbabf8347daed0d8fc78eb7c7209c2384430b165834ac6283f3dd7"
+    }
+  ],
+  "wrap": [
+    {
+      "name": "the owner wraps for a member",
+      "clipboardId": "clip-7Q2KXM",
+      "uploaderPrivateKeyHex": "2cbf78136d4fa606fdc193815b640d1339dc797347ac1f50870a66df6a74c4f7",
+      "uploaderPublicKeyHex": "d382a7e086b7f343e6bdeae6a3b404b267c4bc42bf04907671fd8ad1a7cf364b",
+      "readerPrivateKeyHex": "db81cd55128e984877b7e3315053206830f074cfeba21bf5a0af73014d4e9f55",
+      "readerPublicKeyHex": "b8087f38ed40cbe19f1804e8f2c3ecd87bf91f3a59d0fd7bd84aecb154e5f14a",
+      "contentKeyHex": "a36077dbe5ec20ceea87caa23dc08efca97030dd1174e74f86d3f042806cc3f8",
+      "nonceHex": "498c89c98fc6101f67c267dd",
+      "wrappedHex": "01498c89c98fc6101f67c267ddc90e40ecf611cc8f40b7572f98480a677ebe55f122a37f07bbfdf78984b0e0e4975ba71d9f2a8f75e19d68ae12765438"
+    },
+    {
+      "name": "the member wraps for the owner, the same keys the other way",
+      "clipboardId": "clip-7Q2KXM",
+      "uploaderPrivateKeyHex": "db81cd55128e984877b7e3315053206830f074cfeba21bf5a0af73014d4e9f55",
+      "uploaderPublicKeyHex": "b8087f38ed40cbe19f1804e8f2c3ecd87bf91f3a59d0fd7bd84aecb154e5f14a",
+      "readerPrivateKeyHex": "2cbf78136d4fa606fdc193815b640d1339dc797347ac1f50870a66df6a74c4f7",
+      "readerPublicKeyHex": "d382a7e086b7f343e6bdeae6a3b404b267c4bc42bf04907671fd8ad1a7cf364b",
+      "contentKeyHex": "2b721ea90effc8562cf27da96f13d52978b8d596aa5afcdb681f76a445b1e7e2",
+      "nonceHex": "6b3925d2bd73a26aaeff4033",
+      "wrappedHex": "016b3925d2bd73a26aaeff4033f42aeb221cf4a46380a3ed7d5688394fc03ce3360c2ccb4dff7f678f2d2a47aa99baaaada00bada149a2ff5a5dcd5a8d"
+    },
+    {
+      "name": "another clipboard ID",
+      "clipboardId": "clip-9ZP4E0",
+      "uploaderPrivateKeyHex": "2cbf78136d4fa606fdc193815b640d1339dc797347ac1f50870a66df6a74c4f7",
+      "uploaderPublicKeyHex": "d382a7e086b7f343e6bdeae6a3b404b267c4bc42bf04907671fd8ad1a7cf364b",
+      "readerPrivateKeyHex": "db81cd55128e984877b7e3315053206830f074cfeba21bf5a0af73014d4e9f55",
+      "readerPublicKeyHex": "b8087f38ed40cbe19f1804e8f2c3ecd87bf91f3a59d0fd7bd84aecb154e5f14a",
+      "contentKeyHex": "6054f205eccd7d5625d615fd8381ba6677edc7534bcd3ee85853431118f0c34d",
+      "nonceHex": "c4c5c30e0227ec63c9a387ae",
+      "wrappedHex": "01c4c5c30e0227ec63c9a387ae5892f620b4cfcb3946b1e686a6f01d8495bbeed039f5ccc8cc3912da26066f1b4090156ad6bfa337c2768f9a041f4d49"
+    }
+  ],
+  "commitment": [
+    {
+      "name": "commitment one",
+      "clipboardId": "clip-7Q2KXM",
+      "memberPublicKeyHex": "9379e38591c96bba1550782e21283fbf46c07a7c23f059aeca332ebfe2137955",
+      "commitmentHex": "9bb9461c202498343dd3c35c216cacfe0680d380ad85d6d144c9aa07066790fe"
+    },
+    {
+      "name": "commitment two",
+      "clipboardId": "clip-9ZP4E0",
+      "memberPublicKeyHex": "ea25e300674286e96f7782913f72d65faa7e87ce37983fe207326ffd6e3b1828",
+      "commitmentHex": "a1e07ddac0593658e6eb1d9079e18c22bf76e15ed63a8d29deceacce254de8bb"
+    }
+  ],
+  "checkCode": [
+    {
+      "name": "without signing keys",
+      "clipboardId": "clip-7Q2KXM",
+      "ownerPublicKeyHex": "24f4d94588a0c399e6e3cca196b713fac94c2ad2433443f47b79e5e8ada29418",
+      "memberPublicKeyHex": "7d8896a96e24c416e914aba661c0e62d935e0a9a12091d2c3c6b5b1dee4e1139",
+      "ownerNonceHex": "1c69a0746150b2fedb653d2813f41bf6428e7f3320a8bb5de56c054f53bf60ab",
+      "digestHex": "3909fe354d01a8f52f498edbd423ccb119d06100ac4fffaccd7d9fd2b028b8e2",
+      "code": "744Z"
+    },
+    {
+      "name": "an own-device join that adds both signing keys",
+      "clipboardId": "clip-7Q2KXM",
+      "ownerPublicKeyHex": "24f4d94588a0c399e6e3cca196b713fac94c2ad2433443f47b79e5e8ada29418",
+      "memberPublicKeyHex": "7d8896a96e24c416e914aba661c0e62d935e0a9a12091d2c3c6b5b1dee4e1139",
+      "ownerNonceHex": "1c69a0746150b2fedb653d2813f41bf6428e7f3320a8bb5de56c054f53bf60ab",
+      "signingKeys": {
+        "ownerHex": "c1ed6b97213d232663ae9712f58dd067f4957c310d747250170a35b7a02cc11c",
+        "memberHex": "a2d70fc1de4553f08a85258a32247abfee60edbe6dc2b84dbbec6b3b57bd93e6"
+      },
+      "digestHex": "ae62d071e0e2107da087d313b519d9bc389c87d6fc9cf7167536574b595c2be1",
+      "code": "NSHD"
+    }
+  ],
+  "signatures": [
+    {
+      "name": "signing key one",
+      "seedHex": "78947b1c0e6f2c8fec5cfc703754a1f192f8b0592a59a36a3ec155a8a3524740",
+      "publicKeyHex": "d6d5af411cb5b35f98e5e249384e3aec0c706c368a44cfd6995a5533fcd7403e",
+      "deviceId": "qcxbm7qa6jfqgws5t6pevkzu64",
+      "owner": {
+        "clipboardPublicKeyHex": "aaeb0d7fa68aebdd5c736f9ed7be5a7de6c89cde44b28eaa619780638e69e011",
+        "signatureHex": "669f821a0fb4f302409f38bf34af70af8379f51c03cdd96ed9a3bb55f7b94c983f132169fd72723ca4ca72ac680dfd5579cc345174db60b9860ac7b807e68408"
+      },
+      "member": {
+        "clipboardId": "clip-7Q2KXM",
+        "clipboardPublicKeyHex": "a5baba3125c52a5d8934781e0febe1b24659af62afc78ac60651f50179ed8319",
+        "signatureHex": "811d217cb9c99537c32488205bb9d0beb0fa38d38992f71f584b9461b4d537d2b17ff55c09ac491a3076e10c99b93c4495956cd5f4d76747271d6ffd9528cc0b"
+      }
+    },
+    {
+      "name": "signing key two",
+      "seedHex": "6762a7fcd3a50d42e6a39c40fc8dd9f4ddb8acd70c72aeda3530aad3aa7ae4cb",
+      "publicKeyHex": "9c48fd1d9e79c00afa0dcfcfd2e412a298e457695b3dfe843012a3ccf3842dee",
+      "deviceId": "a5j5bk6mqv7rqh2lu67xfjvjgy",
+      "owner": {
+        "clipboardPublicKeyHex": "7bcd078bf9cf0ec154635a8f5d10994274be8a7c24e8080763ccc377063cbc08",
+        "signatureHex": "71db39c65a2a7a64973d1652e1df77423f82b21f2b9b9dd84af01c561a223c8b13d861770660e598f298acf96f292ea31655feaa1d7870c0916afb4499aa1f09"
+      },
+      "member": {
+        "clipboardId": "clip-9ZP4E0",
+        "clipboardPublicKeyHex": "a94d07ecfb4fdc29868b1c2730a537e1f2f46e45099bea029419dcb9c4c3122b",
+        "signatureHex": "8fe646fc9b80a2607d77d8dc51aa2916ef5c0593a6240e50d675893809e7a8e5da60a01bee381af5c61bd6e434ec515c213c7d72d8478b46221fa98fdddcd108"
+      }
+    }
+  ]
+}

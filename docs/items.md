@@ -17,7 +17,8 @@ parts, its content key wrapped for each reader, downloaded and decrypted on the 
   and go through the same calls. A text or a secret is just a small blob, uploaded in one part. Only the encrypted
   header differs: a text's carries a short preview, a secret's carries none.
 - **One file per item.** Choosing or dropping several files adds one item for each, each with its own key, blob
-  and progress. The API never learns how many files went together.
+  and progress. The API never learns how many files went together. The web app uploads several items one after
+  another.
 - **An item exists from the moment its upload starts**, with its wrapped keys and its encrypted header (file name,
   type, a small preview). Readers see "IMG_2041.HEIC · uploading 40%" before the upload finishes.
 - **Each tab gets its own view.** A tab sees an item only if it uploaded it or holds a wrapped key for it: the
@@ -144,14 +145,22 @@ sequenceDiagram
 - **The size is known up front.** Each chunk adds a fixed overhead, so the uploader works out the exact encrypted
   size before it starts and declares it in `CreateItem`. The API checks it against the uploader's tier and works
   out the parts.
-- **The part size grows for very large items.** S3 allows at most 10,000 parts, so `part_size` is the larger of
-  `ITEM_PART_SIZE` and `size / 10000`, rounded up. At the default 16 MiB that only changes items over about
-  160 GiB. `ITEM_PART_SIZE` can't be set below 5 MiB, the smallest part S3 and GCS accept (sizes in this document
-  are powers of 1024).
+- **Every part is `ITEM_PART_SIZE`** except the last. `ITEM_PART_SIZE` can't be set below 5 MiB, the smallest
+  part S3 and GCS accept, or above 16 MiB: the web app holds up to four parts in memory (about 64 MB) and refuses
+  parts larger than 16 MiB, so a server can't make it allocate more. The API refuses a larger `ITEM_PART_SIZE` at
+  startup (sizes in this document are powers of 1024).
+- **The largest item is 10 GB,** which is also the open-source default for every tier's
+  `LIMIT_<TIER>_MAX_ITEM_SIZE`. The API refuses a larger value at startup, and operators can set lower values per
+  tier. At 16 MiB parts a 10 GB item has at most about 640 parts, well under the 10,000 S3 allows.
 - **Each part's size is signed into its URL,** so storage refuses a bigger one, and the API only signs URLs for
-  parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If a
-  part is missing, it returns `REASON_UPLOAD_INCOMPLETE` and the uploader sends the parts storage hasn't confirmed.
-  If they add up to more (a storage service that didn't enforce the signed size), the API aborts the upload and the
+  parts that exist. `CompleteItem` asks storage for the parts and checks that they add up to exactly `size`. If
+  parts are missing, it returns `REASON_UPLOAD_INCOMPLETE` with their numbers in `missing_parts`, and the uploader
+  sends those parts again, then completes again. A text or a secret keeps its ciphertext until its upload ends, so
+  it sends those very bytes again. A file's part bytes go once their first upload succeeded, so the tab encrypts
+  each listed part again from the file and sends it only if it matches the fingerprint of the part's first send:
+  the same key and position must never encrypt different content. If the file changed meanwhile, the tab sends
+  nothing more and cancels the item, and its card says "This file changed while it was sending. Send it again." If
+  they add up to more (a storage service that didn't enforce the signed size), the API aborts the upload and the
   item fails.
 - **The tab keeps each part in memory until storage has it,** so a failed part is sent again. With four parts in
   flight that's about 64 MB.
@@ -213,8 +222,11 @@ sequenceDiagram
 
 - **One object, one URL.** Storage joined the parts when the upload completed, so the reader downloads a single
   stream and never joins anything by hand.
-- **Byte ranges are for resuming.** If the connection drops at 60%, the reader asks for a fresh URL and carries on
-  from the last whole chunk.
+- **Byte ranges allow resuming.** If the connection drops at 60%, the reader may ask for a fresh URL and carry on
+  from the last whole chunk: chunk `i` starts at byte `1 + i × 65 552` and opens with IV `i`. The web app doesn't
+  resume: it starts a dropped download again from the first byte. The result is trusted only once the last chunk
+  opens, and a chunk that fails to decrypt discards the whole download
+  ([details](transfer-protocol.md#the-encrypted-body)).
 - **"Downloaded" means "started downloading".** The bytes go straight from storage, so the API never sees a
   download finish. It records the first time each reader asks.
 - **Downloads aren't activity.** They don't reset the idle timer. A member can download until the clipboard closes,
@@ -332,7 +344,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | `CLIPBOARD_MAX_ITEMS`              | `100`               | `100`                  | Items each uploader has in a clipboard at once                             |
 | `CLIPBOARD_MAX_UPLOADED_ITEMS`     | `300`               | `300`                  | Items each uploader ever creates in a clipboard, ended ones included       |
 | `ITEM_HEADER_MAX_SIZE`             | `8KB`               | `8KB`                  | The encrypted header: file name, type, a small preview                     |
-| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (at least 5MB), raised for items over 10,000 parts        |
+| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (5MB to 16MB)                                             |
 | `ITEM_UPLOAD_URL_TTL`              | `15m`               | `15m`                  | How long an upload URL is valid                                            |
 | `ITEM_DOWNLOAD_URL_TTL`            | `5m`                | `5m`                   | How long a download URL is valid (a download already under way may finish) |
 | `RATE_LIMIT_UPLOAD_BYTES_PER_IP`   | `10GB/1h`           | `10GB/1h`              | Bytes anonymous tabs may declare per public IP                             |
@@ -342,17 +354,17 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 
 ## Errors the client acts on
 
-| Case                                                     | Code                  | Reason                                 | The client                                                                                           |
-| -------------------------------------------------------- | --------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Too many downloads, or the bytes limit                   | `resource_exhausted`  | none                                   | Backs off and retries                                                                                |
-| The item is over the tier's size limit                   | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | "Files over 10 MB need an account", with `Limits.max_item_size`; the tab checks it before encrypting |
-| The caller has added too many items                      | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "You've added as many items as this clipboard allows."; `Limits` has both item limits                |
-| The owner is gone (a member sending)                     | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                                                                          |
-| Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the missing parts, then completes again                                                        |
-| Cancel a ready item, delete or download an uploading one | `failed_precondition` | none                                   | Refreshes the item                                                                                   |
-| The clipboard has closed                                 | `failed_precondition` | `ClipboardError` `REASON_CLOSED`       | Drops the clipboard                                                                                  |
-| The item is gone (deleted, cancelled)                    | `not_found`           | none                                   | Drops the item                                                                                       |
-| Not the side that may do this                            | `permission_denied`   | none                                   | Hides the action                                                                                     |
+| Case                                                     | Code                  | Reason                                 | The client                                                                                                                                           |
+| -------------------------------------------------------- | --------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Too many downloads, or the bytes limit                   | `resource_exhausted`  | none                                   | The download or the added item ends and says it's busy, and the person retries; the tab's own steps are sent again on the next snapshot or reconnect |
+| The item is over the tier's size limit                   | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | "Files over 10 MB need an account", with `Limits.max_item_size`; the tab checks it before encrypting                                                 |
+| The caller has added too many items                      | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "You've added as many items as this clipboard allows."; `Limits` has both item limits                                                                |
+| The owner is gone (a member sending)                     | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                                                                                                                          |
+| Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the parts in `missing_parts` again, then completes again; cancels the item if the file changed                                                 |
+| Cancel a ready item, delete or download an uploading one | `failed_precondition` | none                                   | Shows the item's state from the next update                                                                                                          |
+| The clipboard has closed                                 | `failed_precondition` | `ClipboardError` `REASON_CLOSED`       | Drops the clipboard                                                                                                                                  |
+| The item is gone (deleted, cancelled)                    | `not_found`           | none                                   | Reopens its stream, and drops the item once the stream confirms it's gone                                                                            |
+| Not the side that may do this                            | `permission_denied`   | none                                   | Hides the action                                                                                                                                     |
 
 `REASON_ITEM_LIMIT` covers both `CLIPBOARD_MAX_ITEMS` and `CLIPBOARD_MAX_UPLOADED_ITEMS`, counted for the caller only.
 
@@ -361,7 +373,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 ```
 packages/proto/clipboard/item/v1/
   item.proto            Item (Kind, State, Reader), ItemRecord (Reader) for Redis, WrapAlgorithm
-  errors.proto          ItemError
+  errors.proto          ItemError (reason, missing_parts)
   public_service.proto  PublicItemService
 packages/proto/clipboard/stream/v1/
   stream.proto          Event gains item

@@ -1,0 +1,208 @@
+import { formatCode, parseCodeInput } from '@clipboard/protocol';
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { JoinError } from '../../client/types.js';
+import { clipboardsIn } from '../../client/clipboardsIn.js';
+import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
+import { useEngine } from '../EngineContext.js';
+import { failureMessage } from '../messages.js';
+import { editCode } from './codeTyping.js';
+
+/*
+ * Receive: a code field and Join. A typed code and the code of a `/#CODE`
+ * link (`joinWithCode`) join the same way: the field shows the code, the
+ * one-clipboard pop-up asks first when it has to, then the engine joins.
+ * What the join becomes (waiting, refused, closed) shows on its card. One
+ * join at a time: a code asked for meanwhile joins after it, the latest if
+ * several.
+ */
+
+const INVALID = "This isn't a clipboard code.";
+const FAILED = "Couldn't ask to join. Try again.";
+
+/** Why a join didn't go out, in words. */
+function joinFailure(err: unknown): string {
+  // The engine's own words: one of the account's clipboards, not ready yet.
+  if (err instanceof JoinError) return err.message;
+  return failureMessage(err, FAILED);
+}
+
+interface ReceiveState {
+  value: string;
+  error: string | null;
+  joining: boolean;
+  field: RefObject<HTMLInputElement | null>;
+  type(value: string): void;
+  join(input: string): Promise<void>;
+  joinWithCode(code: string): void;
+}
+
+const ReceiveContext = createContext<ReceiveState | null>(null);
+
+function useReceive(): ReceiveState {
+  const state = useContext(ReceiveContext);
+  if (state === null)
+    throw new Error('No ReceiveProvider above this component');
+  return state;
+}
+
+/**
+ * Joins with `code` as if it were typed in Receive and Join pressed: for a
+ * `/#CODE` link, on load and on `hashchange`. The field shows the code.
+ */
+export function useJoinWithCode(): (code: string) => void {
+  return useReceive().joinWithCode;
+}
+
+/** Holds Receive's field, so a link can fill it in from anywhere on the page. */
+export function ReceiveProvider({ children }: { children?: ReactNode }) {
+  const engine = useEngine();
+  const withRoom = useOneClipboard();
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+  /** The code of the join running, if one is. */
+  const running = useRef<string | null>(null);
+  /** The latest other code asked for while a join ran: it joins after. */
+  const next = useRef<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+
+  const join = useCallback(
+    async function join(input: string): Promise<void> {
+      if (running.current !== null) {
+        // Its own code again (a link opened twice) asks nothing more.
+        const same = parseCodeInput(input) === running.current;
+        next.current = same ? null : input;
+        return;
+      }
+      if (input.trim() === '') {
+        field.current?.focus();
+        return;
+      }
+      const code = parseCodeInput(input);
+      if (code === null) {
+        setError(INVALID);
+        return;
+      }
+      setError(null);
+      running.current = code;
+      setJoining(true);
+      try {
+        // A clipboard this tab is in already needs no room to join.
+        const inIt = clipboardsIn(engine.getState().clipboards).some(
+          (c) => c.clipboard.code === code,
+        );
+        const ask = () => engine.joinByCode(input);
+        if (inIt) await ask();
+        else if (!(await withRoom(ask))) return;
+        setValue((now) => (now === input ? '' : now));
+      } catch (err) {
+        setError(joinFailure(err));
+      } finally {
+        running.current = null;
+        setJoining(false);
+        const later = next.current;
+        next.current = null;
+        if (later !== null) void join(later);
+      }
+    },
+    [engine, withRoom],
+  );
+
+  const joinWithCode = useCallback(
+    (code: string) => {
+      const parsed = parseCodeInput(code);
+      const shown = parsed === null ? code : formatCode(parsed);
+      setValue(shown);
+      void join(shown);
+    },
+    [join],
+  );
+
+  const type = useCallback((next: string) => {
+    setValue(next);
+    setError(null);
+  }, []);
+
+  const state = useMemo(
+    () => ({ value, error, joining, field, type, join, joinWithCode }),
+    [value, error, joining, type, join, joinWithCode],
+  );
+  return <ReceiveContext value={state}>{children}</ReceiveContext>;
+}
+
+/** The Receive card of the start area. */
+export function Receive() {
+  const { value, error, joining, field, type, join } = useReceive();
+  const errorId = useId();
+  return (
+    <div className="paper receive">
+      <h2 className="sec">Receive</h2>
+      <p className="sub">
+        Enter the code shown on the other device. Its owner lets you in.
+      </p>
+      <form
+        className="link"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void join(value);
+        }}
+      >
+        <div className="url">
+          <input
+            ref={field}
+            className="code-input"
+            placeholder="ABC-123"
+            aria-label="Clipboard code"
+            aria-invalid={error === INVALID}
+            aria-describedby={error === null ? undefined : errorId}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            value={value}
+            onChange={(e) => {
+              // Shows the code with its dash as it's typed (codeTyping.ts).
+              const input = e.target;
+              const event = e.nativeEvent;
+              const edit = editCode(
+                value,
+                input.value,
+                input.selectionStart ?? input.value.length,
+                'inputType' in event ? String(event.inputType) : '',
+              );
+              // The field gets the new text before React renders it, so the
+              // caret stays by the character it was next to.
+              input.value = edit.value;
+              input.setSelectionRange(edit.caret, edit.caret);
+              type(edit.value);
+            }}
+          />
+          <button
+            type="submit"
+            className="btn btn-primary btn-sm"
+            disabled={joining}
+          >
+            Join
+          </button>
+        </div>
+        {error === null ? (
+          <small>Or open the link or scan the QR code they share.</small>
+        ) : (
+          <small id={errorId} role="alert" style={{ color: 'var(--warn)' }}>
+            {error}
+          </small>
+        )}
+      </form>
+    </div>
+  );
+}

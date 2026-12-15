@@ -1,0 +1,23 @@
+// The metadata that travels with an item, encrypted. See docs/transfer-protocol.md.
+//
+// The API never reads this message: it only stores and forwards the encrypted bytes (Item.encrypted_header).
+syntax = "proto3";
+
+package clipboard.item.v1;
+
+// The plaintext of Item.encrypted_header, encrypted under the item's content key. The uploader builds it, and a
+// reader decrypts it as soon as it has the key, before the upload finishes. Every field is untrusted input from the
+// uploader: a reader treats it as text to display, never as markup, a path or a command.
+message ItemHeader {
+  // Files and images only. Cut to 255 code points (never in the middle of a character).
+  optional string file_name = 1;
+  string mime_type = 2;
+  // The size shown in the UI: the plaintext size in bytes, not the encrypted size in Item.size.
+  uint64 content_size = 3;
+  // Text only: the first 80 code points (never cut in the middle of a character).
+  optional string text_preview = 4;
+  // Text only: the length of the whole text, counted in code points.
+  optional uint32 text_length = 5;
+  // Images only: a JPEG of at most 4 KB.
+  optional bytes image_preview = 6;
+}

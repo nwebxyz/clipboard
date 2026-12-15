@@ -21,9 +21,9 @@ how the API keeps anonymous devices from flooding it.
 
 ```mermaid
 flowchart LR
-  subgraph Device["On the device"]
-    S["device secret<br/>(local storage / secure storage)"]
-    K["long-term signing key pair<br/>(non-extractable, IndexedDB)"]
+  subgraph Device["On the device: device storage (IndexedDB on the web)"]
+    S["device secret"]
+    K["long-term signing key pair<br/>(non-extractable)"]
     T["trusted devices list"]
     N["fruit name"]
   end
@@ -41,13 +41,13 @@ flowchart LR
   K -. "public key only" .-> D
 ```
 
-| Where                  | What                                                    | Who writes it                        | How long                                 |
-| ---------------------- | ------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
-| Device                 | Device secret, signing key pair, trusted list, name     | The client                           | Until logout or the user clears it       |
-| Redis `PresenceRecord` | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a stream is open      | `PRESENCE_TTL` after the last heartbeat  |
-| Redis presence index   | Device IDs online from one public IP                    | The API                              | Entries expire with their record         |
-| MongoDB `User`         | ID (from the login token), tier                         | The API, on the first logged-in call | Durable                                  |
-| MongoDB `DeviceRecord` | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
+| Where                                 | What                                                    | Who writes it                        | How long                                 |
+| ------------------------------------- | ------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| Device storage (IndexedDB on the web) | Device secret, signing key pair, trusted list, name     | The client                           | Until logout or the user clears it       |
+| Redis `PresenceRecord`                | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a stream is open      | `PRESENCE_TTL` after the last heartbeat  |
+| Redis presence index                  | Device IDs online from one public IP                    | The API                              | Entries expire with their record         |
+| MongoDB `User`                        | ID (from the login token), tier                         | The API, on the first logged-in call | Durable                                  |
+| MongoDB `DeviceRecord`                | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
 
 The API stores no email, name or picture for a user. The web app reads those from the login provider.
 
@@ -107,17 +107,18 @@ sequenceDiagram
 ### Errors the client acts on
 
 Errors that need a different reaction carry a `DeviceError` detail with a reason. A bare `resource_exhausted`,
-with no detail, always means "rate limited: back off and retry".
+with no detail, always means "rate limited": the person retries what they asked for, and the tab sends its own
+background steps again later.
 
-| Case                                    | Code                  | Reason                              | The client                   |
-| --------------------------------------- | --------------------- | ----------------------------------- | ---------------------------- |
-| Too many calls from this IP             | `resource_exhausted`  | none                                | Backs off and retries        |
-| Too many streams on this IP             | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT` | Says the network is busy     |
-| The account has too many devices        | `resource_exhausted`  | `REASON_DEVICE_LIMIT`               | Stays unregistered, says why |
-| Device ID registered to another account | `permission_denied`   | `REASON_REGISTERED_TO_ANOTHER_USER` | Makes a new identity         |
-| Same device ID, different signing key   | `failed_precondition` | `REASON_SIGNING_KEY_CHANGED`        | Makes a new identity         |
-| Missing or malformed device secret      | `unauthenticated`     | `REASON_DEVICE_SECRET_INVALID`      | Makes a new identity         |
-| Login token missing, invalid or expired | `unauthenticated`     | none                                | Refreshes its login          |
+| Case                                    | Code                  | Reason                              | The client                                             |
+| --------------------------------------- | --------------------- | ----------------------------------- | ------------------------------------------------------ |
+| Too many calls from this IP             | `resource_exhausted`  | none                                | The person retries; the tab's own steps go again later |
+| Too many streams on this IP             | `resource_exhausted`  | `StreamError` `REASON_STREAM_LIMIT` | Says the network is busy                               |
+| The account has too many devices        | `resource_exhausted`  | `REASON_DEVICE_LIMIT`               | Stays unregistered, says why                           |
+| Device ID registered to another account | `permission_denied`   | `REASON_REGISTERED_TO_ANOTHER_USER` | Makes a new identity                                   |
+| Same device ID, different signing key   | `failed_precondition` | `REASON_SIGNING_KEY_CHANGED`        | Makes a new identity                                   |
+| Missing or malformed device secret      | `unauthenticated`     | `REASON_DEVICE_SECRET_INVALID`      | Makes a new identity                                   |
+| Login token missing, invalid or expired | `unauthenticated`     | none                                | Refreshes its login                                    |
 
 ## Presence: "On this network" and "My devices"
 
@@ -169,7 +170,9 @@ sequenceDiagram
 - **Expired records.** Every stream re-reads its IP's index at least once per `PRESENCE_TTL`, so a device whose
   API instance died disappears from the lists within one TTL.
 - A stream lasts as long as the platform allows (some hosts end streams after an hour). The client
-  reconnects at once, and others see no change if it's back within `PRESENCE_TTL`.
+  reconnects at once if the stream stayed open at least one heartbeat interval (`PRESENCE_TTL / 3`; otherwise after
+  the `RECONNECT_BACKOFF` steps, see [reconnecting](clipboards.md#reconnecting)), and others see no change if it's
+  back within `PRESENCE_TTL`.
 
 ### Renaming
 
@@ -191,9 +194,10 @@ sequenceDiagram
   end
 ```
 
-For a registered device, the name in MongoDB wins: the API uses it in presence, whatever the stream request
-says. Type, OS and client are different: the API refreshes them in MongoDB from each `CreateDevice` and each
-stream open when they've changed (after a browser update, say). So `UpdateDevice` only renames.
+Device names are 1 to 64 characters. For a registered device, the name in MongoDB wins: the API uses it in
+presence, whatever the stream request says. Type, OS and client are different: the API refreshes them in MongoDB
+from each `CreateDevice` and each stream open when they've changed (after a browser update, say). So
+`UpdateDevice` only renames.
 
 ## Logging in and out
 
@@ -228,7 +232,10 @@ sequenceDiagram
   key change.
 - **Logging out** calls `DeleteDevice` for this device, then the client deletes its device secret, its signing
   key pair and its trusted list, and makes new ones. The next person on that browser is a new anonymous device.
-  This keeps "My devices" from filling up with old browsers.
+  This keeps "My devices" from filling up with old browsers. If removing the device from the account
+  (`DeleteDevice`) fails, the user is told.
+- Logging out, and a login that turns out to need a new identity, leave every open clipboard first: a clipboard
+  can't survive a device ID change.
 - `DeleteDevice` also works for any other device of the account (a lost phone). The other devices drop it from
   their trusted lists the next time they see the account's device list without it.
 

@@ -169,7 +169,8 @@ message DeviceInfo {
 When a client must react differently to errors with the same code, the domain defines `<Domain>Error` with a
 nested `Reason` enum in `<domain>/v1/errors.proto`. The API attaches it as a ConnectRPC error detail, and clients
 switch on the reason, never on the message text. A bare `resource_exhausted` without a detail always means "rate
-limited: back off and retry", in every domain.
+limited", in every domain: the person retries what they asked for, and the tab sends its own background steps again
+later.
 
 Refusals the operator turns on for the whole API (a blocked IP, anonymous creation switched off) aren't any
 domain's: they use the shared `clipboard.access.v1.AccessError`, which any RPC may return and clients handle in one

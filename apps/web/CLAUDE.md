@@ -1,6 +1,7 @@
 # @clipboard/web — web app
 
-> Status: planned. This file defines the app; code arrives with the first UI feature.
+> Status: built. The home page below runs on the in-tab demo (`VITE_API_URL=mock`); a build for a real API talks to
+> `services/api`, which isn't built yet. Firebase login isn't built: with a real API the app runs anonymous-only.
 
 ## Purpose
 
@@ -11,10 +12,31 @@ nearby and registered devices, and sends files, text, images or secrets to them.
   `wrangler.toml`, `_redirects` or deploy scripts here.
 - Self-hosted: built into static files and served by the `web` target of the root [`Dockerfile`](../../Dockerfile).
 
-## Stack (planned)
+## Stack
 
-Vite + React + TypeScript, React Router, a component library (MUI by default, following other NWEB frontends),
-Vitest + Testing Library. ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
+Vite + React + TypeScript. MUI for the pop-ups and menus, themed with the mockup's design tokens
+(`src/ui/theme.ts`); everything else is the mockup's own markup and CSS (`src/ui/styles/home.css`). No router yet:
+it's one page, and a `/#CODE` link is read from the fragment. Vitest + Testing Library (jsdom for the UI tests).
+ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
+
+## Code layout
+
+| Path                                                    | What it is                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/client/`                                           | The engine: the protocol against the API (the stream, devices, joining, items), encrypting through `@clipboard/crypto`. Plain TypeScript with no React, MUI or browser globals (ESLint enforces it), so it runs in node and behind any UI. What it needs from the browser comes in as dependencies (`EngineDeps` in `types.ts`). |
+| `src/platform/`                                         | The browser's parts: the IndexedDB device store, the system clipboard, image previews, saving downloads, and what the browser says about the device.                                                                                                                                                                             |
+| `src/ui/`                                               | The home page in React, from the mockup: the start area, the clipboard cards, the device lists, the pop-ups, the header, About and the FAQ. It reads the engine's state and calls its actions; it never calls the API itself.                                                                                                    |
+| `src/mock/`                                             | The in-tab demo: a mock of the API and its storage (`server/`, `storage.ts`), a simulated login (`user.ts`), the fake devices and what they do (`script.ts`, `script/`), and its URL parameters (`params.ts`). See the [README](README.md#the-demo).                                                                             |
+| `src/config.ts`                                         | `readConfig`: the `VITE_*` values, checked. `vite.config.ts` runs it too, so a bad build fails before anything is bundled.                                                                                                                                                                                                       |
+| `src/main.tsx`, `src/startPage.tsx`, `src/bootstrap.ts` | The start: the configuration and the browser's parts, the engine for the API or the demo, the page's life it follows (visibility, the warning before a reload or close, leaving as the page goes), then the app and the engine's start.                                                                                          |
+
+**The mock's boundary.** The demo runs only with `VITE_API_URL=mock`, or with it unset in `vite` dev, never in a
+build for a real API. Only `src/bootstrap.ts` reaches `src/mock`, by a dynamic `import()` behind a check Vite settles
+when it builds, so a build with a URL or a path has no mock code in it; ESLint refuses any other import of it. The mock
+reaches the engine only through the engine's dependencies (transport, storage `fetch`, login, device store, clock):
+nothing in `client` or `ui` knows it's there. The header's label ("Demo · nothing leaves this tab") comes from the
+mock too, so no real build has it. The demo keeps its device in an IndexedDB store of its own, apart from the
+browser's real one. Engine tests reach the mock only through `src/mock/testing`.
 
 ## Home page (MVP)
 
@@ -51,17 +73,19 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   always **starts a new clipboard** (see [transfer protocol](../../docs/transfer-protocol.md)) and starts
   encrypting and uploading. Several files chosen or dropped at once become one item each; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
   start area is how you start or join one.
-- **Clipboards**: every clipboard this device is in, on a full-width grey band, each a folding card. Live ones
-  open on their own; waiting ones and those started before login ("This device only") are folded.
+- **Clipboards**: every clipboard this device is in, on a full-width grey band, each a folding card. Signed in,
+  also every open clipboard of the account, whichever device started it. Newest first, by when each clipboard
+  started. Live ones open on their own; waiting ones whose owner is inactive, and those started before login
+  ("This device only"), are folded.
   - **Owner card** — left: _Add more_ (a drop target of its own, "goes to everyone"), the items, the code with
-    link and QR (_Copy_), the idle countdown with _Extend_. Right: "In this clipboard", one collapsible row per
-    member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
+    link and QR (_Copy_, _New code_), the idle countdown with _Extend_. Right: "In this clipboard", one collapsible
+    row per member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
     progress); join requests with _Approve_ / _Reject_; the device count against the owner's limit; Activity
     (folded); _Close clipboard_.
   - **Member card** — left: "From <owner>", the owner's items with _Download_, or _Reveal_ and _Copy_ for a
     secret, then the countdown. Right: "Sent to <owner>", _Send something back_ (a drop target that sends to the
-    owner only) and what this device sent, Activity (folded), _Leave clipboard_ (and _Close clipboard_ when the
-    owner is one of the account's devices).
+    owner only) and what this device sent, Activity (folded), _Leave clipboard_ (_Leave_ and _Close clipboard_
+    when the owner is one of the account's devices).
   - **Waiting card** — an own device's clipboard whose owner is inactive: "Open clipboard.now on <device> so this
     device can join", and _Close clipboard_.
   - A code, link or QR join shows a waiting card ("Waiting for <owner> to let you in", "You appear to them as …",
@@ -71,34 +95,66 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **Confirmation code** (4 characters, such as `K7Q2`), only while a join waits: on the request line in the
     owner card, in normal weight ("Lychee asks to join · check code 9HXW"), and highlighted on the member's waiting
     card and on invites. A tooltip says the other screen shows the same code and to reject or cancel if it
-    doesn't. Not shown once the member has joined. See
-    [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code).
+    doesn't. For an invite it stays on the owner's row until _Let in_, and on the invited device after _Accept_. A
+    refused _Accept_ (full, owner inactive, clipboard limit) shows on the invite's card. Not shown once the member
+    has joined, except for one of the account's own devices: there it's on the owner's row for that device and on
+    the device's card, in normal weight, for as long as the clipboard is open, also after joining and when the
+    devices trust each other. The commit, answer and reveal steps run by themselves, with no UI and no click, for
+    every request, invite and own device. See
+    [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code) and
+    [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself).
+  - **Invite accepted**: the owner's row says "Kiwi accepted · check code K7Q2" with _Let in_. The owner tab sends
+    it no key before that click.
   - **New own device**: its request row says "New device: <name>" with _Trust & accept_ / _Reject_. _Trust &
-    accept_ opens a "Trust this device?" pop-up with the confirmation code, _Trust_ and _Cancel_. A known device
-    whose key changed shows a warning instead of joining.
+    accept_ opens a "Trust this device?" pop-up with the confirmation code, _Trust_ and _Cancel_. The new device
+    joins by itself: its card says "Waiting for <owner device> to trust this device" with the same code, in normal
+    weight. It never trusts the owner device by joining, and has no button for it. A known device whose key changed
+    shows a warning instead of joining by itself; its user can still join with the code. A join that ended doesn't
+    start again by itself; the code joins again. Typing the code of one of the account's clipboards goes this way
+    too.
+  - **A request that didn't get through**: when an invite's or own device's request fails with no reason the card
+    can name, the card says "Couldn't ask to join. Try again." and the join doesn't start again by itself. See
+    [errors the client acts on](../../docs/joining.md#errors-the-client-acts-on).
+  - **Too busy**: when the API rate limits something the person asked for (starting a clipboard, _Join_,
+    _Extend_, _New code_, _Download_, _Accept_ on an invite, _Close clipboard_, _Delete_, _Approve_ / _Reject_ /
+    _Let in_), the place they clicked (the start area, Receive, a pop-up or the card) says "Too busy right now. Try
+    again in a moment." and the button stays usable. Nothing retries it by itself.
   - **Your own items** show "You" and one action that changes with the upload: _Cancel_ while it uploads, then a
     check icon for a moment once it's uploaded, then a _Delete_ (trash) icon. The owner can also _Delete_ what a
-    member sent. See [items](../../docs/items.md#cancelling-and-deleting).
+    member sent. See [items](../../docs/items.md#cancelling-and-deleting). An upload stopped because the file
+    changed on disk says "This file changed while it was sending. Send it again."
+  - **Big downloads**: a _Download_ larger than `DOWNLOAD_IN_MEMORY_MAX` opens the browser's save picker on the
+    click and streams to the chosen file. A browser without one doesn't start it, and the item says "This file is too
+    big to download in this browser. Try desktop Chrome or Edge."
 - **On this network**: other devices online from the same public IP, each with its status and _Invite_.
   Signed in, _Invite_ opens a menu of the clipboards this device owns plus "+ New clipboard". This device's own
   card has _Rename_.
-- **My devices**: the user's own devices, each with its status and _Rename_ (names are saved through the API).
-  No _Add_: they join the account's clipboards on their own. Logged out, a "Log in" prompt instead. Hidden
-  entirely when login is off. Device cards never show which clipboards a device is in.
-- **About and Q&A** below, then the footer. The header menu is Home, Contact and a GitHub link
-  (`VITE_GITHUB_URL`; hidden when empty, and on mobile, where the menu is Home and Contact only).
+- **My devices**: the account's other devices (this one is under "On this network"), each with its status and
+  _Rename_ (names are saved through the API). No _Add_: they join the account's clipboards on their own. Logged
+  out, a "Log in" prompt instead. Hidden entirely when login is off. Device cards never show which clipboards a
+  device is in.
+  Signed in, _Manage_ opens a pop-up of the account's other devices, each with _Remove_, which asks first. Removing
+  one, such as a lost phone, takes it off the account, and the other devices stop trusting it (see
+  [logging in and out](../../docs/devices.md#logging-in-and-out)). A removal that fails says "No longer trusted on
+  this device. Still on your account." (the busy message when it's rate limited).
+- **About and Q&A** below, then the footer. The header menu is Home, Contact (`mailto:` `VITE_CONTACT_EMAIL`; hidden
+  when empty) and a GitHub link (`VITE_GITHUB_URL`; hidden when empty, and on mobile, where the menu is Home and
+  Contact only).
 - **Anonymous users are in one clipboard at a time.** Dropping, pasting, entering a code or accepting an invite
   while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
 - **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard
   started before login stays on this device only.
-- A clipboard lives only in its owner tab's memory: warn before a reload or close ends the owner's part, and tell
-  the API when the tab goes away. An empty clipboard closes; one with members stays open for them to download, and
-  their cards say "<owner> has left. You can still download what they shared until it closes." with _Send
-  something back_ hidden. Two tabs are two separate owners.
+- **Logging out**: the user chip in the header opens a menu with _Log out_ (also on mobile). When this device is in
+  a clipboard, a pop-up asks first: "Logging out leaves every clipboard you're in."
+- A clipboard lives only in its owner tab's memory: warn before a reload or close takes the tab out of the
+  clipboards it's in (it ends the owner's part; a member would need letting in again), and tell the API when the
+  tab goes away. An empty clipboard closes; one with members stays open for them to download, and their cards say
+  "<owner> has left. You can still download what they shared until it closes." with _Send something back_
+  hidden. Two tabs are two separate owners.
 - Only existing design tokens, styles and icons from the mockup. Text buttons show a border on hover.
 - Code that touches the OS clipboard is named `systemClipboard`, never `clipboard`.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random
-  fruit name from `@clipboard/protocol`, kept in local storage.
+  fruit name from `@clipboard/protocol`, kept in device storage (IndexedDB on the web).
 
 ## Owns
 
@@ -108,35 +164,38 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 ## Must not
 
 - Send plaintext content or keys to the API. Everything goes through `@clipboard/crypto` first.
-- Talk to anything but `services/api` (plus Firebase Auth when login is on).
+- Talk to anything but `services/api` and the storage URLs the API signs (plus Firebase Auth when login is on).
 - Hard-code limits. The API enforces them and returns a clear error, which the app shows.
 - Fetch its configuration from the API. Configuration comes only from `VITE_*` env vars at build time.
-- Show login UI unless `VITE_AUTH_PROVIDER=firebase` and all `VITE_FIREBASE_*` values are set.
+- Show login UI unless `VITE_AUTH_PROVIDER=firebase` and all `VITE_FIREBASE_*` values are set. The demo
+  (`VITE_API_URL=mock`) simulates login with no provider.
 
 ## May depend on
 
 `@clipboard/proto-gen`, `@clipboard/protocol`, `@clipboard/crypto`, `@clipboard/config` (types and public
 defaults only).
 
-## Commands (planned)
+## Commands
 
 ```sh
-yarn workspace @clipboard/web dev
-yarn workspace @clipboard/web build      # → dist/
-yarn workspace @clipboard/web test
+yarn workspace @clipboard/web dev        # vite; VITE_API_URL unset or mock: the in-tab demo
+yarn workspace @clipboard/web build      # → dist/; needs VITE_API_URL (a URL, a path or mock)
+yarn workspace @clipboard/web test       # vitest
+yarn workspace @clipboard/web typecheck
 ```
 
-## Env vars (planned)
+## Env vars
 
-| Var                         | Notes                                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------------------------ |
-| `VITE_API_URL`              | Base URL of `services/api`                                                                       |
-| `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it |
-| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`                                  |
-| `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                        |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Optional                                                                                         |
-| `VITE_FIREBASE_PROJECT_ID`  | Optional                                                                                         |
-| `VITE_FIREBASE_APP_ID`      | Optional                                                                                         |
+| Var                         | Notes                                                                                                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`              | No default. The URL of `services/api`, a path on the page's own origin (`/`, resolved there, so one build works behind any hostname), or `mock` for the in-tab demo. Unset: the demo in `vite` dev; a build fails |
+| `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it                                                                                                                  |
+| `VITE_CONTACT_EMAIL`        | The _Contact_ link in the header and footer is `mailto:` this address; empty (the default) hides it                                                                                                               |
+| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`. `firebase` has no effect yet: the app runs anonymous-only and logs one warning                                                                   |
+| `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
+| `VITE_FIREBASE_PROJECT_ID`  | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
+| `VITE_FIREBASE_APP_ID`      | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
 
 ## Conventions
 
