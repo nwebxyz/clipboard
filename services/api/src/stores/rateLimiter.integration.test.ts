@@ -1,4 +1,5 @@
-import { GiB, loadServerConfig } from '@clipboard/config';
+import { GiB } from '@clipboard/config';
+import { loadServerConfig } from '@clipboard/config/server';
 import type { RedisClientType } from 'redis';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { connectRedis } from '../redis';

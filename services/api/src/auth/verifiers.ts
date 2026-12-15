@@ -1,4 +1,4 @@
-import type { AuthConfig } from '@clipboard/config';
+import type { AuthConfig } from '@clipboard/config/server';
 import { firebaseVerifier } from './firebase';
 import { gatewayVerifier } from './gateway';
 import type { IdentityVerifier } from './identity';

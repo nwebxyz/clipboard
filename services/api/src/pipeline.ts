@@ -1,4 +1,4 @@
-import type { ServerConfig } from '@clipboard/config';
+import type { ServerConfig } from '@clipboard/config/server';
 import {
   AccessError_Reason,
   DeviceError_Reason,
@@ -8,9 +8,7 @@ import {
   Code,
   ConnectError,
   createContextKey,
-  type Interceptor,
-  type StreamRequest,
-  type UnaryRequest,
+  type HandlerContext,
 } from '@connectrpc/connect';
 import type { CallerUser, PublicCaller } from './auth/caller';
 import { DEVICE_SECRET_HEADER, deviceIdFromHeader } from './auth/device';
@@ -39,8 +37,10 @@ import type { RateLimiter } from './stores/rateLimiter';
 import type { UserStore } from './stores/users';
 
 /*
- * The per-call pipeline: one interceptor on every RPC, in this order
- * (services/api/CLAUDE.md, "Authentication"):
+ * The per-call pipeline: Connect's request gate on every RPC, run once the
+ * headers are in and before the body is read, decompressed or parsed, so a
+ * refused call costs no body. In this order (services/api/CLAUDE.md,
+ * "Authentication"):
  *
  *   1. the public IP          4. public RPC: per-IP limit
  *   2. blocked IPs            5. the login
@@ -50,8 +50,12 @@ import type { UserStore } from './stores/users';
  *                                caller checks (CB-6's device check)
  *                             9. the caller, for this.caller(ctx)
  *
- * Steps 1–3 do no I/O, and a call refused at a step costs nothing after it:
- * a refused call is never counted by a limit.
+ * Steps 1–3 do no I/O, and a call refused at a step costs nothing after it.
+ * A limit counts only calls that reach its step: a blocked IP or a bad device
+ * secret is counted by none, an authenticated call without a valid login
+ * isn't counted per user, and a public call with an invalid login token is
+ * counted per IP (step 4 comes before the login, which also bounds token
+ * guessing).
  */
 
 /** What the server reads off the raw request before Connect sees it. */
@@ -70,7 +74,7 @@ export const callerKey = createContextKey<PublicCaller | undefined>(undefined);
  */
 export type CallerCheck = (
   caller: PublicCaller,
-  req: UnaryRequest | StreamRequest,
+  ctx: HandlerContext,
 ) => Promise<void>;
 
 export interface PipelineDeps {
@@ -86,7 +90,10 @@ export interface PipelineDeps {
   readonly checks?: readonly CallerCheck[];
 }
 
-export function callerInterceptor(deps: PipelineDeps): Interceptor {
+/** The pipeline, as Connect's `requestGate`. */
+export function callerGate(
+  deps: PipelineDeps,
+): (ctx: HandlerContext) => Promise<void> {
   const { verifier, users, rateLimiter, rateLimits, defaultTier } = deps;
   if (verifier !== null && users === null) {
     throw new Error('A login verifier needs a user store');
@@ -95,11 +102,11 @@ export function callerInterceptor(deps: PipelineDeps): Interceptor {
   const checks = deps.checks ?? [];
   const newUserTier = defaultTier === 'paid' ? Tier.PAID : Tier.FREE;
 
-  return (next) => async (req) => {
-    const kind = serviceKind(req.service);
+  return async (ctx) => {
+    const kind = serviceKind(ctx.service);
 
     // 1. The public IP.
-    const info = req.contextValues.get(requestInfoKey);
+    const info = ctx.values.get(requestInfoKey);
     const clientIp = resolver.resolve({
       headerValue: info.ipHeader,
       socketAddress: info.socketAddress,
@@ -118,7 +125,7 @@ export function callerInterceptor(deps: PipelineDeps): Interceptor {
 
     // 3. The device.
     const deviceId = await deviceIdFromHeader(
-      req.header.get(DEVICE_SECRET_HEADER),
+      ctx.requestHeader.get(DEVICE_SECRET_HEADER),
     );
     if (deviceId === undefined) {
       throw deviceError(
@@ -136,7 +143,7 @@ export function callerInterceptor(deps: PipelineDeps): Interceptor {
 
     // 5. The login.
     const identity =
-      verifier === null ? null : await verify(verifier, req.header);
+      verifier === null ? null : await verify(verifier, ctx.requestHeader);
 
     // 6. Authenticated RPC: a login is required.
     if (kind === 'auth' && identity === null) throw unauthenticated();
@@ -163,13 +170,12 @@ export function callerInterceptor(deps: PipelineDeps): Interceptor {
         device,
       };
       for (const check of checks) {
-        await guard('caller check', () => check(caller, req));
+        await guard('caller check', () => check(caller, ctx));
       }
     }
 
     // 9. The caller, for this.caller(ctx).
-    req.contextValues.set(callerKey, caller);
-    return next(req);
+    ctx.values.set(callerKey, caller);
   };
 }
 

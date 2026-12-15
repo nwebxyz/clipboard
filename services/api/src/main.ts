@@ -1,4 +1,4 @@
-import { ConfigError, loadServerConfig } from '@clipboard/config';
+import { ConfigError, loadServerConfig } from '@clipboard/config/server';
 import { verifierFor } from './auth/verifiers';
 import { openDatabase } from './db/open';
 import { log } from './log';

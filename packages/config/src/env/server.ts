@@ -295,8 +295,13 @@ const schema = z.object({
     url(['postgres:', 'postgresql:'], 'a postgres:// URL'),
     'postgres://clipboard:clipboard@localhost:5432/clipboard',
   ),
+  // Not parsed as a URL: a replica set lists several hosts
+  // (mongodb://h1,h2,h3/clipboard), which the driver reads and URL can't.
   MONGODB_URI: withDefault(
-    url(['mongodb:', 'mongodb+srv:'], 'a mongodb:// or mongodb+srv:// URI'),
+    textField(
+      (text) => (/^mongodb(\+srv)?:\/\/\S+$/.test(text) ? text : undefined),
+      'a mongodb:// or mongodb+srv:// URI',
+    ),
     'mongodb://localhost:27017/clipboard',
   ),
 

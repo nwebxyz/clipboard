@@ -199,6 +199,18 @@ describe('values', () => {
     });
   });
 
+  test('MONGODB_URI may list several hosts (a replica set)', () => {
+    const uri =
+      'mongodb://u:p@h1:27017,h2:27017,h3:27017/clipboard?replicaSet=rs0';
+    expect(
+      loadServerConfig({ DATABASE_DRIVER: 'mongodb', MONGODB_URI: uri }).config
+        .database,
+    ).toEqual({ driver: 'mongodb', uri });
+    expect(problemsOf({ MONGODB_URI: 'http://h1' })[0]).toContain(
+      'MONGODB_URI',
+    );
+  });
+
   test('DATABASE_DRIVER=mongodb uses MONGODB_URI', () => {
     expect(
       loadServerConfig({ DATABASE_DRIVER: 'mongodb' }).config.database,

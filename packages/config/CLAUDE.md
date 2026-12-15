@@ -107,9 +107,10 @@ Lengths the crypto algorithms fix (32-byte keys) aren't bounds a contract choose
 
 Not env vars: fixed values of the API itself (`src/api.ts`).
 
-| Value                    | Default | Meaning                                               |
-| ------------------------ | ------- | ----------------------------------------------------- |
-| `CORS_PREFLIGHT_MAX_AGE` | 2 h     | How long a browser may cache the API's CORS preflight |
+| Value                    | Default | Meaning                                                     |
+| ------------------------ | ------- | ----------------------------------------------------------- |
+| `REQUEST_MAX_SIZE`       | 1 MiB   | The largest request body the API reads, after decompression |
+| `CORS_PREFLIGHT_MAX_AGE` | 2 h     | How long a browser may cache the API's CORS preflight       |
 
 ## Login
 
@@ -151,4 +152,5 @@ yarn workspace @clipboard/config typecheck
 - An empty value counts as unset, so `.env.sample` loads as it is; a test checks that, and that it lists every
   variable the schema reads.
 - Env vars the schema reads go in `src/env/server.ts`; the value formats (`parseSize`, `parseDuration`, `parseRate`)
-  in `src/env/formats.ts`.
+  in `src/env/formats.ts`. Both are exported from `@clipboard/config/server` only, never from the main entry: the web
+  and mobile apps bundle the main entry, and the schema would bring zod along. A test checks it.

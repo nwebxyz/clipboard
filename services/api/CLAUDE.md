@@ -59,18 +59,18 @@ API doesn't connect to one at all.
 
 ## Code layout
 
-| Path                          | What it is                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `src/main.ts`                 | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server               |
-| `src/server/`                 | The `node:http` server (`app.ts`), CORS, and service registration by name (`routes.ts`)                |
-| `src/pipeline.ts`             | The per-call pipeline: one interceptor on every RPC, and `CallerCheck` for checks on signed-in callers |
-| `src/auth/`                   | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)   |
-| `src/services/`               | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each          |
-| `src/stores/`                 | Store interfaces (`RateLimiter`, `UserStore`) and the proto record codec (`records.ts`)                |
-| `src/db/`                     | `Database`: PostgreSQL (with its migrations) and MongoDB, plus an in-memory one for unit tests         |
-| `src/net/ip.ts`               | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                     |
-| `src/errors.ts`, `src/log.ts` | Typed error helpers; one JSON line per log event                                                       |
-| `src/testing/`                | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores      |
+| Path                          | What it is                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/main.ts`                 | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server             |
+| `src/server/`                 | The `node:http` server (`app.ts`), CORS, and service registration by name (`routes.ts`)              |
+| `src/pipeline.ts`             | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers    |
+| `src/auth/`                   | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway) |
+| `src/services/`               | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each        |
+| `src/stores/`                 | Store interfaces (`RateLimiter`, `UserStore`) and the proto record codec (`records.ts`)              |
+| `src/db/`                     | `Database`: PostgreSQL (with its migrations) and MongoDB, plus an in-memory one for unit tests       |
+| `src/net/ip.ts`               | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                   |
+| `src/errors.ts`, `src/log.ts` | Typed error helpers; one JSON line per log event                                                     |
+| `src/testing/`                | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores    |
 
 Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
 Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations live in
@@ -109,7 +109,8 @@ account). The split is visible everywhere:
 | `PublicHandler` | `this.caller(ctx)` | `PublicCaller`: `{ user?, tier }` | `{ tier: 'anonymous' }`             |
 | `AuthHandler`   | `this.caller(ctx)` | `AuthCaller`: `{ user, tier }`    | throws ConnectRPC `unauthenticated` |
 
-Both callers also carry `clientIp` (from `TRUSTED_IP_HEADER`) and `device: { id }`. `user` is
+Both callers also carry `clientIp` (from `TRUSTED_IP_HEADER`), `ipGroup` (what per-IP limits count under: the
+IPv4 address, or the IPv6 `/64`) and `device: { id }`. `user` is
 `{ id, email?, name?, picture? }`.
 `tier` comes from the user's database record (`DEFAULT_TIER` for a new user), or is `anonymous`. Handlers make
 their decisions (limits, lifetimes, what to list) from this result only, never from raw headers.
@@ -131,15 +132,18 @@ must allow the header.
 - Anonymous calls never read or write the database. Only signed-in calls do.
 - Every RPC is rate-limited: public RPCs per public IP (`RATE_LIMIT_PUBLIC_PER_IP`; IPv6 grouped by `/64`),
   checked before the login; authenticated RPCs per user (`RATE_LIMIT_AUTH_PER_USER`), checked after it.
-  `RATE_LIMIT_ENABLED=false` turns both off; the domain limits stay on. A call refused for a bad device secret or a
-  missing or invalid login isn't counted: it's refused before any Redis call. Limits sit behind a `RateLimiter`
-  interface (Redis by default, through `rate-limiter-flexible`, fixed windows), written as an amount per period
-  (`600/1m`, `10GB/1h`).
+  `RATE_LIMIT_ENABLED=false` turns both off; the domain limits stay on. A limit counts only calls that reach its
+  step: a blocked IP or a bad device secret is counted by none, and an authenticated call without a valid login isn't
+  counted per user. A public call with an invalid login token is counted per IP, which also bounds token guessing.
+  Limits sit behind a `RateLimiter` interface (Redis by default, through `rate-limiter-flexible`, fixed windows),
+  written as an amount per period (`600/1m`, `10GB/1h`).
+- The pipeline runs as Connect's request gate: once the headers are in, before the body is read, decompressed or
+  parsed, so a refused call costs no body. A body over `REQUEST_MAX_SIZE` (1 MiB, after decompression) is refused
+  with `resource_exhausted`.
 - Streams are capped per IP (`STREAM_MAX_PER_IP`), and clipboard codes are rate limited
-  (`RATE_LIMIT_CODES_PER_USER` signed in, `RATE_LIMIT_CODES_PER_IP` anonymous). The proposed variables are listed in
-  [docs/devices.md](../../docs/devices.md), [docs/clipboards.md](../../docs/clipboards.md),
-  [docs/joining.md](../../docs/joining.md) and [docs/items.md](../../docs/items.md); they're added to
-  `docs/configuration.md` with the code that reads them.
+  (`RATE_LIMIT_CODES_PER_USER` signed in, `RATE_LIMIT_CODES_PER_IP` anonymous). Every variable, the domain docs'
+  included, is in [docs/configuration.md](../../docs/configuration.md), and `@clipboard/config/server` reads and
+  checks them all.
 - Operator switches ([docs/security.md](../../docs/security.md#operator-switches)): a caller whose public IP
   matches `BLOCKED_IPS` (addresses and CIDR ranges, parsed once at startup) gets `permission_denied` with
   `AccessError` `REASON_IP_BLOCKED` on every RPC, right after the IP is read and before rate limits or any Redis

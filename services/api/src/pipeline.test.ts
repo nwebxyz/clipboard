@@ -11,6 +11,7 @@ import {
 } from '@clipboard/proto-gen';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { IdentityVerifier } from './auth/identity';
 import { memoryDatabase } from './db/memory';
@@ -25,7 +26,8 @@ import {
   type TestApiOptions,
   testVerifier,
 } from './testing/harness';
-import { loadServerConfig } from '@clipboard/config';
+import { REQUEST_MAX_SIZE } from '@clipboard/config';
+import { loadServerConfig } from '@clipboard/config/server';
 
 /*
  * The per-call pipeline (design: "The per-call pipeline"), over real HTTP:
@@ -421,6 +423,49 @@ describe('caller checks (CB-6 hook)', () => {
     expect(err.code).toBe(Code.PermissionDenied);
     expect(err.findDetails(DeviceErrorSchema)[0]?.reason).toBe(
       DeviceError_Reason.REGISTERED_TO_ANOTHER_USER,
+    );
+  });
+});
+
+describe('request bodies', () => {
+  const PATH = '/clipboard.device.v1.PublicDeviceService/UpdatePresence';
+
+  /** A Connect JSON call with a gzip body inflating to `size` bytes of junk. */
+  async function gzipBomb(
+    a: TestApi,
+    size: number,
+    extra: Record<string, string>,
+  ) {
+    const res = await fetch(`${a.url}${PATH}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-encoding': 'gzip',
+        ...extra,
+      },
+      body: gzipSync(Buffer.alloc(size, 0x20)),
+    });
+    return ((await res.json()) as { code?: string }).code;
+  }
+
+  test('a refused caller is refused before its body is read', async () => {
+    const a = await start({ env: { BLOCKED_IPS: IP } });
+    expect(await gzipBomb(a, 20 * 1024 ** 2, headers())).toBe(
+      'permission_denied',
+    );
+  });
+
+  test('a bad device secret is refused before the body is read', async () => {
+    const a = await start();
+    expect(await gzipBomb(a, 20 * 1024 ** 2, { [TEST_IP_HEADER]: IP })).toBe(
+      'unauthenticated',
+    );
+  });
+
+  test('a body over REQUEST_MAX_SIZE once inflated is refused', async () => {
+    const a = await start();
+    expect(await gzipBomb(a, REQUEST_MAX_SIZE + 1, headers())).toBe(
+      'resource_exhausted',
     );
   });
 });

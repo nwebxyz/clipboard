@@ -1,10 +1,9 @@
+import { GiB, MINUTE } from '@clipboard/config';
 import {
-  GiB,
   loadServerConfig,
-  MINUTE,
   type RateLimit,
   type RateLimitName,
-} from '@clipboard/config';
+} from '@clipboard/config/server';
 import { describe, expect, test } from 'vitest';
 import { flexibleRateLimiter } from './rateLimiter';
 

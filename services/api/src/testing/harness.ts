@@ -1,5 +1,5 @@
 import { create, type DescService } from '@bufbuild/protobuf';
-import { loadServerConfig } from '@clipboard/config';
+import { loadServerConfig } from '@clipboard/config/server';
 import {
   AuthDeviceService,
   DevicesResponseSchema,

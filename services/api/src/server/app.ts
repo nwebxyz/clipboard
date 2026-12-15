@@ -1,12 +1,9 @@
-import type { ServerConfig } from '@clipboard/config';
+import { REQUEST_MAX_SIZE } from '@clipboard/config';
+import type { ServerConfig } from '@clipboard/config/server';
 import { createContextValues } from '@connectrpc/connect';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { createServer, type Server } from 'node:http';
-import {
-  callerInterceptor,
-  type PipelineDeps,
-  requestInfoKey,
-} from '../pipeline';
+import { callerGate, type PipelineDeps, requestInfoKey } from '../pipeline';
 import { handleCors } from './cors';
 import { registerServices, type Services } from './routes';
 
@@ -18,7 +15,9 @@ export interface ApiServerOptions {
 
 /**
  * The API's HTTP server, not yet listening: CORS, then Connect with the
- * per-call pipeline on every RPC. Login is on when there's a verifier.
+ * per-call pipeline as its request gate (a refused call's body is never read)
+ * and request bodies capped at REQUEST_MAX_SIZE once decompressed. Login is
+ * on when there's a verifier.
  */
 export function createApiServer({
   config,
@@ -29,13 +28,12 @@ export function createApiServer({
   const handler = connectNodeAdapter({
     routes: (router) =>
       registerServices(router, services, deps.verifier !== null),
-    interceptors: [
-      callerInterceptor({
-        ...deps,
-        rateLimits: config.rateLimits,
-        defaultTier: config.defaultTier,
-      }),
-    ],
+    requestGate: callerGate({
+      ...deps,
+      rateLimits: config.rateLimits,
+      defaultTier: config.defaultTier,
+    }),
+    readMaxBytes: REQUEST_MAX_SIZE,
     contextValues: (req) => {
       const values = createContextValues();
       values.set(requestInfoKey, {

@@ -2,7 +2,7 @@ import {
   RATE_LIMIT_NAMES,
   type RateLimit,
   type RateLimitName,
-} from '@clipboard/config';
+} from '@clipboard/config/server';
 import {
   type RateLimiterAbstract,
   RateLimiterMemory,

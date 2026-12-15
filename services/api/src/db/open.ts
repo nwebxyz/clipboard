@@ -1,4 +1,4 @@
-import type { DatabaseConfig } from '@clipboard/config';
+import type { DatabaseConfig } from '@clipboard/config/server';
 import type { Database } from './database';
 import { connectMongo } from './mongo/client';
 import { mongoUserStore } from './mongo/users';

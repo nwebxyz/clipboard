@@ -5,7 +5,8 @@
   "description": "Typed configuration for clipboard.now: limits, lifetimes and TTLs, and the browser's own values.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
   },
   "scripts": {
     "test": "vitest run",
