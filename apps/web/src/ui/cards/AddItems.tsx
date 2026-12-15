@@ -1,22 +1,22 @@
 import { type CSSProperties, useId, useRef, useState } from 'react';
-import type { NewItem } from '../../client/types.js';
+import type { NewItem } from '../../client/types';
 import {
   pasteShortcut,
   readSystemClipboard,
-} from '../../platform/systemClipboard.js';
+} from '../../platform/systemClipboard';
 import {
   explainAdd,
   useAddRefused,
   useAddToClipboard,
   useDraggedOver,
   useSetAddRefused,
-} from '../dropZones.js';
-import { useEngine } from '../EngineContext.js';
-import { Icon } from '../icons.js';
-import { newItemOf } from '../paste.js';
-import { SecretDialog } from '../start/SecretDialog.js';
-import type { SendOutcome } from '../start/SendDialog.js';
-import { TextDialog } from '../start/TextDialog.js';
+} from '../dropZones';
+import { useEngine } from '../EngineContext';
+import { Icon } from '../icons';
+import { newItemOf } from '../paste';
+import { SecretDialog } from '../start/SecretDialog';
+import type { SendOutcome } from '../start/SendDialog';
+import { TextDialog } from '../start/TextDialog';
 
 /*
  * A card's own drop zone (the mockup's `.drop.compact`): Add more on the

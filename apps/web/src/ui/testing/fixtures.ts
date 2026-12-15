@@ -32,8 +32,8 @@ import type {
   JoinProgress,
   JoinView,
   MemberView,
-} from '../../client/types.js';
-import { emptyState, SELF_DEVICE_ID } from './fakeEngine.js';
+} from '../../client/types';
+import { emptyState, SELF_DEVICE_ID } from './fakeEngine';
 
 /*
  * Engine state for UI tests, with the mockup's sample devices and items.

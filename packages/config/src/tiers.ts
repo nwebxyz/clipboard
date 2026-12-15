@@ -1,4 +1,4 @@
-import { type Bytes, GiB, MiB } from './units.js';
+import { type Bytes, GiB, MiB } from './units';
 
 /*
  * The tier table (docs/configuration.md, "Tiers and limits"). These are the

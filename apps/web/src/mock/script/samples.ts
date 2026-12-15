@@ -1,5 +1,5 @@
 import { KiB, MiB } from '@clipboard/config';
-import type { NewItem } from '../../client/types.js';
+import type { NewItem } from '../../client/types';
 
 /*
  * What the fake devices send: made up in the tab, so the bundle carries no

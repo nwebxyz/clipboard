@@ -1,4 +1,4 @@
-import { Icon } from '../icons.js';
+import { Icon } from '../icons';
 
 /** The headline: "Online clipboard" leads, as the page's search term. */
 export function Hero() {

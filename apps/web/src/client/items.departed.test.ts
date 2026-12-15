@@ -1,11 +1,11 @@
 import { PRESENCE_TTL } from '@clipboard/config';
 import { Item_State, Member_Status } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { itemOf, lastMine, settle, until } from './testing/items.js';
-import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { itemOf, lastMine, settle, until } from './testing/items';
+import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * The owner tab keeps each member's name for as long as it holds that

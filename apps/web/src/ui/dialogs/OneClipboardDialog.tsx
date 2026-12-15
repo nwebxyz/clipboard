@@ -1,10 +1,10 @@
 import { formatCode } from '@clipboard/protocol';
 import Dialog from '@mui/material/Dialog';
 import { useId, useState } from 'react';
-import type { ClipboardState, Engine } from '../../client/types.js';
-import { useEngine, useEngineState } from '../EngineContext.js';
-import { failureMessage } from '../messages.js';
-import { clipboardsIn } from '../../client/clipboardsIn.js';
+import type { ClipboardState, Engine } from '../../client/types';
+import { useEngine, useEngineState } from '../EngineContext';
+import { failureMessage } from '../messages';
+import { clipboardsIn } from '../../client/clipboardsIn';
 
 /*
  * The one-clipboard pop-up (OneClipboardProvider.tsx opens it): the

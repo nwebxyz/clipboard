@@ -1,11 +1,11 @@
 import type { NearbyDevice } from '@clipboard/proto-gen';
-import { useAction } from '../cards/useAction.js';
-import { useEngineState } from '../EngineContext.js';
-import { CREATE_DISABLED_MESSAGE } from '../messages.js';
-import { CreationDisabled } from '../start/CreationDisabled.js';
-import { DeviceCard, OnlineStatus } from './DeviceCard.js';
-import { InviteButton } from './InviteButton.js';
-import { RenameButton } from './RenameDialog.js';
+import { useAction } from '../cards/useAction';
+import { useEngineState } from '../EngineContext';
+import { CREATE_DISABLED_MESSAGE } from '../messages';
+import { CreationDisabled } from '../start/CreationDisabled';
+import { DeviceCard, OnlineStatus } from './DeviceCard';
+import { InviteButton } from './InviteButton';
+import { RenameButton } from './RenameDialog';
 
 /*
  * "On this network" (apps/web/CLAUDE.md; docs/devices.md, "Presence"): this

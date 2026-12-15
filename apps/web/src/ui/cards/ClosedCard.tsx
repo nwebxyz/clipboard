@@ -1,10 +1,10 @@
-import type { ClipboardState } from '../../client/types.js';
-import { useEngineState } from '../EngineContext.js';
-import { joinHow } from './cardKind.js';
-import { joinMessage } from './joinMessages.js';
-import { NoticeCard } from './NoticeCard.js';
-import { ClipboardCode, OwnerHeading, ownerName } from './OwnerHeading.js';
-import { dismissButton } from './SessionActions.js';
+import type { ClipboardState } from '../../client/types';
+import { useEngineState } from '../EngineContext';
+import { joinHow } from './cardKind';
+import { joinMessage } from './joinMessages';
+import { NoticeCard } from './NoticeCard';
+import { ClipboardCode, OwnerHeading, ownerName } from './OwnerHeading';
+import { dismissButton } from './SessionActions';
 
 /*
  * A code join or an invite that's over (docs/joining.md, "Errors the client

@@ -12,14 +12,14 @@ import {
 import type { ActivityEntry } from '@clipboard/protocol';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { ClipboardState } from '../../client/types.js';
+import type { ClipboardState } from '../../client/types';
 import {
   itemState,
   memberClipboard,
   memberView,
   ownerClipboard,
-} from '../testing/fixtures.js';
-import { ActivityLog } from './ActivityLog.js';
+} from '../testing/fixtures';
+import { ActivityLog } from './ActivityLog';
 
 afterEach(cleanup);
 

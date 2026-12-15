@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
-import type { ClipboardState, EngineState } from '../../client/types.js';
-import { AppProviders } from '../App.js';
-import { Clipboards } from '../cards/Clipboards.js';
-import { EngineProvider } from '../EngineContext.js';
-import { StartArea } from '../start/StartArea.js';
-import { createFakeEngine } from './fakeEngine.js';
+import type { ClipboardState, EngineState } from '../../client/types';
+import { AppProviders } from '../App';
+import { Clipboards } from '../cards/Clipboards';
+import { EngineProvider } from '../EngineContext';
+import { StartArea } from '../start/StartArea';
+import { createFakeEngine } from './fakeEngine';
 
 /*
  * Renders the clipboards band as App does: inside the page's providers,

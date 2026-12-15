@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { editCode } from './codeTyping.js';
+import { editCode } from './codeTyping';
 
 /** Types `text` at the end of `prev`, one character at a time, as a person would. */
 function typed(prev: string, text: string): string {

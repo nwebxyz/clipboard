@@ -7,10 +7,10 @@ import {
   decryptBytes,
   encryptBytes,
   encryptedSize,
-} from './blob.js';
-import { concatBytes } from './bytes.js';
-import { generateContentKey } from './content.js';
-import { DecryptError } from './errors.js';
+} from './blob';
+import { concatBytes } from './bytes';
+import { generateContentKey } from './content';
+import { DecryptError } from './errors';
 
 const SEALED_CHUNK = CHUNK_SIZE + 16;
 

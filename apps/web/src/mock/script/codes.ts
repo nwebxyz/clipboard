@@ -5,8 +5,8 @@ import {
   Member_Status,
 } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
-import type { Clock } from '../../client/clock.js';
-import type { Engine } from '../../client/types.js';
+import type { Clock } from '../../client/clock';
+import type { Engine } from '../../client/types';
 import {
   after,
   type Cast,
@@ -15,8 +15,8 @@ import {
   firstTime,
   until,
   watch,
-} from './fakes.js';
-import { holidayPhotos, report, secret } from './samples.js';
+} from './fakes';
+import { holidayPhotos, report, secret } from './samples';
 
 /*
  * The codes (the table in script.ts). The mock server asks the script

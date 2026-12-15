@@ -10,12 +10,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { JoinError } from '../../client/types.js';
-import { clipboardsIn } from '../../client/clipboardsIn.js';
-import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
-import { useEngine } from '../EngineContext.js';
-import { failureMessage } from '../messages.js';
-import { editCode } from './codeTyping.js';
+import { JoinError } from '../../client/types';
+import { clipboardsIn } from '../../client/clipboardsIn';
+import { useOneClipboard } from '../dialogs/OneClipboardProvider';
+import { useEngine } from '../EngineContext';
+import { failureMessage } from '../messages';
+import { editCode } from './codeTyping';
 
 /*
  * Receive: a code field and Join. A typed code and the code of a `/#CODE`

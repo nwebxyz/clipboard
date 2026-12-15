@@ -4,7 +4,7 @@ import {
   Member_Status,
   Member_Via,
 } from '@clipboard/proto-gen';
-import type { ClipboardState, JoinView } from '../../client/types.js';
+import type { ClipboardState, JoinView } from '../../client/types';
 
 /*
  * Which card a clipboard gets on the band, from how this tab is in it

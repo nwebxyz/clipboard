@@ -1,8 +1,8 @@
 import Dialog from '@mui/material/Dialog';
 import { type ReactNode, useId, useRef, useState } from 'react';
-import { useEngine, useEngineState } from '../EngineContext.js';
-import { failureMessage } from '../messages.js';
-import { clipboardsIn } from '../../client/clipboardsIn.js';
+import { useEngine, useEngineState } from '../EngineContext';
+import { failureMessage } from '../messages';
+import { clipboardsIn } from '../../client/clipboardsIn';
 
 /*
  * Logging out (docs/devices.md, "Logging in and out"): the engine leaves

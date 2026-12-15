@@ -12,7 +12,7 @@ import type {
   ClipboardState,
   JoinProgress,
   JoinView,
-} from '../../client/types.js';
+} from '../../client/types';
 import {
   ACCOUNT_CLIPBOARD_ID,
   accountClipboard,
@@ -20,9 +20,9 @@ import {
   MEMBER_CLIPBOARD_ID,
   memberClipboard,
   selfMember,
-} from '../testing/fixtures.js';
-import { cardOf, renderCards } from '../testing/renderCards.js';
-import { deferred, limitsOf, rateLimited } from '../testing/renderStart.js';
+} from '../testing/fixtures';
+import { cardOf, renderCards } from '../testing/renderCards';
+import { deferred, limitsOf, rateLimited } from '../testing/renderStart';
 
 /*
  * The cards of joins that wait or ended: a code join, one of the account's

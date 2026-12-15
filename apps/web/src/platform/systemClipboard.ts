@@ -1,4 +1,4 @@
-import type { NewItem } from '../client/types.js';
+import type { NewItem } from '../client/types';
 
 /*
  * The operating system's clipboard, through the browser's Clipboard API.

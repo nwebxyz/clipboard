@@ -11,18 +11,18 @@ import {
   ItemErrorSchema,
   type PublicItemService,
 } from '@clipboard/proto-gen';
-import type { Clock } from '../clock.js';
-import type { StreamReady } from '../ready.js';
-import { rideOut } from './drops.js';
-import { ContentChanged, createFingerprints } from './fingerprints.js';
-import { isFinal, type Known, type UploadFailure } from './memory.js';
+import type { Clock } from '../clock';
+import type { StreamReady } from '../ready';
+import { rideOut } from './drops';
+import { ContentChanged, createFingerprints } from './fingerprints';
+import { isFinal, type Known, type UploadFailure } from './memory';
 import {
   createPartUrls,
   createProgressPacer,
   type PartUrls,
   partsFit,
   uploadParts,
-} from './upload.js';
+} from './upload';
 
 /*
  * One item's upload, once CreateItem made it: the sealed body goes to storage

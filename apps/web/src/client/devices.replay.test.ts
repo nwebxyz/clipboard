@@ -12,10 +12,10 @@ import {
   prepareDevice,
   startDevice,
   trustEachOther,
-} from '../mock/testing/devices.js';
-import { createTestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { deviceIdOf } from './testing/joining.js';
+} from '../mock/testing/devices';
+import { createTestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { deviceIdOf } from './testing/joining';
 
 /*
  * An owner key shown again under another clipboard ID. The owner's signature

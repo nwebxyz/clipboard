@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { realClock } from './clock.js';
+import { realClock } from './clock';
 
 // realClock is the one place real timers are used, so its own tests use
 // vitest's fake ones (it looks up globalThis.setTimeout on every call).

@@ -15,8 +15,8 @@ import {
   DeviceErrorSchema,
   PublicItemService,
 } from '@clipboard/proto-gen';
-import { type AccessGate, accessReasonOf } from './access.js';
-import type { Clock } from './clock.js';
+import { type AccessGate, accessReasonOf } from './access';
+import type { Clock } from './clock';
 
 /**
  * The DeviceError reasons that refuse the device itself, whichever call they

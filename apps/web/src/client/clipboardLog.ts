@@ -4,9 +4,9 @@ import {
   activityEntries,
   type ClipboardView,
 } from '@clipboard/protocol';
-import type { Clock } from './clock.js';
-import { logViewer } from './snapshot.js';
-import type { ClipboardState } from './types.js';
+import type { Clock } from './clock';
+import { logViewer } from './snapshot';
+import type { ClipboardState } from './types';
 
 /*
  * What the activity log is built from (docs/clipboards.md): the last view of

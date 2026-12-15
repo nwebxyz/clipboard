@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { readApiUrlEnv, readConfig } from './src/config.js';
+import { readApiUrlEnv, readConfig } from './src/config';
 
 // The env files live at the repo root, next to .env.sample.
 const envDir = '../..';

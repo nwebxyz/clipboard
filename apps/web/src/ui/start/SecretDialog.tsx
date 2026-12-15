@@ -5,7 +5,7 @@ import {
   fieldStyle,
   SendDialog,
   type SendDialogProps,
-} from './SendDialog.js';
+} from './SendDialog';
 
 /*
  * Secret: a pop-up with a hidden field and Show (Hide while it shows).

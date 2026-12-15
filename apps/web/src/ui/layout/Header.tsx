@@ -1,9 +1,9 @@
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import { type MouseEvent, useId, useState } from 'react';
-import { useAppInfo, useEngine, useEngineState } from '../EngineContext.js';
-import { Icon, Logo } from '../icons.js';
-import { UserMenu } from './UserMenu.js';
+import { useAppInfo, useEngine, useEngineState } from '../EngineContext';
+import { Icon, Logo } from '../icons';
+import { UserMenu } from './UserMenu';
 
 /**
  * Home is this page, and reloading it would end this tab's clipboards: a

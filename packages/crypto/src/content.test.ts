@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { utf8 } from './bytes.js';
-import { deriveAesKey, generateContentKey } from './content.js';
+import { utf8 } from './bytes';
+import { deriveAesKey, generateContentKey } from './content';
 
 test('a content key is 32 bytes and a fresh one differs each time', () => {
   expect(generateContentKey()).toHaveLength(32);

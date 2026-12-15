@@ -9,7 +9,7 @@ import {
   lifetimeMs,
   nextIdleExpiryMs,
   remainingMs,
-} from './timing.js';
+} from './timing';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

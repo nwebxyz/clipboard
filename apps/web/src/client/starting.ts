@@ -1,10 +1,10 @@
 import { STREAM_OPEN_WAIT } from '@clipboard/config';
 import type { Event_Limits } from '@clipboard/proto-gen';
-import type { Clock } from './clock.js';
-import { encryptedSizeOf } from './items/outgoing.js';
-import type { StreamReady } from './ready.js';
-import type { Store } from './store.js';
-import type { EngineState, NewItem } from './types.js';
+import type { Clock } from './clock';
+import { encryptedSizeOf } from './items/outgoing';
+import type { StreamReady } from './ready';
+import type { Store } from './store';
+import type { EngineState, NewItem } from './types';
 
 /*
  * Whether a start would send anything. A start whose every item is over the

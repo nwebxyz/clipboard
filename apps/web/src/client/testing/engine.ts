@@ -1,5 +1,5 @@
 import { ConnectError } from '@connectrpc/connect';
-import type { ClipboardState, Engine } from '../types.js';
+import type { ClipboardState, Engine } from '../types';
 
 /* Helpers the engine tests share. */
 

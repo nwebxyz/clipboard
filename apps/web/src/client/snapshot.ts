@@ -5,7 +5,7 @@ import {
   Member_Status,
 } from '@clipboard/proto-gen';
 import type { ActivityViewer } from '@clipboard/protocol';
-import type { ClipboardState, MemberView } from './types.js';
+import type { ClipboardState, MemberView } from './types';
 
 /* How a clipboard snapshot reads for this tab: its role, members and log. */
 

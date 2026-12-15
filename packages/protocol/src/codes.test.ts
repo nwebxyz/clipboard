@@ -8,7 +8,7 @@ import {
   generateCode,
   normalizeCode,
   parseCodeInput,
-} from './codes.js';
+} from './codes';
 
 afterEach(() => {
   vi.restoreAllMocks();

@@ -1,6 +1,6 @@
-import { isRateLimited } from '../client/rateLimit.js';
-import type { EngineState } from '../client/types.js';
-import { formatSize } from './format.js';
+import { isRateLimited } from '../client/rateLimit';
+import type { EngineState } from '../client/types';
+import { formatSize } from './format';
 
 /*
  * Messages more than one part of the page shows, in the words apps/web's

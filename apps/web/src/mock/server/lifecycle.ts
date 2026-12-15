@@ -11,16 +11,16 @@ import {
   EventSchema,
 } from '@clipboard/proto-gen';
 import { nextIdleExpiryMs } from '@clipboard/protocol';
-import type { Caller } from './callers.js';
-import { dropItems } from './itemLife.js';
+import type { Caller } from './callers';
+import { dropItems } from './itemLife';
 import {
   type ClipboardEntry,
   now,
   nowMs,
   type OpenStream,
   type ServerState,
-} from './state.js';
-import { ownerView, viewFor } from './views.js';
+} from './state';
+import { ownerView, viewFor } from './views';
 
 /*
  * A clipboard's life, shared by every handler that touches one: finding it,

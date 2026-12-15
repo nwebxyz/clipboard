@@ -11,7 +11,7 @@ import {
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import { normalizeCode } from '@clipboard/protocol';
-import { callerOf } from './callers.js';
+import { callerOf } from './callers';
 import {
   assertOpen,
   callerStream,
@@ -20,9 +20,9 @@ import {
   ownedByCaller,
   publishClipboard,
   touchClipboard,
-} from './lifecycle.js';
-import { openInviteOf } from './invites.js';
-import { assertUnderClipboardLimit } from './limits.js';
+} from './lifecycle';
+import { openInviteOf } from './invites';
+import { assertUnderClipboardLimit } from './limits';
 import {
   addMember,
   assertPendingSlot,
@@ -31,15 +31,15 @@ import {
   endDeadEntries,
   memberIn,
   moveMember,
-} from './members.js';
+} from './members';
 import {
   type ClipboardEntry,
   newId,
   now,
   type OpenStream,
   type ServerState,
-} from './state.js';
-import { closedStub, lookupView, ownerView, viewFor } from './views.js';
+} from './state';
+import { closedStub, lookupView, ownerView, viewFor } from './views';
 
 /*
  * Joining (docs/joining.md): LookupClipboard for a code, then the three steps

@@ -12,12 +12,12 @@ import {
   Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { StreamReady } from '../ready.js';
-import { isFinal } from './outcomes.js';
-import type { OwnerTrust } from './ownerTrust.js';
-import type { OwnerEntryRecord, Records } from './records.js';
-import type { Standing } from './trust.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { StreamReady } from '../ready';
+import { isFinal } from './outcomes';
+import type { OwnerTrust } from './ownerTrust';
+import type { OwnerEntryRecord, Records } from './records';
+import type { Standing } from './trust';
 
 /*
  * What the owner tab does by itself (docs/joining.md, "What each tab checks

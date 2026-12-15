@@ -8,7 +8,7 @@ import {
   saveBlob,
   TOO_BIG_TO_DOWNLOAD,
   TooBigToDownloadError,
-} from './saveFile.js';
+} from './saveFile';
 
 afterEach(() => {
   vi.useRealTimers();

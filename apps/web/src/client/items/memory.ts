@@ -1,6 +1,6 @@
 import { type Item, type ItemHeader, Item_State } from '@clipboard/proto-gen';
-import type { ItemState } from '../types.js';
-import type { ItemSeal } from './seal.js';
+import type { ItemState } from '../types';
+import type { ItemSeal } from './seal';
 
 /*
  * What the tab knows of each item, beyond what the server shows: content

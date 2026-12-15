@@ -8,7 +8,7 @@ import {
 } from '@clipboard/config';
 import type { PublicItemService, UploadUrl } from '@clipboard/proto-gen';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import type { Clock } from '../clock.js';
+import type { Clock } from '../clock';
 
 /*
  * Putting an encrypted stream into storage in parts (docs/items.md, "Adding an

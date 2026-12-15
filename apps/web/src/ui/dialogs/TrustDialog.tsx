@@ -1,8 +1,8 @@
 import Dialog from '@mui/material/Dialog';
 import { useId } from 'react';
-import type { MemberView } from '../../client/types.js';
-import { approveFailure, useAction } from '../cards/useAction.js';
-import { deviceLabel } from '../deviceInfo.js';
+import type { MemberView } from '../../client/types';
+import { approveFailure, useAction } from '../cards/useAction';
+import { deviceLabel } from '../deviceInfo';
 
 /*
  * Trust & accept on a new device of the account (docs/transfer-protocol.md,

@@ -1,8 +1,8 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { RECONNECT_BACKOFF } from '@clipboard/config';
-import type { Clock } from '../clock.js';
-import type { StreamReady } from '../ready.js';
-import { timedOut } from '../transport.js';
+import type { Clock } from '../clock';
+import type { StreamReady } from '../ready';
+import { timedOut } from '../transport';
 
 /*
  * Calls that ride out dropped connections (docs/items.md, "A dropped

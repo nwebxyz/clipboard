@@ -5,12 +5,12 @@ import {
   Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import type { StreamReady } from '../ready.js';
-import type { ClipboardState } from '../types.js';
-import { awaitsLetIn } from './answers.js';
-import { ApproveError } from './outcomes.js';
-import type { OwnerJoining } from './owner.js';
-import type { Records } from './records.js';
+import type { StreamReady } from '../ready';
+import type { ClipboardState } from '../types';
+import { awaitsLetIn } from './answers';
+import { ApproveError } from './outcomes';
+import type { OwnerJoining } from './owner';
+import type { Records } from './records';
 
 /*
  * The owner tab's invite actions (owner.ts). Let in is the tab's own check of

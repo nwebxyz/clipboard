@@ -1,11 +1,11 @@
 import { Item_Kind, Item_State } from '@clipboard/proto-gen';
 import { IMAGE_PREVIEW_MAX_BYTES } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { itemOf, itemsOf, KB, sample, until } from './testing/items.js';
-import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining.js';
-import type { Engine, EngineDeps } from './types.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { itemOf, itemsOf, KB, sample, until } from './testing/items';
+import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining';
+import type { Engine, EngineDeps } from './types';
 
 /*
  * An image carries a small preview in its encrypted header (docs/items.md,

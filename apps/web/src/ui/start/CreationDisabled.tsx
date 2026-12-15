@@ -1,5 +1,5 @@
-import { useEngine, useEngineState } from '../EngineContext.js';
-import { CREATE_DISABLED_MESSAGE } from '../messages.js';
+import { useEngine, useEngineState } from '../EngineContext';
+import { CREATE_DISABLED_MESSAGE } from '../messages';
 
 /*
  * Anonymous creation is off (create_disabled in the stream's Limits, or

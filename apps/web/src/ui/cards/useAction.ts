@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { ApproveError, type Engine } from '../../client/types.js';
-import { useEngine } from '../EngineContext.js';
-import { failureMessage } from '../messages.js';
+import { ApproveError, type Engine } from '../../client/types';
+import { useEngine } from '../EngineContext';
+import { failureMessage } from '../messages';
 
 /*
  * A button's call to the engine, one at a time: busy while it runs, and

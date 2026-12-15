@@ -7,16 +7,16 @@ import {
   Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { StreamReady } from '../ready.js';
-import type { ClipboardState, DepartedMember } from '../types.js';
-import { createAnswers } from './answers.js';
-import { ApproveError } from './outcomes.js';
-import { ownerInvites } from './ownerInvites.js';
-import { createOwnerTrust } from './ownerTrust.js';
-import type { Records } from './records.js';
-import { ownerRow } from './rows.js';
-import type { Account } from './trust.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { StreamReady } from '../ready';
+import type { ClipboardState, DepartedMember } from '../types';
+import { createAnswers } from './answers';
+import { ApproveError } from './outcomes';
+import { ownerInvites } from './ownerInvites';
+import { createOwnerTrust } from './ownerTrust';
+import type { Records } from './records';
+import { ownerRow } from './rows';
+import type { Account } from './trust';
 
 /*
  * The owner tab's side of joining (docs/joining.md, "What each tab checks

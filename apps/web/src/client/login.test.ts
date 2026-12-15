@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { LOGIN_UNAVAILABLE_MESSAGE, createAnonymousLogin } from './login.js';
+import { LOGIN_UNAVAILABLE_MESSAGE, createAnonymousLogin } from './login';
 
 describe('createAnonymousLogin', () => {
   test('is not available and has no user or token', async () => {

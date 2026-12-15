@@ -1,7 +1,7 @@
 import { Tier } from '@clipboard/proto-gen';
-import { type Clock, realClock } from '../client/clock.js';
-import type { Login, LoginUser } from '../client/login.js';
-import type { MockServer } from './server/index.js';
+import { type Clock, realClock } from '../client/clock';
+import type { Login, LoginUser } from '../client/login';
+import type { MockServer } from './server/index';
 
 /*
  * The mock's login: always available, and logging in is Sam after a short

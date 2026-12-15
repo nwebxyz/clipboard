@@ -1,7 +1,7 @@
 import type { UserConfig, UserConfigFnObject } from 'vite';
 import { afterEach, expect, test, vi } from 'vitest';
-import viteConfig from '../vite.config.js';
-import { readConfig } from './config.js';
+import viteConfig from '../vite.config';
+import { readConfig } from './config';
 
 /*
  * A build keeps the demo's code exactly when the page would run the demo:

@@ -1,21 +1,21 @@
 import { MemberState } from '@clipboard/proto-gen';
-import type { ClipboardState } from '../../../client/types.js';
-import { useEngineState } from '../../EngineContext.js';
-import { plural } from '../../format.js';
-import { CreationDisabled } from '../../start/CreationDisabled.js';
-import { ActivityLog } from '../ActivityLog.js';
-import { AddItems } from '../AddItems.js';
-import { type JoinHow, joinHow } from '../cardKind.js';
-import { CheckCode } from '../CheckCode.js';
-import { ClipboardCard } from '../ClipboardCard.js';
-import { Countdown, CountdownChip } from '../Countdown.js';
-import { isListed, ItemRow } from '../ItemRow.js';
-import { OwnerHeading, ownerName } from '../OwnerHeading.js';
+import type { ClipboardState } from '../../../client/types';
+import { useEngineState } from '../../EngineContext';
+import { plural } from '../../format';
+import { CreationDisabled } from '../../start/CreationDisabled';
+import { ActivityLog } from '../ActivityLog';
+import { AddItems } from '../AddItems';
+import { type JoinHow, joinHow } from '../cardKind';
+import { CheckCode } from '../CheckCode';
+import { ClipboardCard } from '../ClipboardCard';
+import { Countdown, CountdownChip } from '../Countdown';
+import { isListed, ItemRow } from '../ItemRow';
+import { OwnerHeading, ownerName } from '../OwnerHeading';
 import {
   type CardButton,
   closeButton,
   SessionActions,
-} from '../SessionActions.js';
+} from '../SessionActions';
 
 /*
  * The card of a clipboard this device joined (apps/web/CLAUDE.md, "Member

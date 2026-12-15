@@ -9,21 +9,21 @@ import {
   type PublicItemService,
   WrapAlgorithm,
 } from '@clipboard/proto-gen';
-import type { Clock } from '../clock.js';
-import { presenceTtlMs } from '../presenceTtl.js';
-import { isRateLimited } from '../rateLimit.js';
-import type { StreamReady } from '../ready.js';
-import type { EngineDeps, NewItem } from '../types.js';
-import type { ItemKeys } from './keys.js';
+import type { Clock } from '../clock';
+import { presenceTtlMs } from '../presenceTtl';
+import { isRateLimited } from '../rateLimit';
+import type { StreamReady } from '../ready';
+import type { EngineDeps, NewItem } from '../types';
+import type { ItemKeys } from './keys';
 import {
   isFinal,
   type Known,
   type Registry,
   type UploadFailure,
-} from './memory.js';
-import { addPreview, type Outgoing, outgoing } from './outgoing.js';
-import { createItemSeal } from './seal.js';
-import { runUpload, type UploadBody } from './transfer.js';
+} from './memory';
+import { addPreview, type Outgoing, outgoing } from './outgoing';
+import { createItemSeal } from './seal';
+import { runUpload, type UploadBody } from './transfer';
 
 /*
  * Adding items (docs/items.md, "Adding an item"). Each item shows at once, in

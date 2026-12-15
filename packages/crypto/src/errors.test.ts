@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { DecryptError } from './errors.js';
+import { DecryptError } from './errors';
 
 test('DecryptError always carries the same message', () => {
   const error = new DecryptError();

@@ -6,7 +6,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from 'react';
-import type { Engine, EngineState } from '../client/types.js';
+import type { Engine, EngineState } from '../client/types';
 
 /*
  * Hands the engine, and what the page shows around it, to every component.

@@ -17,9 +17,9 @@ import {
   createTestWorld,
   DEFAULT_IP,
   streamLasts,
-} from '../mock/testing/world.js';
-import { clipboardOf, rejection } from './testing/engine.js';
-import type { ClosedClipboard } from './types.js';
+} from '../mock/testing/world';
+import { clipboardOf, rejection } from './testing/engine';
+import type { ClosedClipboard } from './types';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;

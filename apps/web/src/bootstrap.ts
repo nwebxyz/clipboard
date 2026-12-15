@@ -3,15 +3,15 @@ import {
   parseDeviceInfo,
   randomFruitName,
 } from '@clipboard/protocol';
-import { clipboardsIn } from './client/clipboardsIn.js';
-import { realClock } from './client/clock.js';
-import { createEngine } from './client/engine.js';
-import type { DeviceStore } from './client/identity.js';
-import { createAnonymousLogin } from './client/login.js';
-import { createHttpTransport } from './client/transport.js';
-import type { Engine, EngineDeps } from './client/types.js';
-import type { AppConfig } from './config.js';
-import { makeImagePreview } from './platform/imagePreview.js';
+import { clipboardsIn } from './client/clipboardsIn';
+import { realClock } from './client/clock';
+import { createEngine } from './client/engine';
+import type { DeviceStore } from './client/identity';
+import { createAnonymousLogin } from './client/login';
+import { createHttpTransport } from './client/transport';
+import type { Engine, EngineDeps } from './client/types';
+import type { AppConfig } from './config';
+import { makeImagePreview } from './platform/imagePreview';
 
 /*
  * The app's start, as `startPage.tsx` runs it: the engine for the configured API,
@@ -96,7 +96,7 @@ async function createDemo(
     import.meta.env.VITE_API_URL === 'mock' ||
     (import.meta.env.DEV && !import.meta.env.VITE_API_URL)
   ) {
-    const { createMockBackend } = await import('./mock/index.js');
+    const { createMockBackend } = await import('./mock/index');
     const backend = await createMockBackend({
       search: page.search,
       store: page.deviceStore(DEMO_DEVICE_STORE),

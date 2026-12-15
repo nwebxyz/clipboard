@@ -1,15 +1,15 @@
 import { Item_Kind, Item_State } from '@clipboard/proto-gen';
 import type { ReactNode } from 'react';
-import type { ItemState } from '../../client/types.js';
+import type { ItemState } from '../../client/types';
 import {
   chooseSink,
   isCancelled,
   saveBlob,
   TooBigToDownloadError,
-} from '../../platform/saveFile.js';
-import { writeSystemClipboard } from '../../platform/systemClipboard.js';
-import { failureMessage } from '../messages.js';
-import type { Action } from './useAction.js';
+} from '../../platform/saveFile';
+import { writeSystemClipboard } from '../../platform/systemClipboard';
+import { failureMessage } from '../messages';
+import type { Action } from './useAction';
 
 /*
  * What can be done with an item someone else sent, once it's uploaded:

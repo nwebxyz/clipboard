@@ -15,21 +15,16 @@ import {
   prepareDevice,
   startDevice,
   trustEachOther,
-} from '../mock/testing/devices.js';
+} from '../mock/testing/devices';
 import {
   createTestWorld,
   MOCK_LOGIN_DELAY_MS,
   SAM,
-} from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { itemOf, itemsOf, until } from './testing/items.js';
-import {
-  CHECK_CODE,
-  codesShown,
-  deviceIdOf,
-  rowOf,
-} from './testing/joining.js';
-import type { Engine } from './types.js';
+} from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { itemOf, itemsOf, until } from './testing/items';
+import { CHECK_CODE, codesShown, deviceIdOf, rowOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * Own devices (docs/joining.md, "My devices"; docs/transfer-protocol.md, "My

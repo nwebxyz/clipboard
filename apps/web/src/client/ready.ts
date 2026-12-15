@@ -1,7 +1,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { STREAM_OPEN_WAIT } from '@clipboard/config';
-import type { Clock } from './clock.js';
-import type { Connection } from './stream.js';
+import type { Clock } from './clock';
+import type { Connection } from './stream';
 
 /*
  * Every call that names the tab's stream gets its ID from here. While the

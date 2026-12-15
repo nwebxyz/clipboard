@@ -22,16 +22,16 @@ import {
   type MemberRecord,
   WrapAlgorithm,
 } from '@clipboard/proto-gen';
-import type { Caller } from './callers.js';
-import { isOwnerTab, itemsIn, joinedEntryOf } from './itemLife.js';
-import { assertOpen, callerStream, entryOf } from './lifecycle.js';
+import type { Caller } from './callers';
+import { isOwnerTab, itemsIn, joinedEntryOf } from './itemLife';
+import { assertOpen, callerStream, entryOf } from './lifecycle';
 import {
   type ClipboardEntry,
   nowMs,
   type OpenStream,
   type ServerState,
   uploaderKey,
-} from './state.js';
+} from './state';
 
 /*
  * The item service's rules (docs/items.md): who may act on an item, what a

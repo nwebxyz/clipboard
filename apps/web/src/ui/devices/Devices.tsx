@@ -1,5 +1,5 @@
-import { MyDevices } from './MyDevices.js';
-import { NearbyDevices } from './NearbyDevices.js';
+import { MyDevices } from './MyDevices';
+import { NearbyDevices } from './NearbyDevices';
 
 /*
  * The device grid under the clipboards (the mockup's `.devgrid`): "On this

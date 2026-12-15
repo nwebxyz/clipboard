@@ -7,14 +7,14 @@ import {
   Member_Status,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createFakeEngine } from './fakeEngine.js';
+import { createFakeEngine } from './fakeEngine';
 import {
   itemState,
   joinView,
   memberClipboard,
   memberView,
   ownerClipboard,
-} from './fixtures.js';
+} from './fixtures';
 
 describe('fixtures', () => {
   test('an owner clipboard: open, idle TTL from the config, times from now', () => {

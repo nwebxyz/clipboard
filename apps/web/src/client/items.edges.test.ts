@@ -13,10 +13,10 @@ import {
   createTestWorld,
   reconnected,
   type TestWorld,
-} from '../mock/testing/world.js';
-import { deviceIdOf } from './testing/joining.js';
-import { itemOf, KB, lastMine, sample, until } from './testing/items.js';
-import type { Engine } from './types.js';
+} from '../mock/testing/world';
+import { deviceIdOf } from './testing/joining';
+import { itemOf, KB, lastMine, sample, until } from './testing/items';
+import type { Engine } from './types';
 
 /*
  * Items when the server misbehaves or is slow: an upload outlives a slow

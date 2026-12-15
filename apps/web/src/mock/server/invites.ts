@@ -8,21 +8,21 @@ import {
   MemberRecordSchema,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import { callerOf } from './callers.js';
+import { callerOf } from './callers';
 import {
   callerStream,
   clipboardError,
   ownedByCaller,
   publishClipboard,
-} from './lifecycle.js';
+} from './lifecycle';
 import {
   addMember,
   assertPendingSlot,
   assertRoomToJoin,
   moveMember,
-} from './members.js';
-import { newId, now, nowMs, type ServerState } from './state.js';
-import { isLive, ownerView } from './views.js';
+} from './members';
+import { newId, now, nowMs, type ServerState } from './state';
+import { isLive, ownerView } from './views';
 
 /*
  * Inviting a device on this network (docs/joining.md): InviteDevice makes an

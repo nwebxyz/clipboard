@@ -1,8 +1,8 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { Item_State, Member_Status, Member_Via } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
 import {
   digest,
   itemOf,
@@ -12,14 +12,14 @@ import {
   sample,
   settle,
   until,
-} from './testing/items.js';
+} from './testing/items';
 import {
   CHECK_CODE,
   deviceIdOf,
   joinAndReveal,
   rowOf,
-} from './testing/joining.js';
-import type { Engine } from './types.js';
+} from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * Items past the happy path: the owner keeps how each entry came in, keys go

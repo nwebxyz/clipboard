@@ -4,14 +4,14 @@ import {
   Member_Via,
 } from '@clipboard/proto-gen';
 import { describe, expect, test } from 'vitest';
-import type { JoinView } from '../../client/types.js';
+import type { JoinView } from '../../client/types';
 import {
   accountClipboard,
   joinView,
   memberClipboard,
   selfMember,
-} from '../testing/fixtures.js';
-import { cardKind, joinHow } from './cardKind.js';
+} from '../testing/fixtures';
+import { cardKind, joinHow } from './cardKind';
 
 /*
  * Which card a join gets once it's over: one with a way out that works for

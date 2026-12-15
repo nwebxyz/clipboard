@@ -13,13 +13,13 @@ import {
   registerTrusted,
   startDevice,
   trustEachOther,
-} from '../mock/testing/devices.js';
-import { createTestWorld, SAM, type TestWorld } from '../mock/testing/world.js';
-import type { DeviceStore } from './identity.js';
-import { clipboardOf } from './testing/engine.js';
-import { itemOf, lastMine, until } from './testing/items.js';
-import { CHECK_CODE, rowOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+} from '../mock/testing/devices';
+import { createTestWorld, SAM, type TestWorld } from '../mock/testing/world';
+import type { DeviceStore } from './identity';
+import { clipboardOf } from './testing/engine';
+import { itemOf, lastMine, until } from './testing/items';
+import { CHECK_CODE, rowOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * Removing one of the account's devices (docs/devices.md, "Logging in and

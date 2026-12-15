@@ -20,9 +20,9 @@ import {
   PublicStreamService,
 } from '@clipboard/proto-gen';
 import { expect, vi } from 'vitest';
-import { createTestClock } from '../../client/testing/clock.js';
-import { DEVICE_SECRET_HEADER, IP_HEADER } from '../server/callers.js';
-import { createMockServer, type MockServerOptions } from '../server/index.js';
+import { createTestClock } from '../../client/testing/clock';
+import { DEVICE_SECRET_HEADER, IP_HEADER } from '../server/callers';
+import { createMockServer, type MockServerOptions } from '../server/index';
 
 /*
  * For the mock server's own tests: a server, and tabs that talk to it with

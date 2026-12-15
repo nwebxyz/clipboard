@@ -1,4 +1,4 @@
-import { HOUR, type Milliseconds, MINUTE } from './units.js';
+import { HOUR, type Milliseconds, MINUTE } from './units';
 
 /*
  * Clipboard timing (docs/configuration.md) and waiting joins

@@ -18,12 +18,12 @@ import {
   UpdatePresenceResponseSchema,
 } from '@clipboard/proto-gen';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { accessReasonOf, createAccessGate } from './access.js';
+import { accessReasonOf, createAccessGate } from './access';
 import {
   clientInterceptors,
   createHttpTransport,
   WITHOUT_LOGIN,
-} from './transport.js';
+} from './transport';
 
 const SECRET = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const SECRET_HEADER = toBase64Url(SECRET);

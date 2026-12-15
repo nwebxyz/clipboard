@@ -3,23 +3,23 @@ import { readFileSync } from 'node:fs';
 import { create, toBinary } from '@bufbuild/protobuf';
 import { type Item_Kind, ItemHeaderSchema } from '@clipboard/proto-gen';
 import { describe, expect, test } from 'vitest';
-import { decryptBytes, encryptBytes, encryptedSize } from './blob.js';
+import { decryptBytes, encryptBytes, encryptedSize } from './blob';
 import {
   deviceIdFromSecret,
   signMemberKey,
   signOwnerKey,
   verifyMemberKey,
   verifyOwnerKey,
-} from './device.js';
-import { decryptHeader, encryptHeaderWithNonce } from './header.js';
+} from './device';
+import { decryptHeader, encryptHeaderWithNonce } from './header';
 import {
   checkCode,
   codeFromDigest,
   commitmentMatches,
   keyCommitment,
-} from './joining.js';
-import { importClipboardKeyPair } from './keys.js';
-import { unwrapContentKey, wrapContentKeyWithNonce } from './wrap.js';
+} from './joining';
+import { importClipboardKeyPair } from './keys';
+import { unwrapContentKey, wrapContentKeyWithNonce } from './wrap';
 
 // vectors/v1.json is written by scripts/make-vectors.ts, a second
 // implementation that uses node:crypto alone. These tests check that this

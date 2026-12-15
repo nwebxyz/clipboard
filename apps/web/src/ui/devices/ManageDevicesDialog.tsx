@@ -1,9 +1,9 @@
 import type { Device } from '@clipboard/proto-gen';
 import Dialog from '@mui/material/Dialog';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useAction } from '../cards/useAction.js';
-import { deviceName } from '../deviceInfo.js';
-import { AccountDeviceStatus, DeviceCard } from './DeviceCard.js';
+import { useAction } from '../cards/useAction';
+import { deviceName } from '../deviceInfo';
+import { AccountDeviceStatus, DeviceCard } from './DeviceCard';
 
 /*
  * Manage in "My devices" (docs/devices.md, "Logging in and out"): the

@@ -3,7 +3,7 @@ import { durationFromMs } from '@bufbuild/protobuf/wkt';
 import { PRESENCE_TTL } from '@clipboard/config';
 import { Event_LimitsSchema } from '@clipboard/proto-gen';
 import { describe, expect, test } from 'vitest';
-import { presenceTtlMs } from './presenceTtl.js';
+import { presenceTtlMs } from './presenceTtl';
 
 const MINUTE = 60_000;
 

@@ -4,7 +4,7 @@ import {
   fieldStyle,
   SendDialog,
   type SendDialogProps,
-} from './SendDialog.js';
+} from './SendDialog';
 
 /*
  * Text: a pop-up with a text area. Spell checking is off: some browsers

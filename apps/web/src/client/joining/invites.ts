@@ -9,12 +9,12 @@ import {
   Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { StreamReady } from '../ready.js';
-import type { ClipboardState, JoinProgress } from '../types.js';
-import type { Attempt, Attempts } from './attempts.js';
-import { ENDINGS, joinErrorOf } from './outcomes.js';
-import type { JoinRecord } from './records.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { StreamReady } from '../ready';
+import type { ClipboardState, JoinProgress } from '../types';
+import type { Attempt, Attempts } from './attempts';
+import { ENDINGS, joinErrorOf } from './outcomes';
+import type { JoinRecord } from './records';
 
 /*
  * The invited tab's side (docs/joining.md, "Inviting a device on this

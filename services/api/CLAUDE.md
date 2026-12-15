@@ -156,6 +156,9 @@ yarn workspace @clipboard/api build
 yarn workspace @clipboard/api test
 ```
 
+The build bundles the service (e.g. esbuild): its relative imports have no extension and the workspace packages
+export TypeScript source, so plain `tsc` output can't run on Node as it is.
+
 ## Env vars (planned)
 
 | Var                                                                                 | Default                               | Notes                                                         |

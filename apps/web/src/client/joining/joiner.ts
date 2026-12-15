@@ -1,14 +1,14 @@
 import { type Client, Code, ConnectError } from '@connectrpc/connect';
 import type { Clipboard, PublicClipboardService } from '@clipboard/proto-gen';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { StreamReady } from '../ready.js';
-import type { ClipboardState, JoinView } from '../types.js';
-import { createAccountJoins } from './account.js';
-import { createAttempts } from './attempts.js';
-import { createCodeJoins } from './code.js';
-import { createInvites } from './invites.js';
-import type { Records } from './records.js';
-import type { Account } from './trust.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { StreamReady } from '../ready';
+import type { ClipboardState, JoinView } from '../types';
+import { createAccountJoins } from './account';
+import { createAttempts } from './attempts';
+import { createCodeJoins } from './code';
+import { createInvites } from './invites';
+import type { Records } from './records';
+import type { Account } from './trust';
 
 /*
  * The joining tab's side (docs/joining.md): attempts.ts runs each attempt

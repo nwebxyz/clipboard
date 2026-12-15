@@ -8,12 +8,12 @@ import {
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import { parseCodeInput } from '@clipboard/protocol';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { StreamReady } from '../ready.js';
-import type { AccountJoins } from './account.js';
-import type { Attempt, Attempts } from './attempts.js';
-import { joinErrorOf } from './outcomes.js';
-import type { JoinRecord } from './records.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { StreamReady } from '../ready';
+import type { AccountJoins } from './account';
+import type { Attempt, Attempts } from './attempts';
+import { joinErrorOf } from './outcomes';
+import type { JoinRecord } from './records';
 
 /*
  * Joining with the code, link or QR (docs/joining.md): look the code up, make

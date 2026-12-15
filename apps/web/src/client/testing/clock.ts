@@ -1,4 +1,4 @@
-import type { Clock } from '../clock.js';
+import type { Clock } from '../clock';
 
 // Taken now, so a test that installs fake timers later cannot stall `advance`.
 const realSetTimeout = globalThis.setTimeout.bind(globalThis);

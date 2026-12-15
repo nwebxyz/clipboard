@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { CODE_ALPHABET } from './alphabet.js';
-import { randomBytes } from './bytes.js';
+import { CODE_ALPHABET } from './alphabet';
+import { randomBytes } from './bytes';
 import {
   type CheckCodeInput,
   checkCode,
@@ -9,7 +9,7 @@ import {
   commitmentMatches,
   generateOwnerNonce,
   keyCommitment,
-} from './joining.js';
+} from './joining';
 
 /** 32 bytes that all have the value `n`: fixed inputs, so no test can flake. */
 const fixed = (n: number): Uint8Array<ArrayBuffer> =>

@@ -1,4 +1,4 @@
-import type { Bytes } from './units.js';
+import type { Bytes } from './units';
 
 /*
  * Bounds the contracts set (packages/proto): the most a field may hold, which

@@ -7,30 +7,25 @@ import {
   PublicItemService,
   PublicStreamService,
 } from '@clipboard/proto-gen';
-import { createAccessGate } from './access.js';
-import { type ClipboardActions, createClipboardActions } from './actions.js';
-import { type Clipboards, createClipboards } from './clipboards.js';
-import { joiningHooks } from './clipboardsView.js';
-import { createDevices, type Devices, ownerKeySigner } from './devices.js';
-import { engineActions } from './engineActions.js';
-import { type Identity, loadIdentity } from './identity.js';
-import { itemAnswers } from './items/answers.js';
-import { createItems, type Items } from './items/items.js';
-import { createJoiner, type Joiner } from './joining/joiner.js';
-import { createOwnerJoining, type OwnerJoining } from './joining/owner.js';
-import { createRecords } from './joining/records.js';
-import { heartbeatMs, presenceTtlMs } from './presenceTtl.js';
-import { createStreamReady } from './ready.js';
-import { createStore } from './store.js';
-import { startLimits } from './starting.js';
-import { createStreamRunner, type StreamRunner } from './stream.js';
-import { callDeadline, clientInterceptors } from './transport.js';
-import type {
-  ClosedClipboard,
-  Engine,
-  EngineDeps,
-  EngineState,
-} from './types.js';
+import { createAccessGate } from './access';
+import { type ClipboardActions, createClipboardActions } from './actions';
+import { type Clipboards, createClipboards } from './clipboards';
+import { joiningHooks } from './clipboardsView';
+import { createDevices, type Devices, ownerKeySigner } from './devices';
+import { engineActions } from './engineActions';
+import { type Identity, loadIdentity } from './identity';
+import { itemAnswers } from './items/answers';
+import { createItems, type Items } from './items/items';
+import { createJoiner, type Joiner } from './joining/joiner';
+import { createOwnerJoining, type OwnerJoining } from './joining/owner';
+import { createRecords } from './joining/records';
+import { heartbeatMs, presenceTtlMs } from './presenceTtl';
+import { createStreamReady } from './ready';
+import { createStore } from './store';
+import { startLimits } from './starting';
+import { createStreamRunner, type StreamRunner } from './stream';
+import { callDeadline, clientInterceptors } from './transport';
+import type { ClosedClipboard, Engine, EngineDeps, EngineState } from './types';
 
 /*
  * The headless engine: everything the app does that isn't pixels. It takes

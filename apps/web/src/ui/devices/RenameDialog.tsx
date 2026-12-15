@@ -4,8 +4,8 @@ import {
 } from '@clipboard/config';
 import Dialog from '@mui/material/Dialog';
 import { useId, useState } from 'react';
-import { useAction } from '../cards/useAction.js';
-import { errorProps, fieldStyle } from '../start/SendDialog.js';
+import { useAction } from '../cards/useAction';
+import { errorProps, fieldStyle } from '../start/SendDialog';
 
 /*
  * Rename (docs/devices.md, "Renaming"): this device, or one of the account's

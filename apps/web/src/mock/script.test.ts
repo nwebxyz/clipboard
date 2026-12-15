@@ -6,8 +6,8 @@ import {
   MemberState,
 } from '@clipboard/proto-gen';
 import { describe, expect, test } from 'vitest';
-import { until } from '../client/testing/items.js';
-import { CHECK_CODE } from '../client/testing/joining.js';
+import { until } from '../client/testing/items';
+import { CHECK_CODE } from '../client/testing/joining';
 import {
   elapsedUntil,
   nearbyId,
@@ -15,8 +15,8 @@ import {
   ownedBy,
   present,
   rowNamed,
-} from './testing/page.js';
-import { SAM } from './user.js';
+} from './testing/page';
+import { SAM } from './user';
 
 /*
  * The mock's script (the table in script.ts): what the fake devices do

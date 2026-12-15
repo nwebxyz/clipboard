@@ -1,14 +1,14 @@
 import type { ComponentType } from 'react';
-import type { ClipboardState } from '../../client/types.js';
-import { useEngineState } from '../EngineContext.js';
-import { type CardKind, cardKind } from './cardKind.js';
-import { ClosedCard } from './ClosedCard.js';
-import { InviteCard } from './InviteCard.js';
-import { MemberCard } from './member/MemberCard.js';
-import { OtherTabCard } from './OtherTabCard.js';
-import { OwnDeviceCard } from './OwnDeviceCard.js';
-import { OwnerCard } from './owner/OwnerCard.js';
-import { WaitingCard } from './WaitingCard.js';
+import type { ClipboardState } from '../../client/types';
+import { useEngineState } from '../EngineContext';
+import { type CardKind, cardKind } from './cardKind';
+import { ClosedCard } from './ClosedCard';
+import { InviteCard } from './InviteCard';
+import { MemberCard } from './member/MemberCard';
+import { OtherTabCard } from './OtherTabCard';
+import { OwnDeviceCard } from './OwnDeviceCard';
+import { OwnerCard } from './owner/OwnerCard';
+import { WaitingCard } from './WaitingCard';
 
 /*
  * The clipboards band (the mockup's grey `.clips`): a folding card for every

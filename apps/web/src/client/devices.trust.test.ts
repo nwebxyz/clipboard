@@ -6,11 +6,11 @@ import {
   prepareDevice,
   startDevice,
   trustEachOther,
-} from '../mock/testing/devices.js';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { codesShown, reveals, rowOf } from './testing/joining.js';
-import type { Engine, MemberView } from './types.js';
+} from '../mock/testing/devices';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { codesShown, reveals, rowOf } from './testing/joining';
+import type { Engine, MemberView } from './types';
 
 /*
  * The member signature and the check code of an own-device join

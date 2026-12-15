@@ -1,9 +1,9 @@
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { deviceIdOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { deviceIdOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * Accept on an invite whose start didn't get through starts it again, on

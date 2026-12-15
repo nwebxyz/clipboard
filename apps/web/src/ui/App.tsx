@@ -1,20 +1,20 @@
 import './styles/home.css';
 import { ThemeProvider } from '@mui/material/styles';
 import type { ReactNode } from 'react';
-import { Clipboards } from './cards/Clipboards.js';
-import { ConnectionNotice } from './ConnectionNotice.js';
-import { OneClipboardProvider } from './dialogs/OneClipboardProvider.js';
-import { Devices } from './devices/Devices.js';
-import { DropZonesProvider } from './dropZones.js';
-import { About } from './layout/About.js';
-import { Faq } from './layout/Faq.js';
-import { Footer } from './layout/Footer.js';
-import { Header } from './layout/Header.js';
-import { Hero } from './layout/Hero.js';
-import { CodeLink } from './start/CodeLink.js';
-import { ReceiveProvider } from './start/Receive.js';
-import { StartArea } from './start/StartArea.js';
-import { theme } from './theme.js';
+import { Clipboards } from './cards/Clipboards';
+import { ConnectionNotice } from './ConnectionNotice';
+import { OneClipboardProvider } from './dialogs/OneClipboardProvider';
+import { Devices } from './devices/Devices';
+import { DropZonesProvider } from './dropZones';
+import { About } from './layout/About';
+import { Faq } from './layout/Faq';
+import { Footer } from './layout/Footer';
+import { Header } from './layout/Header';
+import { Hero } from './layout/Hero';
+import { CodeLink } from './start/CodeLink';
+import { ReceiveProvider } from './start/Receive';
+import { StartArea } from './start/StartArea';
+import { theme } from './theme';
 
 /**
  * What every part of the page shares, inside an EngineProvider: the theme,

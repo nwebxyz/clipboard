@@ -1,5 +1,5 @@
-import type { TierName } from './tiers.js';
-import { type Milliseconds, MINUTE } from './units.js';
+import type { TierName } from './tiers';
+import { type Milliseconds, MINUTE } from './units';
 
 /*
  * Devices and presence (docs/devices.md, its configuration table).

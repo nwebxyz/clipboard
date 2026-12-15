@@ -19,17 +19,17 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { StartError } from '../../client/types.js';
-import { App } from '../App.js';
-import { EngineProvider } from '../EngineContext.js';
-import { createFakeEngine } from '../testing/fakeEngine.js';
+import { StartError } from '../../client/types';
+import { App } from '../App';
+import { EngineProvider } from '../EngineContext';
+import { createFakeEngine } from '../testing/fakeEngine';
 import {
   limitsOf,
   rateLimited,
   renderStart,
   transferOf,
-} from '../testing/renderStart.js';
-import { CreationDisabled } from './CreationDisabled.js';
+} from '../testing/renderStart';
+import { CreationDisabled } from './CreationDisabled';
 
 const BUSY = 'Too busy right now. Try again in a moment.';
 const CREATE_DISABLED =

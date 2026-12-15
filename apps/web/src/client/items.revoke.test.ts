@@ -11,18 +11,18 @@ import {
   createTestWorld,
   streamLasts,
   type TestWorld,
-} from '../mock/testing/world.js';
-import type { Clock } from './clock.js';
-import { watchTimers } from './testing/clock.js';
-import { clipboardOf } from './testing/engine.js';
-import { itemOf, itemsOf, lastMine, settle, until } from './testing/items.js';
+} from '../mock/testing/world';
+import type { Clock } from './clock';
+import { watchTimers } from './testing/clock';
+import { clipboardOf } from './testing/engine';
+import { itemOf, itemsOf, lastMine, settle, until } from './testing/items';
 import {
   CHECK_CODE,
   deviceIdOf,
   joinAndReveal,
   rowOf,
-} from './testing/joining.js';
-import type { Engine } from './types.js';
+} from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * Revoking a member (docs/items.md, "Cancelling and deleting"): once the owner

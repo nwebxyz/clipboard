@@ -1,13 +1,10 @@
 import { useMemo, useState } from 'react';
-import { deviceName } from '../deviceInfo.js';
-import { useEngine, useEngineState } from '../EngineContext.js';
-import { Icon } from '../icons.js';
-import { AccountDeviceStatus, DeviceCard } from './DeviceCard.js';
-import {
-  ManageDevicesDialog,
-  NO_OTHER_DEVICES,
-} from './ManageDevicesDialog.js';
-import { RenameButton } from './RenameDialog.js';
+import { deviceName } from '../deviceInfo';
+import { useEngine, useEngineState } from '../EngineContext';
+import { Icon } from '../icons';
+import { AccountDeviceStatus, DeviceCard } from './DeviceCard';
+import { ManageDevicesDialog, NO_OTHER_DEVICES } from './ManageDevicesDialog';
+import { RenameButton } from './RenameDialog';
 
 /*
  * "My devices" (apps/web/CLAUDE.md; docs/devices.md): the account's devices

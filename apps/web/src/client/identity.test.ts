@@ -6,7 +6,7 @@ import {
   type StoredDevice,
   createMemoryDeviceStore,
   loadIdentity,
-} from './identity.js';
+} from './identity';
 
 function trustedDevice(
   n: number,

@@ -15,16 +15,16 @@ import type {
   NearbyDevice,
 } from '@clipboard/proto-gen';
 import type { ActivityEntry } from '@clipboard/protocol';
-import type { Clock } from './clock.js';
-import type { DeviceStore } from './identity.js';
-import type { Login, LoginUser } from './login.js';
+import type { Clock } from './clock';
+import type { DeviceStore } from './identity';
+import type { Login, LoginUser } from './login';
 
 /** Why a code join didn't start (`joinByCode` rejects with one). */
-export { JoinError, type JoinErrorReason } from './joining/outcomes.js';
+export { JoinError, type JoinErrorReason } from './joining/outcomes';
 /** Why the owner tab won't approve (`approve` and the like reject with one). */
-export { ApproveError, type ApproveErrorReason } from './joining/outcomes.js';
+export { ApproveError, type ApproveErrorReason } from './joining/outcomes';
 /** Why `startClipboard` didn't start one: nothing was sent. */
-export { StartError, type StartErrorReason } from './starting.js';
+export { StartError, type StartErrorReason } from './starting';
 
 export interface EngineDeps {
   makeTransport(

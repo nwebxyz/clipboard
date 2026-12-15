@@ -10,18 +10,18 @@ import { ConnectError } from '@connectrpc/connect';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import { useId, useMemo, useState } from 'react';
-import { accessReasonOf } from '../../client/access.js';
-import type { ClipboardState, EngineState } from '../../client/types.js';
-import type { Action } from '../cards/useAction.js';
-import { deviceName } from '../deviceInfo.js';
-import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
-import { useEngine, useEngineState } from '../EngineContext.js';
+import { accessReasonOf } from '../../client/access';
+import type { ClipboardState, EngineState } from '../../client/types';
+import type { Action } from '../cards/useAction';
+import { deviceName } from '../deviceInfo';
+import { useOneClipboard } from '../dialogs/OneClipboardProvider';
+import { useEngine, useEngineState } from '../EngineContext';
 import {
   clipboardLimitMessage,
   CREATE_DISABLED_MESSAGE,
   failureMessage,
   FULL_MESSAGE,
-} from '../messages.js';
+} from '../messages';
 
 /*
  * Invite on a device of "On this network" (docs/joining.md, "Inviting a

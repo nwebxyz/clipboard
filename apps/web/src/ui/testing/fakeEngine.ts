@@ -6,11 +6,7 @@ import {
   DeviceInfoSchema,
 } from '@clipboard/proto-gen';
 import { type Mock, vi } from 'vitest';
-import type {
-  ClosedClipboard,
-  Engine,
-  EngineState,
-} from '../../client/types.js';
+import type { ClosedClipboard, Engine, EngineState } from '../../client/types';
 
 /*
  * A stand-in for the engine in UI tests: it holds a state the test sets, and

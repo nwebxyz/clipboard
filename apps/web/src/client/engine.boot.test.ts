@@ -1,9 +1,9 @@
 import { Clipboard_State } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { createMemoryDeviceStore, type DeviceStore } from './identity.js';
-import { clipboardOf } from './testing/engine.js';
-import type { Engine } from './types.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { createMemoryDeviceStore, type DeviceStore } from './identity';
+import { clipboardOf } from './testing/engine';
+import type { Engine } from './types';
 
 /*
  * What the person asks for before the engine has started (a link opened as

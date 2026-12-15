@@ -15,15 +15,15 @@ import {
   clipboardError,
   closeEntry,
   publishClipboard,
-} from './lifecycle.js';
-import { memberGone } from './itemLife.js';
+} from './lifecycle';
+import { memberGone } from './itemLife';
 import {
   type ClipboardEntry,
   now,
   type OpenStream,
   type ServerState,
-} from './state.js';
-import { isLive, ownerStateOf } from './views.js';
+} from './state';
+import { isLive, ownerStateOf } from './views';
 
 /*
  * A member entry's life on the server (docs/joining.md, "A member entry"):

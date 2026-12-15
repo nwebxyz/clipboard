@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import type { NewItem } from '../types.js';
-import { encryptedSizeOf, outgoing } from './outgoing.js';
+import type { NewItem } from '../types';
+import { encryptedSizeOf, outgoing } from './outgoing';
 
 /*
  * The exact encrypted size an item will have, which the start checks against

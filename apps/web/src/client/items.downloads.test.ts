@@ -5,9 +5,9 @@ import {
   createTestWorld,
   type DeviceOptions,
   type TestWorld,
-} from '../mock/testing/world.js';
-import { isRateLimited } from './rateLimit.js';
-import { clipboardOf } from './testing/engine.js';
+} from '../mock/testing/world';
+import { isRateLimited } from './rateLimit';
+import { clipboardOf } from './testing/engine';
 import {
   digest,
   itemOf,
@@ -16,9 +16,9 @@ import {
   sample,
   settle,
   until,
-} from './testing/items.js';
-import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+} from './testing/items';
+import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * A download whose connection drops starts again from the first byte with a

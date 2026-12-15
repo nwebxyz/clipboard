@@ -15,11 +15,11 @@ import {
   createMemoryDeviceStore,
   type DeviceStore,
   type StoredDevice,
-} from '../../client/identity.js';
-import type { Engine } from '../../client/types.js';
-import { registerOnAccount } from '../script/fakes.js';
-import { SAM } from '../user.js';
-import type { DeviceOptions, TestWorld } from './world.js';
+} from '../../client/identity';
+import type { Engine } from '../../client/types';
+import { registerOnAccount } from '../script/fakes';
+import { SAM } from '../user';
+import type { DeviceOptions, TestWorld } from './world';
 
 /*
  * For own-device tests: devices of one account whose identities the test

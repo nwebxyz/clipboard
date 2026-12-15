@@ -5,11 +5,11 @@ import {
   Item_State,
   type PublicItemService,
 } from '@clipboard/proto-gen';
-import type { Clock } from '../clock.js';
-import type { StreamReady } from '../ready.js';
-import type { DownloadSink } from '../types.js';
-import { rideOut } from './drops.js';
-import { downloadEnded, type Known } from './memory.js';
+import type { Clock } from '../clock';
+import type { StreamReady } from '../ready';
+import type { DownloadSink } from '../types';
+import { rideOut } from './drops';
+import { downloadEnded, type Known } from './memory';
 
 /*
  * Reading someone else's item (docs/items.md, "Downloading"): a short-lived

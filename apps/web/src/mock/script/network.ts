@@ -7,7 +7,7 @@ import {
   Item_State,
 } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
-import type { ClipboardState, Engine, ItemState } from '../../client/types.js';
+import type { ClipboardState, Engine, ItemState } from '../../client/types';
 import {
   after,
   type Cast,
@@ -16,8 +16,8 @@ import {
   firstTime,
   PAGE_IP,
   watch,
-} from './fakes.js';
-import { kiwiReply } from './samples.js';
+} from './fakes';
+import { kiwiReply } from './samples';
 
 /*
  * The devices the page meets (the table in script.ts), all anonymous:

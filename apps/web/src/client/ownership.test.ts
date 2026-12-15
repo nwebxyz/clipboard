@@ -16,10 +16,10 @@ import {
 } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * The tab decides which clipboards it owns, never the server's `viewer`

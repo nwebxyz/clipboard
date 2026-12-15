@@ -22,10 +22,10 @@ import {
   WRAPPED_KEY_MAX_SIZE,
 } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
-import { partsFit } from '../../client/items/upload.js';
-import { rejection, setup } from '../testing/raw.js';
-import type { MockServerOptions } from './index.js';
-import { defaultOptions } from './limits.js';
+import { partsFit } from '../../client/items/upload';
+import { rejection, setup } from '../testing/raw';
+import type { MockServerOptions } from './index';
+import { defaultOptions } from './limits';
 
 /* The mock's item RPCs and its storage, called directly. */
 

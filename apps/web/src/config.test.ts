@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readConfig } from './config.js';
+import { readConfig } from './config';
 
 describe('readConfig', () => {
   test('unset API URL means the mock in dev and an error in a build', () => {

@@ -10,15 +10,11 @@ import {
   Member_Status,
   type PublicItemService,
 } from '@clipboard/proto-gen';
-import type { ItemsView } from '../clipboardsView.js';
-import type {
-  JoinRecord,
-  OwnerEntryRecord,
-  Records,
-} from '../joining/records.js';
-import type { StreamReady } from '../ready.js';
-import { isFinal, type Known } from './memory.js';
-import type { ItemSeal } from './seal.js';
+import type { ItemsView } from '../clipboardsView';
+import type { JoinRecord, OwnerEntryRecord, Records } from '../joining/records';
+import type { StreamReady } from '../ready';
+import { isFinal, type Known } from './memory';
+import type { ItemSeal } from './seal';
 
 /*
  * Whose keys each item gets (docs/items.md, "Whose keys go in CreateItem"),

@@ -9,13 +9,13 @@ import {
   StreamErrorSchema,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { presenceTtlMs } from './presenceTtl.js';
+import { presenceTtlMs } from './presenceTtl';
 import {
   type Connection,
   createStreamRunner,
   type StreamRunnerDeps,
-} from './stream.js';
-import { createTestClock } from './testing/clock.js';
+} from './stream';
+import { createTestClock } from './testing/clock';
 
 const SECOND = 1000;
 

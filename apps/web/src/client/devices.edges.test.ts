@@ -4,11 +4,11 @@ import {
   prepareDevice,
   registerTrusted,
   startDevice,
-} from '../mock/testing/devices.js';
-import { createTestWorld, SAM } from '../mock/testing/world.js';
-import type { DeviceStore } from './identity.js';
-import { deviceIdOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+} from '../mock/testing/devices';
+import { createTestWorld, SAM } from '../mock/testing/world';
+import type { DeviceStore } from './identity';
+import { deviceIdOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * A logout that can't finish (docs/devices.md, "Logging in and out"): the

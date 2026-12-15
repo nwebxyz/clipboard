@@ -1,13 +1,13 @@
 import type { Client } from '@connectrpc/connect';
 import { bytesEqual, decryptHeader } from '@clipboard/crypto';
 import type { PublicItemService } from '@clipboard/proto-gen';
-import type { ItemsView } from '../clipboardsView.js';
-import type { Clock } from '../clock.js';
-import type { StreamReady } from '../ready.js';
-import { logViewer } from '../snapshot.js';
-import type { DownloadDeps } from './download.js';
-import type { ItemKeys } from './keys.js';
-import type { Known } from './memory.js';
+import type { ItemsView } from '../clipboardsView';
+import type { Clock } from '../clock';
+import type { StreamReady } from '../ready';
+import { logViewer } from '../snapshot';
+import type { DownloadDeps } from './download';
+import type { ItemKeys } from './keys';
+import type { Known } from './memory';
 
 /*
  * Reading someone else's items: each is opened (its content key unwrapped,

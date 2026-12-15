@@ -3,12 +3,9 @@ import '@testing-library/jest-dom/vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import {
-  createMemoryDeviceStore,
-  type DeviceStore,
-} from './client/identity.js';
-import type { AppConfig } from './config.js';
-import { type PageSetup, startPage } from './startPage.js';
+import { createMemoryDeviceStore, type DeviceStore } from './client/identity';
+import type { AppConfig } from './config';
+import { type PageSetup, startPage } from './startPage';
 
 /*
  * The page's start: the app, then the engine's start. What the page asks

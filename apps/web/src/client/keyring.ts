@@ -1,7 +1,7 @@
 import type { ClipboardKeyPair } from '@clipboard/crypto';
 import { type Clipboard, Clipboard_State } from '@clipboard/proto-gen';
-import { roleOf } from './snapshot.js';
-import type { ClipboardState } from './types.js';
+import { roleOf } from './snapshot';
+import type { ClipboardState } from './types';
 
 /*
  * The tab's clipboard key pairs, in memory only, and which clipboards it owns.

@@ -1,14 +1,14 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Item_Kind, Item_State } from '@clipboard/proto-gen';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
-import type { EngineState, ItemState } from '../../client/types.js';
-import { useEngineState } from '../EngineContext.js';
-import { formatSize, formatTime } from '../format.js';
-import { Icon, type IconName } from '../icons.js';
-import { BUSY_MESSAGE, tooLargeMessage } from '../messages.js';
-import { useHideWhenFolded, useJustUploaded } from './itemRowHooks.js';
-import { ReceivedActions } from './ReceivedActions.js';
-import { useAction } from './useAction.js';
+import type { EngineState, ItemState } from '../../client/types';
+import { useEngineState } from '../EngineContext';
+import { formatSize, formatTime } from '../format';
+import { Icon, type IconName } from '../icons';
+import { BUSY_MESSAGE, tooLargeMessage } from '../messages';
+import { useHideWhenFolded, useJustUploaded } from './itemRowHooks';
+import { ReceivedActions } from './ReceivedActions';
+import { useAction } from './useAction';
 
 /*
  * One item on a card (docs/items.md): its icon or image preview, its name

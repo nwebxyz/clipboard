@@ -6,11 +6,11 @@ import {
   StreamErrorSchema,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld } from '../mock/testing/world.js';
-import { isRateLimited } from './rateLimit.js';
-import { clipboardOf } from './testing/engine.js';
-import { lastMine, until } from './testing/items.js';
-import type { Engine } from './types.js';
+import { createTestWorld } from '../mock/testing/world';
+import { isRateLimited } from './rateLimit';
+import { clipboardOf } from './testing/engine';
+import { lastMine, until } from './testing/items';
+import type { Engine } from './types';
 
 /*
  * A bare resource_exhausted, with no detail, always means "rate limited"

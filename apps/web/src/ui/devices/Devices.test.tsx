@@ -24,12 +24,12 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { EngineState } from '../../client/types.js';
-import { AppProviders } from '../App.js';
-import { EngineProvider } from '../EngineContext.js';
-import { formatAgo } from '../format.js';
-import { Header } from '../layout/Header.js';
-import { createFakeEngine, SELF_DEVICE_ID } from '../testing/fakeEngine.js';
+import type { EngineState } from '../../client/types';
+import { AppProviders } from '../App';
+import { EngineProvider } from '../EngineContext';
+import { formatAgo } from '../format';
+import { Header } from '../layout/Header';
+import { createFakeEngine, SELF_DEVICE_ID } from '../testing/fakeEngine';
 import {
   accountClipboard,
   accountDevice,
@@ -40,9 +40,9 @@ import {
   OWNER_CLIPBOARD_ID,
   ownerClipboard,
   selfMember,
-} from '../testing/fixtures.js';
-import { deferred, limitsOf, rateLimited } from '../testing/renderStart.js';
-import { Devices } from './Devices.js';
+} from '../testing/fixtures';
+import { deferred, limitsOf, rateLimited } from '../testing/renderStart';
+import { Devices } from './Devices';
 
 /*
  * "On this network" and "My devices" (apps/web/CLAUDE.md; docs/devices.md):

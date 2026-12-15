@@ -1,7 +1,7 @@
-import type { ClipboardState } from '../../client/types.js';
-import { formatTime } from '../format.js';
-import { Icon } from '../icons.js';
-import { linesOf } from './activityLines.js';
+import type { ClipboardState } from '../../client/types';
+import { formatTime } from '../format';
+import { Icon } from '../icons';
+import { linesOf } from './activityLines';
 
 /*
  * A card's Activity (the mockup's `details.activity`), folded: the

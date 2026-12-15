@@ -1,20 +1,20 @@
 import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
-import { concatBytes, utf8 } from './bytes.js';
-import { generateContentKey } from './content.js';
-import { DecryptError } from './errors.js';
-import { generateSigningKeyPair } from './device.js';
+import { concatBytes, utf8 } from './bytes';
+import { generateContentKey } from './content';
+import { DecryptError } from './errors';
+import { generateSigningKeyPair } from './device';
 import {
   generateClipboardKeyPair,
   importClipboardKeyPair,
   importX25519PublicKey,
-} from './keys.js';
+} from './keys';
 import {
   type WrapContext,
   unwrapContentKey,
   wrapContentKey,
   wrapContentKeyWithNonce,
-} from './wrap.js';
+} from './wrap';
 
 // RFC 7748 section 6.1: Alice's and Bob's X25519 keys and their shared secret.
 const hex = (s: string): Uint8Array<ArrayBuffer> =>

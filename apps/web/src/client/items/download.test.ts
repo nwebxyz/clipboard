@@ -12,10 +12,10 @@ import {
 } from '@clipboard/proto-gen';
 import { RECONNECT_BACKOFF } from '@clipboard/config';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestClock } from '../testing/clock.js';
-import { type DownloadDeps, downloadItem, revealSecret } from './download.js';
-import { newKnown, retire, wipe } from './memory.js';
-import { createItemSeal } from './seal.js';
+import { createTestClock } from '../testing/clock';
+import { type DownloadDeps, downloadItem, revealSecret } from './download';
+import { newKnown, retire, wipe } from './memory';
+import { createItemSeal } from './seal';
 
 /*
  * A download that fails to decrypt late has already handed out authentic
