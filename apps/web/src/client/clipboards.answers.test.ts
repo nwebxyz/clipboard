@@ -13,11 +13,11 @@ import {
   reconnected,
   streamLasts,
   type TestWorld,
-} from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { itemOf, itemsOf, lastMine, until } from './testing/items.js';
-import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining.js';
-import type { ClosedClipboard, Engine } from './types.js';
+} from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { itemOf, itemsOf, lastMine, until } from './testing/items';
+import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining';
+import type { ClosedClipboard, Engine } from './types';
 
 /*
  * What the tab does with the API's answer that a clipboard or an item is

@@ -1,6 +1,6 @@
 import { Item_State, Member_Status } from '@clipboard/proto-gen';
 import { describe, expect, test } from 'vitest';
-import { canItemMove, canMemberMove } from './transitions.js';
+import { canItemMove, canMemberMove } from './transitions';
 
 type MemberMove = [from: Member_Status | null, to: Member_Status];
 type ItemMove = [from: Item_State | null, to: Item_State];

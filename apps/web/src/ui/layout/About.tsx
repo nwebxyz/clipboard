@@ -1,5 +1,5 @@
-import { useEngineState } from '../EngineContext.js';
-import { Icon, type IconName } from '../icons.js';
+import { useEngineState } from '../EngineContext';
+import { Icon, type IconName } from '../icons';
 
 const STEPS = [
   { title: 'Drop anything', text: "It's encrypted here, then uploaded." },

@@ -1,6 +1,6 @@
-import type { EngineState, JoinView } from '../../client/types.js';
-import { clipboardLimitMessage, FULL_MESSAGE } from '../messages.js';
-import type { JoinHow } from './cardKind.js';
+import type { EngineState, JoinView } from '../../client/types';
+import { clipboardLimitMessage, FULL_MESSAGE } from '../messages';
+import type { JoinHow } from './cardKind';
 
 /*
  * What a card says about a join that was refused or ended, in the words of

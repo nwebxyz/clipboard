@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client';
-import { readConfig } from './config.js';
-import { readDeviceInput } from './platform/deviceInput.js';
-import { createIndexedDbDeviceStore } from './platform/indexedDbStore.js';
-import { startPage } from './startPage.js';
+import { readConfig } from './config';
+import { readDeviceInput } from './platform/deviceInput';
+import { createIndexedDbDeviceStore } from './platform/indexedDbStore';
+import { startPage } from './startPage';
 
 /*
  * The page: its configuration from the `VITE_*` values built in (a path such

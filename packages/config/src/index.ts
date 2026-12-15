@@ -15,18 +15,18 @@ export {
   STREAM_OPEN_WAIT,
   UPLOAD_URL_MARGIN,
   UPLOADED_CHECK_SHOWN,
-} from './browser.js';
+} from './browser';
 export {
   SIGNATURE_MAX_SIZE,
   UPLOAD_URLS_PER_CALL_MAX,
   WRAPPED_KEY_MAX_SIZE,
-} from './contracts.js';
+} from './contracts';
 export {
   CLIPBOARD_IDLE_TTL,
   CLIPBOARD_MAX_LIFETIME,
   CLIPBOARD_MAX_PENDING,
-} from './clipboards.js';
-export { PRESENCE_TTL, SUGGESTED_HOSTED_MAX_DEVICES } from './devices.js';
+} from './clipboards';
+export { PRESENCE_TTL, SUGGESTED_HOSTED_MAX_DEVICES } from './devices';
 export {
   CLIPBOARD_MAX_ITEMS,
   CLIPBOARD_MAX_UPLOADED_ITEMS,
@@ -38,12 +38,12 @@ export {
   ITEM_PART_SIZE_MAX,
   ITEM_PART_SIZE_MIN,
   ITEM_UPLOAD_URL_TTL,
-} from './items.js';
+} from './items';
 export {
   SUGGESTED_HOSTED_TIER_LIMITS,
   type TierLimits,
   type TierName,
-} from './tiers.js';
+} from './tiers';
 export {
   type Bytes,
   GiB,
@@ -53,4 +53,4 @@ export {
   type Milliseconds,
   MINUTE,
   SECOND,
-} from './units.js';
+} from './units';

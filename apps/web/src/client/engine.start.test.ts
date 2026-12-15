@@ -7,9 +7,9 @@ import {
   createTestWorld,
   type DeviceOptions,
   type TestWorld,
-} from '../mock/testing/world.js';
-import { clipboardOf, rejection } from './testing/engine.js';
-import type { Engine } from './types.js';
+} from '../mock/testing/world';
+import { clipboardOf, rejection } from './testing/engine';
+import type { Engine } from './types';
 
 /*
  * Starting a clipboard when the network gets in the way (docs/clipboards.md,

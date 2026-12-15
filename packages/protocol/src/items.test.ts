@@ -6,7 +6,7 @@ import {
   TEXT_PREVIEW_MAX,
   buildItemHeader,
   cutCodePoints,
-} from './items.js';
+} from './items';
 
 const LONE_SURROGATE =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;

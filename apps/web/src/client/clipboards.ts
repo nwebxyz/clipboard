@@ -13,21 +13,17 @@ import {
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import { type ActivityEntry, idleTtlOfNewClipboard } from '@clipboard/protocol';
-import { createCards } from './cards.js';
-import { createClipboardLog } from './clipboardLog.js';
-import type { Clock } from './clock.js';
-import type {
-  ClipboardsView,
-  ItemsView,
-  JoiningHooks,
-} from './clipboardsView.js';
-import { createKeyring } from './keyring.js';
-import { createPendingCreates } from './pending.js';
-import { presenceTtlMs } from './presenceTtl.js';
-import type { StreamReady } from './ready.js';
-import { memberView } from './snapshot.js';
-import type { Store } from './store.js';
-import type { ClipboardState, ClosedClipboard, EngineState } from './types.js';
+import { createCards } from './cards';
+import { createClipboardLog } from './clipboardLog';
+import type { Clock } from './clock';
+import type { ClipboardsView, ItemsView, JoiningHooks } from './clipboardsView';
+import { createKeyring } from './keyring';
+import { createPendingCreates } from './pending';
+import { presenceTtlMs } from './presenceTtl';
+import type { StreamReady } from './ready';
+import { memberView } from './snapshot';
+import type { Store } from './store';
+import type { ClipboardState, ClosedClipboard, EngineState } from './types';
 
 /*
  * The clipboards this tab sees, as docs/clipboards.md says: each snapshot

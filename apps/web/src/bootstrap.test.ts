@@ -5,15 +5,12 @@ import {
   DeviceInfo_Type,
 } from '@clipboard/proto-gen';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { realClock } from './client/clock.js';
-import {
-  createMemoryDeviceStore,
-  type DeviceStore,
-} from './client/identity.js';
-import { createAnonymousLogin } from './client/login.js';
-import type { AppConfig } from './config.js';
-import { createFakeEngine } from './ui/testing/fakeEngine.js';
-import { memberClipboard, ownerClipboard } from './ui/testing/fixtures.js';
+import { realClock } from './client/clock';
+import { createMemoryDeviceStore, type DeviceStore } from './client/identity';
+import { createAnonymousLogin } from './client/login';
+import type { AppConfig } from './config';
+import { createFakeEngine } from './ui/testing/fakeEngine';
+import { memberClipboard, ownerClipboard } from './ui/testing/fixtures';
 
 /*
  * The bootstrap: the engine for the configured API (a URL, or the in-tab
@@ -84,8 +81,8 @@ function page() {
  */
 async function bootstrap() {
   vi.resetModules();
-  vi.doMock('./mock/index.js', demoModule);
-  return import('./bootstrap.js');
+  vi.doMock('./mock/index', demoModule);
+  return import('./bootstrap');
 }
 
 beforeEach(() => {

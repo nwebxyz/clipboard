@@ -16,7 +16,7 @@ import {
   now,
   type OpenStream,
   type ServerState,
-} from './state.js';
+} from './state';
 
 /*
  * An item's life, shared by every handler that touches one (docs/items.md):

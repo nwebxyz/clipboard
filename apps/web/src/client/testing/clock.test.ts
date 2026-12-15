@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createTestClock } from './clock.js';
+import { createTestClock } from './clock';
 
 describe('createTestClock', () => {
   test('starts at the given time, and at 0 by default', () => {

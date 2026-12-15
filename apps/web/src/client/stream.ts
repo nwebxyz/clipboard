@@ -7,8 +7,8 @@ import {
   StreamErrorSchema,
   type SubscribeRequestSchema,
 } from '@clipboard/proto-gen';
-import type { Clock } from './clock.js';
-import type { EngineState } from './types.js';
+import type { Clock } from './clock';
+import type { EngineState } from './types';
 
 /*
  * The tab's one live stream (docs/clipboards.md, "One stream per tab" and

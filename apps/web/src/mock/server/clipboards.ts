@@ -13,8 +13,8 @@ import {
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
 import { generateCode, nextIdleExpiryMs } from '@clipboard/protocol';
-import { callerOf } from './callers.js';
-import { ownerGone } from './itemLife.js';
+import { callerOf } from './callers';
+import { ownerGone } from './itemLife';
 import {
   assertOpen,
   callerStream,
@@ -24,17 +24,17 @@ import {
   publishClipboard,
   scheduleClose,
   touchClipboard,
-} from './lifecycle.js';
-import { assertUnderClipboardLimit, TIER_ENUM } from './limits.js';
-import { memberLeaves, moveMember } from './members.js';
+} from './lifecycle';
+import { assertUnderClipboardLimit, TIER_ENUM } from './limits';
+import { memberLeaves, moveMember } from './members';
 import {
   type ClipboardEntry,
   newId,
   now,
   nowMs,
   type ServerState,
-} from './state.js';
-import { closedStub, ownerView, viewFor } from './views.js';
+} from './state';
+import { closedStub, ownerView, viewFor } from './views';
 
 /*
  * PublicClipboardService: starting, extending, new codes, closing and leaving

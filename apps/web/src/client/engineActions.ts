@@ -4,15 +4,15 @@ import {
   ClipboardErrorSchema,
   type Event_Limits,
 } from '@clipboard/proto-gen';
-import type { ClipboardActions } from './actions.js';
-import type { Clipboards } from './clipboards.js';
-import type { Devices } from './devices.js';
-import type { Items } from './items/items.js';
-import type { Joiner } from './joining/joiner.js';
-import type { OwnerJoining } from './joining/owner.js';
-import { allTooLarge, StartError } from './starting.js';
-import type { Store } from './store.js';
-import type { Engine, EngineState } from './types.js';
+import type { ClipboardActions } from './actions';
+import type { Clipboards } from './clipboards';
+import type { Devices } from './devices';
+import type { Items } from './items/items';
+import type { Joiner } from './joining/joiner';
+import type { OwnerJoining } from './joining/owner';
+import { allTooLarge, StartError } from './starting';
+import type { Store } from './store';
+import type { Engine, EngineState } from './types';
 
 /*
  * The actions the UI calls, each handed to the part the engine made for it

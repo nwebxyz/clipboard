@@ -2,9 +2,9 @@ import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { MINUTE } from '@clipboard/config';
 import type { Device, DeviceInfo } from '@clipboard/proto-gen';
 import { type ReactNode, useEffect, useState } from 'react';
-import { deviceIcon, deviceKind, deviceName } from '../deviceInfo.js';
-import { formatAgo } from '../format.js';
-import { Icon } from '../icons.js';
+import { deviceIcon, deviceKind, deviceName } from '../deviceInfo';
+import { formatAgo } from '../format';
+import { Icon } from '../icons';
 
 /*
  * A device as "On this network" and "My devices" show it (the mockup's

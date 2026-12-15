@@ -1,8 +1,8 @@
 import { toBase64Url } from '@clipboard/crypto';
 import { expect, vi } from 'vitest';
-import type { ItemState, Engine } from '../types.js';
-import type { TestClock } from './clock.js';
-import { clipboardOf } from './engine.js';
+import type { ItemState, Engine } from '../types';
+import type { TestClock } from './clock';
+import { clipboardOf } from './engine';
 
 /* Helpers the item tests share. */
 

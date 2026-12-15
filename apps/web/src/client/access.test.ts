@@ -6,7 +6,7 @@ import {
   DeviceErrorSchema,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { accessReasonOf, createAccessGate } from './access.js';
+import { accessReasonOf, createAccessGate } from './access';
 
 describe('createAccessGate', () => {
   test('starts open and tells every listener once when it is blocked', () => {

@@ -13,25 +13,25 @@ import {
   PublicStreamService,
 } from '@clipboard/proto-gen';
 import { normalizeCode } from '@clipboard/protocol';
-import type { Clock } from '../../client/clock.js';
-import type { LoginUser } from '../../client/login.js';
-import { guard } from './callers.js';
-import { clipboardService } from './clipboards.js';
-import { authDeviceService, patchDevice } from './devices.js';
-import { inviteService } from './invites.js';
-import { itemService } from './items.js';
-import { joiningService } from './joining.js';
-import { publishClipboard } from './lifecycle.js';
-import { defaultOptions } from './limits.js';
-import { deviceService } from './presence.js';
+import type { Clock } from '../../client/clock';
+import type { LoginUser } from '../../client/login';
+import { guard } from './callers';
+import { clipboardService } from './clipboards';
+import { authDeviceService, patchDevice } from './devices';
+import { inviteService } from './invites';
+import { itemService } from './items';
+import { joiningService } from './joining';
+import { publishClipboard } from './lifecycle';
+import { defaultOptions } from './limits';
+import { deviceService } from './presence';
 import {
   createState,
   newId,
   now,
   ownerKeyPatchId,
   type ServerState,
-} from './state.js';
-import { closeStream, streamService } from './stream.js';
+} from './state';
+import { closeStream, streamService } from './stream';
 
 /*
  * The mock API: the ConnectRPC services, run inside the tab through Connect's

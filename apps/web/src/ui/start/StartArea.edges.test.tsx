@@ -9,14 +9,14 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ownerClipboard } from '../testing/fixtures.js';
+import { ownerClipboard } from '../testing/fixtures';
 import {
   deferred,
   limitsOf,
   rateLimited,
   renderStart,
   transferOf,
-} from '../testing/renderStart.js';
+} from '../testing/renderStart';
 
 const BUSY = 'Too busy right now. Try again in a moment.';
 const CREATE_DISABLED =

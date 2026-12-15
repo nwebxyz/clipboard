@@ -1,17 +1,17 @@
-import { type Clock, realClock } from '../client/clock.js';
-import type { DeviceStore } from '../client/identity.js';
-import type { Engine, EngineDeps } from '../client/types.js';
-import { makeImagePreview } from '../platform/imagePreview.js';
-import { readMockParams } from './params.js';
-import { createScript } from './script.js';
-import { createCast, PAGE_IP, routerTransports } from './script/fakes.js';
-import { createMockServer } from './server/index.js';
-import { createMockLogin, SAM } from './user.js';
+import { type Clock, realClock } from '../client/clock';
+import type { DeviceStore } from '../client/identity';
+import type { Engine, EngineDeps } from '../client/types';
+import { makeImagePreview } from '../platform/imagePreview';
+import { readMockParams } from './params';
+import { createScript } from './script';
+import { createCast, PAGE_IP, routerTransports } from './script/fakes';
+import { createMockServer } from './server/index';
+import { createMockLogin, SAM } from './user';
 
 /*
  * The mock entry: everything the app needs to run with no backend
  * (`VITE_API_URL=mock`). Only `src/bootstrap.ts` reaches it, by a dynamic
- * `import('./mock/index.js')` that a build for a real API leaves out.
+ * `import('./mock/index')` that a build for a real API leaves out.
  *
  * The API is the mock server, in the tab; the page's engine talks to it over
  * Connect's in-memory router and stores parts in the mock storage, so nothing

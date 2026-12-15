@@ -7,27 +7,27 @@ import {
   DeviceInfo_Type,
   DeviceInfoSchema,
 } from '@clipboard/proto-gen';
-import type { Clock } from '../../client/clock.js';
-import { createEngine } from '../../client/engine.js';
-import { heartbeatMs } from '../../client/presenceTtl.js';
+import type { Clock } from '../../client/clock';
+import { createEngine } from '../../client/engine';
+import { heartbeatMs } from '../../client/presenceTtl';
 import {
   createMemoryDeviceStore,
   type DeviceStore,
-} from '../../client/identity.js';
+} from '../../client/identity';
 import {
   createAnonymousLogin,
   type Login,
   type LoginUser,
-} from '../../client/login.js';
-import { createTestClock, type TestClock } from '../../client/testing/clock.js';
-import type { Engine, EngineDeps } from '../../client/types.js';
-import { DEFAULT_IP, IP_HEADER } from '../server/callers.js';
+} from '../../client/login';
+import { createTestClock, type TestClock } from '../../client/testing/clock';
+import type { Engine, EngineDeps } from '../../client/types';
+import { DEFAULT_IP, IP_HEADER } from '../server/callers';
 import {
   createMockServer,
   type MockServer,
   type MockServerOptions,
-} from '../server/index.js';
-import { createMockLogin, MOCK_LOGIN_DELAY_MS, SAM } from '../user.js';
+} from '../server/index';
+import { createMockLogin, MOCK_LOGIN_DELAY_MS, SAM } from '../user';
 
 export type { MockServerOptions };
 export { DEFAULT_IP, MOCK_LOGIN_DELAY_MS, SAM };

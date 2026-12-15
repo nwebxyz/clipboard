@@ -9,10 +9,10 @@ import type {
   ItemRecord,
   MemberRecord,
 } from '@clipboard/proto-gen';
-import type { LoginUser } from '../../client/login.js';
-import { createMockStorage, type MockStorage } from '../storage.js';
-import type { MockServerOptions } from './index.js';
-import type { StreamQueue } from './stream.js';
+import type { LoginUser } from '../../client/login';
+import { createMockStorage, type MockStorage } from '../storage';
+import type { MockServerOptions } from './index';
+import type { StreamQueue } from './stream';
 
 /*
  * Everything the mock server knows, in plain in-memory maps. The records are

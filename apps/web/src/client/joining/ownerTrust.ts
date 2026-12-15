@@ -13,17 +13,12 @@ import {
   Member_Via,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { StreamReady } from '../ready.js';
-import type { Tracking } from './answers.js';
-import { ApproveError } from './outcomes.js';
-import type { OwnerEntryRecord, Records } from './records.js';
-import {
-  type Account,
-  listedName,
-  type Standing,
-  standingOf,
-} from './trust.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { StreamReady } from '../ready';
+import type { Tracking } from './answers';
+import { ApproveError } from './outcomes';
+import type { OwnerEntryRecord, Records } from './records';
+import { type Account, listedName, type Standing, standingOf } from './trust';
 
 /*
  * The owner tab's side of one of the account's own devices joining

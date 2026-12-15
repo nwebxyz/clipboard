@@ -14,16 +14,16 @@ import {
   createTestWorld,
   reconnected,
   type TestWorld,
-} from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
+} from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
 import {
   CHECK_CODE,
   deviceIdOf,
   first,
   joinAndReveal,
   rowOf,
-} from './testing/joining.js';
-import type { Engine } from './types.js';
+} from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * What each tab checks itself (docs/joining.md), past the happy path: a

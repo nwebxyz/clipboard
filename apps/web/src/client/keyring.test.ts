@@ -8,8 +8,8 @@ import {
   Member_Status,
 } from '@clipboard/proto-gen';
 import { describe, expect, test } from 'vitest';
-import { createKeyring } from './keyring.js';
-import type { ClipboardState } from './types.js';
+import { createKeyring } from './keyring';
+import type { ClipboardState } from './types';
 
 /* Ownership is the tab's own record, never a snapshot's viewer. */
 

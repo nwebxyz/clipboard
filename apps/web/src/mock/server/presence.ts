@@ -13,8 +13,8 @@ import {
   PresenceEventSchema,
   type PublicDeviceService,
 } from '@clipboard/proto-gen';
-import { callerOf } from './callers.js';
-import { now, type OpenStream, type ServerState } from './state.js';
+import { callerOf } from './callers';
+import { now, type OpenStream, type ServerState } from './state';
 
 /*
  * Presence (docs/devices.md): a device is online while one of its tabs holds

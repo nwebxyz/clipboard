@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Icon, type IconName } from '../icons.js';
-import { ClipboardCard } from './ClipboardCard.js';
-import { type CardButton, SessionActions } from './SessionActions.js';
+import { Icon, type IconName } from '../icons';
+import { ClipboardCard } from './ClipboardCard';
+import { type CardButton, SessionActions } from './SessionActions';
 
 /*
  * A card that only says where a clipboard stands for this device, in the

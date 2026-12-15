@@ -1,7 +1,7 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import type { Clock } from './clock.js';
-import type { Store } from './store.js';
-import type { ClipboardState, EngineState } from './types.js';
+import type { Clock } from './clock';
+import type { Store } from './store';
+import type { ClipboardState, EngineState } from './types';
 
 /*
  * The clipboards the engine state shows, newest first: each sorts by when it

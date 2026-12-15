@@ -1,13 +1,13 @@
 import { Member_Status } from '@clipboard/proto-gen';
-import type { ClipboardState } from '../../client/types.js';
-import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
-import { useEngineState } from '../EngineContext.js';
-import { ownEntry } from './cardKind.js';
-import { CheckCode } from './CheckCode.js';
-import { ClipboardCard } from './ClipboardCard.js';
-import { joinMessage } from './joinMessages.js';
-import { OwnerHeading, ownerName } from './OwnerHeading.js';
-import { useAction } from './useAction.js';
+import type { ClipboardState } from '../../client/types';
+import { useOneClipboard } from '../dialogs/OneClipboardProvider';
+import { useEngineState } from '../EngineContext';
+import { ownEntry } from './cardKind';
+import { CheckCode } from './CheckCode';
+import { ClipboardCard } from './ClipboardCard';
+import { joinMessage } from './joinMessages';
+import { OwnerHeading, ownerName } from './OwnerHeading';
+import { useAction } from './useAction';
 
 /*
  * An invite from "On this network" (docs/joining.md, "Inviting a device on

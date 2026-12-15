@@ -2,10 +2,10 @@ import type { Interceptor } from '@connectrpc/connect';
 import { generateClipboardKeyPair } from '@clipboard/crypto';
 import { Member_Status } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { CHECK_CODE, deviceIdOf, rowOf } from './testing/joining.js';
-import type { Engine, MemberView } from './types.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { CHECK_CODE, deviceIdOf, rowOf } from './testing/joining';
+import type { Engine, MemberView } from './types';
 
 /*
  * The invite checks a dishonest server or a quick user could get around:

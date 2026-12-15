@@ -10,20 +10,20 @@ import {
   Item_State,
   PublicItemService,
 } from '@clipboard/proto-gen';
-import type { ItemsView } from '../clipboardsView.js';
-import type { Clock } from '../clock.js';
-import type { Records } from '../joining/records.js';
-import type { StreamReady } from '../ready.js';
-import { logViewer } from '../snapshot.js';
+import type { ItemsView } from '../clipboardsView';
+import type { Clock } from '../clock';
+import type { Records } from '../joining/records';
+import type { StreamReady } from '../ready';
+import { logViewer } from '../snapshot';
 import type {
   ClipboardState,
   DownloadSink,
   EngineDeps,
   NewItem,
-} from '../types.js';
-import type { ItemCall } from './answers.js';
-import { downloadItem, revealSecret } from './download.js';
-import { createItemKeys } from './keys.js';
+} from '../types';
+import type { ItemCall } from './answers';
+import { downloadItem, revealSecret } from './download';
+import { createItemKeys } from './keys';
 import {
   createRegistry,
   isFinal,
@@ -33,9 +33,9 @@ import {
   stateOf,
   uploadRunning,
   wipe,
-} from './memory.js';
-import { createReading } from './reading.js';
-import { createSender } from './send.js';
+} from './memory';
+import { createReading } from './reading';
+import { createSender } from './send';
 
 /*
  * The tab's items (docs/items.md): what the stream and the item calls bring,

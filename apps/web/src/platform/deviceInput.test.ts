@@ -5,7 +5,7 @@ import {
 } from '@clipboard/proto-gen';
 import { parseDeviceInfo } from '@clipboard/protocol';
 import { describe, expect, test, vi } from 'vitest';
-import { readDeviceInput } from './deviceInput.js';
+import { readDeviceInput } from './deviceInput';
 
 /*
  * What the browser says about itself, for this device's type and OS: the

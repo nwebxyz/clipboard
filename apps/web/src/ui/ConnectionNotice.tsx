@@ -1,7 +1,7 @@
-import type { EngineState } from '../client/types.js';
-import { useEngineState } from './EngineContext.js';
-import { Icon } from './icons.js';
-import { NETWORK_BUSY_MESSAGE, RECONNECTING_MESSAGE } from './messages.js';
+import type { EngineState } from '../client/types';
+import { useEngineState } from './EngineContext';
+import { Icon } from './icons';
+import { NETWORK_BUSY_MESSAGE, RECONNECTING_MESSAGE } from './messages';
 
 /*
  * Where the stream stands, above the clipboards band, in the cards' warning

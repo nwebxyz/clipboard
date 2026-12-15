@@ -1,4 +1,4 @@
-import { useEngineState } from '../EngineContext.js';
+import { useEngineState } from '../EngineContext';
 
 /*
  * Common questions. The answers name no limit or duration: those are the

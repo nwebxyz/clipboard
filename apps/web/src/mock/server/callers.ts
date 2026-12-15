@@ -7,9 +7,9 @@ import {
   DeviceError_Reason,
   DeviceErrorSchema,
 } from '@clipboard/proto-gen';
-import type { LoginUser } from '../../client/login.js';
-import { tierOf } from './limits.js';
-import type { ServerState } from './state.js';
+import type { LoginUser } from '../../client/login';
+import { tierOf } from './limits';
+import type { ServerState } from './state';
 
 /*
  * Who is calling, from the request headers only, never from a request field

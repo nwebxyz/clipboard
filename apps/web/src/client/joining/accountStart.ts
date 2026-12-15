@@ -8,11 +8,11 @@ import {
   Clipboard_State,
   Clipboard_Viewer,
 } from '@clipboard/proto-gen';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { ClipboardState } from '../types.js';
-import type { Attempt, Attempts } from './attempts.js';
-import type { JoinRecord } from './records.js';
-import type { Account } from './trust.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { ClipboardState } from '../types';
+import type { Attempt, Attempts } from './attempts';
+import type { JoinRecord } from './records';
+import type { Account } from './trust';
 
 /* The start of an own device's join by itself (account.ts). */
 

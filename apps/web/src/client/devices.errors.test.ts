@@ -13,7 +13,7 @@ import {
   type LeaveClipboardsRequest,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { prepareDevice, startDevice } from '../mock/testing/devices.js';
+import { prepareDevice, startDevice } from '../mock/testing/devices';
 import {
   createTestWorld,
   MOCK_LOGIN_DELAY_MS,
@@ -21,9 +21,9 @@ import {
   SAM,
   streamLasts,
   type TestWorld,
-} from '../mock/testing/world.js';
-import { deviceIdOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+} from '../mock/testing/world';
+import { deviceIdOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * The device errors the client acts on (docs/devices.md, "Errors the client

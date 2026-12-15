@@ -10,18 +10,18 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { EngineState } from '../../client/types.js';
+import type { EngineState } from '../../client/types';
 import {
   memberClipboard,
   OWNER_CLIPBOARD_ID,
   ownerClipboard,
-} from '../testing/fixtures.js';
+} from '../testing/fixtures';
 import {
   deferred,
   limitsOf,
   renderStart,
   transferOf,
-} from '../testing/renderStart.js';
+} from '../testing/renderStart';
 
 /*
  * A start or a join on its way isn't in the engine's state until its call

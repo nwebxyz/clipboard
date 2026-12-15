@@ -9,7 +9,7 @@ import {
   PART_SIZE_ACCEPTED_MAX,
   UPLOAD_URLS_PER_CALL_MAX,
 } from '@clipboard/config';
-import { createPartUrls, partsFit, uploadParts } from './upload.js';
+import { createPartUrls, partsFit, uploadParts } from './upload';
 
 /*
  * uploadParts cuts a stream into parts and puts each one, a few at a time,

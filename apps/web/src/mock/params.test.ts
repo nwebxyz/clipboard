@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { clipboardOf } from '../client/testing/engine.js';
-import { readMockParams } from './params.js';
-import { openPage } from './testing/page.js';
+import { clipboardOf } from '../client/testing/engine';
+import { readMockParams } from './params';
+import { openPage } from './testing/page';
 
 /*
  * The mock's URL parameters (params.ts): `?user=anonymous` starts logged

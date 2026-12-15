@@ -1,16 +1,16 @@
 import { verifyOwnerKey } from '@clipboard/crypto';
 import { type Clipboard, MemberState } from '@clipboard/proto-gen';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { ClipboardState, JoinProgress } from '../types.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { ClipboardState, JoinProgress } from '../types';
 import {
   eligible as isEligible,
   type How,
   prepare,
   type StartDeps,
-} from './accountStart.js';
-import type { Attempt, Attempts } from './attempts.js';
-import { JoinError } from './outcomes.js';
-import { type Account, type Standing, standingOf } from './trust.js';
+} from './accountStart';
+import type { Attempt, Attempts } from './attempts';
+import { JoinError } from './outcomes';
+import { type Account, type Standing, standingOf } from './trust';
 
 /*
  * An own device joining the account's clipboards (docs/joining.md, "My

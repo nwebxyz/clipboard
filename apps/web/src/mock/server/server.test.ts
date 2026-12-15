@@ -12,7 +12,7 @@ import {
   type Event,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { rejection, setup } from '../testing/raw.js';
+import { rejection, setup } from '../testing/raw';
 
 const MINUTE = 60_000;
 

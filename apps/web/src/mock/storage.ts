@@ -1,6 +1,6 @@
 import { KiB } from '@clipboard/config';
 import { randomBytes, toBase32Lower } from '@clipboard/crypto';
-import type { Clock } from '../client/clock.js';
+import type { Clock } from '../client/clock';
 
 /*
  * The mock's object storage (docs/items.md, "Storage"), reached only through

@@ -2,12 +2,12 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { EngineState } from '../client/types.js';
-import { App } from './App.js';
-import { EngineProvider } from './EngineContext.js';
-import { BLOCKED_MESSAGE } from './messages.js';
-import { createFakeEngine } from './testing/fakeEngine.js';
-import { ownerClipboard } from './testing/fixtures.js';
+import type { EngineState } from '../client/types';
+import { App } from './App';
+import { EngineProvider } from './EngineContext';
+import { BLOCKED_MESSAGE } from './messages';
+import { createFakeEngine } from './testing/fakeEngine';
+import { ownerClipboard } from './testing/fixtures';
 
 /*
  * The stream's state, above the clipboards band (docs/devices.md and

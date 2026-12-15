@@ -6,12 +6,12 @@ import {
   DeviceInfoSchema,
 } from '@clipboard/proto-gen';
 import { expect } from 'vitest';
-import { createEngine } from '../../client/engine.js';
-import { createMemoryDeviceStore } from '../../client/identity.js';
-import { createTestClock } from '../../client/testing/clock.js';
-import { until } from '../../client/testing/items.js';
-import type { ClipboardState, Engine, MemberView } from '../../client/types.js';
-import { createMockBackend } from '../index.js';
+import { createEngine } from '../../client/engine';
+import { createMemoryDeviceStore } from '../../client/identity';
+import { createTestClock } from '../../client/testing/clock';
+import { until } from '../../client/testing/items';
+import type { ClipboardState, Engine, MemberView } from '../../client/types';
+import { createMockBackend } from '../index';
 
 /*
  * For the script's tests: the page as the app makes it on the mock backend

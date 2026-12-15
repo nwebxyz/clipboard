@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon } from '../icons.js';
+import { Icon } from '../icons';
 
 /*
  * The folding card every clipboard gets on the band (the mockup's

@@ -9,12 +9,12 @@ import {
   Member_Status,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import type { ClipboardsView } from '../clipboardsView.js';
-import type { StreamReady } from '../ready.js';
-import type { ClipboardState, JoinProgress } from '../types.js';
-import { ENDINGS, isFinal, joinErrorOf } from './outcomes.js';
-import type { JoinRecord, Records } from './records.js';
-import type { Account } from './trust.js';
+import type { ClipboardsView } from '../clipboardsView';
+import type { StreamReady } from '../ready';
+import type { ClipboardState, JoinProgress } from '../types';
+import { ENDINGS, isFinal, joinErrorOf } from './outcomes';
+import type { JoinRecord, Records } from './records';
+import type { Account } from './trust';
 
 /*
  * The joining tab's attempts, one per card, however they started (a code, an

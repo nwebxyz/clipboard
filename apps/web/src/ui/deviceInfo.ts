@@ -4,7 +4,7 @@ import {
   DeviceInfo_Os,
   DeviceInfo_Type,
 } from '@clipboard/proto-gen';
-import type { IconName } from './icons.js';
+import type { IconName } from './icons';
 
 /*
  * A device as the page names it: its OS and browser ("Windows · Edge"), and

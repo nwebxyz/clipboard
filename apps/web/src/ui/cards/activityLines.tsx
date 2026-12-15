@@ -2,9 +2,9 @@ import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Item_Kind, Member_Via } from '@clipboard/proto-gen';
 import type { ActivityEntry } from '@clipboard/protocol';
 import type { ReactNode } from 'react';
-import type { ClipboardState, ItemState } from '../../client/types.js';
-import { UNKNOWN_DEVICE } from '../deviceInfo.js';
-import { formatTime } from '../format.js';
+import type { ClipboardState, ItemState } from '../../client/types';
+import { UNKNOWN_DEVICE } from '../deviceInfo';
+import { formatTime } from '../format';
 
 /*
  * The activity log's lines in words (docs/transfer-protocol.md, "Activity

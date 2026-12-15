@@ -22,21 +22,21 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { ItemState } from '../../client/types.js';
+import type { ItemState } from '../../client/types';
 import {
   itemState,
   type ItemStateOverrides,
   memberView,
   OWNER_CLIPBOARD_ID,
   ownerClipboard,
-} from '../testing/fixtures.js';
+} from '../testing/fixtures';
 import {
   cardOf,
   renderCards,
   rowOf,
   setSystemClipboard,
-} from '../testing/renderCards.js';
-import { rateLimited } from '../testing/renderStart.js';
+} from '../testing/renderCards';
+import { rateLimited } from '../testing/renderStart';
 
 const BUSY = 'Too busy right now. Try again in a moment.';
 const TOO_BIG =

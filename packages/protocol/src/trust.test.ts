@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { type TrustedDevice, trustState } from './trust.js';
+import { type TrustedDevice, trustState } from './trust';
 
 const keyA = new Uint8Array(32).fill(1);
 const keyB = new Uint8Array(32).fill(2);

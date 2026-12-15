@@ -19,7 +19,7 @@ import {
   Tier,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { type RawTab, rejection, setup } from '../testing/raw.js';
+import { type RawTab, rejection, setup } from '../testing/raw';
 
 /* AuthDeviceService, "My devices" and the ACCOUNT way in, on raw calls. */
 

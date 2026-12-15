@@ -2,7 +2,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { CREATE_WAIT } from '@clipboard/config';
 import { bytesEqual, type ClipboardKeyPair } from '@clipboard/crypto';
 import type { Clipboard } from '@clipboard/proto-gen';
-import type { Clock } from './clock.js';
+import type { Clock } from './clock';
 
 /*
  * The key pairs of clipboards this tab may own but doesn't know yet

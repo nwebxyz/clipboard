@@ -7,8 +7,8 @@ import {
   remainingMs,
 } from '@clipboard/protocol';
 import { type ReactNode, useEffect, useState } from 'react';
-import { formatClock, formatDuration } from '../format.js';
-import { Icon } from '../icons.js';
+import { formatClock, formatDuration } from '../format';
+import { Icon } from '../icons';
 
 /*
  * When a clipboard closes (docs/transfer-protocol.md, "When a clipboard

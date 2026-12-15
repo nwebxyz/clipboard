@@ -5,34 +5,30 @@ import {
 } from '@clipboard/proto-gen';
 import { ConnectError } from '@connectrpc/connect';
 import { useCallback, useRef, useState } from 'react';
-import { accessReasonOf } from '../../client/access.js';
-import { allTooLarge } from '../../client/starting.js';
-import {
-  type EngineState,
-  type NewItem,
-  StartError,
-} from '../../client/types.js';
+import { accessReasonOf } from '../../client/access';
+import { allTooLarge } from '../../client/starting';
+import { type EngineState, type NewItem, StartError } from '../../client/types';
 import {
   pasteShortcut,
   readSystemClipboard,
-} from '../../platform/systemClipboard.js';
-import { useOneClipboard } from '../dialogs/OneClipboardProvider.js';
-import { useAddToClipboard, useShowDragOver } from '../dropZones.js';
-import { useEngine, useEngineState } from '../EngineContext.js';
-import { Icon } from '../icons.js';
+} from '../../platform/systemClipboard';
+import { useOneClipboard } from '../dialogs/OneClipboardProvider';
+import { useAddToClipboard, useShowDragOver } from '../dropZones';
+import { useEngine, useEngineState } from '../EngineContext';
+import { Icon } from '../icons';
 import {
   BLOCKED_MESSAGE,
   clipboardLimitMessage,
   CREATE_DISABLED_MESSAGE,
   failureMessage,
   tooLargeMessage,
-} from '../messages.js';
-import { newItemOf, usePasteAndDrop } from '../paste.js';
-import { CreationDisabled } from './CreationDisabled.js';
-import { Receive } from './Receive.js';
-import { SecretDialog } from './SecretDialog.js';
-import type { SendOutcome } from './SendDialog.js';
-import { TextDialog } from './TextDialog.js';
+} from '../messages';
+import { newItemOf, usePasteAndDrop } from '../paste';
+import { CreationDisabled } from './CreationDisabled';
+import { Receive } from './Receive';
+import { SecretDialog } from './SecretDialog';
+import type { SendOutcome } from './SendDialog';
+import { TextDialog } from './TextDialog';
 
 /*
  * The start area (apps/web/CLAUDE.md): a drop zone that always starts a new

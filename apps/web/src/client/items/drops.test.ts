@@ -1,9 +1,9 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { RECONNECT_BACKOFF } from '@clipboard/config';
 import { describe, expect, test } from 'vitest';
-import type { StreamReady } from '../ready.js';
-import { createTestClock } from '../testing/clock.js';
-import { rideOut } from './drops.js';
+import type { StreamReady } from '../ready';
+import { createTestClock } from '../testing/clock';
+import { rideOut } from './drops';
 
 /*
  * rideOut tells a dropped connection from an answer: no answer, the stream

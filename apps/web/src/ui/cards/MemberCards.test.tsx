@@ -18,7 +18,7 @@ import {
 } from '@clipboard/proto-gen';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { ItemState } from '../../client/types.js';
+import type { ItemState } from '../../client/types';
 import {
   ACCOUNT_CLIPBOARD_ID,
   accountClipboard,
@@ -29,13 +29,13 @@ import {
   OWNER_CLIPBOARD_ID,
   ownerClipboard,
   selfMember,
-} from '../testing/fixtures.js';
+} from '../testing/fixtures';
 import {
   cardOf,
   renderCards,
   setSystemClipboard,
-} from '../testing/renderCards.js';
-import { rateLimited } from '../testing/renderStart.js';
+} from '../testing/renderCards';
+import { rateLimited } from '../testing/renderStart';
 
 const BUSY = 'Too busy right now. Try again in a moment.';
 const SAM = { id: 'user-sam', name: 'Sam', tier: Tier.FREE };

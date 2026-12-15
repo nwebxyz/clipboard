@@ -12,9 +12,9 @@ import {
   PublicStreamService,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { noAnswer } from './items/drops.js';
-import { createTestClock, watchTimers } from './testing/clock.js';
-import { callDeadline } from './transport.js';
+import { noAnswer } from './items/drops';
+import { createTestClock, watchTimers } from './testing/clock';
+import { callDeadline } from './transport';
 
 /*
  * The deadline every request/response call gets (transport.ts): one that

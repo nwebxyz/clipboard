@@ -1,8 +1,8 @@
 import { codeLink, formatCode } from '@clipboard/protocol';
 import { create as createQr } from 'qrcode';
 import { useMemo, useState } from 'react';
-import { writeSystemClipboard } from '../../../platform/systemClipboard.js';
-import { useAction } from '../useAction.js';
+import { writeSystemClipboard } from '../../../platform/systemClipboard';
+import { useAction } from '../useAction';
 
 /*
  * The owner card's invite (the mockup's `.share`): the clipboard link as a

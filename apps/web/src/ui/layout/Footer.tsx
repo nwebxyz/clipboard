@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useAppInfo } from '../EngineContext.js';
+import { useAppInfo } from '../EngineContext';
 
 /** The repository's security policy (SECURITY.md), as GitHub shows it. */
 function securityUrl(githubUrl: string): string {

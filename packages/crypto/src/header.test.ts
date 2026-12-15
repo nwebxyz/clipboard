@@ -2,13 +2,9 @@ import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto';
 import { create, toBinary } from '@bufbuild/protobuf';
 import { Item_Kind, ItemHeaderSchema } from '@clipboard/proto-gen';
 import { expect, test } from 'vitest';
-import { generateContentKey } from './content.js';
-import { DecryptError } from './errors.js';
-import {
-  decryptHeader,
-  encryptHeader,
-  encryptHeaderWithNonce,
-} from './header.js';
+import { generateContentKey } from './content';
+import { DecryptError } from './errors';
+import { decryptHeader, encryptHeader, encryptHeaderWithNonce } from './header';
 
 const header = create(ItemHeaderSchema, {
   fileName: 'report.pdf',

@@ -9,9 +9,9 @@ import {
   ClipboardErrorSchema,
   type PublicClipboardService,
 } from '@clipboard/proto-gen';
-import type { ClipboardsView } from './clipboardsView.js';
-import type { StreamReady } from './ready.js';
-import { WITHOUT_LOGIN } from './transport.js';
+import type { ClipboardsView } from './clipboardsView';
+import type { StreamReady } from './ready';
+import { WITHOUT_LOGIN } from './transport';
 
 /*
  * The calls a tab makes on a clipboard it's in (docs/clipboards.md): Extend,

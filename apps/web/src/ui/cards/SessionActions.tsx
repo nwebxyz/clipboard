@@ -1,5 +1,5 @@
-import type { Engine } from '../../client/types.js';
-import { useAction } from './useAction.js';
+import type { Engine } from '../../client/types';
+import { useAction } from './useAction';
 
 /*
  * The buttons at the foot of a card (the mockup's `.session-actions`):

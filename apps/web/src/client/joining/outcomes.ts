@@ -4,7 +4,7 @@ import {
   ClipboardErrorSchema,
   Member_Status,
 } from '@clipboard/proto-gen';
-import type { JoinView } from '../types.js';
+import type { JoinView } from '../types';
 
 /*
  * How joining reads the API's answers (docs/joining.md, "Errors the client

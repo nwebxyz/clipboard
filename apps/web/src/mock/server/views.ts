@@ -18,7 +18,7 @@ import {
   type OpenStream,
   ownerKeyPatchId,
   type ServerState,
-} from './state.js';
+} from './state';
 
 /*
  * Each tab's own view of a clipboard, built when it is sent (docs/joining.md,

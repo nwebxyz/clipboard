@@ -1,9 +1,9 @@
 import { bytesEqual } from '@clipboard/crypto';
 import { type Member, Member_Status, Member_Via } from '@clipboard/proto-gen';
-import type { MemberView } from '../types.js';
-import { awaitsLetIn, type Tracking } from './answers.js';
-import type { OwnerEntryRecord } from './records.js';
-import type { Standing } from './trust.js';
+import type { MemberView } from '../types';
+import { awaitsLetIn, type Tracking } from './answers';
+import type { OwnerEntryRecord } from './records';
+import type { Standing } from './trust';
 
 /*
  * A member row as the owner tab shows it: what only this tab knows, added to

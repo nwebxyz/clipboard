@@ -1,7 +1,7 @@
 import type { ClipboardKeyPair } from '@clipboard/crypto';
 import type { Clipboard, Item } from '@clipboard/proto-gen';
 import type { ActivityEntry } from '@clipboard/protocol';
-import type { ClipboardState, ItemState } from './types.js';
+import type { ClipboardState, ItemState } from './types';
 
 /*
  * Where clipboards.ts meets joining (joining/) and items (items/): the hooks

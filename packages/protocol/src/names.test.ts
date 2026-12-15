@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { FRUIT_NAMES, randomFruitName } from './names.js';
+import { FRUIT_NAMES, randomFruitName } from './names';
 
 afterEach(() => {
   vi.restoreAllMocks();

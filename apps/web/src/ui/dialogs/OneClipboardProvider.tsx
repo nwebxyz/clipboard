@@ -7,11 +7,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { ClipboardState } from '../../client/types.js';
-import { useEngine } from '../EngineContext.js';
-import { clipboardsIn } from '../../client/clipboardsIn.js';
-import { checkRoom } from './clipboardLimit.js';
-import { type Choice, OneClipboardDialog } from './OneClipboardDialog.js';
+import type { ClipboardState } from '../../client/types';
+import { useEngine } from '../EngineContext';
+import { clipboardsIn } from '../../client/clipboardsIn';
+import { checkRoom } from './clipboardLimit';
+import { type Choice, OneClipboardDialog } from './OneClipboardDialog';
 
 /*
  * Anonymous users are in one clipboard at a time (apps/web/CLAUDE.md): as

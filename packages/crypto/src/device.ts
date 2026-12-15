@@ -1,5 +1,5 @@
-import { concatBytes, randomBytes, toBase32Lower, utf8 } from './bytes.js';
-import { LABELS } from './labels.js';
+import { concatBytes, randomBytes, toBase32Lower, utf8 } from './bytes';
+import { LABELS } from './labels';
 
 const DEVICE_SECRET_BYTES = 32;
 const DEVICE_ID_BYTES = 16;

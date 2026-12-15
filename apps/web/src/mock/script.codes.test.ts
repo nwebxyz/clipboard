@@ -1,9 +1,9 @@
 import { Item_Kind, Item_State, Member_Status } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { clipboardOf } from '../client/testing/engine.js';
-import { settle } from '../client/testing/items.js';
-import { CHECK_CODE } from '../client/testing/joining.js';
-import { elapsedUntil, openPage } from './testing/page.js';
+import { clipboardOf } from '../client/testing/engine';
+import { settle } from '../client/testing/items';
+import { CHECK_CODE } from '../client/testing/joining';
+import { elapsedUntil, openPage } from './testing/page';
 
 /*
  * The mock script's codes (script/codes.ts): ABC-000 to ABC-003 are

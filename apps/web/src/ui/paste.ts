@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { NewItem } from '../client/types.js';
+import type { NewItem } from '../client/types';
 
 /*
  * Where a paste (⌘V / Ctrl+V) or a drop goes. The whole page listens: in a

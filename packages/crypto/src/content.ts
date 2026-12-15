@@ -1,4 +1,4 @@
-import { randomBytes } from './bytes.js';
+import { randomBytes } from './bytes';
 
 /** Bytes in a content key. */
 export const CONTENT_KEY_BYTES = 32;

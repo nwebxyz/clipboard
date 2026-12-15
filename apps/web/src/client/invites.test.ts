@@ -8,11 +8,11 @@ import {
   type RequestJoinRequest,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { createMemoryDeviceStore } from './identity.js';
-import { clipboardOf, rejection } from './testing/engine.js';
-import { CHECK_CODE, deviceIdOf, rowOf } from './testing/joining.js';
-import type { Engine } from './types.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { createMemoryDeviceStore } from './identity';
+import { clipboardOf, rejection } from './testing/engine';
+import { CHECK_CODE, deviceIdOf, rowOf } from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * Inviting a device on this network (docs/joining.md): the owner invites, the

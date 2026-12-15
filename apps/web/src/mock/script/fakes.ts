@@ -17,22 +17,18 @@ import {
   DeviceInfoSchema,
 } from '@clipboard/proto-gen';
 import type { TrustedDevice } from '@clipboard/protocol';
-import type { Clock } from '../../client/clock.js';
-import { createEngine } from '../../client/engine.js';
+import type { Clock } from '../../client/clock';
+import { createEngine } from '../../client/engine';
 import {
   createMemoryDeviceStore,
   type DeviceStore,
-} from '../../client/identity.js';
-import { createAnonymousLogin, type LoginUser } from '../../client/login.js';
-import type { Engine, EngineDeps, EngineState } from '../../client/types.js';
-import { makeImagePreview } from '../../platform/imagePreview.js';
-import {
-  DEFAULT_IP,
-  DEVICE_SECRET_HEADER,
-  IP_HEADER,
-} from '../server/callers.js';
-import type { MockServer } from '../server/index.js';
-import { createMockLogin } from '../user.js';
+} from '../../client/identity';
+import { createAnonymousLogin, type LoginUser } from '../../client/login';
+import type { Engine, EngineDeps, EngineState } from '../../client/types';
+import { makeImagePreview } from '../../platform/imagePreview';
+import { DEFAULT_IP, DEVICE_SECRET_HEADER, IP_HEADER } from '../server/callers';
+import type { MockServer } from '../server/index';
+import { createMockLogin } from '../user';
 
 /*
  * The script's fake devices and the helpers that drive them. A fake device

@@ -1,14 +1,14 @@
 import { formatCode } from '@clipboard/protocol';
-import type { ClipboardState } from '../../client/types.js';
-import { deviceIcon, deviceLabel } from '../deviceInfo.js';
-import { useEngineState } from '../EngineContext.js';
-import { Icon } from '../icons.js';
-import { joinHow } from './cardKind.js';
-import { CheckCode } from './CheckCode.js';
-import { ClipboardCard } from './ClipboardCard.js';
-import { joinMessage } from './joinMessages.js';
-import { OwnerHeading, ownerName } from './OwnerHeading.js';
-import { useAction } from './useAction.js';
+import type { ClipboardState } from '../../client/types';
+import { deviceIcon, deviceLabel } from '../deviceInfo';
+import { useEngineState } from '../EngineContext';
+import { Icon } from '../icons';
+import { joinHow } from './cardKind';
+import { CheckCode } from './CheckCode';
+import { ClipboardCard } from './ClipboardCard';
+import { joinMessage } from './joinMessages';
+import { OwnerHeading, ownerName } from './OwnerHeading';
+import { useAction } from './useAction';
 
 /*
  * A join waiting for the owner (the mockup's waiting card, `.wait`):

@@ -4,11 +4,11 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import type { EngineState } from '../../client/types.js';
-import { AppProviders } from '../App.js';
-import { EngineProvider } from '../EngineContext.js';
-import { StartArea } from '../start/StartArea.js';
-import { createFakeEngine } from './fakeEngine.js';
+import type { EngineState } from '../../client/types';
+import { AppProviders } from '../App';
+import { EngineProvider } from '../EngineContext';
+import { StartArea } from '../start/StartArea';
+import { createFakeEngine } from './fakeEngine';
 
 /*
  * Renders the start area inside the page's providers, as App does, with a

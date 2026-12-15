@@ -1,5 +1,5 @@
-import { ITEM_PART_SIZE_MAX } from './items.js';
-import { type Bytes, MiB, type Milliseconds, MINUTE, SECOND } from './units.js';
+import { ITEM_PART_SIZE_MAX } from './items';
+import { type Bytes, MiB, type Milliseconds, MINUTE, SECOND } from './units';
 
 /*
  * The browser's own values: how the web app behaves, not limits the API sets.

@@ -1,8 +1,8 @@
 import type { Clipboard } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
 import type { ReactNode } from 'react';
-import { deviceIcon, deviceLabel } from '../deviceInfo.js';
-import { Icon } from '../icons.js';
+import { deviceIcon, deviceLabel } from '../deviceInfo';
+import { Icon } from '../icons';
 
 /*
  * The heading of a card for a clipboard another device started (the

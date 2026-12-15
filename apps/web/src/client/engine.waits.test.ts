@@ -6,10 +6,10 @@ import {
 } from '@clipboard/config';
 import { Item_State } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld } from '../mock/testing/world.js';
-import { clipboardOf, rejection } from './testing/engine.js';
-import { watchTimers } from './testing/clock.js';
-import { KB, lastMine, until } from './testing/items.js';
+import { createTestWorld } from '../mock/testing/world';
+import { clipboardOf, rejection } from './testing/engine';
+import { watchTimers } from './testing/clock';
+import { KB, lastMine, until } from './testing/items';
 
 /*
  * What the engine waits for, and what it leaves behind: calls that name the

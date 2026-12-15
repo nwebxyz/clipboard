@@ -12,12 +12,12 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { EngineState } from '../client/types.js';
-import { App } from './App.js';
-import { type AppInfo, EngineProvider } from './EngineContext.js';
-import { Icon } from './icons.js';
-import { theme, tokens } from './theme.js';
-import { createFakeEngine } from './testing/fakeEngine.js';
+import type { EngineState } from '../client/types';
+import { App } from './App';
+import { type AppInfo, EngineProvider } from './EngineContext';
+import { Icon } from './icons';
+import { theme, tokens } from './theme';
+import { createFakeEngine } from './testing/fakeEngine';
 
 afterEach(cleanup);
 

@@ -1,5 +1,5 @@
-import { clipboardsIn } from '../../client/clipboardsIn.js';
-import type { ClipboardState, EngineState } from '../../client/types.js';
+import { clipboardsIn } from '../../client/clipboardsIn';
+import type { ClipboardState, EngineState } from '../../client/types';
 
 /*
  * Whether an anonymous tab must leave a clipboard before it's in another:

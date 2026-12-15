@@ -4,7 +4,7 @@ import {
   Member_Status,
   Member_Via,
 } from '@clipboard/proto-gen';
-import type { ClipboardState, JoinView } from './types.js';
+import type { ClipboardState, JoinView } from './types';
 
 /*
  * The clipboards this tab is in, as its clipboard limit counts them

@@ -1,5 +1,5 @@
 import { DOWNLOAD_IN_MEMORY_MAX, MINUTE } from '@clipboard/config';
-import type { DownloadSink } from '../client/types.js';
+import type { DownloadSink } from '../client/types';
 
 /*
  * Where a download goes on this device. Up to DOWNLOAD_IN_MEMORY_MAX it's

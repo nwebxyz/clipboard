@@ -1,7 +1,7 @@
-import { concatBytes, utf8 } from './bytes.js';
-import { deriveAesKey } from './content.js';
-import { DecryptError } from './errors.js';
-import { LABELS } from './labels.js';
+import { concatBytes, utf8 } from './bytes';
+import { deriveAesKey } from './content';
+import { DecryptError } from './errors';
+import { LABELS } from './labels';
 
 /** Plaintext bytes per chunk (64 KiB). Only the last chunk may be shorter. */
 export const CHUNK_SIZE = 65536;

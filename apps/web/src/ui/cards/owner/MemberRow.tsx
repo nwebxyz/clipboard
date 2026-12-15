@@ -1,12 +1,12 @@
 import { Member_Status, Member_Via } from '@clipboard/proto-gen';
 import { useState } from 'react';
-import type { ItemState, MemberView } from '../../../client/types.js';
-import { deviceIcon, deviceKind } from '../../deviceInfo.js';
-import { TrustDialog } from '../../dialogs/TrustDialog.js';
-import { Icon } from '../../icons.js';
-import { CheckCode } from '../CheckCode.js';
-import { ItemRow } from '../ItemRow.js';
-import { type Action, approveFailure, useAction } from '../useAction.js';
+import type { ItemState, MemberView } from '../../../client/types';
+import { deviceIcon, deviceKind } from '../../deviceInfo';
+import { TrustDialog } from '../../dialogs/TrustDialog';
+import { Icon } from '../../icons';
+import { CheckCode } from '../CheckCode';
+import { ItemRow } from '../ItemRow';
+import { type Action, approveFailure, useAction } from '../useAction';
 import {
   Button,
   line,
@@ -16,7 +16,7 @@ import {
   sentChip,
   timeOf,
   VIA,
-} from './rowParts.js';
+} from './rowParts';
 
 /*
  * A row in the owner card's "In this clipboard" (the mockup's `.mlist`):

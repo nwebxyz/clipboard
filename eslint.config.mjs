@@ -6,8 +6,55 @@ import pluginReactHooks from 'eslint-plugin-react-hooks';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
 import pluginImport from 'eslint-plugin-import';
 
+// A relative import with a script extension: './transport.js', '../App.tsx'.
+// Assets ('./logo.svg', './data.json') keep their extension.
+const relativeScriptExtension = /^(\.{1,2}\/.+)\.[cm]?[jt]sx?$/;
+
+// Relative imports in TypeScript leave the extension out. TypeScript resolves
+// them like a bundler (moduleResolution "Bundler" in tsconfig.base.json), and
+// so do Vite and Vitest. Covers import, export ... from, import() and
+// import('...') types. `eslint --fix` removes the extension.
+const noRelativeImportExtension = {
+  meta: {
+    type: 'suggestion',
+    fixable: 'code',
+    schema: [],
+    messages: {
+      extension: "Leave the extension out of a relative import: '{{ fixed }}'.",
+    },
+  },
+  create(context) {
+    const check = (source) => {
+      if (source?.type !== 'Literal' || typeof source.value !== 'string') {
+        return;
+      }
+      const match = relativeScriptExtension.exec(source.value);
+      if (!match) return;
+      const fixed = match[1];
+      context.report({
+        node: source,
+        messageId: 'extension',
+        data: { fixed },
+        // Keeps the quotes as they are.
+        fix: (fixer) =>
+          fixer.replaceTextRange(
+            [source.range[0] + 1, source.range[1] - 1],
+            fixed,
+          ),
+      });
+    };
+    return {
+      ImportDeclaration: (node) => check(node.source),
+      ExportNamedDeclaration: (node) => check(node.source),
+      ExportAllDeclaration: (node) => check(node.source),
+      ImportExpression: (node) => check(node.source),
+      TSImportType: (node) => check(node.argument?.literal),
+    };
+  },
+};
+
 // Import patterns that keep the web app's mock backend out of its other code.
-// They match relative paths too (../mock/index.js, ./mock/x.js).
+// They match relative paths too (../mock/index, ./mock/x).
 const mockImportPatterns = [
   {
     group: ['**/mock', '**/mock/**'],
@@ -160,6 +207,21 @@ export default [
           ],
         },
       ],
+    },
+  },
+  // TypeScript only: Node runs .js and .mjs files (this config among them) as
+  // they are, and it needs the extension. So do the .ts scripts that Node runs
+  // directly (e.g. packages/crypto/scripts).
+  {
+    files: ['**/*.{ts,tsx}'],
+    ignores: ['**/scripts/**'],
+    plugins: {
+      local: {
+        rules: { 'no-relative-import-extension': noRelativeImportExtension },
+      },
+    },
+    rules: {
+      'local/no-relative-import-extension': 'error',
     },
   },
   {

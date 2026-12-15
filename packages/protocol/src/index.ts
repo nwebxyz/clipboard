@@ -4,7 +4,7 @@ export {
   type ActivityViewer,
   type ClipboardView,
   activityEntries,
-} from './activity.js';
+} from './activity';
 export {
   CODE_LENGTH,
   codeFromLink,
@@ -13,8 +13,8 @@ export {
   generateCode,
   normalizeCode,
   parseCodeInput,
-} from './codes.js';
-export { type DeviceInfoInput, parseDeviceInfo } from './deviceInfo.js';
+} from './codes';
+export { type DeviceInfoInput, parseDeviceInfo } from './deviceInfo';
 export {
   atLifetimeCap,
   extendTargetMs,
@@ -22,14 +22,14 @@ export {
   lifetimeMs,
   nextIdleExpiryMs,
   remainingMs,
-} from './timing.js';
-export { canItemMove, canMemberMove } from './transitions.js';
+} from './timing';
+export { canItemMove, canMemberMove } from './transitions';
 export {
   FILE_NAME_MAX,
   IMAGE_PREVIEW_MAX_BYTES,
   TEXT_PREVIEW_MAX,
   buildItemHeader,
   cutCodePoints,
-} from './items.js';
-export { FRUIT_NAMES, randomFruitName } from './names.js';
-export { type TrustState, type TrustedDevice, trustState } from './trust.js';
+} from './items';
+export { FRUIT_NAMES, randomFruitName } from './names';
+export { type TrustState, type TrustedDevice, trustState } from './trust';

@@ -13,11 +13,11 @@ import {
   type DeviceInfo,
   type PublicDeviceService,
 } from '@clipboard/proto-gen';
-import type { Identity } from './identity.js';
-import type { Account } from './joining/trust.js';
-import type { Login } from './login.js';
-import type { Store } from './store.js';
-import type { EngineState } from './types.js';
+import type { Identity } from './identity';
+import type { Account } from './joining/trust';
+import type { Login } from './login';
+import type { Store } from './store';
+import type { EngineState } from './types';
 
 /*
  * This device and the account's devices (docs/devices.md, "Logging in and

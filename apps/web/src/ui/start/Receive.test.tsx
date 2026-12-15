@@ -10,15 +10,15 @@ import {
 } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { JoinError } from '../../client/types.js';
-import { memberClipboard, ownerClipboard } from '../testing/fixtures.js';
+import { JoinError } from '../../client/types';
+import { memberClipboard, ownerClipboard } from '../testing/fixtures';
 import {
   deferred,
   limitsOf,
   rateLimited,
   renderStart,
-} from '../testing/renderStart.js';
-import { useJoinWithCode } from './Receive.js';
+} from '../testing/renderStart';
+import { useJoinWithCode } from './Receive';
 
 afterEach(cleanup);
 

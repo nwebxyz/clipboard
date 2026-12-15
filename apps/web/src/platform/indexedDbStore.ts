@@ -1,4 +1,4 @@
-import type { DeviceStore, StoredDevice } from '../client/identity.js';
+import type { DeviceStore, StoredDevice } from '../client/identity';
 
 const STORE = 'device';
 const KEY = 'self';

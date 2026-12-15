@@ -4,8 +4,8 @@ import {
   Item_State,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, type TestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
+import { createTestWorld, type TestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
 import {
   digest,
   itemOf,
@@ -15,9 +15,9 @@ import {
   sample,
   settle,
   until,
-} from './testing/items.js';
-import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining.js';
-import type { ClosedClipboard, DownloadSink, Engine } from './types.js';
+} from './testing/items';
+import { CHECK_CODE, joinAndReveal, rowOf } from './testing/joining';
+import type { ClosedClipboard, DownloadSink, Engine } from './types';
 
 /*
  * When a clipboard closes or an item is deleted (docs/items.md, "Downloading"

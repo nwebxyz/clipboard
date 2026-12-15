@@ -1,19 +1,19 @@
 import { Item_Kind, Member_Status } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
-import type { ClipboardState, ItemState } from '../../../client/types.js';
-import { deviceName } from '../../deviceInfo.js';
-import { useEngineState } from '../../EngineContext.js';
-import { plural } from '../../format.js';
-import { CreationDisabled } from '../../start/CreationDisabled.js';
-import { ActivityLog } from '../ActivityLog.js';
-import { AddItems } from '../AddItems.js';
-import { ClipboardCard } from '../ClipboardCard.js';
-import { Countdown, CountdownChip } from '../Countdown.js';
-import { isListed, ItemRow } from '../ItemRow.js';
-import { useAction } from '../useAction.js';
-import { CodeShare } from './CodeShare.js';
-import { MemberRow } from './MemberRow.js';
-import { GoneRow } from './rowParts.js';
+import type { ClipboardState, ItemState } from '../../../client/types';
+import { deviceName } from '../../deviceInfo';
+import { useEngineState } from '../../EngineContext';
+import { plural } from '../../format';
+import { CreationDisabled } from '../../start/CreationDisabled';
+import { ActivityLog } from '../ActivityLog';
+import { AddItems } from '../AddItems';
+import { ClipboardCard } from '../ClipboardCard';
+import { Countdown, CountdownChip } from '../Countdown';
+import { isListed, ItemRow } from '../ItemRow';
+import { useAction } from '../useAction';
+import { CodeShare } from './CodeShare';
+import { MemberRow } from './MemberRow';
+import { GoneRow } from './rowParts';
 
 /*
  * The card of a clipboard this tab started (apps/web/CLAUDE.md, "Owner

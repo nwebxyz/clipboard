@@ -18,8 +18,8 @@ import {
   type MockServerOptions,
   reconnected,
   type TestWorld,
-} from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
+} from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
 import {
   digest,
   itemOf,
@@ -28,14 +28,14 @@ import {
   sample,
   settle,
   until,
-} from './testing/items.js';
+} from './testing/items';
 import {
   CHECK_CODE,
   deviceIdOf,
   joinAndReveal,
   rowOf,
-} from './testing/joining.js';
-import type { Engine } from './types.js';
+} from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * Uploads (docs/items.md, "Adding an item" and "An item"): a short text or

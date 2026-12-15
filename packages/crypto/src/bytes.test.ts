@@ -7,7 +7,7 @@ import {
   toBase32Lower,
   toBase64Url,
   utf8,
-} from './bytes.js';
+} from './bytes';
 
 test('base32 matches RFC 4648 lowercase without padding', () => {
   expect(toBase32Lower(utf8('foobar'))).toBe('mzxw6ytboi');

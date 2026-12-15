@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test } from 'vitest';
-import { itemsFromTransfer, newItemOf, pasteTarget } from './paste.js';
+import { itemsFromTransfer, newItemOf, pasteTarget } from './paste';
 
 afterEach(() => {
   document.body.innerHTML = '';

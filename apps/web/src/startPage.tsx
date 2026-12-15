@@ -1,11 +1,11 @@
 import { StrictMode } from 'react';
 import type { Root } from 'react-dom/client';
-import { createApp, followPage, type PageEnv } from './bootstrap.js';
-import type { Engine } from './client/types.js';
-import type { AppConfig } from './config.js';
-import { App } from './ui/App.js';
-import { EngineProvider } from './ui/EngineContext.js';
-import { StartFailed } from './ui/StartFailed.js';
+import { createApp, followPage, type PageEnv } from './bootstrap';
+import type { Engine } from './client/types';
+import type { AppConfig } from './config';
+import { App } from './ui/App';
+import { EngineProvider } from './ui/EngineContext';
+import { StartFailed } from './ui/StartFailed';
 
 /** What the page starts from: its configuration and the browser's parts. */
 export interface PageSetup {

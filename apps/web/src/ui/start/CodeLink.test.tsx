@@ -9,12 +9,12 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { App } from '../App.js';
-import { EngineProvider } from '../EngineContext.js';
-import { createFakeEngine } from '../testing/fakeEngine.js';
-import { memberClipboard } from '../testing/fixtures.js';
-import { limitsOf, renderStart } from '../testing/renderStart.js';
-import { CodeLink } from './CodeLink.js';
+import { App } from '../App';
+import { EngineProvider } from '../EngineContext';
+import { createFakeEngine } from '../testing/fakeEngine';
+import { memberClipboard } from '../testing/fixtures';
+import { limitsOf, renderStart } from '../testing/renderStart';
+import { CodeLink } from './CodeLink';
 
 /*
  * A `/#CODE` link: the home page with the code in the fragment. On load, and

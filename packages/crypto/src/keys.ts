@@ -1,4 +1,4 @@
-import { toBase64Url } from './bytes.js';
+import { toBase64Url } from './bytes';
 
 const X25519 = { name: 'X25519' } as const;
 const KEY_BYTES = 32;

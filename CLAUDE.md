@@ -41,7 +41,10 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
 
 ## Stack
 
-- Node **26+**, TypeScript (strict, `tsconfig.base.json`), ESM.
+- Node **26+**, TypeScript (strict, `tsconfig.base.json`), ESM. Relative imports leave the extension out
+  (`'../transport'`, not `'../transport.js'`): TypeScript resolves them like a bundler (`moduleResolution: Bundler`),
+  and so do Vite and Vitest. ESLint enforces it (`yarn lint:fix` removes them). Code that Node runs directly
+  (`scripts/`, `.js`/`.mjs` files) keeps the extension.
 - Web: React + Vite. Mobile: React Native + Expo. Backend: ConnectRPC (`@connectrpc/connect-node`).
 - Contracts: Protobuf 3 + buf + `protoc-gen-es` v2. Redis, MongoDB, S3-compatible object storage.
 - Login: Firebase (optional): `AUTH_PROVIDER=firebase|none` for the API, `VITE_AUTH_PROVIDER` for the web app.

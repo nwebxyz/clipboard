@@ -15,12 +15,7 @@ import {
   Member_Via,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import {
-  type RawDevice,
-  type RawTab,
-  rejection,
-  setup,
-} from '../testing/raw.js';
+import { type RawDevice, type RawTab, rejection, setup } from '../testing/raw';
 
 /* The mock's InviteDevice and the invite's way in, called directly. */
 

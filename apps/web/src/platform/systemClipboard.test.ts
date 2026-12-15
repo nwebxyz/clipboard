@@ -3,7 +3,7 @@ import {
   pasteShortcut,
   readSystemClipboard,
   writeSystemClipboard,
-} from './systemClipboard.js';
+} from './systemClipboard';
 
 afterEach(() => {
   vi.unstubAllGlobals();

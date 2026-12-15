@@ -5,11 +5,11 @@ import {
   prepareDevice,
   startDevice,
   trustEachOther,
-} from '../mock/testing/devices.js';
-import { createTestWorld } from '../mock/testing/world.js';
-import { clipboardOf } from './testing/engine.js';
-import { codesShown, reveals } from './testing/joining.js';
-import type { MemberView } from './types.js';
+} from '../mock/testing/devices';
+import { createTestWorld } from '../mock/testing/world';
+import { clipboardOf } from './testing/engine';
+import { codesShown, reveals } from './testing/joining';
+import type { MemberView } from './types';
 
 /*
  * The owner tab's checks on its own devices (docs/joining.md, "What each tab

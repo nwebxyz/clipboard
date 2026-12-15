@@ -12,17 +12,17 @@ import {
 } from '@clipboard/proto-gen';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ApproveError } from '../../../client/types.js';
-import type { ItemState, MemberView } from '../../../client/types.js';
+import { ApproveError } from '../../../client/types';
+import type { ItemState, MemberView } from '../../../client/types';
 import {
   itemState,
   memberView,
   type MemberViewOverrides,
   OWNER_CLIPBOARD_ID,
   ownerClipboard,
-} from '../../testing/fixtures.js';
-import { renderCards, rowOf } from '../../testing/renderCards.js';
-import { rateLimited } from '../../testing/renderStart.js';
+} from '../../testing/fixtures';
+import { renderCards, rowOf } from '../../testing/renderCards';
+import { rateLimited } from '../../testing/renderStart';
 
 const BUSY = 'Too busy right now. Try again in a moment.';
 

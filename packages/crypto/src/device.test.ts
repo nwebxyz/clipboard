@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { concatBytes, randomBytes, toBase32Lower, utf8 } from './bytes.js';
+import { concatBytes, randomBytes, toBase32Lower, utf8 } from './bytes';
 import {
   deviceIdFromSecret,
   generateDeviceSecret,
@@ -9,7 +9,7 @@ import {
   signOwnerKey,
   verifyMemberKey,
   verifyOwnerKey,
-} from './device.js';
+} from './device';
 
 test('device ID is the first 16 bytes of SHA-256(label ‖ secret) in base32', async () => {
   const secret = new Uint8Array(32).fill(7);

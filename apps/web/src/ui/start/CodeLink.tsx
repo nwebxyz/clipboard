@@ -1,6 +1,6 @@
 import { codeFromLink } from '@clipboard/protocol';
 import { useEffect } from 'react';
-import { useJoinWithCode } from './Receive.js';
+import { useJoinWithCode } from './Receive';
 
 /**
  * A `/#CODE` link: the home page with the code in the fragment

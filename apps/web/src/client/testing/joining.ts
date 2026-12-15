@@ -1,8 +1,8 @@
 import type { Interceptor } from '@connectrpc/connect';
 import { formatCode } from '@clipboard/protocol';
 import { expect, vi } from 'vitest';
-import type { Engine, MemberView } from '../types.js';
-import { clipboardOf } from './engine.js';
+import type { Engine, MemberView } from '../types';
+import { clipboardOf } from './engine';
 
 /* Helpers the joining tests share. */
 

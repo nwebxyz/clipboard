@@ -4,7 +4,7 @@ import {
   MINUTE,
   SECOND,
 } from '@clipboard/config';
-import { defaultOptions } from './server/limits.js';
+import { defaultOptions } from './server/limits';
 
 /*
  * The mock's URL parameters:

@@ -1,8 +1,8 @@
-import { bytesEqual, concatBytes, randomBytes, utf8 } from './bytes.js';
-import { CONTENT_KEY_BYTES, assertContentKey, hkdfAesKey } from './content.js';
-import { DecryptError } from './errors.js';
-import { importX25519PublicKey } from './keys.js';
-import { LABELS } from './labels.js';
+import { bytesEqual, concatBytes, randomBytes, utf8 } from './bytes';
+import { CONTENT_KEY_BYTES, assertContentKey, hkdfAesKey } from './content';
+import { DecryptError } from './errors';
+import { importX25519PublicKey } from './keys';
+import { LABELS } from './labels';
 
 const VERSION = 1;
 const NONCE_BYTES = 12;

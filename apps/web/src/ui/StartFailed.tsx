@@ -1,5 +1,5 @@
 import './styles/home.css';
-import { START_FAILED_MESSAGE } from './messages.js';
+import { START_FAILED_MESSAGE } from './messages';
 
 /**
  * The page in place of the app when it couldn't start (`startPage`), in the

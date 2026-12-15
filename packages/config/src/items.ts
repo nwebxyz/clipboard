@@ -1,11 +1,4 @@
-import {
-  type Bytes,
-  GiB,
-  KiB,
-  MiB,
-  type Milliseconds,
-  MINUTE,
-} from './units.js';
+import { type Bytes, GiB, KiB, MiB, type Milliseconds, MINUTE } from './units';
 
 /*
  * Items (docs/items.md, its configuration table and "Adding an item").

@@ -1,7 +1,7 @@
-import type { ClipboardState } from '../../client/types.js';
-import { useEngineState } from '../EngineContext.js';
-import { ClipboardCard } from './ClipboardCard.js';
-import { ClipboardCode, OwnerHeading } from './OwnerHeading.js';
+import type { ClipboardState } from '../../client/types';
+import { useEngineState } from '../EngineContext';
+import { ClipboardCard } from './ClipboardCard';
+import { ClipboardCode, OwnerHeading } from './OwnerHeading';
 
 /*
  * A clipboard another tab of this browser is in, as owner or member

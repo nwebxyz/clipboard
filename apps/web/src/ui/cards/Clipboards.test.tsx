@@ -15,10 +15,10 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { ClipboardState } from '../../client/types.js';
-import { App } from '../App.js';
-import { EngineProvider } from '../EngineContext.js';
-import { createFakeEngine } from '../testing/fakeEngine.js';
+import type { ClipboardState } from '../../client/types';
+import { App } from '../App';
+import { EngineProvider } from '../EngineContext';
+import { createFakeEngine } from '../testing/fakeEngine';
 import {
   ACCOUNT_CLIPBOARD_ID,
   accountClipboard,
@@ -28,9 +28,9 @@ import {
   OWNER_CLIPBOARD_ID,
   ownerClipboard,
   selfMember,
-} from '../testing/fixtures.js';
-import { cardOf, renderCards } from '../testing/renderCards.js';
-import { transferOf } from '../testing/renderStart.js';
+} from '../testing/fixtures';
+import { cardOf, renderCards } from '../testing/renderCards';
+import { transferOf } from '../testing/renderStart';
 
 afterEach(cleanup);
 

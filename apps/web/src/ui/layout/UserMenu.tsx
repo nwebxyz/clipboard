@@ -1,8 +1,8 @@
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import { useId, useState } from 'react';
-import type { LoginUser } from '../../client/login.js';
-import { useLogout } from '../dialogs/LogoutDialog.js';
+import type { LoginUser } from '../../client/login';
+import { useLogout } from '../dialogs/LogoutDialog';
 
 /*
  * The logged-in user's chip in the header (the mockup's `.user-chip`): the

@@ -6,16 +6,16 @@ import {
   DeviceInfoSchema,
 } from '@clipboard/proto-gen';
 import type { TrustedDevice } from '@clipboard/protocol';
-import type { Identity } from '../../client/identity.js';
-import { SAM } from '../user.js';
+import type { Identity } from '../../client/identity';
+import { SAM } from '../user';
 import {
   type Cast,
   type FakeDevice,
   newIdentity,
   registerOnAccount,
   SAM_IP,
-} from './fakes.js';
-import { link, photo } from './samples.js';
+} from './fakes';
+import { link, photo } from './samples';
 
 /*
  * Sam's other devices (the table in script.ts):

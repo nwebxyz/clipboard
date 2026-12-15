@@ -37,13 +37,13 @@ import {
   memberView,
   OWNER_CLIPBOARD_ID,
   ownerClipboard,
-} from '../../testing/fixtures.js';
+} from '../../testing/fixtures';
 import {
   cardOf,
   renderCards,
   setSystemClipboard,
-} from '../../testing/renderCards.js';
-import { rateLimited, transferOf } from '../../testing/renderStart.js';
+} from '../../testing/renderCards';
+import { rateLimited, transferOf } from '../../testing/renderStart';
 
 const BUSY = 'Too busy right now. Try again in a moment.';
 const CREATE_DISABLED =

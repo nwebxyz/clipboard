@@ -10,19 +10,19 @@ import {
   StreamError_Reason,
   StreamErrorSchema,
 } from '@clipboard/proto-gen';
-import { type Caller, callerOf } from './callers.js';
-import { deviceOffline, deviceOnline } from './invites.js';
-import { expireUploads, itemEventsFor, moveUploads } from './itemLife.js';
-import { clipboardEvent, publishClipboard } from './lifecycle.js';
-import { limitsFor } from './limits.js';
-import { deviceSeen, presenceFor, publishPresence } from './presence.js';
+import { type Caller, callerOf } from './callers';
+import { deviceOffline, deviceOnline } from './invites';
+import { expireUploads, itemEventsFor, moveUploads } from './itemLife';
+import { clipboardEvent, publishClipboard } from './lifecycle';
+import { limitsFor } from './limits';
+import { deviceSeen, presenceFor, publishPresence } from './presence';
 import {
   type ClipboardEntry,
   newId,
   type OpenStream,
   type ServerState,
-} from './state.js';
-import { closedStub, countsTowardLimit, viewFor } from './views.js';
+} from './state';
+import { closedStub, countsTowardLimit, viewFor } from './views';
 
 /*
  * PublicStreamService.Subscribe: one stream per tab, carrying presence and

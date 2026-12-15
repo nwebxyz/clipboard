@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { makeImagePreview } from './imagePreview.js';
+import { makeImagePreview } from './imagePreview';
 
 /*
  * The image preview's decode (imagePreview.ts): the browser is asked for a

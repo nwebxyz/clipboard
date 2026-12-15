@@ -4,10 +4,10 @@ import {
   type ItemHeader,
   ItemHeaderSchema,
 } from '@clipboard/proto-gen';
-import { concatBytes, randomBytes, utf8 } from './bytes.js';
-import { deriveAesKey } from './content.js';
-import { DecryptError } from './errors.js';
-import { LABELS } from './labels.js';
+import { concatBytes, randomBytes, utf8 } from './bytes';
+import { deriveAesKey } from './content';
+import { DecryptError } from './errors';
+import { LABELS } from './labels';
 
 const VERSION = 1;
 const NONCE_BYTES = 12;

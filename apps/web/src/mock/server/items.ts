@@ -16,14 +16,14 @@ import {
   Member_Status,
   type PublicItemService,
 } from '@clipboard/proto-gen';
-import { callerOf } from './callers.js';
+import { callerOf } from './callers';
 import {
   endItem,
   isOwnerTab,
   itemViewFor,
   joinedEntryOf,
   publishItem,
-} from './itemLife.js';
+} from './itemLife';
 import {
   assertUploading,
   checkCreate,
@@ -38,7 +38,7 @@ import {
   readerOf,
   uploaderAt,
   uploadUrls,
-} from './itemRules.js';
+} from './itemRules';
 import {
   assertOpen,
   callerStream,
@@ -46,9 +46,9 @@ import {
   ownedByCaller,
   publishClipboard,
   touchClipboard,
-} from './lifecycle.js';
-import { memberIn } from './members.js';
-import { newId, now, nowMs, type ServerState, uploaderKey } from './state.js';
+} from './lifecycle';
+import { memberIn } from './members';
+import { newId, now, nowMs, type ServerState, uploaderKey } from './state';
 
 /*
  * PublicItemService (docs/items.md): adding an item and uploading its parts

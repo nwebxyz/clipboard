@@ -9,8 +9,8 @@ import {
   WrapAlgorithm,
 } from '@clipboard/proto-gen';
 import { buildItemHeader, IMAGE_PREVIEW_MAX_BYTES } from '@clipboard/protocol';
-import type { EngineDeps, NewItem } from '../types.js';
-import { type Known, newKnown } from './memory.js';
+import type { EngineDeps, NewItem } from '../types';
+import { type Known, newKnown } from './memory';
 
 /*
  * An item on its way, before CreateItem: the stand-in the tab shows under a

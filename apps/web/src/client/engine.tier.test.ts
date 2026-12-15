@@ -9,9 +9,9 @@ import {
   Tier,
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
-import { createTestWorld, streamLasts } from '../mock/testing/world.js';
-import { createMemoryDeviceStore } from './identity.js';
-import { clipboardOf } from './testing/engine.js';
+import { createTestWorld, streamLasts } from '../mock/testing/world';
+import { createMemoryDeviceStore } from './identity';
+import { clipboardOf } from './testing/engine';
 
 /*
  * When the API stops counting a tab's clipboards the way it did: a reconnect

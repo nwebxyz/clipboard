@@ -1,11 +1,11 @@
 import { Clipboard_State } from '@clipboard/proto-gen';
 import { randomFruitName } from '@clipboard/protocol';
-import { type DeviceStore, loadIdentity } from '../client/identity.js';
-import type { Engine } from '../client/types.js';
-import { codeScenarios } from './script/codes.js';
-import { CAST_NAMES, type Cast, firstTime, watch } from './script/fakes.js';
-import { lycheeAsks, startKiwi, startPlum } from './script/network.js';
-import { startSamsDevices } from './script/sam.js';
+import { type DeviceStore, loadIdentity } from '../client/identity';
+import type { Engine } from '../client/types';
+import { codeScenarios } from './script/codes';
+import { CAST_NAMES, type Cast, firstTime, watch } from './script/fakes';
+import { lycheeAsks, startKiwi, startPlum } from './script/network';
+import { startSamsDevices } from './script/sam';
 
 /*
  * The mock's script: the fake devices and what they do as the page goes.

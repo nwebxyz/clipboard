@@ -6,7 +6,7 @@ import {
 } from '@clipboard/proto-gen';
 import { isMessage } from '@bufbuild/protobuf';
 import { describe, expect, test } from 'vitest';
-import { parseDeviceInfo } from './deviceInfo.js';
+import { parseDeviceInfo } from './deviceInfo';
 
 // Real User-Agent strings, as browsers send them today. Chrome, Edge and Firefox freeze the parts that
 // used to identify the device (the OS version, the device model), and iOS 26 freezes its OS version.

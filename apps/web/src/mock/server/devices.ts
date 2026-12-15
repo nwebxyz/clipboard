@@ -17,10 +17,10 @@ import {
   type DeviceRecord,
   DeviceRecordSchema,
 } from '@clipboard/proto-gen';
-import type { LoginUser } from '../../client/login.js';
-import { type Caller, callerOf } from './callers.js';
-import { deviceView, publishAccount, publishPresence } from './presence.js';
-import { now, type ServerState } from './state.js';
+import type { LoginUser } from '../../client/login';
+import { type Caller, callerOf } from './callers';
+import { deviceView, publishAccount, publishPresence } from './presence';
+import { now, type ServerState } from './state';
 
 /*
  * AuthDeviceService (docs/devices.md, "Logging in and out" and "Renaming"):

@@ -8,18 +8,18 @@ import {
   prepareDevice,
   startDevice,
   trustEachOther,
-} from '../mock/testing/devices.js';
-import { createTestWorld } from '../mock/testing/world.js';
-import { JoinError } from './joining/outcomes.js';
-import { clipboardOf } from './testing/engine.js';
+} from '../mock/testing/devices';
+import { createTestWorld } from '../mock/testing/world';
+import { JoinError } from './joining/outcomes';
+import { clipboardOf } from './testing/engine';
 import {
   CHECK_CODE,
   codesShown,
   deviceIdOf,
   joinAndReveal,
   rowOf,
-} from './testing/joining.js';
-import type { Engine } from './types.js';
+} from './testing/joining';
+import type { Engine } from './types';
 
 /*
  * What each tab checks itself for own devices (docs/joining.md): the key a

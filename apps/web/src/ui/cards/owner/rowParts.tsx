@@ -1,12 +1,12 @@
 import { type Timestamp, timestampMs } from '@bufbuild/protobuf/wkt';
 import { Item_State, Member_Via } from '@clipboard/proto-gen';
 import type { MouseEvent, ReactNode } from 'react';
-import type { ItemState, MemberView } from '../../../client/types.js';
-import { deviceIcon } from '../../deviceInfo.js';
-import { formatTime } from '../../format.js';
-import { Icon } from '../../icons.js';
-import { ItemRow } from '../ItemRow.js';
-import type { Action } from '../useAction.js';
+import type { ItemState, MemberView } from '../../../client/types';
+import { deviceIcon } from '../../deviceInfo';
+import { formatTime } from '../../format';
+import { Icon } from '../../icons';
+import { ItemRow } from '../ItemRow';
+import type { Action } from '../useAction';
 
 /*
  * The pieces of the owner card's member rows (MemberRow.tsx): the row

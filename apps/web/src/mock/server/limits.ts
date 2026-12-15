@@ -19,12 +19,12 @@ import {
   Event_LimitsSchema,
   Tier,
 } from '@clipboard/proto-gen';
-import type { LoginUser } from '../../client/login.js';
-import type { Caller } from './callers.js';
-import type { MockServerOptions } from './index.js';
-import { clipboardError } from './lifecycle.js';
-import type { OpenStream, ServerState } from './state.js';
-import { countsTowardLimit } from './views.js';
+import type { LoginUser } from '../../client/login';
+import type { Caller } from './callers';
+import type { MockServerOptions } from './index';
+import { clipboardError } from './lifecycle';
+import type { OpenStream, ServerState } from './state';
+import { countsTowardLimit } from './views';
 
 /*
  * The mock's configuration defaults, all from @clipboard/config: the

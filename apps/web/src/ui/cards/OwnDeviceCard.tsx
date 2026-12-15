@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
-import type { ClipboardState } from '../../client/types.js';
-import { useEngineState } from '../EngineContext.js';
-import { formatClock } from '../format.js';
-import type { IconName } from '../icons.js';
-import { joinHow } from './cardKind.js';
-import { useTiming } from './Countdown.js';
-import { joinMessage } from './joinMessages.js';
-import { NoticeCard } from './NoticeCard.js';
-import { OwnerHeading, ownerName } from './OwnerHeading.js';
-import { closeButton } from './SessionActions.js';
+import type { ClipboardState } from '../../client/types';
+import { useEngineState } from '../EngineContext';
+import { formatClock } from '../format';
+import type { IconName } from '../icons';
+import { joinHow } from './cardKind';
+import { useTiming } from './Countdown';
+import { joinMessage } from './joinMessages';
+import { NoticeCard } from './NoticeCard';
+import { OwnerHeading, ownerName } from './OwnerHeading';
+import { closeButton } from './SessionActions';
 
 /*
  * One of the account's clipboards that this device isn't in, with no join

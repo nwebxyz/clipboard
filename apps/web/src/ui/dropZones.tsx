@@ -8,11 +8,11 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { accessReasonOf } from '../client/access.js';
-import type { NewItem } from '../client/types.js';
-import { useEngine } from './EngineContext.js';
-import { CREATE_DISABLED_MESSAGE, failureMessage } from './messages.js';
-import type { Destination } from './paste.js';
+import { accessReasonOf } from '../client/access';
+import type { NewItem } from '../client/types';
+import { useEngine } from './EngineContext';
+import { CREATE_DISABLED_MESSAGE, failureMessage } from './messages';
+import type { Destination } from './paste';
 
 /*
  * What the page's drop zones share. Where a drag over the page would drop

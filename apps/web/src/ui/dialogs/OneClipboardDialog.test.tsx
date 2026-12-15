@@ -17,23 +17,23 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { EngineState } from '../../client/types.js';
-import { useEngine } from '../EngineContext.js';
-import { SELF_DEVICE_ID } from '../testing/fakeEngine.js';
+import type { EngineState } from '../../client/types';
+import { useEngine } from '../EngineContext';
+import { SELF_DEVICE_ID } from '../testing/fakeEngine';
 import {
   joinView,
   MEMBER_CLIPBOARD_ID,
   memberClipboard,
   OWNER_CLIPBOARD_ID,
   ownerClipboard,
-} from '../testing/fixtures.js';
+} from '../testing/fixtures';
 import {
   limitsOf,
   rateLimited,
   renderStart,
   transferOf,
-} from '../testing/renderStart.js';
-import { useOneClipboard } from './OneClipboardProvider.js';
+} from '../testing/renderStart';
+import { useOneClipboard } from './OneClipboardProvider';
 
 afterEach(cleanup);
 

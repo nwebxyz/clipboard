@@ -1,6 +1,6 @@
-import { CODE_ALPHABET } from './alphabet.js';
-import { bytesEqual, concatBytes, randomBytes, utf8 } from './bytes.js';
-import { LABELS } from './labels.js';
+import { CODE_ALPHABET } from './alphabet';
+import { bytesEqual, concatBytes, randomBytes, utf8 } from './bytes';
+import { LABELS } from './labels';
 
 const KEY_BYTES = 32;
 const NONCE_BYTES = 32;

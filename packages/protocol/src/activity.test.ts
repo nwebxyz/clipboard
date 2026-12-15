@@ -17,7 +17,7 @@ import {
   type ActivityKind,
   type ClipboardView,
   activityEntries,
-} from './activity.js';
+} from './activity';
 
 /** An arbitrary start, with a non-zero millisecond part so a lost fraction shows. */
 const T = 1_800_000_000_123;

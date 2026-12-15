@@ -41,7 +41,7 @@ import {
   UPLOAD_URLS_PER_CALL_MAX,
   UPLOADED_CHECK_SHOWN,
   WRAPPED_KEY_MAX_SIZE,
-} from './index.js';
+} from './index';
 
 /*
  * Each value against the table or sentence of the doc it comes from. Sizes are
