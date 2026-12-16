@@ -1,6 +1,7 @@
 import { Tier } from '@clipboard/proto-gen';
 import { describe, expect, test } from 'vitest';
-import { memoryDatabase } from './memory';
+import { describeDeviceStore } from '../testing/deviceStoreContract';
+import { memoryDatabase, memoryDeviceStore } from './memory';
 
 describe('memoryDatabase', () => {
   test('getOrCreate makes a user once, with the default tier', async () => {
@@ -15,3 +16,9 @@ describe('memoryDatabase', () => {
     await db.close();
   });
 });
+
+describeDeviceStore('memory', async () => ({
+  devices: memoryDeviceStore(),
+  users: memoryDatabase().users,
+  close: async () => {},
+}));

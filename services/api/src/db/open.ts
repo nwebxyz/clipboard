@@ -1,8 +1,10 @@
 import type { DatabaseConfig } from '@clipboard/config/server';
 import type { Database } from './database';
 import { connectMongo } from './mongo/client';
+import { mongoDeviceStore } from './mongo/devices';
 import { mongoUserStore } from './mongo/users';
 import { createPool } from './postgres/client';
+import { postgresDeviceStore } from './postgres/devices';
 import { runMigrations } from './postgres/migrations';
 import { postgresUserStore } from './postgres/users';
 
@@ -16,11 +18,24 @@ export async function openDatabase(config: DatabaseConfig): Promise<Database> {
       await pool.end();
       throw err;
     }
-    return { users: postgresUserStore(pool), close: () => pool.end() };
+    return {
+      users: postgresUserStore(pool),
+      devices: postgresDeviceStore(pool),
+      close: () => pool.end(),
+    };
   }
   if (config.driver === 'mongodb') {
     const client = await connectMongo(config.uri);
-    return { users: mongoUserStore(client.db()), close: () => client.close() };
+    try {
+      return {
+        users: mongoUserStore(client.db()),
+        devices: await mongoDeviceStore(client.db()),
+        close: () => client.close(),
+      };
+    } catch (err) {
+      await client.close();
+      throw err;
+    }
   }
   // Config lets through only the drivers above; this catches one added there
   // but not here (and fails typechecking until it is).

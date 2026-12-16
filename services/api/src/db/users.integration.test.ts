@@ -80,6 +80,7 @@ describe('PostgreSQL', () => {
       const { rows } = await pools[0]!.query('SELECT name FROM pgmigrations');
       expect(rows.map((r) => r.name)).toEqual([
         expect.stringMatching(/^\d+_create-users$/),
+        expect.stringMatching(/^\d+_create-devices$/),
       ]);
     } finally {
       await Promise.all(pools.map((p) => p.end()));
