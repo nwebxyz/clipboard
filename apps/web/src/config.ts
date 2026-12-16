@@ -1,3 +1,5 @@
+import { LOGIN_PROVIDERS, type LoginProvider } from './client/login';
+
 /**
  * Build-time configuration, read once from `VITE_*` env vars. The web app never
  * fetches its configuration from the API.
@@ -21,8 +23,42 @@ export interface AppConfig {
    * Undefined hides it.
    */
   contactEmail?: string;
-  authProvider: 'none' | 'firebase';
+  auth: AuthConfig;
 }
+
+/** The Firebase web app's values (`VITE_FIREBASE_*`). None of them is a secret. */
+export interface FirebaseConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  appId: string;
+}
+
+/**
+ * Login: Firebase only when `VITE_AUTH_PROVIDER=firebase` and every
+ * `VITE_FIREBASE_*` value is set. Otherwise none, and the app is
+ * anonymous-only; `missing` names the values it lacked when Firebase was
+ * asked for.
+ */
+export type AuthConfig =
+  | { provider: 'none'; missing?: readonly string[] }
+  | {
+      provider: 'firebase';
+      firebase: FirebaseConfig;
+      /** The ways to log in the pop-up offers (`VITE_LOGIN_PROVIDERS`), in order. */
+      providers: readonly LoginProvider[];
+    };
+
+/** Firebase's values, by the env var each comes from. */
+const FIREBASE_VARS = {
+  apiKey: 'VITE_FIREBASE_API_KEY',
+  authDomain: 'VITE_FIREBASE_AUTH_DOMAIN',
+  projectId: 'VITE_FIREBASE_PROJECT_ID',
+  appId: 'VITE_FIREBASE_APP_ID',
+} as const satisfies Record<keyof FirebaseConfig, string>;
+
+/** The ways to log in when `VITE_LOGIN_PROVIDERS` is unset or empty. */
+const DEFAULT_LOGIN_PROVIDERS: readonly LoginProvider[] = ['google'];
 
 const DEFAULT_GITHUB_URL = 'https://github.com/nwebxyz/clipboard';
 
@@ -31,6 +67,7 @@ const BUILD_NEEDS_API_URL =
   'VITE_API_URL is required for a build. Set it to your API\'s URL, or to "mock" for a demo.';
 const BAD_API_URL =
   'VITE_API_URL must be "mock", an absolute http(s) URL such as https://api.example.com, or a path on the web app\'s own origin such as /api.';
+const BAD_LOGIN_PROVIDERS = `VITE_LOGIN_PROVIDERS must list ways to log in, separated by commas, from: ${LOGIN_PROVIDERS.join(', ')}.`;
 
 /** Stands in for the page's origin when there's no page (the build's check). */
 const NO_PAGE_ORIGIN = 'https://page.invalid';
@@ -97,6 +134,60 @@ function readApiTarget(
   return { kind: 'url', url: value.replace(/\/+$/, '') };
 }
 
+function isLoginProvider(value: string): value is LoginProvider {
+  return (LOGIN_PROVIDERS as readonly string[]).includes(value);
+}
+
+/**
+ * `VITE_LOGIN_PROVIDERS`: a comma-separated list, in the order the pop-up
+ * shows it, repeats dropped. Unset or empty: Google. A name that isn't a
+ * way to log in fails the build.
+ */
+function readLoginProviders(raw: string | undefined): LoginProvider[] {
+  const names = (raw ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '');
+  if (names.length === 0) return [...DEFAULT_LOGIN_PROVIDERS];
+  const providers: LoginProvider[] = [];
+  for (const name of names) {
+    if (!isLoginProvider(name)) throw new Error(BAD_LOGIN_PROVIDERS);
+    if (!providers.includes(name)) providers.push(name);
+  }
+  return providers;
+}
+
+function readAuth(env: Record<string, string | undefined>): AuthConfig {
+  if (env['VITE_AUTH_PROVIDER']?.trim() !== 'firebase') {
+    return { provider: 'none' };
+  }
+  const firebase: Partial<FirebaseConfig> = {};
+  const missing: string[] = [];
+  for (const [key, name] of Object.entries(FIREBASE_VARS) as [
+    keyof FirebaseConfig,
+    string,
+  ][]) {
+    const value = env[name]?.trim();
+    if (value) firebase[key] = value;
+    else missing.push(name);
+  }
+  if (missing.length > 0) return { provider: 'none', missing };
+  return {
+    provider: 'firebase',
+    firebase: firebase as FirebaseConfig,
+    providers: readLoginProviders(env['VITE_LOGIN_PROVIDERS']),
+  };
+}
+
+/**
+ * A warning for login asked for but left off (`missing` set), naming the
+ * env vars it lacked, never a value; undefined otherwise.
+ */
+export function authWarning(auth: AuthConfig): string | undefined {
+  if (auth.provider !== 'none' || auth.missing === undefined) return undefined;
+  return `VITE_AUTH_PROVIDER=firebase needs ${auth.missing.join(', ')}: login is off, and the web app runs anonymous-only.`;
+}
+
 /**
  * `VITE_API_URL` unset in dev selects the in-browser mock; a build needs it set
  * (to a URL, or to `mock` for a demo) and fails otherwise. It may be a path on
@@ -116,7 +207,6 @@ export function readConfig(
     api: readApiTarget(env['VITE_API_URL'], mode, origin),
     githubUrl,
     contactEmail: env['VITE_CONTACT_EMAIL']?.trim() || undefined,
-    authProvider:
-      env['VITE_AUTH_PROVIDER']?.trim() === 'firebase' ? 'firebase' : 'none',
+    auth: readAuth(env),
   };
 }

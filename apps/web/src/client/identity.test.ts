@@ -332,6 +332,37 @@ describe('several tabs on one store', () => {
     expect(reloaded.trusted).toEqual([]);
   });
 
+  test('resetFrom while the stored device is still the one sent: a new device, named as given, trusting nothing', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    await a.trust(trustedDevice(1));
+    const oldId = a.deviceId;
+
+    await expect(a.resetFrom(a.secret, 'Lychee')).resolves.toBe(true);
+    expect(a.deviceId).not.toBe(oldId);
+    expect(a.name).toBe('Lychee');
+    expect(a.trusted).toEqual([]);
+    const reloaded = await loadIdentity(store, () => 'x');
+    expect(reloaded.deviceId).toBe(a.deviceId);
+  });
+
+  test('resetFrom after another tab made a new device: takes that one, and makes none', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    const b = await loadIdentity(store, () => 'x');
+    const sent = new Uint8Array(b.secret);
+
+    await a.reset('Lychee');
+    // Tab b still shows the old device until it changes something.
+    expect(bytesEqual(b.secret, sent)).toBe(true);
+    await expect(b.resetFrom(sent, 'Kiwi')).resolves.toBe(false);
+    expect(b.deviceId).toBe(a.deviceId);
+    expect(bytesEqual(b.secret, a.secret)).toBe(true);
+    expect(b.name).toBe('Lychee');
+    const reloaded = await loadIdentity(store, () => 'x');
+    expect(reloaded.deviceId).toBe(a.deviceId);
+  });
+
   test('two first runs at once end with one stored device', async () => {
     const store = createMemoryDeviceStore();
     const [a, b] = await Promise.all([

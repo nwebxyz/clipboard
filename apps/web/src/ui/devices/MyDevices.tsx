@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { deviceName } from '../deviceInfo';
-import { useEngine, useEngineState } from '../EngineContext';
+import { useLogIn } from '../dialogs/LoginDialog';
+import { useEngineState } from '../EngineContext';
 import { Icon } from '../icons';
 import { AccountDeviceStatus, DeviceCard } from './DeviceCard';
 import { ManageDevicesDialog, NO_OTHER_DEVICES } from './ManageDevicesDialog';
@@ -31,7 +32,7 @@ const LOGIN_ICON = {
 const NOTE = { marginTop: 12, color: 'var(--warn)' };
 
 function LoginCard() {
-  const engine = useEngine();
+  const logIn = useLogIn();
   return (
     <div className="login-card">
       <span className="dic" style={LOGIN_ICON}>
@@ -48,8 +49,8 @@ function LoginCard() {
         className="btn btn-primary"
         onClick={() => {
           // Opened inside the click, so the browser allows the pop-up. One
-          // that doesn't finish (closed) leaves the page as it was.
-          engine.login().catch(() => {});
+          // the person gives up on leaves the page as it was.
+          logIn().catch(() => {});
         }}
       >
         Log in
