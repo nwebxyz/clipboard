@@ -16,11 +16,14 @@ service AuthDeviceService {
   // Registers the caller's device with its account. Called after every login; idempotent for the same device ID,
   // user and signing key.
   // Errors: permission_denied with DeviceError REASON_REGISTERED_TO_ANOTHER_USER; failed_precondition with
-  // REASON_SIGNING_KEY_CHANGED; resource_exhausted with REASON_DEVICE_LIMIT.
+  // REASON_SIGNING_KEY_CHANGED; resource_exhausted with REASON_DEVICE_LIMIT; invalid_argument for a name outside 1 to
+  // 64 characters, or a signing key that isn't a raw 32-byte KEY_ALGORITHM_ED25519 public key. The device limit is
+  // counted, then inserted: calls at the same moment can take an account a little past it.
   rpc CreateDevice(CreateDeviceRequest) returns (Device);
   // Every device of the caller's account.
   rpc GetDevices(DevicesRequest) returns (DevicesResponse);
-  // Renames any device of the caller's account. not_found for a device of another account.
+  // Renames any device of the caller's account. not_found for a device of another account; invalid_argument for a
+  // name outside 1 to 64 characters.
   rpc UpdateDevice(UpdateDeviceRequest) returns (Device);
   // Removes any device of the caller's account: at logout (its own ID) or a lost device.
   // not_found for a device of another account.
@@ -29,6 +32,7 @@ service AuthDeviceService {
 
 message CreateDeviceRequest {
   DeviceInfo info = 1;
+  // Raw, 32 bytes for KEY_ALGORITHM_ED25519.
   bytes signing_public_key = 2;
   Device.KeyAlgorithm signing_algorithm = 3;
 }

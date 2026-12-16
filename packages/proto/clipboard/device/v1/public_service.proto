@@ -15,6 +15,7 @@ service PublicDeviceService {
   // closing them. That covers an
   // anonymous device and a logged-in one that CreateDevice refused (REASON_DEVICE_LIMIT). A registered device
   // renames itself with AuthDeviceService.UpdateDevice instead; for it this call changes nothing.
+  // Errors: invalid_argument for a name outside 1 to 64 characters.
   rpc UpdatePresence(UpdatePresenceRequest) returns (UpdatePresenceResponse);
 }
 

@@ -15,7 +15,9 @@ import "google/protobuf/timestamp.proto";
 
 // What a device says about itself. Self-declared by the client and used for display only.
 message DeviceInfo {
-  // How the device is shown, e.g. "Mango" or "Sam's iPhone". Browsers start with a random fruit name.
+  // How the device is shown, e.g. "Mango" or "Sam's iPhone". Browsers start with a random fruit name. 1 to 64
+  // characters (DEVICE_NAME_MIN_LENGTH to DEVICE_NAME_MAX_LENGTH), counted after trimming: the API stores it trimmed
+  // and refuses others with invalid_argument.
   string name = 1;
   Type type = 2;
   Os os = 3;
