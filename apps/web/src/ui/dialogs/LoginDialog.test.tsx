@@ -98,7 +98,7 @@ describe('Log in with one way to log in', () => {
       'Your browser blocked the login window. Allow pop-ups for this site, then try again.',
     );
     await user.click(
-      within(dialog).getByRole('button', { name: 'Continue with Google' }),
+      within(dialog).getByRole('button', { name: 'Sign in with Google' }),
     );
     expect(engine.login).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(noChooser()).toBeNull());
@@ -125,16 +125,27 @@ describe('Log in with several ways to log in', () => {
         .getAllByRole('button')
         .map((b) => b.textContent),
     ).toEqual([
-      'Continue with GitHub',
-      'Continue with Google',
-      'Continue with Microsoft',
-      'Continue with Apple',
-      'Continue with Facebook',
-      'Continue with X',
+      'Sign in with GitHub',
+      'Sign in with Google',
+      'Sign in with Microsoft',
+      'Sign in with Apple',
+      'Sign in with Meta',
+      'Sign in with Twitter',
       'Cancel',
     ]);
+    // Each way to log in shows its provider's logo; Cancel has none.
+    const buttons = within(dialog).getAllByRole('button');
+    expect(buttons.map((b) => b.querySelector('svg') !== null)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
     await user.click(
-      within(dialog).getByRole('button', { name: 'Continue with Google' }),
+      within(dialog).getByRole('button', { name: 'Sign in with Google' }),
     );
     expect(engine.login).toHaveBeenCalledWith('google');
     await waitFor(() => expect(noChooser()).toBeNull());
@@ -147,16 +158,16 @@ describe('Log in with several ways to log in', () => {
     engine.login.mockRejectedValueOnce(new LoginError('cancelled'));
     await user.click(headerLogIn());
     await user.click(
-      within(chooser()).getByRole('button', { name: 'Continue with Google' }),
+      within(chooser()).getByRole('button', { name: 'Sign in with Google' }),
     );
     await waitFor(() =>
       expect(
-        within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
+        within(chooser()).getByRole('button', { name: 'Sign in with GitHub' }),
       ).toBeEnabled(),
     );
     expect(within(chooser()).queryByRole('alert')).toBeNull();
     await user.click(
-      within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
+      within(chooser()).getByRole('button', { name: 'Sign in with GitHub' }),
     );
     expect(engine.login).toHaveBeenLastCalledWith('github');
   });
@@ -168,7 +179,7 @@ describe('Log in with several ways to log in', () => {
     engine.login.mockRejectedValueOnce(new LoginError('account-exists'));
     await user.click(headerLogIn());
     await user.click(
-      within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
+      within(chooser()).getByRole('button', { name: 'Sign in with GitHub' }),
     );
     expect(await within(chooser()).findByRole('alert')).toHaveTextContent(
       'This email already logs in another way. Log in that way instead.',
@@ -182,7 +193,7 @@ describe('Log in with several ways to log in', () => {
     engine.login.mockRejectedValueOnce(new Error('offline'));
     await user.click(headerLogIn());
     await user.click(
-      within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
+      within(chooser()).getByRole('button', { name: 'Sign in with GitHub' }),
     );
     expect(await within(chooser()).findByRole('alert')).toHaveTextContent(
       "Couldn't log in. Try again.",
@@ -210,7 +221,7 @@ describe('Log in with several ways to log in', () => {
     );
     await user.click(headerLogIn());
     await user.click(
-      within(chooser()).getByRole('button', { name: 'Continue with Google' }),
+      within(chooser()).getByRole('button', { name: 'Sign in with Google' }),
     );
     act(() => engine.set({ user: SAM }));
     expect(chooser()).toBeVisible();

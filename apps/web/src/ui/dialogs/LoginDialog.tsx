@@ -12,12 +12,15 @@ import {
 } from 'react';
 import { LoginError, type LoginProvider } from '../../client/login';
 import { useEngine, useEngineState } from '../EngineContext';
+import { Logo } from '../icons';
 import { loginFailureMessage } from '../messages';
+import { ProviderLogo } from '../providerLogos';
 
 /*
  * Logging in (docs/devices.md, "Logging in and out"). With several ways to
  * log in (`VITE_LOGIN_PROVIDERS`), Log in opens a pop-up that lists them,
- * "Continue with Google" and so on; with one, or the demo's simulated login,
+ * "Sign in with Google" and so on, each with the provider's logo, two to a
+ * row when there's room; with one, or the demo's simulated login,
  * the provider's own pop-up opens at once. Either way the provider's window
  * opens inside the click that asked for it, or the browser would block it.
  *
@@ -139,14 +142,14 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
   );
 }
 
-/** The label for each way to log in. */
+/** The name each way to log in goes by on its button: "Sign in with …". */
 export const PROVIDER_LABELS: Record<LoginProvider, string> = {
   google: 'Google',
   github: 'GitHub',
   microsoft: 'Microsoft',
   apple: 'Apple',
-  facebook: 'Facebook',
-  twitter: 'X',
+  facebook: 'Meta',
+  twitter: 'Twitter',
 };
 
 interface LoginDialogProps {
@@ -176,7 +179,15 @@ function LoginDialog({
       onClose={onCancel}
       aria-labelledby={titleId}
       aria-describedby={textId}
+      // Wide enough for two buttons to a row.
+      slotProps={{ paper: { className: 'login-paper' } }}
     >
+      <div className="logo login-logo" aria-hidden="true">
+        <Logo />
+        <span className="wordmark">
+          clipboard<span>.now</span>
+        </span>
+      </div>
       <h2 className="sec" id={titleId}>
         Log in
       </h2>
@@ -192,20 +203,27 @@ function LoginDialog({
           {error}
         </p>
       )}
-      <div className="overlay-actions">
+      <div className="login-choices">
         {choices.map((provider) => (
           <button
             key={provider ?? 'login'}
             type="button"
-            className="btn btn-outline"
+            className="btn btn-outline btn-provider"
             disabled={busy}
             onClick={() => onChoose(provider)}
           >
-            {provider === undefined
-              ? 'Log in'
-              : `Continue with ${PROVIDER_LABELS[provider]}`}
+            {provider === undefined ? (
+              'Log in'
+            ) : (
+              <>
+                <ProviderLogo provider={provider} size={18} />
+                {`Sign in with ${PROVIDER_LABELS[provider]}`}
+              </>
+            )}
           </button>
         ))}
+      </div>
+      <div className="overlay-actions" style={{ marginTop: 8 }}>
         <button
           type="button"
           className="btn btn-text"

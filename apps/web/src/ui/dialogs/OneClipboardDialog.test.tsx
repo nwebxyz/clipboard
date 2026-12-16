@@ -308,7 +308,7 @@ describe('one clipboard at a time', () => {
     const list = await screen.findByRole('dialog', { name: 'Log in' });
     expect(engine.login).not.toHaveBeenCalled();
     await user.click(
-      within(list).getByRole('button', { name: 'Continue with GitHub' }),
+      within(list).getByRole('button', { name: 'Sign in with GitHub' }),
     );
     expect(engine.login).toHaveBeenCalledWith('github');
     await waitFor(() => expect(engine.startClipboard).toHaveBeenCalled());

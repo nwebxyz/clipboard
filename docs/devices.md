@@ -211,8 +211,8 @@ from each `CreateDevice` and each stream open when they've changed (after a brow
 ## Logging in and out
 
 Login happens in a pop-up, so the tab keeps its device secret, its clipboards and their keys. With several ways to
-log in (`VITE_LOGIN_PROVIDERS`), _Log in_ first lists them ("Continue with Google", …); with one, its window opens
-at once.
+log in (`VITE_LOGIN_PROVIDERS`), _Log in_ first lists them ("Sign in with Google", …, each with its logo); with one,
+its window opens at once.
 
 ```mermaid
 sequenceDiagram

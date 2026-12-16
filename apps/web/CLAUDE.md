@@ -155,10 +155,12 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
 - **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard
   started before login stays on this device only. With several ways to log in (`VITE_LOGIN_PROVIDERS`), every
-  _Log in_ opens a "Log in" pop-up listing them ("Continue with Google", "Continue with GitHub", …, then _Cancel_);
-  with one, or the demo's simulated login, its window opens at once. A login that fails says why in that pop-up
-  (the browser blocked the window; the email logs in another way; anything else: "Couldn't log in. Try again."),
-  whose buttons try again; one the person closed says nothing.
+  _Log in_ opens a "Log in" pop-up listing them, each with its provider's logo, two to a row when there's room
+  ("Sign in with Google", "Sign in with GitHub", "Sign in with Microsoft", "Sign in with Apple", "Sign in with
+  Meta" for `facebook`, "Sign in with Twitter" for `twitter`, then _Cancel_); with one, or the demo's simulated
+  login, its window opens at once. A login that fails says why in that pop-up (the browser blocked the window; the
+  email logs in another way; anything else: "Couldn't log in. Try again."), whose buttons try again; one the person
+  closed says nothing.
 - **Other tabs share the login**: a login or logout in one tab reaches the others, which follow it (see
   [logging in and out](../../docs/devices.md#logging-in-and-out)).
 - **A login token the API refuses** (a bare `unauthenticated`, though the token was renewed before it went): the
@@ -171,7 +173,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   tab goes away. An empty clipboard closes; one with members stays open for them to download, and their cards say
   "<owner> has left. You can still download what they shared until it closes." with _Send something back_
   hidden. Two tabs are two separate owners.
-- Only existing design tokens, styles and icons from the mockup. Text buttons show a border on hover.
+- Only existing design tokens, styles and icons from the mockup, apart from the login list's provider logos
+  (`src/ui/providerLogos.tsx`). Text buttons show a border on hover.
 - Code that touches the OS clipboard is named `systemClipboard`, never `clipboard`.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random
   fruit name from `@clipboard/protocol`, kept in device storage (IndexedDB on the web).
