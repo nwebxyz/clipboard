@@ -39,6 +39,13 @@ yarn format          # Prettier, whole repo (yarn format:check in CI)
 .ci/scripts/check.sh # everything CI runs, locally
 ```
 
+## Pull requests
+
+Open every pull request with the `create-pr` skill, [`.claude/skills/create-pr/SKILL.md`](.claude/skills/create-pr/SKILL.md).
+It runs what CI runs, then sets the title (`[CB-123] …` for a ticket). For a UI change it takes desktop and mobile
+screenshots and attaches them with `gh pr create --attach`. Follow it even when it isn't offered as a skill: a
+session started outside this folder doesn't load the repo's skills, so read the file and follow its steps.
+
 ## Stack
 
 - Node **26+**, TypeScript (strict, `tsconfig.base.json`), ESM. Relative imports leave the extension out
