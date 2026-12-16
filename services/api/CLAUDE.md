@@ -2,7 +2,9 @@
 
 > Status: partly built. Built: the foundation (env config, the HTTP server with CORS, the per-call pipeline,
 > `PublicHandler` / `AuthHandler`, error helpers, and the user and rate-limit stores on Redis, PostgreSQL and
-> MongoDB). No domain RPCs yet: devices, clipboards and items add theirs in `src/services/`.
+> MongoDB); devices (`AuthDeviceService`, `PublicDeviceService.UpdatePresence`, the per-call device check, the
+> device store on PostgreSQL and MongoDB); the live stream with presence (`PublicStreamService.Subscribe`, the
+> presence store and the event bus on Redis). Not yet: clipboards and items, and their events on the stream.
 
 ## Purpose
 
@@ -59,20 +61,23 @@ API doesn't connect to one at all.
 
 ## Code layout
 
-| Path                          | What it is                                                                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `src/main.ts`                 | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server             |
-| `src/server/`                 | The `node:http` server (`app.ts`), CORS, and service registration by name (`routes.ts`)              |
-| `src/pipeline.ts`             | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers    |
-| `src/auth/`                   | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway) |
-| `src/services/`               | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each        |
-| `src/stores/`                 | Store interfaces (`RateLimiter`, `UserStore`) and the proto record codec (`records.ts`)              |
-| `src/db/`                     | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                             |
-| `migrations/postgres/`        | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                |
-| `src/paths.ts`                | Folders read at run time (the migrations), the same from `src/` and `dist/`                          |
-| `src/net/ip.ts`               | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                   |
-| `src/errors.ts`, `src/log.ts` | Typed error helpers; one JSON line per log event                                                     |
-| `src/testing/`                | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores    |
+| Path                           | What it is                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server; at shutdown it waits for streams to clean up  |
+| `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`) |
+| `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                       |
+| `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                    |
+| `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                           |
+| `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                |
+| `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                           |
+| `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                          |
+| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, `Event.Limits`, and the registry shutdown waits for                              |
+| `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                |
+| `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                   |
+| `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                             |
+| `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                      |
+| `src/errors.ts`, `src/log.ts`  | Typed error helpers; one JSON line per log event                                                                                        |
+| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores                                       |
 
 Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
 Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations are plain SQL files in

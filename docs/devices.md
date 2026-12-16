@@ -1,7 +1,8 @@
 # Devices, accounts and presence
 
 > **Status:** the contracts exist (`clipboard.account.v1`, `clipboard.device.v1` and `clipboard.stream.v1` in
-> [packages/proto](../packages/proto/CLAUDE.md)); the API and clients aren't built yet. Clipboards and the live
+> [packages/proto](../packages/proto/CLAUDE.md)). The API side is built: devices, the device check, presence and
+> the live stream's presence events. The clients aren't built yet. Clipboards and the live
 > stream are in [clipboards.md](clipboards.md); joining and items in [transfer-protocol.md](transfer-protocol.md).
 
 How a device gets an identity, proves it on every call, shows up under "On this network" and "My devices", and

@@ -1,3 +1,4 @@
+import { STREAM_CLEANUP_WAIT } from '@clipboard/config';
 import { ConfigError, loadServerConfig } from '@clipboard/config/server';
 import { verifierFor } from './auth/verifiers';
 import { openDatabase } from './db/open';
@@ -15,8 +16,9 @@ import { flexibleRateLimiter } from './stores/rateLimiter';
 /*
  * Startup: config, blocklist, Redis (and a second connection for pub/sub), the
  * database only when login is on, then the server. SIGTERM or SIGINT: stop
- * accepting, drop open connections (tabs reconnect to another instance),
- * close Redis and the database.
+ * accepting, drop open connections (tabs reconnect to another instance), wait
+ * up to STREAM_CLEANUP_WAIT for the streams to clean up, then close Redis and
+ * the database.
  */
 
 function loadConfig() {
@@ -79,24 +81,28 @@ async function main(): Promise<void> {
   });
 
   let stopping = false;
-  const stop = (signal: string) => {
+  const stop = async (signal: string) => {
     if (stopping) return;
     stopping = true;
     log.info('API stopping', { signal });
-    server.close(() => {
-      void Promise.allSettled([
-        subscriber.close(),
-        redis.close(),
-        database?.close(),
-      ]).then(() => {
-        log.info('API stopped');
-        process.exit(0);
-      });
-    });
+    const closed = new Promise<void>((resolve) =>
+      server.close(() => resolve()),
+    );
+    // Ends every open stream: each removes its record and tells its network,
+    // which needs Redis, so Redis closes only after they're done.
     server.closeAllConnections();
+    await closed;
+    await streams.drain(STREAM_CLEANUP_WAIT);
+    await Promise.allSettled([
+      subscriber.close(),
+      redis.close(),
+      database?.close(),
+    ]);
+    log.info('API stopped');
+    process.exit(0);
   };
-  process.on('SIGTERM', () => stop('SIGTERM'));
-  process.on('SIGINT', () => stop('SIGINT'));
+  process.on('SIGTERM', () => void stop('SIGTERM'));
+  process.on('SIGINT', () => void stop('SIGINT'));
 }
 
 main().catch((err: unknown) => {
