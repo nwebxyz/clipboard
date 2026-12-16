@@ -21,6 +21,10 @@ export const unknownMember = (): ConnectError =>
 export const unknownCode = (): ConnectError =>
   new ConnectError('No clipboard has this code.', Code.NotFound);
 
+/** Not the tab (or device) on either side of a member entry. */
+export const notASide = (): ConnectError =>
+  new ConnectError('Not a side of this entry.', Code.PermissionDenied);
+
 /** Not the owner tab, nor (where it may) its owner user. */
 export const notOwner = (): ConnectError =>
   new ConnectError('Only the owner can do this.', Code.PermissionDenied);

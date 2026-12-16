@@ -1,11 +1,17 @@
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { loadServerConfig } from '@clipboard/config/server';
-import { Clipboard_CloseReason, Clipboard_State } from '@clipboard/proto-gen';
+import {
+  Clipboard_CloseReason,
+  Clipboard_State,
+  Member_Status,
+  Member_Via,
+} from '@clipboard/proto-gen';
 import { generateCode } from '@clipboard/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { topics } from '../../stores/events';
-import { clipboardRecord } from '../../testing/clipboardFixtures';
+import { clipboardRecord, memberRecord } from '../../testing/clipboardFixtures';
 import { memoryStores } from '../../testing/harness';
+import { presenceRecord } from '../../testing/presenceStoreContract';
 import { ClipboardDomain } from './domain';
 import { newId } from './rules';
 import { CloseSweep } from './sweep';
@@ -123,4 +129,98 @@ test('started, it sweeps every interval until stopped', async () => {
     ),
   );
   await s.sweep.stop();
+});
+
+/** An invite for a new device in a clipboard, in the open-invite index as InviteDevice leaves it. */
+async function invite(s: ReturnType<typeof setUp>) {
+  const record = await seed(s, { idleMs: 60 * MINUTE, maxMs: 120 * MINUTE });
+  const member = memberRecord({
+    id: newId(),
+    clipboardId: record.id,
+    now: Date.now(),
+    status: Member_Status.INVITED,
+  });
+  member.via = Member_Via.INVITE;
+  member.streamId = '';
+  member.keyCommitment = new Uint8Array();
+  await s.stores.clipboards.update(record.id, (c) => {
+    c.members.push(member);
+  });
+  const open = {
+    clipboardId: record.id,
+    memberId: member.id,
+    deviceId: member.deviceId,
+  };
+  await s.stores.invites.add(open, Date.now());
+  return { record, member, open };
+}
+
+const statusOf = async (s: ReturnType<typeof setUp>, id: string) =>
+  (await s.stores.clipboards.get(id))?.members[0]?.status;
+
+test('ends an invite once its device has been offline for 1.5 × PRESENCE_TTL since last seen', async () => {
+  const s = setUp();
+  const ttl = s.domain.presenceTtl;
+  const { record, open } = await invite(s);
+
+  vi.setSystemTime(T0 + 1.5 * ttl - 1);
+  await s.sweep.pass();
+  expect(await statusOf(s, record.id)).toBe(Member_Status.INVITED);
+  vi.setSystemTime(T0 + 1.5 * ttl);
+  await s.sweep.pass();
+  expect(await statusOf(s, record.id)).toBe(Member_Status.CANCELLED);
+  expect(await s.stores.invites.due(Date.now(), 10)).not.toContainEqual(open);
+});
+
+test('keeps an invite while its device is online, and confirms it again every PRESENCE_TTL / 2', async () => {
+  const s = setUp();
+  const ttl = s.domain.presenceTtl;
+  const { record, member, open } = await invite(s);
+  await s.stores.presence.open(
+    presenceRecord({
+      streamId: 'kiwi-tab',
+      deviceId: member.deviceId,
+      ipGroup: '203.0.113.7',
+      createdAt: Date.now(),
+      ttlMs: ttl,
+    }),
+    10,
+  );
+
+  vi.setSystemTime(T0 + ttl / 2);
+  await s.sweep.pass();
+  // Seen just now: not due again until PRESENCE_TTL / 2 later.
+  expect(await s.stores.invites.due(Date.now() - 1, 10)).toEqual([]);
+  // The tab closes; it was last confirmed at T0 + TTL / 2.
+  await s.stores.presence.remove('kiwi-tab');
+  vi.setSystemTime(T0 + ttl / 2 + 1.5 * ttl - 1);
+  await s.sweep.pass();
+  expect(await statusOf(s, record.id)).toBe(Member_Status.INVITED);
+  vi.setSystemTime(T0 + ttl / 2 + 1.5 * ttl);
+  await s.sweep.pass();
+  expect(await statusOf(s, record.id)).toBe(Member_Status.CANCELLED);
+  expect(await s.stores.invites.due(Date.now(), 10)).not.toContainEqual(open);
+});
+
+test('an invite a tab took, or whose clipboard is gone, just leaves the index', async () => {
+  const s = setUp();
+  const ttl = s.domain.presenceTtl;
+  const taken = await invite(s);
+  await s.stores.clipboards.update(taken.record.id, (c, now) => {
+    const m = c.members[0]!;
+    m.status = Member_Status.PENDING;
+    m.streamId = 'kiwi-tab';
+    m.updatedAt = timestampFromMs(now);
+  });
+  const orphan = {
+    clipboardId: newId(),
+    memberId: newId(),
+    deviceId: 'gone',
+  };
+  await s.stores.invites.add(orphan, Date.now());
+
+  vi.setSystemTime(T0 + 1.5 * ttl);
+  await s.sweep.pass();
+  expect(await statusOf(s, taken.record.id)).toBe(Member_Status.PENDING);
+  expect(await s.stores.invites.due(Date.now(), 10)).toEqual([]);
 });

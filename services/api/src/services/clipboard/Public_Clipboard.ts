@@ -2,7 +2,9 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import { SIGNATURE_MAX_SIZE } from '@clipboard/config';
 import {
+  type AcceptJoinRequest,
   AccessError_Reason,
+  type AnswerJoinRequest,
   type Clipboard,
   Clipboard_CloseReason,
   Clipboard_KeyAlgorithm,
@@ -11,12 +13,18 @@ import {
   type CloseClipboardRequest,
   type CreateClipboardCodeRequest,
   type CreateClipboardRequest,
+  type DeclineJoinRequest,
   type ExtendClipboardRequest,
+  type InviteDeviceRequest,
   type LeaveClipboardsRequest,
   type LeaveClipboardsResponse,
   LeaveClipboardsResponseSchema,
+  type LookupClipboardRequest,
   type PresenceRecord,
   type PublicClipboardService,
+  type RemoveMemberRequest,
+  type RequestJoinRequest,
+  type RevealJoinRequest,
 } from '@clipboard/proto-gen';
 import { nextIdleExpiryMs } from '@clipboard/protocol';
 import {
@@ -32,19 +40,22 @@ import type { StoredClipboard } from '../../stores/clipboards';
 import { isStreamId } from '../stream/streamId';
 import {
   assertOpen,
+  assertOwnerTab,
   type ClipboardDeps,
   ClipboardDomain,
   TIERS,
   tabOf,
 } from './domain';
 import { notOwner } from './errors';
+import { Joining } from './joining';
 import { close, isId, memberLeaves, newId, ownerLeaves, touch } from './rules';
 import { closedStub } from './views';
 
 /*
  * PublicClipboardService (docs/clipboards.md): starting a clipboard,
- * extending it, a new code, closing and leaving. A clipboard belongs to the
- * tab whose stream started it: every owner call names that stream.
+ * extending it, a new code, closing and leaving; and joining
+ * (docs/joining.md), in joining.ts. A clipboard belongs to the tab whose
+ * stream started it: every owner call names that stream.
  */
 
 /** X25519 public keys are 32 bytes: the algorithm fixes it, not a contract. */
@@ -52,13 +63,15 @@ const X25519_PUBLIC_KEY_BYTES = 32;
 
 export class Public_Clipboard
   extends PublicHandler
-  implements Partial<ServiceImpl<typeof PublicClipboardService>>
+  implements ServiceImpl<typeof PublicClipboardService>
 {
   private readonly domain: ClipboardDomain;
+  private readonly joining: Joining;
 
   constructor(private readonly deps: ClipboardDeps) {
     super();
     this.domain = new ClipboardDomain(deps);
+    this.joining = new Joining(this.domain);
   }
 
   async createClipboard(
@@ -260,6 +273,64 @@ export class Public_Clipboard
     return create(LeaveClipboardsResponseSchema);
   }
 
+  // ── Joining (docs/joining.md) ──────────────────────────────────────────
+
+  lookupClipboard(
+    request: LookupClipboardRequest,
+    ctx: HandlerContext,
+  ): Promise<Clipboard> {
+    return this.joining.lookupClipboard(this.caller(ctx), request);
+  }
+
+  requestJoin(
+    request: RequestJoinRequest,
+    ctx: HandlerContext,
+  ): Promise<Clipboard> {
+    return this.joining.requestJoin(this.caller(ctx), request);
+  }
+
+  answerJoin(
+    request: AnswerJoinRequest,
+    ctx: HandlerContext,
+  ): Promise<Clipboard> {
+    return this.joining.answerJoin(this.caller(ctx), request);
+  }
+
+  revealJoin(
+    request: RevealJoinRequest,
+    ctx: HandlerContext,
+  ): Promise<Clipboard> {
+    return this.joining.revealJoin(this.caller(ctx), request);
+  }
+
+  inviteDevice(
+    request: InviteDeviceRequest,
+    ctx: HandlerContext,
+  ): Promise<Clipboard> {
+    return this.joining.inviteDevice(this.caller(ctx), request);
+  }
+
+  acceptJoin(
+    request: AcceptJoinRequest,
+    ctx: HandlerContext,
+  ): Promise<Clipboard> {
+    return this.joining.acceptJoin(this.caller(ctx), request);
+  }
+
+  declineJoin(
+    request: DeclineJoinRequest,
+    ctx: HandlerContext,
+  ): Promise<Clipboard> {
+    return this.joining.declineJoin(this.caller(ctx), request);
+  }
+
+  removeMember(
+    request: RemoveMemberRequest,
+    ctx: HandlerContext,
+  ): Promise<Clipboard> {
+    return this.joining.removeMember(this.caller(ctx), request);
+  }
+
   /** The clipboard as the calling owner tab sees it. */
   private async ownView(
     clipboard: StoredClipboard,
@@ -270,11 +341,6 @@ export class Public_Clipboard
       closedStub(clipboard.record.id)
     );
   }
-}
-
-/** Refuses any tab but the clipboard's owner tab: permission_denied. */
-function assertOwnerTab(c: StoredClipboard, stream: PresenceRecord): void {
-  if (c.record.ownerStreamId !== stream.streamId) throw notOwner();
 }
 
 /** A list of clipboards is at most the caller's clipboard limit long. */
