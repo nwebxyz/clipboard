@@ -333,4 +333,23 @@ describe('Subscribe', () => {
     expect(records.map((r) => r.deviceId)).toEqual([b.id, a.id]);
     for (const s of [first, other, again]) await s.close();
   });
+
+  test('PRESENCE_MAX_NEARBY caps "On this network" at the newest devices', async () => {
+    api = await startServicesApi({ env: { PRESENCE_MAX_NEARBY: '2' } });
+    const devices = [await newDevice(), await newDevice(), await newDevice()];
+    const streams = [];
+    for (const device of devices) {
+      const s = subscribe(device);
+      await s.opened();
+      streams.push(s);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const viewer = subscribe(await newDevice());
+    const presence = presenceOf((await viewer.opened()).presence);
+    expect(presence?.nearby.map((d) => d.id)).toEqual([
+      devices[2]!.id,
+      devices[1]!.id,
+    ]);
+    for (const s of [...streams, viewer]) await s.close();
+  });
 });
