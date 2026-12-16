@@ -24,11 +24,16 @@ import {
   type IdentityVerifier,
   InvalidCredentialsError,
 } from '../auth/identity';
+import type { Database } from '../db/database';
 import { memoryDatabase } from '../db/memory';
 import { createIpBlocklist } from '../net/ip';
 import type { CallerCheck } from '../pipeline';
 import { createApiServer } from '../server/app';
-import type { ServiceRegistration } from '../server/routes';
+import type { Services } from '../server/routes';
+import { createServices } from '../services';
+import { deviceCheck } from '../services/device/check';
+import { type EventBus, memoryEventBus } from '../stores/events';
+import { memoryPresenceStore, type PresenceStore } from '../stores/presence';
 import { flexibleRateLimiter, type RateLimiter } from '../stores/rateLimiter';
 import type { UserStore } from '../stores/users';
 
@@ -63,10 +68,7 @@ export interface TestApiOptions {
   rateLimiter?: RateLimiter;
   users?: UserStore;
   checks?: CallerCheck[];
-  services?: {
-    public: ServiceRegistration[];
-    auth: ServiceRegistration[];
-  };
+  services?: Services;
 }
 
 export interface TestApi {
@@ -166,4 +168,54 @@ function stubServices(callers: PublicCaller[]) {
     ],
     auth: [{ service: AuthDeviceService, impl: new Devices() }],
   };
+}
+
+/** The stores the real services run on in a test, all in memory. */
+export interface TestStores {
+  readonly presence: PresenceStore;
+  readonly events: EventBus;
+  readonly database: Database;
+}
+
+export function memoryStores(): TestStores {
+  return {
+    presence: memoryPresenceStore(),
+    events: memoryEventBus(),
+    database: memoryDatabase(),
+  };
+}
+
+/**
+ * A real API serving the real services on `stores` (fresh memory stores by
+ * default). Two APIs given the same stores behave like two instances sharing
+ * Redis and the database.
+ */
+export async function startServicesApi(
+  options: {
+    env?: Record<string, string>;
+    verifier?: IdentityVerifier | null;
+    stores?: TestStores;
+  } = {},
+): Promise<TestApi & { stores: TestStores }> {
+  const stores = options.stores ?? memoryStores();
+  const verifier =
+    options.verifier === undefined ? testVerifier : options.verifier;
+  const { config } = loadServerConfig({
+    TRUSTED_IP_HEADER: TEST_IP_HEADER,
+    ...options.env,
+  });
+  const devices = verifier === null ? null : stores.database.devices;
+  const api = await startTestApi({
+    ...(options.env === undefined ? {} : { env: options.env }),
+    verifier,
+    users: stores.database.users,
+    checks: devices === null ? [] : [deviceCheck(devices)],
+    services: createServices({
+      config,
+      presence: stores.presence,
+      events: stores.events,
+      devices,
+    }),
+  });
+  return Object.assign(api, { stores });
 }

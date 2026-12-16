@@ -1,17 +1,21 @@
 import { ConfigError, loadServerConfig } from '@clipboard/config/server';
 import { verifierFor } from './auth/verifiers';
 import { openDatabase } from './db/open';
+import { redisEventBus } from './events/redis';
 import { log } from './log';
 import { createIpBlocklist } from './net/ip';
+import { redisPresenceStore } from './presence/redis';
 import { connectRedis } from './redis';
 import { createApiServer } from './server/app';
-import { services } from './services';
+import { createServices } from './services';
+import { deviceCheck } from './services/device/check';
 import { flexibleRateLimiter } from './stores/rateLimiter';
 
 /*
- * Startup: config, blocklist, Redis, the database only when login is on, then
- * the server. SIGTERM or SIGINT: stop accepting, drop open connections (tabs
- * reconnect to another instance), close Redis and the database.
+ * Startup: config, blocklist, Redis (and a second connection for pub/sub), the
+ * database only when login is on, then the server. SIGTERM or SIGINT: stop
+ * accepting, drop open connections (tabs reconnect to another instance),
+ * close Redis and the database.
  */
 
 function loadConfig() {
@@ -41,17 +45,26 @@ async function main(): Promise<void> {
   }
 
   const redis = await connectRedis(config.redisUrl);
+  // A subscribed connection can't run other commands: events get their own.
+  const subscriber = await connectRedis(config.redisUrl);
   const loginOn = config.auth.provider !== 'none';
   const database = loginOn ? await openDatabase(config.database) : null;
+  const devices = database?.devices ?? null;
 
   const server = createApiServer({
     config,
-    services,
+    services: createServices({
+      config,
+      presence: redisPresenceStore(redis),
+      events: redisEventBus(redis, subscriber),
+      devices,
+    }),
     deps: {
       blocklist,
       verifier: verifierFor(config.auth),
       rateLimiter: flexibleRateLimiter(config.rateLimits, { redis }),
       users: database?.users ?? null,
+      checks: devices === null ? [] : [deviceCheck(devices)],
     },
   });
   server.listen(config.port, () => {
@@ -68,7 +81,11 @@ async function main(): Promise<void> {
     stopping = true;
     log.info('API stopping', { signal });
     server.close(() => {
-      void Promise.allSettled([redis.close(), database?.close()]).then(() => {
+      void Promise.allSettled([
+        subscriber.close(),
+        redis.close(),
+        database?.close(),
+      ]).then(() => {
         log.info('API stopped');
         process.exit(0);
       });

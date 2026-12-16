@@ -5,6 +5,7 @@ import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { createServer, type Server } from 'node:http';
 import { callerGate, type PipelineDeps, requestInfoKey } from '../pipeline';
 import { handleCors } from './cors';
+import { storeFailures } from './failures';
 import { registerServices, type Services } from './routes';
 
 export interface ApiServerOptions {
@@ -33,6 +34,7 @@ export function createApiServer({
       rateLimits: config.rateLimits,
       defaultTier: config.defaultTier,
     }),
+    interceptors: [storeFailures],
     readMaxBytes: REQUEST_MAX_SIZE,
     contextValues: (req) => {
       const values = createContextValues();
