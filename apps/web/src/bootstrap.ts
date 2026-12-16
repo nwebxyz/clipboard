@@ -7,17 +7,18 @@ import { clipboardsIn } from './client/clipboardsIn';
 import { realClock } from './client/clock';
 import { createEngine } from './client/engine';
 import type { DeviceStore } from './client/identity';
-import { createAnonymousLogin } from './client/login';
+import { createAnonymousLogin, type Login } from './client/login';
 import { createHttpTransport } from './client/transport';
 import type { Engine, EngineDeps } from './client/types';
-import type { AppConfig } from './config';
+import { type AppConfig, type AuthConfig, authWarning } from './config';
 import { makeImagePreview } from './platform/imagePreview';
 
 /*
  * The app's start, as `startPage.tsx` runs it: the engine for the configured API,
  * and the page's life the engine follows. The in-tab demo (`src/mock`) is
  * reached from here only, by a dynamic import that a build for a real API
- * leaves out.
+ * leaves out; so is the Firebase login (`platform/firebaseLogin.ts`), which a
+ * build without login leaves out.
  */
 
 /** What the page gives the app. */
@@ -47,16 +48,17 @@ export interface App {
 const DEMO_DEVICE_STORE = 'clipboard.now demo';
 
 // Constant messages: nothing from the configuration is echoed back.
-const FIREBASE_NOT_YET =
-  'VITE_AUTH_PROVIDER=firebase has no effect yet: the web app runs anonymous-only.';
 const NO_DEMO = 'This build has no demo: build it with VITE_API_URL=mock.';
+const NO_LOGIN =
+  'This build has no login: build it with VITE_AUTH_PROVIDER=firebase and every VITE_FIREBASE_* value.';
 
 /**
  * The engine for `config`'s API, not started. A URL gets the real API over
- * HTTP, this browser's device store and no login (Firebase isn't built yet:
- * `firebase` logs one warning). `mock` gets the in-tab demo, whose module is
- * loaded only then, with its own device store; the demo supplies the
- * header's label.
+ * HTTP, this browser's device store and the configured login: Firebase,
+ * whose module is loaded only then, or none (login asked for without every
+ * value it needs logs one warning). `mock` gets the in-tab demo, whose module
+ * is loaded only then, with its own device store and simulated login; the
+ * demo supplies the header's label.
  */
 export async function createApp(
   config: AppConfig,
@@ -68,20 +70,41 @@ export async function createApp(
   };
   if (config.api.kind === 'mock') return createDemo(page, device);
 
-  if (config.authProvider === 'firebase') console.warn(FIREBASE_NOT_YET);
+  const login = await createLogin(config.auth);
   const { url } = config.api;
   const engine = createEngine({
     makeTransport: (interceptors, opts) =>
       createHttpTransport(url, interceptors, opts),
     // The storage URLs the API signs, with the page's own fetch.
     fetch: (input, init) => globalThis.fetch(input, init),
-    login: createAnonymousLogin(),
+    login,
     store: page.deviceStore(),
     clock: realClock,
     imagePreview: makeImagePreview,
     ...device,
   });
   return { engine };
+}
+
+/**
+ * The login `auth` configures. Firebase's module is loaded only for it, and
+ * Firebase has read the login it kept before this resolves.
+ */
+async function createLogin(auth: AuthConfig): Promise<Login> {
+  if (auth.provider === 'none') {
+    const warning = authWarning(auth);
+    if (warning !== undefined) console.warn(warning);
+    return createAnonymousLogin();
+  }
+  // Settled by Vite when it builds: the build defines BUILT_WITH_LOGIN as
+  // readConfig decides it (vite.config.ts), firebase only with every value,
+  // so a build without login has no Firebase code in it.
+  if (import.meta.env.BUILT_WITH_LOGIN === 'firebase') {
+    const { createFirebaseLogin } = await import('./platform/firebaseLogin');
+    return createFirebaseLogin(auth.firebase, auth.providers);
+  }
+  console.warn(NO_LOGIN);
+  return createAnonymousLogin();
 }
 
 async function createDemo(

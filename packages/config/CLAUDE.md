@@ -125,7 +125,7 @@ Not env vars: fixed values of the API itself (`src/api.ts`).
   `gateway` doesn't need `FIREBASE_PROJECT_ID`. Details in
   [services/api/CLAUDE.md](../../services/api/CLAUDE.md#authentication).
 - The web app has its own flag, `VITE_AUTH_PROVIDER=firebase | none`, set at build time. Set it to the same
-  value as the API's `AUTH_PROVIDER`.
+  value as the API's `AUTH_PROVIDER`. Its ways to log in come from `VITE_LOGIN_PROVIDERS` (default `google`).
 - With `none`: anonymous-only mode — no "My devices"; "On this network", clipboard codes and links only.
 
 ## Must not

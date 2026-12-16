@@ -1,3 +1,4 @@
+import { LoginError, type LoginErrorReason } from '../client/login';
 import { isRateLimited } from '../client/rateLimit';
 import type { EngineState } from '../client/types';
 import { formatSize } from './format';
@@ -29,6 +30,32 @@ export const NETWORK_BUSY_MESSAGE =
 
 /** The stream ended and the engine is opening the next one. */
 export const RECONNECTING_MESSAGE = 'Reconnecting…';
+
+/**
+ * The API refused this tab's login token, though it was renewed before it
+ * went (docs/devices.md, "Errors the client acts on").
+ */
+export const LOGIN_REFUSED_MESSAGE =
+  'Your login was refused. Log out, then log in again.';
+
+/** Why a login didn't finish, by the login's reason; `cancelled` says nothing. */
+const LOGIN_FAILURES: Record<LoginErrorReason, string | null> = {
+  cancelled: null,
+  'popup-blocked':
+    'Your browser blocked the login window. Allow pop-ups for this site, then try again.',
+  'account-exists':
+    'This email already logs in another way. Log in that way instead.',
+  failed: "Couldn't log in. Try again.",
+};
+
+/**
+ * What to say when a login didn't finish, or null when the person closed
+ * its window themselves.
+ */
+export function loginFailureMessage(err: unknown): string | null {
+  if (err instanceof LoginError) return LOGIN_FAILURES[err.reason];
+  return LOGIN_FAILURES.failed;
+}
 
 /** The page couldn't start: it has no app to show (startPage). */
 export const START_FAILED_MESSAGE =

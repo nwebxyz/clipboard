@@ -1213,6 +1213,35 @@ details.clip:not([open]) {
   gap: 8px;
   margin-top: 18px;
 }
+/* The login pop-up (ui/dialogs/LoginDialog.tsx): the logo on top, then each
+   way to log in with the provider's logo, two to a row when there's room.
+   `.MuiDialog-paper` outranks the theme's narrower paper. */
+.MuiDialog-paper.login-paper {
+  max-width: 520px;
+  text-align: center;
+}
+.login-logo {
+  justify-content: center;
+  margin-bottom: 18px;
+}
+.login-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.btn-provider {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  color: var(--ink);
+}
+.btn-provider:not([disabled]):hover {
+  background: var(--tint2);
+  color: var(--deep);
+}
 
 /* ---------- narrow (mobile) ---------- */
 @container (max-width: 760px) {

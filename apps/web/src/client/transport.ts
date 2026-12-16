@@ -50,6 +50,12 @@ export interface ClientInterceptorDeps {
   /** Called once per `REASON_LOGIN_REQUIRED` error. Must not throw. */
   onLoginRequired: () => void;
   /**
+   * Called once per bare `unauthenticated` (no `DeviceError` detail) that
+   * answers a call sent with a login token: the API refused the token
+   * (docs/devices.md, "Errors the client acts on"). Must not throw.
+   */
+  onLoginRefused: () => void;
+  /**
    * Called once per error that refuses the device itself (DeviceError
    * `REASON_DEVICE_SECRET_INVALID`, `REASON_REGISTERED_TO_ANOTHER_USER` or
    * `REASON_SIGNING_KEY_CHANGED`), with the secret the call was sent with:
@@ -70,7 +76,10 @@ export interface ClientInterceptorDeps {
  * `REASON_IP_BLOCKED` blocks the gate. From then on every call is refused
  * without reaching the server, with a PermissionDenied that carries the same
  * `AccessError` detail. `REASON_LOGIN_REQUIRED` calls `onLoginRequired`. A
- * `DeviceError` that refuses the device itself calls `onDeviceRefused`. In
+ * `DeviceError` that refuses the device itself calls `onDeviceRefused`. A bare
+ * `unauthenticated` to a call that carried a login token calls
+ * `onLoginRefused`: the token is renewed before every call, so one refused
+ * isn't sent again on purpose, and the caller fails as usual. In
  * every case, and for any other error, the caller gets the very error the
  * transport threw: the interceptor only looks at it.
  *
@@ -86,9 +95,14 @@ export interface ClientInterceptorDeps {
 export function clientInterceptors(deps: ClientInterceptorDeps): Interceptor[] {
   const { gate } = deps;
 
-  // Acts on an AccessError, or a DeviceError that refuses the device sent
-  // as `sent`, then hands the same error back.
-  const classify = (err: unknown, sent: Uint8Array): unknown => {
+  // Acts on an AccessError, a DeviceError that refuses the device sent as
+  // `sent`, or a refused login token (`withToken`: the call carried one),
+  // then hands the same error back.
+  const classify = (
+    err: unknown,
+    sent: Uint8Array,
+    withToken: () => boolean,
+  ): unknown => {
     const reason = accessReasonOf(err);
     if (reason === AccessError_Reason.IP_BLOCKED) {
       gate.markBlocked();
@@ -98,6 +112,12 @@ export function clientInterceptors(deps: ClientInterceptorDeps): Interceptor[] {
       const device = err.findDetails(DeviceErrorSchema)[0]?.reason;
       if (device !== undefined && REFUSED_DEVICE.has(device)) {
         deps.onDeviceRefused(sent);
+      } else if (
+        device === undefined &&
+        err.code === Code.Unauthenticated &&
+        withToken()
+      ) {
+        deps.onLoginRefused();
       }
     }
     return err;
@@ -108,16 +128,20 @@ export function clientInterceptors(deps: ClientInterceptorDeps): Interceptor[] {
     // The secret the identity interceptor sends: it reads it in this same
     // turn, before its first await.
     const sent = deps.secret();
+    // The identity interceptor sets the token on this same request's header.
+    const withToken = () => req.header.has('authorization');
     let res;
     try {
       res = await next(req);
     } catch (err) {
-      throw classify(err, sent);
+      throw classify(err, sent, withToken);
     }
     if (!res.stream) return res;
     return {
       ...res,
-      message: classifyIteration(res.message, (err) => classify(err, sent)),
+      message: classifyIteration(res.message, (err) =>
+        classify(err, sent, withToken),
+      ),
     };
   };
 

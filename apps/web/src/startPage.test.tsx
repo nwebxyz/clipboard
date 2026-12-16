@@ -20,9 +20,12 @@ const DESKTOP_UA =
 
 const real: AppConfig = {
   api: { kind: 'url', url: 'https://api.example.test' },
-  authProvider: 'none',
+  auth: { provider: 'none' },
 };
-const demo: AppConfig = { api: { kind: 'mock' }, authProvider: 'none' };
+const demo: AppConfig = {
+  api: { kind: 'mock' },
+  auth: { provider: 'none' },
+};
 
 function setup(
   config: AppConfig,

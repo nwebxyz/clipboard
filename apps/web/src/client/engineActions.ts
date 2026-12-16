@@ -145,7 +145,9 @@ export function engineActions(
           reconsider();
         }
       }),
-    login: async () => using('devices', (d) => d.login()),
+    // In the same turn once start has made devices: the login's pop-up
+    // opens inside the click that asked for it.
+    login: async (provider) => using('devices', (d) => d.login(provider)),
     logout: async () => using('devices', (d) => d.logout()),
   };
 }

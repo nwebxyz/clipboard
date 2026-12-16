@@ -65,6 +65,11 @@ export interface DeviceOptions {
    * but able to log in when null. Left out, login is off for the device.
    */
   user?: LoginUser | null;
+  /**
+   * A login of the test's own (the Firebase one over a fake SDK, say), in
+   * place of the mock's: `user` is then ignored.
+   */
+  login?: Login;
   /** Wraps the device's login, as a test's stand-in for a failing provider. */
   wrapLogin?: (login: Login) => Login;
   ip?: string;
@@ -119,9 +124,10 @@ export function createTestWorld(
       fetch: o.wrapFetch?.(server.storageFetch) ?? server.storageFetch,
       imagePreview: o.imagePreview ?? noPreview,
       login: (o.wrapLogin ?? ((l) => l))(
-        o.user === undefined
-          ? createAnonymousLogin()
-          : createMockLogin(server, o.user, clock),
+        o.login ??
+          (o.user === undefined
+            ? createAnonymousLogin()
+            : createMockLogin(server, o.user, clock)),
       ),
       store: o.store ?? createMemoryDeviceStore(),
       clock: o.clock ?? clock,
