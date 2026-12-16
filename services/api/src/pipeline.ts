@@ -24,7 +24,7 @@ import {
   unauthenticated,
   unavailable,
 } from './errors';
-import { log } from './log';
+import { errorName, log } from './log';
 import {
   type ClientIpResolver,
   type IpBlocklist,
@@ -221,9 +221,4 @@ function callerUser(identity: Identity): CallerUser {
     ...(identity.name === undefined ? {} : { name: identity.name }),
     ...(identity.picture === undefined ? {} : { picture: identity.picture }),
   };
-}
-
-/** An error's name and message: never request data, so never a secret. */
-function errorName(err: unknown): string {
-  return err instanceof Error ? `${err.name}: ${err.message}` : String(err);
 }

@@ -30,3 +30,8 @@ export const log = {
   error: (message: string, fields?: Record<string, unknown>) =>
     write('error', message, fields),
 };
+
+/** An error's name and message: never request data, so never a secret. */
+export function errorName(err: unknown): string {
+  return err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+}
