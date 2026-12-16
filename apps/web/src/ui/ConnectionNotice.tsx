@@ -42,7 +42,7 @@ export function LoginRefusedNotice() {
   if (!refused) return null;
   return (
     <div className="timer warn" role="alert" style={{ margin: '0 0 24px' }}>
-      <Icon name="clock" size={18} stroke="var(--warn)" />
+      <Icon name="user" size={18} stroke="var(--warn)" />
       <div className="t">{LOGIN_REFUSED_MESSAGE}</div>
     </div>
   );

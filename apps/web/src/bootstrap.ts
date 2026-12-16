@@ -96,10 +96,10 @@ async function createLogin(auth: AuthConfig): Promise<Login> {
     if (warning !== undefined) console.warn(warning);
     return createAnonymousLogin();
   }
-  // Settled by Vite when it builds: the build defines VITE_AUTH_PROVIDER as
+  // Settled by Vite when it builds: the build defines BUILT_WITH_LOGIN as
   // readConfig decides it (vite.config.ts), firebase only with every value,
   // so a build without login has no Firebase code in it.
-  if (import.meta.env.VITE_AUTH_PROVIDER === 'firebase') {
+  if (import.meta.env.BUILT_WITH_LOGIN === 'firebase') {
     const { createFirebaseLogin } = await import('./platform/firebaseLogin');
     return createFirebaseLogin(auth.firebase, auth.providers);
   }

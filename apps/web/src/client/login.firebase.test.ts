@@ -1,4 +1,5 @@
 import type { Interceptor } from '@connectrpc/connect';
+import { deviceIdFromSecret } from '@clipboard/crypto';
 import { Tier } from '@clipboard/proto-gen';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world';
@@ -257,6 +258,37 @@ describe('the token', () => {
   });
 });
 
+describe('the engine’s own life', () => {
+  test('a login in another tab while the page loads, before the engine listens: followed once it has started', async () => {
+    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const mango = await world.device({ name: 'Mango', login, start: false });
+    firebase.signInElsewhere(SAM);
+    await vi.waitFor(() => expect(login.current()?.id).toBe('sam'));
+    expect(mango.getState().user).toBeNull();
+
+    await mango.start();
+    await vi.waitFor(() => expect(mango.getState().user?.id).toBe('sam'));
+    await vi.waitFor(() => expect(listed(mango, deviceIdOf(mango))).toBe(true));
+  });
+
+  test('a stopped engine follows nothing: a logout elsewhere as it stops changes no device', async () => {
+    setup(SAM);
+    const store = createMemoryDeviceStore();
+    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const mango = await world.device({ name: 'Mango', login, store });
+    const before = await store.load();
+    // Runs right after the engine's own listener, which queues its follow.
+    login.onChange(() => mango.stop());
+
+    firebase.signOutElsewhere();
+    await vi.waitFor(() => expect(login.current()).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const after = await store.load();
+    expect(after?.secret).toEqual(before?.secret);
+    expect(world.server.debug.calls('LeaveClipboards')).toBe(0);
+  });
+});
+
 describe('another tab', () => {
   test('logs out: this tab leaves its clipboards and takes the new device it made', async () => {
     setup(SAM);
@@ -278,6 +310,45 @@ describe('another tab', () => {
     await vi.waitFor(() =>
       expect(world.server.debug.streams(deviceIdOf(tabB))).toHaveLength(2),
     );
+  });
+
+  test('logs out while this tab still follows it, and this tab logs out too: one new device, and nothing wrongly said', async () => {
+    setup(SAM);
+    const store = createMemoryDeviceStore();
+    const tabA = await tab({ store });
+    const tabB = await tab({ store });
+    await tabB.startClipboard([]);
+
+    await tabA.logout();
+    // Log out here before this tab has caught up with tab A's.
+    await tabB.logout();
+    await vi.waitFor(() => expect(tabB.getState().user).toBeNull());
+    expect(deviceIdOf(tabB)).toBe(deviceIdOf(tabA));
+    const stored = await store.load();
+    expect(deviceIdOf(tabB)).toBe(await deviceIdFromSecret(stored!.secret));
+    expect(tabB.getState().notRemoved).toBeNull();
+    expect(world.server.debug.calls('DeleteDevice')).toBe(1);
+  });
+
+  test('logged out, then this tab’s own logout, before its Firebase told it: takes tab A’s device, and nothing wrongly said', async () => {
+    setup(SAM);
+    const store = createMemoryDeviceStore();
+    const tabA = await tab({ store });
+    // Tab B's Firebase hears of nothing: it never tells this engine.
+    const quiet = await createFirebaseLogin(CONFIG, ['google']);
+    const tabB = await world.device({
+      name: 'Mango',
+      store,
+      login: { ...quiet, onChange: () => () => {} },
+    });
+    await tabA.logout();
+    expect(tabB.getState().user?.id).toBe('sam');
+
+    await tabB.logout();
+    expect(tabB.getState().user).toBeNull();
+    expect(deviceIdOf(tabB)).toBe(deviceIdOf(tabA));
+    // Tab A took the old device off the account; tab B's DeleteDevice found it gone.
+    expect(tabB.getState().notRemoved).toBeNull();
   });
 
   test('logs in: this tab registers and takes its stream over with the token, keeping its clipboard', async () => {

@@ -70,6 +70,25 @@ describe('Log in with one way to log in', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  test('asked again while the first window is open: the first one’s failure says nothing over the second', async () => {
+    const { engine, user } = renderApp({ loginProviders: ['google'] });
+    let failFirst = () => {};
+    engine.login
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>(
+            (_, reject) => (failFirst = () => reject(new LoginError('failed'))),
+          ),
+      )
+      .mockImplementationOnce(() => new Promise<void>(() => {}));
+    await user.click(headerLogIn());
+    await user.click(headerLogIn());
+    expect(engine.login).toHaveBeenCalledTimes(2);
+    await act(async () => failFirst());
+    expect(noChooser()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   test('a blocked window: a pop-up says so, and its button tries again', async () => {
     const { engine, user } = renderApp({ loginProviders: ['google'] });
     engine.login.mockRejectedValueOnce(new LoginError('popup-blocked'));
@@ -152,7 +171,7 @@ describe('Log in with several ways to log in', () => {
       within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
     );
     expect(await within(chooser()).findByRole('alert')).toHaveTextContent(
-      'This email already logs in another way. Choose that one instead.',
+      'This email already logs in another way. Log in that way instead.',
     );
   });
 
@@ -168,6 +187,35 @@ describe('Log in with several ways to log in', () => {
     expect(await within(chooser()).findByRole('alert')).toHaveTextContent(
       "Couldn't log in. Try again.",
     );
+  });
+
+  test('logged in meanwhile, in another tab: the list closes', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: ['google', 'github'],
+    });
+    await user.click(headerLogIn());
+    expect(chooser()).toBeVisible();
+    act(() => engine.set({ user: SAM }));
+    await waitFor(() => expect(noChooser()).toBeNull());
+    expect(engine.login).not.toHaveBeenCalled();
+  });
+
+  test('its own login stays open until the engine is done, though the user shows first', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: ['google', 'github'],
+    });
+    let finish = () => {};
+    engine.login.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    await user.click(headerLogIn());
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Continue with Google' }),
+    );
+    act(() => engine.set({ user: SAM }));
+    expect(chooser()).toBeVisible();
+    await act(async () => finish());
+    await waitFor(() => expect(noChooser()).toBeNull());
   });
 
   test('Cancel closes it, and nothing logs in', async () => {

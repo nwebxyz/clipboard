@@ -11,7 +11,8 @@ export default defineConfig(({ command, mode }) => {
   // values again at runtime through import.meta.env.
   const env = loadEnv(mode, envDir, 'VITE_');
   const config = readConfig(env, command === 'build' ? 'build' : 'dev');
-  // Login asked for without every value it needs: said once here too.
+  // Login asked for without every value it needs: said here, and again in
+  // the page's console (src/bootstrap.ts).
   const warning = authWarning(config.auth);
   if (warning !== undefined) console.warn(warning);
   return {
@@ -25,10 +26,9 @@ export default defineConfig(({ command, mode }) => {
       ),
       // The login as readConfig decides it: firebase only with every
       // VITE_FIREBASE_* value. src/bootstrap.ts loads the Firebase login
-      // only then, so a build without it has no Firebase code.
-      'import.meta.env.VITE_AUTH_PROVIDER': JSON.stringify(
-        config.auth.provider,
-      ),
+      // only then, so a build without it has no Firebase code. A name of its
+      // own: VITE_AUTH_PROVIDER stays as set, for the page's own readConfig.
+      'import.meta.env.BUILT_WITH_LOGIN': JSON.stringify(config.auth.provider),
     },
     plugins: [react()],
     test: { environment: 'node' },

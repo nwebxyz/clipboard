@@ -298,6 +298,8 @@ export function createEngine(deps: EngineDeps): Engine {
     // Registered first, so the stream opens with "My devices".
     await devices.register();
     await runner.start();
+    // A login or logout while the page loaded, before the engine listened.
+    heldDevices.onLoginChange();
   }
 
   return {
@@ -322,6 +324,7 @@ export function createEngine(deps: EngineDeps): Engine {
     stop() {
       stopped = true;
       unwatchLogin?.();
+      devices?.stop();
       partsFailed(stoppedError());
       ready.stop();
       clipboards?.stop();

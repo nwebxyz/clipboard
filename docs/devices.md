@@ -253,7 +253,8 @@ sequenceDiagram
   login provider ends the login (the account disabled or deleted), it leaves every clipboard it's in as the device
   alone, takes the new device the logging-out tab made, or makes one, and opens a fresh stream. A login the provider
   ended has no token left for `DeleteDevice`, so the old device stays on the account, and the user is told, as when
-  `DeleteDevice` fails.
+  `DeleteDevice` fails. A tab that logs out after another tab already did (it hadn't heard yet) takes that tab's new device too,
+  rather than making a second one, and says nothing about the old device, which the first tab removed.
 - `DeleteDevice` also works for any other device of the account (a lost phone). The other devices drop it from
   their trusted lists the next time they see the account's device list without it.
 

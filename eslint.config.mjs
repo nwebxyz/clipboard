@@ -204,6 +204,11 @@ export default [
           selector: String.raw`ImportExpression[source.value=/(^|\/)firebaseLogin$/]`,
           message: 'Only src/bootstrap.ts may import() the Firebase login.',
         },
+        {
+          selector: String.raw`ImportExpression[source.value=/^@?firebase(\/|$)/]`,
+          message:
+            'Only src/platform/firebaseLogin.ts may import Firebase, and statically.',
+        },
       ],
     },
   },

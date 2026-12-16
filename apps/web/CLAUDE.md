@@ -40,7 +40,7 @@ mock too, so no real build has it. The demo keeps its device in an IndexedDB sto
 browser's real one. Engine tests reach the mock only through `src/mock/testing`.
 
 **The Firebase login's boundary.** Only `src/platform/firebaseLogin.ts` imports Firebase, and only `src/bootstrap.ts`
-reaches it, by a dynamic `import()` behind `import.meta.env.VITE_AUTH_PROVIDER`, which `vite.config.ts` defines as
+reaches it, by a dynamic `import()` behind `import.meta.env.BUILT_WITH_LOGIN`, which `vite.config.ts` defines as
 `readConfig` decides it (`firebase` only with all four values). So a build without login has no Firebase code in
 it; ESLint refuses any other import of either (tests may import the login, over the fake SDK). The bootstrap
 waits for Firebase to read the login it kept before it makes the engine, so the first stream opens logged in or

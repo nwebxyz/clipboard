@@ -125,7 +125,7 @@ beforeEach(() => {
   firebaseLogin.imported.mockClear();
   firebaseLogin.created.mockClear();
   // As built without login, whatever the developer's own .env says.
-  vi.stubEnv('VITE_AUTH_PROVIDER', 'none');
+  vi.stubEnv('BUILT_WITH_LOGIN', 'none');
 });
 
 afterEach(() => {
@@ -178,7 +178,7 @@ describe('createApp with a real API', () => {
   });
 
   test('Firebase login: its code is loaded only then, with its config and ways to log in', async () => {
-    vi.stubEnv('VITE_AUTH_PROVIDER', 'firebase');
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { createApp } = await bootstrap();
     const { engine } = await createApp(real({ auth: FIREBASE }), page());
@@ -193,7 +193,7 @@ describe('createApp with a real API', () => {
   });
 
   test('login asked for without every Firebase value: one warning naming what it lacks, and no login', async () => {
-    vi.stubEnv('VITE_AUTH_PROVIDER', 'firebase');
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { createApp } = await bootstrap();
     const { engine } = await createApp(
@@ -262,7 +262,7 @@ describe('createApp with the demo', () => {
   });
 
   test('VITE_AUTH_PROVIDER=firebase: no warning, no Firebase code, its login is simulated', async () => {
-    vi.stubEnv('VITE_AUTH_PROVIDER', 'firebase');
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { createApp } = await bootstrap();
     const { engine } = await createApp(mock({ auth: FIREBASE }), page());

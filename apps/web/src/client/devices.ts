@@ -93,6 +93,8 @@ export interface Devices {
    * it's done. Never throws.
    */
   onLoginChange(): void;
+  /** The engine stopped: no login change is followed from now on. */
+  stop(): void;
   renameDevice(deviceId: string, name: string): Promise<void>;
   removeDevice(deviceId: string): Promise<void>;
   /** The account's devices, from a presence event. */
@@ -330,8 +332,12 @@ export function createDevices(deps: DevicesDeps): Devices {
   }
 
   async function logout() {
+    // A follow on its way (another tab's logout, say) settles first: this tab
+    // may be logged out by then, on the device the other tab made.
+    await following;
     if (!loggedIn()) return;
     await deps.leaveAll();
+    const sent = identity.secret;
     const old = { deviceId: identity.deviceId, name: identity.name };
     // Its own entry goes from "My devices" while the token still works.
     const removed = await devices.deleteDevice({ id: old.deviceId }).then(
@@ -340,9 +346,11 @@ export function createDevices(deps: DevicesDeps): Devices {
     );
     // The new device first: if it can't be made, this tab stays logged in
     // as the old one, never logged out with the old keys and trusted list,
-    // and registered again (its entry was deleted above).
+    // and registered again (its entry was deleted above). One another tab's
+    // logout made already (its Firebase told this tab late) is taken as it is.
+    let made: boolean;
     try {
-      await identity.reset(deps.makeName());
+      made = await identity.resetFrom(sent, deps.makeName());
     } catch (err) {
       // The same stream goes on: no stream opens after this one.
       await register(false).catch(() => undefined);
@@ -357,7 +365,9 @@ export function createDevices(deps: DevicesDeps): Devices {
       deps.reopen(true);
       throw err;
     }
-    showUser(null, { unregistered: null, notRemoved: removed ? null : old });
+    // A tab that logged out first took the old device off the account.
+    const notRemoved = removed || !made ? null : old;
+    showUser(null, { unregistered: null, notRemoved });
     showRenewed();
     deps.reopen(true);
   }
@@ -448,6 +458,8 @@ export function createDevices(deps: DevicesDeps): Devices {
   /** This tab's own logins and logouts on their way: not followed. */
   let own = 0;
   let following: Promise<void> = Promise.resolve();
+  /** The engine stopped: nothing is followed, so no tab's device changes. */
+  let stopped = false;
 
   /** Brings the tab to the user the login has now, one change at a time. */
   function follow() {
@@ -455,7 +467,7 @@ export function createDevices(deps: DevicesDeps): Devices {
   }
 
   async function followOnce() {
-    if (own > 0) return;
+    if (own > 0 || stopped) return;
     const now = login.current();
     const shown = store.get().user;
     if (now?.id === shown?.id) {
@@ -493,6 +505,10 @@ export function createDevices(deps: DevicesDeps): Devices {
       }),
 
     onLoginChange: follow,
+
+    stop() {
+      stopped = true;
+    },
 
     logout: () => asOwn(logout),
 
