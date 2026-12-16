@@ -109,7 +109,8 @@ sequenceDiagram
 - A missing or malformed header → `unauthenticated` with `REASON_DEVICE_SECRET_INVALID`, before any Redis or
   database call. A bare `unauthenticated`, without that reason, is about the login token: the client refreshes its
   login and keeps its identity.
-- An authenticated call whose device ID is registered to **another** user → `permission_denied`. The client then
+- A signed-in call, public or authenticated, whose device ID is registered to **another** user →
+  `permission_denied`. The client then
   makes a new device secret, a new signing key pair and a new ID (it keeps its fruit name), and registers it.
   This happens when someone logs in to a different account on a browser that was never logged out.
 
