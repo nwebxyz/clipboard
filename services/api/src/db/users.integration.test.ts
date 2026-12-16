@@ -1,5 +1,8 @@
 import { Tier } from '@clipboard/proto-gen';
 import { MongoClient } from 'mongodb';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { freshMongo, freshPostgres } from '../testing/integration';
@@ -74,10 +77,10 @@ describe('PostgreSQL', () => {
     );
     try {
       await Promise.all(pools.map((p) => runMigrations(p)));
-      const { rows } = await pools[0]!.query(
-        'SELECT id, name FROM schema_migrations',
-      );
-      expect(rows).toEqual([{ id: 1, name: 'users' }]);
+      const { rows } = await pools[0]!.query('SELECT name FROM pgmigrations');
+      expect(rows.map((r) => r.name)).toEqual([
+        expect.stringMatching(/^\d+_create-users$/),
+      ]);
     } finally {
       await Promise.all(pools.map((p) => p.end()));
       await other.drop();
@@ -144,5 +147,59 @@ describe('MongoDB', () => {
         .collection('users')
         .countDocuments({ _id: 'u4' as never }),
     ).toBe(1);
+  });
+});
+
+describe('PostgreSQL migrations', () => {
+  let fresh: Awaited<ReturnType<typeof freshPostgres>>;
+  let pool: pg.Pool;
+  let dir: string;
+
+  const tables = async () =>
+    (
+      await pool.query<{ tablename: string }>(
+        `SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+         AND tablename <> 'pgmigrations' ORDER BY tablename`,
+      )
+    ).rows.map((r) => r.tablename);
+  const applied = async () =>
+    (
+      await pool.query<{ name: string }>(
+        'SELECT name FROM pgmigrations ORDER BY id',
+      )
+    ).rows.map((r) => r.name);
+  const migration = (file: string, table: string) =>
+    writeFile(
+      join(dir, file),
+      `-- Up Migration\nCREATE TABLE ${table} (id text PRIMARY KEY);\n\n` +
+        `-- Down Migration\nDROP TABLE ${table};\n`,
+    );
+
+  beforeAll(async () => {
+    fresh = await freshPostgres();
+    pool = new pg.Pool({ connectionString: fresh.url });
+    dir = await mkdtemp(join(tmpdir(), 'clipboard-migrations-'));
+  });
+  afterAll(async () => {
+    await pool.end();
+    await fresh.drop();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test('applies each SQL file once, in order; a file added later runs alone; down undoes the last', async () => {
+    await migration('1_create-a.sql', 'a');
+    await migration('2_create-b.sql', 'b');
+    await runMigrations(pool, { dir });
+    await runMigrations(pool, { dir });
+    expect(await tables()).toEqual(['a', 'b']);
+    expect(await applied()).toEqual(['1_create-a', '2_create-b']);
+
+    await migration('3_create-c.sql', 'c');
+    await runMigrations(pool, { dir });
+    expect(await tables()).toEqual(['a', 'b', 'c']);
+
+    await runMigrations(pool, { dir, direction: 'down' });
+    expect(await tables()).toEqual(['a', 'b']);
+    expect(await applied()).toEqual(['1_create-a', '2_create-b']);
   });
 });

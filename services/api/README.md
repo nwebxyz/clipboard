@@ -9,6 +9,7 @@ docker compose up -d                          # Redis; add --profile postgres fo
 yarn workspace @clipboard/api dev             # http://localhost:8080, reads the repo-root .env
 yarn workspace @clipboard/api test            # unit tests
 yarn workspace @clipboard/api test:integration  # needs: docker compose up -d --wait redis postgres mongo
+yarn workspace @clipboard/api migrate:create <name>  # new PostgreSQL migration (SQL file)
 ```
 
 See [CLAUDE.md](./CLAUDE.md) for details and rules.

@@ -67,14 +67,20 @@ API doesn't connect to one at all.
 | `src/auth/`                   | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway) |
 | `src/services/`               | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each        |
 | `src/stores/`                 | Store interfaces (`RateLimiter`, `UserStore`) and the proto record codec (`records.ts`)              |
-| `src/db/`                     | `Database`: PostgreSQL (with its migrations) and MongoDB, plus an in-memory one for unit tests       |
+| `src/db/`                     | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                             |
+| `migrations/postgres/`        | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                |
+| `src/paths.ts`                | Folders read at run time (the migrations), the same from `src/` and `dist/`                          |
 | `src/net/ip.ts`               | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                   |
 | `src/errors.ts`, `src/log.ts` | Typed error helpers; one JSON line per log event                                                     |
 | `src/testing/`                | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores    |
 
 Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
-Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations live in
-`src/db/postgres/migrations.ts` and run at startup under an advisory lock: add the next one, never edit a shipped one.
+Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations are plain SQL files in
+`migrations/postgres/`, one per change, each with an `-- Up Migration` and a `-- Down Migration` section. Create one
+with `migrate:create <name>` (e.g. `create-devices`). node-pg-migrate applies the pending ones in name order when the
+API starts, each in its own transaction and under an advisory lock (instances starting together wait for each other),
+and records them in the `pgmigrations` table. Add the next file; never edit one that has shipped. `migrate:down` undoes
+the last one, for development. Deployments ship `migrations/` next to `dist/`.
 
 ## Must not
 
@@ -193,7 +199,7 @@ end. See [docs/joining.md](../../docs/joining.md).
 
 `@clipboard/proto-gen`, `@clipboard/protocol`, `@clipboard/config`, and `@clipboard/crypto` for the device ID
 (`deviceIdFromSecret`, `fromBase64Url`). Redis, PostgreSQL, MongoDB, S3, GCS and Firebase Admin client libraries,
-and `rate-limiter-flexible`.
+`rate-limiter-flexible`, and `node-pg-migrate` for PostgreSQL migrations.
 
 ## Commands
 
@@ -203,6 +209,8 @@ yarn workspace @clipboard/api build             # esbuild → dist/main.js
 yarn workspace @clipboard/api start             # node dist/main.js
 yarn workspace @clipboard/api test              # unit tests: no Docker
 yarn workspace @clipboard/api test:integration  # needs: docker compose up -d --wait redis postgres mongo
+yarn workspace @clipboard/api migrate:create <name>  # new SQL file in migrations/postgres
+yarn workspace @clipboard/api migrate:down [N]  # undo the last N migrations (default 1); reads the repo-root .env
 ```
 
 The build bundles the service (e.g. esbuild): its relative imports have no extension and the workspace packages
