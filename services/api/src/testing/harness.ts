@@ -31,6 +31,7 @@ import type { CallerCheck } from '../pipeline';
 import { createApiServer } from '../server/app';
 import type { Services } from '../server/routes';
 import { createServices } from '../services';
+import { deviceCheck } from '../services/device/check';
 import { type EventBus, memoryEventBus } from '../stores/events';
 import { memoryPresenceStore, type PresenceStore } from '../stores/presence';
 import { flexibleRateLimiter, type RateLimiter } from '../stores/rateLimiter';
@@ -208,6 +209,7 @@ export async function startServicesApi(
     ...(options.env === undefined ? {} : { env: options.env }),
     verifier,
     users: stores.database.users,
+    checks: devices === null ? [] : [deviceCheck(devices)],
     services: createServices({
       config,
       presence: stores.presence,

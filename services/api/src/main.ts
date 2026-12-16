@@ -8,6 +8,7 @@ import { redisPresenceStore } from './presence/redis';
 import { connectRedis } from './redis';
 import { createApiServer } from './server/app';
 import { createServices } from './services';
+import { deviceCheck } from './services/device/check';
 import { flexibleRateLimiter } from './stores/rateLimiter';
 
 /*
@@ -63,6 +64,7 @@ async function main(): Promise<void> {
       verifier: verifierFor(config.auth),
       rateLimiter: flexibleRateLimiter(config.rateLimits, { redis }),
       users: database?.users ?? null,
+      checks: devices === null ? [] : [deviceCheck(devices)],
     },
   });
   server.listen(config.port, () => {
