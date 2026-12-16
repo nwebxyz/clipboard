@@ -73,7 +73,11 @@ export interface MockServer {
   register(router: ConnectRouter): void;
   /** The engine's `fetch`: the mock storage, which never goes to the network. */
   storageFetch: typeof fetch;
-  users: { add(u: LoginUser): string /* token */ };
+  users: {
+    add(u: LoginUser): string /* token */;
+    /** The token is refused from now on, as an expired or revoked one. */
+    remove(token: string): void;
+  };
   on(
     event: 'clipboard',
     fn: (c: Clipboard /* the owner's view */) => void,
@@ -196,6 +200,9 @@ export function createMockServer(
         const token = newId();
         state.users.set(token, u);
         return token;
+      },
+      remove(token) {
+        state.users.delete(token);
       },
     },
     on(

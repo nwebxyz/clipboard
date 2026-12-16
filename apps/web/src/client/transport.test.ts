@@ -60,6 +60,7 @@ function setup(
   gate.onBlocked(onBlocked);
   const onLoginRequired = vi.fn();
   const onDeviceRefused = vi.fn();
+  const onLoginRefused = vi.fn();
   const token = vi.fn(opts.token ?? (async () => null));
   const secret = vi.fn(() => SECRET);
   const interceptors = clientInterceptors({
@@ -68,6 +69,7 @@ function setup(
     gate,
     onLoginRequired,
     onDeviceRefused,
+    onLoginRefused,
   });
   const transport = createRouterTransport(
     ({ service }) => {
@@ -113,6 +115,7 @@ function setup(
     onBlocked,
     onLoginRequired,
     onDeviceRefused,
+    onLoginRefused,
     token,
     secret,
   };
@@ -281,6 +284,7 @@ describe('clientInterceptors access errors', () => {
       gate,
       onLoginRequired,
       onDeviceRefused: () => {},
+      onLoginRefused: () => {},
     });
     const req = { stream: false, header: new Headers() } as Parameters<
       ReturnType<Interceptor>
@@ -306,6 +310,7 @@ describe('clientInterceptors access errors', () => {
       gate,
       onLoginRequired,
       onDeviceRefused: () => {},
+      onLoginRefused: () => {},
     });
     const req = { stream: false, header: new Headers() } as Parameters<
       ReturnType<Interceptor>
@@ -371,6 +376,53 @@ describe('a call that refuses the device itself', () => {
       const t = setup({ failWith: () => failure });
       await failureOf(t.device.updatePresence({}));
       expect(t.onDeviceRefused).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('a call that refuses the login token', () => {
+  const refused = () =>
+    new ConnectError('Invalid login token.', Code.Unauthenticated);
+
+  test('a bare unauthenticated to a call sent with a token calls onLoginRefused, and rethrows', async () => {
+    const t = setup({ token: async () => 't', failWith: refused });
+    const err = await failureOf(t.device.updatePresence({}));
+    expect(err.code).toBe(Code.Unauthenticated);
+    expect(t.onLoginRefused).toHaveBeenCalledTimes(1);
+    expect(t.onDeviceRefused).not.toHaveBeenCalled();
+    expect(t.gate.blocked).toBe(false);
+  });
+
+  test('one that ends a stream is told too', async () => {
+    const t = setup({
+      token: async () => 't',
+      streamFirst: true,
+      streamFailWith: refused,
+    });
+    await failureOf(drain(t.stream.subscribe({})));
+    expect(t.onLoginRefused).toHaveBeenCalledTimes(1);
+  });
+
+  test('not when the call went without a token, nor for a refused device secret or another code', async () => {
+    const cases: { token: string | null; failure: () => ConnectError }[] = [
+      { token: null, failure: refused },
+      {
+        token: 't',
+        failure: () =>
+          deviceError(
+            Code.Unauthenticated,
+            DeviceError_Reason.DEVICE_SECRET_INVALID,
+          ),
+      },
+      {
+        token: 't',
+        failure: () => new ConnectError('denied', Code.PermissionDenied),
+      },
+    ];
+    for (const c of cases) {
+      const t = setup({ token: async () => c.token, failWith: c.failure });
+      await failureOf(t.device.updatePresence({}));
+      expect(t.onLoginRefused).not.toHaveBeenCalled();
     }
   });
 });
@@ -498,6 +550,7 @@ describe('createHttpTransport', () => {
       gate: createAccessGate(),
       onLoginRequired: () => {},
       onDeviceRefused: () => {},
+      onLoginRefused: () => {},
     });
     const client = createClient(
       PublicDeviceService,

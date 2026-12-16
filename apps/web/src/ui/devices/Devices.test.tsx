@@ -43,6 +43,7 @@ import {
 } from '../testing/fixtures';
 import { deferred, limitsOf, rateLimited } from '../testing/renderStart';
 import { Devices } from './Devices';
+import { LoginError } from '../../client/login';
 
 /*
  * "On this network" and "My devices" (apps/web/CLAUDE.md; docs/devices.md):
@@ -657,7 +658,7 @@ describe('My devices', () => {
 
   test('a login that doesn’t finish leaves the prompt as it was', async () => {
     const { engine, user } = renderDevices({ loginAvailable: true });
-    engine.login.mockRejectedValueOnce(new Error('closed'));
+    engine.login.mockRejectedValueOnce(new LoginError('cancelled'));
     await user.click(within(mine()).getByRole('button', { name: 'Log in' }));
     expect(within(mine()).queryByRole('alert')).toBeNull();
     expect(

@@ -3,6 +3,7 @@ import Dialog from '@mui/material/Dialog';
 import { useId, useState } from 'react';
 import type { ClipboardState, Engine } from '../../client/types';
 import { useEngine, useEngineState } from '../EngineContext';
+import { useLogIn } from './LoginDialog';
 import { failureMessage } from '../messages';
 import { clipboardsIn } from '../../client/clipboardsIn';
 
@@ -39,6 +40,7 @@ interface DialogProps {
 /** "You're already in a clipboard", as the mockup has it. */
 export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
   const engine = useEngine();
+  const logInAsAsked = useLogIn();
   const loginAvailable = useEngineState((s) => s.loginAvailable);
   const max = useEngineState((s) => s.limits?.maxClipboards) ?? list.length;
   const titleId = useId();
@@ -70,9 +72,9 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
     setBusy(true);
     setError(null);
     try {
-      await engine.login();
+      await logInAsAsked();
     } catch {
-      // A login that didn't finish (its pop-up closed) leaves the choice.
+      // A login the person gave up on leaves the choice.
       setBusy(false);
       return;
     }

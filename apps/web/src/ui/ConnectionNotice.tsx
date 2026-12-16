@@ -1,7 +1,11 @@
 import type { EngineState } from '../client/types';
 import { useEngineState } from './EngineContext';
 import { Icon } from './icons';
-import { NETWORK_BUSY_MESSAGE, RECONNECTING_MESSAGE } from './messages';
+import {
+  LOGIN_REFUSED_MESSAGE,
+  NETWORK_BUSY_MESSAGE,
+  RECONNECTING_MESSAGE,
+} from './messages';
 
 /*
  * Where the stream stands, above the clipboards band, in the cards' warning
@@ -24,6 +28,22 @@ export function ConnectionNotice() {
     <div className="timer warn" role="status" style={{ margin: '0 0 24px' }}>
       <Icon name="clock" size={18} stroke="var(--warn)" />
       <div className="t">{message}</div>
+    </div>
+  );
+}
+
+/**
+ * The API refused this tab's login token (`loginRefused`), in the same box:
+ * the person logs out and in again. Gone once the login changes or a stream
+ * connects again.
+ */
+export function LoginRefusedNotice() {
+  const refused = useEngineState((s) => s.loginRefused && s.user !== null);
+  if (!refused) return null;
+  return (
+    <div className="timer warn" role="alert" style={{ margin: '0 0 24px' }}>
+      <Icon name="user" size={18} stroke="var(--warn)" />
+      <div className="t">{LOGIN_REFUSED_MESSAGE}</div>
     </div>
   );
 }
