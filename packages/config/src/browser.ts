@@ -65,7 +65,3 @@ export const DOWNLOAD_IN_MEMORY_MAX: Bytes = 100 * MiB;
 export const CLOSING_SOON: Milliseconds = 2 * MINUTE;
 /** An own upload that finished shows a check this long, then Delete. */
 export const UPLOADED_CHECK_SHOWN: Milliseconds = 2 * SECOND;
-
-/** A device name has this many characters (code points). */
-export const DEVICE_NAME_MIN_LENGTH = 1;
-export const DEVICE_NAME_MAX_LENGTH = 64;

@@ -83,7 +83,7 @@ describe('tiers (docs/configuration.md, suggested hosted values)', () => {
   });
 
   test('registered devices per account (docs/devices.md)', () => {
-    expect(SUGGESTED_HOSTED_MAX_DEVICES).toEqual({ free: 20, paid: 100 });
+    expect(SUGGESTED_HOSTED_MAX_DEVICES).toEqual({ free: 10, paid: 100 });
   });
 });
 
@@ -131,6 +131,10 @@ describe('contract bounds (packages/proto)', () => {
     expect(WRAPPED_KEY_MAX_SIZE).toBe(128);
     expect(SIGNATURE_MAX_SIZE).toBe(128);
   });
+
+  test('device names of 1 to 64 characters', () => {
+    expect([DEVICE_NAME_MIN_LENGTH, DEVICE_NAME_MAX_LENGTH]).toEqual([1, 64]);
+  });
 });
 
 describe('presence (docs/devices.md)', () => {
@@ -163,9 +167,8 @@ describe("the browser's own values", () => {
     expect(UPLOAD_URL_MARGIN).toBeLessThan(ITEM_UPLOAD_URL_TTL);
   });
 
-  test('downloads up to 100 MB in memory; device names of 1 to 64 characters', () => {
+  test('downloads up to 100 MB in memory', () => {
     expect(DOWNLOAD_IN_MEMORY_MAX).toBe(100 * 1024 ** 2);
-    expect([DEVICE_NAME_MIN_LENGTH, DEVICE_NAME_MAX_LENGTH]).toEqual([1, 64]);
   });
 
   test('cards: "Closing soon" from 2 minutes left; the uploaded check shows for 2 s', () => {

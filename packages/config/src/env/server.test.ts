@@ -55,7 +55,7 @@ describe('defaults (open-source)', () => {
     expect(warnings).toEqual([]);
   });
 
-  test('tiers: items of up to 10 GB, one clipboard for anonymous, the rest unlimited', () => {
+  test('tiers: items of up to 10 GB, one clipboard for anonymous, 10 devices per free account, the rest unlimited', () => {
     expect(config.tiers).toEqual({
       anonymous: {
         maxItemSize: 10 * GiB,
@@ -73,7 +73,7 @@ describe('defaults (open-source)', () => {
         maxClipboards: null,
       },
     });
-    expect(config.maxDevices).toEqual({ free: null, paid: null });
+    expect(config.maxDevices).toEqual({ free: 10, paid: null });
   });
 
   test('clipboards, items and presence', () => {
