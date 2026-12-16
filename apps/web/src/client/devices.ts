@@ -167,7 +167,8 @@ export function createDevices(deps: DevicesDeps): Devices {
       : undefined;
   /**
    * The registered device whose new name UpdateDevice couldn't save (rate
-   * limited, say): sent again on the next reconnect.
+   * limited, say): sent again on the next reconnect, while the account
+   * still lists it (off the account, its stream carries the name).
    */
   let nameDue: string | undefined;
 
@@ -381,21 +382,24 @@ export function createDevices(deps: DevicesDeps): Devices {
     // and registered again (its entry was deleted above). One another tab's
     // logout made already (its Firebase told this tab late) is taken as it is.
     let made: boolean;
+    let name: string;
     try {
-      const name = deps.makeName();
+      name = deps.makeName();
       made = await identity.resetFrom(sent, name);
-      if (made) drew(name);
     } catch (err) {
       // The same stream goes on: no stream opens after this one.
       await register(false).catch(() => undefined);
       throw err;
     }
+    // The name this tab drew is checked on the fresh stream: recorded just
+    // before it opens, so no stream of the old device arms the check.
     try {
       await login.logout();
     } catch (err) {
       // Still logged in, as the new device: shown and registered as one.
       showRenewed();
       await register().catch(() => undefined);
+      if (made) drew(name);
       deps.reopen(true);
       throw err;
     }
@@ -403,6 +407,7 @@ export function createDevices(deps: DevicesDeps): Devices {
     const notRemoved = removed || !made ? null : old;
     showUser(null, { unregistered: null, notRemoved });
     showRenewed();
+    if (made) drew(name);
     deps.reopen(true);
   }
 
@@ -442,7 +447,12 @@ export function createDevices(deps: DevicesDeps): Devices {
     const taken = others.flatMap((d) => (d.info ? [d.info.name] : []));
     const name = deps.uniqueName(check.name, taken);
     if (name === check.name) return;
-    if (!(await identity.renameFrom(check.secret, check.name, name))) return;
+    const renamed = await identity.renameFrom(check.secret, check.name, name);
+    // Kept as it was stored: shown, if it's still this device.
+    if (!renamed) {
+      if (identity.deviceId === self) showSelf();
+      return;
+    }
     showSelf();
     const registered = presence.myDevices.some((d) => d.id === self);
     // Unregistered, the next stream carries the name anyway.
@@ -456,6 +466,7 @@ export function createDevices(deps: DevicesDeps): Devices {
     const deviceId = nameDue;
     nameDue = undefined;
     if (deviceId !== identity.deviceId || !loggedIn()) return;
+    if (!store.get().myDevices.some((d) => d.id === deviceId)) return;
     void devices
       .updateDevice({ id: deviceId, name: identity.name })
       .catch(() => {

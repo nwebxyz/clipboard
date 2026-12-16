@@ -167,6 +167,36 @@ describe('a first run', () => {
     expect(world.server.debug.calls('UpdatePresence')).toBe(1);
   });
 
+  test('a name another tab gave meanwhile is kept, and shown', async () => {
+    const world = createTestWorld();
+    await world.device({ name: 'Kiwi' });
+    const store = createMemoryDeviceStore();
+    // Tab A's stream waits until tab B has renamed the device.
+    let open!: () => void;
+    const renamed = new Promise<void>((resolve) => (open = resolve));
+    const intercept: Interceptor = (next) => async (req) => {
+      if (req.method.name === 'Subscribe') await renamed;
+      return next(req);
+    };
+    const { uniqueName } = plumWhenTaken();
+    const tabA = await world.device({
+      name: 'Kiwi',
+      store,
+      uniqueName,
+      intercept,
+      start: false,
+    });
+    const started = tabA.start();
+    await vi.waitFor(() => expect(deviceIdOf(tabA)).not.toBe(''));
+    const tabB = await world.device({ name: 'Lychee', store });
+    await tabB.renameDevice(deviceIdOf(tabB), 'Desk');
+    open();
+    await started;
+
+    await vi.waitFor(() => expect(tabA.getState().self.name).toBe('Desk'));
+    expect((await store.load())?.name).toBe('Desk');
+  });
+
   test('a device stored before keeps its name, though it is taken', async () => {
     const world = createTestWorld();
     await world.device({ name: 'Kiwi' });
@@ -245,6 +275,37 @@ describe('a first run', () => {
     await reconnect(world, page);
     expect(world.server.debug.calls('UpdateDevice')).toBe(1);
   });
+
+  test('a new name UpdateDevice could not send is not sent again once the device is off the account', async () => {
+    const world = createTestWorld();
+    const phone = await startDevice(world, await prepareDevice('Kiwi'));
+    let tries = 0;
+    const intercept: Interceptor = (next) => (req) => {
+      if (req.method.name !== 'UpdateDevice') return next(req);
+      tries++;
+      return Promise.reject(
+        new ConnectError('Too many calls.', Code.ResourceExhausted),
+      );
+    };
+    const { uniqueName } = plumWhenTaken();
+    const page = await world.device({
+      name: 'Kiwi',
+      user: SAM,
+      uniqueName,
+      intercept,
+    });
+    await vi.waitFor(() => expect(page.getState().self.name).toBe('Plum'));
+    await vi.waitFor(() => expect(tries).toBe(1));
+
+    // Removed from the account elsewhere: its stream carries its name now.
+    await phone.removeDevice(deviceIdOf(page));
+    await vi.waitFor(() =>
+      expect(listedName(page, deviceIdOf(page))).toBeUndefined(),
+    );
+    await reconnect(world, page);
+    await reconnect(world, page);
+    expect(tries).toBe(1);
+  });
 });
 
 describe('the new device a logout makes', () => {
@@ -265,6 +326,36 @@ describe('the new device a logout makes', () => {
     await vi.waitFor(() => expect(nearbyNames(kiwi)).toEqual(['Plum']));
     expect(world.server.debug.calls('UpdatePresence')).toBe(1);
     expect(world.server.debug.calls('UpdateDevice')).toBe(0);
+  });
+
+  test('still logged in after a sign-out that failed: registered, the new name goes through UpdateDevice', async () => {
+    const world = createTestWorld();
+    const phone = await startDevice(world, await prepareDevice('Kiwi'));
+    let failNext = false;
+    const { seen, uniqueName } = plumWhenTaken();
+    const page = await startDevice(world, await prepareDevice('Mango'), {
+      makeName: () => 'Kiwi',
+      uniqueName,
+      wrapLogin: (login) => ({
+        ...login,
+        logout() {
+          if (!failNext) return login.logout();
+          failNext = false;
+          return Promise.reject(new Error('The login provider is offline.'));
+        },
+      }),
+    });
+
+    failNext = true;
+    await expect(page.logout()).rejects.toThrow('offline');
+    expect(page.getState().user).toEqual(SAM);
+    await vi.waitFor(() => expect(page.getState().self.name).toBe('Plum'));
+    expect(seen).toEqual([{ drawn: 'Kiwi', taken: ['Kiwi'] }]);
+    await vi.waitFor(() =>
+      expect(listedName(phone, deviceIdOf(page))).toBe('Plum'),
+    );
+    expect(world.server.debug.calls('UpdateDevice')).toBe(1);
+    expect(world.server.debug.calls('UpdatePresence')).toBe(0);
   });
 
   test('logged out elsewhere, the tab that makes the new device checks its name', async () => {

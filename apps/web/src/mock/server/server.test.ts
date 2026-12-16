@@ -166,6 +166,7 @@ describe('the mock server', () => {
     const owner = device();
     const first = await owner.tab();
     const subscribe = owner.streams.subscribe({
+      info: { name: 'Desk' },
       previousStreamId: first.streamId,
       clipboardIds: ['a', 'b'],
     });

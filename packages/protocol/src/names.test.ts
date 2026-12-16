@@ -209,6 +209,7 @@ describe('uniqueFruitName', () => {
   });
 
   test('every name it can give has 1 to 64 characters', () => {
+    // The shortest name it gives is a fruit alone; the longest, a fruit with 999.
     FRUIT_NAMES.forEach((fruit, index) => {
       // Every fruit taken, so the last draw gets the longest number.
       const name = uniqueFruitName(
@@ -223,14 +224,15 @@ describe('uniqueFruitName', () => {
   });
 
   test('with a real random source, never gives a name that is taken', () => {
-    const taken = [...FRUIT_NAMES, 'Mango 1'];
-    for (let i = 0; i < 100; i++) {
-      const name = uniqueFruitName('Mango', taken);
-      expect(taken).not.toContain(name);
-      const [fruit, number] = name.split(' ');
+    // Every fruit, and every fruit with 0 to 997: only 998 and 999 are left.
+    const taken = [...FRUIT_NAMES];
+    for (const fruit of FRUIT_NAMES) {
+      for (let n = 0; n < 998; n++) taken.push(`${fruit} ${n}`);
+    }
+    for (let i = 0; i < 20; i++) {
+      const [fruit, number] = uniqueFruitName('Mango', taken).split(' ');
       expect(FRUIT_NAMES).toContain(fruit);
-      expect(Number(number)).toBeGreaterThanOrEqual(0);
-      expect(Number(number)).toBeLessThanOrEqual(999);
+      expect(['998', '999']).toContain(number);
     }
   });
 });
