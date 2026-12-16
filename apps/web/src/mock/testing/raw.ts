@@ -71,13 +71,17 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
     const items = createClient(PublicItemService, transport);
     const auth = createClient(AuthDeviceService, transport);
 
-    /** Opens a stream and keeps its events. */
-    async function tab(previousStreamId?: string, clipboardIds: string[] = []) {
+    /** Opens a stream, as a device named `name`, and keeps its events. */
+    async function tab(
+      previousStreamId?: string,
+      clipboardIds: string[] = [],
+      name = 'Desk',
+    ) {
       const abort = new AbortController();
       const events: Event[] = [];
       const done = (async () => {
         for await (const e of streams.subscribe(
-          { previousStreamId, clipboardIds },
+          { previousStreamId, clipboardIds, info: { name } },
           { signal: abort.signal },
         )) {
           events.push(e);

@@ -22,8 +22,8 @@ import { createMockLogin, SAM } from './user';
 export const DEMO_LABEL = 'Demo · nothing leaves this tab';
 
 export interface MockBackend {
-  /** The page's engine dependencies, but for its device info and name. */
-  deps: Omit<EngineDeps, 'deviceInfo' | 'makeName'>;
+  /** The page's engine dependencies, but for its device info and names. */
+  deps: Omit<EngineDeps, 'deviceInfo' | 'makeName' | 'uniqueName'>;
   demoLabel: string;
   /** Hands the page's engine to the script. Call once, with the engine on `deps`. */
   start(engine: Engine): void;

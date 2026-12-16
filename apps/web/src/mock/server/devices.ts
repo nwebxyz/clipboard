@@ -1,10 +1,6 @@
-import { clone, create } from '@bufbuild/protobuf';
+import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import {
-  DEVICE_NAME_MAX_LENGTH,
-  DEVICE_NAME_MIN_LENGTH,
-  SUGGESTED_HOSTED_MAX_DEVICES,
-} from '@clipboard/config';
+import { SUGGESTED_HOSTED_MAX_DEVICES } from '@clipboard/config';
 import { bytesEqual } from '@clipboard/crypto';
 import {
   type AuthDeviceService,
@@ -12,13 +8,12 @@ import {
   Device_KeyAlgorithm,
   DeviceError_Reason,
   DeviceErrorSchema,
-  type DeviceInfo,
-  DeviceInfoSchema,
   type DeviceRecord,
   DeviceRecordSchema,
 } from '@clipboard/proto-gen';
 import type { LoginUser } from '../../client/login';
 import { type Caller, callerOf } from './callers';
+import { checkedInfo, checkedName, withName } from './names';
 import { deviceView, publishAccount, publishPresence } from './presence';
 import { now, type ServerState } from './state';
 
@@ -78,13 +73,6 @@ function accountDevice(
   return r;
 }
 
-/** `info` with another name: a copy. */
-function withName(info: DeviceInfo | undefined, name: string): DeviceInfo {
-  const next = info ? clone(DeviceInfoSchema, info) : create(DeviceInfoSchema);
-  next.name = name;
-  return next;
-}
-
 /** A dishonest server: changes a stored device, then lists it as usual. */
 export function patchDevice(
   state: ServerState,
@@ -105,6 +93,7 @@ export function authDeviceService(
   return {
     async createDevice(req, ctx) {
       const caller = await accountCaller(state, ctx.requestHeader);
+      const info = checkedInfo(req.info);
       if (
         req.signingPublicKey.length !== KEY_BYTES ||
         req.signingAlgorithm !== Device_KeyAlgorithm.ED25519
@@ -112,7 +101,6 @@ export function authDeviceService(
         throw new ConnectError('Malformed signing key.', Code.InvalidArgument);
       }
       const at = now(state);
-      const info = req.info ?? create(DeviceInfoSchema);
       let r = state.devices.get(caller.deviceId);
       if (r !== undefined) {
         if (!bytesEqual(r.signingPublicKey, req.signingPublicKey)) {
@@ -168,15 +156,7 @@ export function authDeviceService(
       const caller = await accountCaller(state, ctx.requestHeader);
       const r = accountDevice(state, caller.user.id, req.id);
       if (req.name !== undefined) {
-        const name = req.name.trim();
-        const length = [...name].length;
-        if (
-          length < DEVICE_NAME_MIN_LENGTH ||
-          length > DEVICE_NAME_MAX_LENGTH
-        ) {
-          throw new ConnectError('Malformed name.', Code.InvalidArgument);
-        }
-        r.info = withName(r.info, name);
+        r.info = withName(r.info, checkedName(req.name));
         r.updatedAt = now(state);
       }
       // Its streams show the new name on its network too.

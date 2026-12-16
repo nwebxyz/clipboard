@@ -177,7 +177,11 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   (`src/ui/providerLogos.tsx`). Text buttons show a border on hover.
 - Code that touches the OS clipboard is named `systemClipboard`, never `clipboard`.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random
-  fruit name from `@clipboard/protocol`, kept in device storage (IndexedDB on the web).
+  fruit name from `@clipboard/protocol`, kept in device storage (IndexedDB on the web). A name just drawn (the first
+  run's, or the new device's at logout) is checked once, on the first presence event, against "On this network" and
+  "My devices", and drawn again when it's taken (`devices.ts`; see
+  [a new device's name](../../docs/devices.md#a-new-devices-name)). The demo makes its page's device itself, as an
+  earlier visit would have, with a name no fake device has, so there it shows at logout.
 
 ## Owns
 

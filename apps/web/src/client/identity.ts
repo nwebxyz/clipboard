@@ -92,7 +92,19 @@ export interface Identity {
   readonly signing: SigningKeyPair;
   readonly name: string;
   readonly trusted: readonly TrustedDevice[];
+  /**
+   * This load made the stored device: the first run, and no other tab made
+   * one first. Its name is the one `makeName` just drew.
+   */
+  readonly created: boolean;
   rename(name: string): Promise<void>;
+  /**
+   * `rename`, unless the stored device is no longer the one whose secret is
+   * `sent`, or its name is no longer `from` (renamed, or made anew, here or
+   * in another tab): then shows the stored one, as it is. Resolves whether
+   * it renamed. For a name that was drawn, never one the person typed.
+   */
+  renameFrom(sent: Uint8Array, from: string, name: string): Promise<boolean>;
   /** Adds `d` to the trusted list, replacing any entry with the same device ID. */
   trust(d: TrustedDevice): Promise<void>;
   /** Does nothing for a device ID that isn't trusted. */
@@ -121,21 +133,24 @@ async function stateOf(device: StoredDevice): Promise<State> {
 
 /**
  * Loads the stored device, or on the first run makes and saves a new one
- * named by `makeName`. If another tab made its device first, uses that one.
+ * named by `makeName` (`created`). If another tab made its device first,
+ * uses that one.
  */
 export async function loadIdentity(
   store: DeviceStore,
   makeName: () => string,
 ): Promise<Identity> {
   let device = await store.load();
+  let created = false;
   if (device === null) {
-    const created: StoredDevice = {
+    const made: StoredDevice = {
       secret: generateDeviceSecret(),
       signing: await generateSigningKeyPair(),
       name: makeName(),
       trusted: [],
     };
-    device = await store.update((current) => current ?? created);
+    device = await store.update((current) => current ?? made);
+    created = bytesEqual(device.secret, made.secret);
   }
   let state = await stateOf(device);
 
@@ -176,7 +191,20 @@ export async function loadIdentity(
     get trusted() {
       return state.device.trusted;
     },
+    created,
     rename: (name) => inTurn(() => commit((c) => ({ ...c, name }))),
+    async renameFrom(sent, from, name) {
+      let renamed = false;
+      await inTurn(() =>
+        commit((c) => {
+          // Another device, or a name given meanwhile: kept.
+          if (!bytesEqual(c.secret, sent) || c.name !== from) return c;
+          renamed = true;
+          return { ...c, name };
+        }),
+      );
+      return renamed;
+    },
     trust: (d) =>
       inTurn(() =>
         commit((c) => ({

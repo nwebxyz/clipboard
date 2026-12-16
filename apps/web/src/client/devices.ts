@@ -11,6 +11,7 @@ import {
   DeviceError_Reason,
   DeviceErrorSchema,
   type DeviceInfo,
+  type PresenceEvent,
   type PublicDeviceService,
 } from '@clipboard/proto-gen';
 import type { Identity } from './identity';
@@ -47,6 +48,15 @@ import type { EngineState } from './types';
  * - This device is renamed through UpdateDevice only while it's registered
  *   (in the last "My devices" list); otherwise through UpdatePresence, even
  *   when logged in.
+ * - A name this tab just drew (the first run's, or the new device's at a
+ *   logout, here or followed from elsewhere, when this tab made it) is
+ *   checked once, on the first presence event of a stream that connected
+ *   as that device, against "On this network" and "My devices" (but for
+ *   this device's own entry). A taken one gives way to `uniqueName`'s, saved
+ *   and sent as a rename is, unless a name was given meanwhile. A
+ *   registered device's UpdateDevice that fails goes again on the next
+ *   reconnect; an unregistered one's next stream carries the name anyway.
+ *   A name kept from before, or typed, is never checked.
  * - A device missing from the account's list leaves the trusted list: one
  *   the list showed before (removed, or logged out), and a trusted one the
  *   tab never saw listed (removed while it was closed). Only the trusted
@@ -65,6 +75,11 @@ export interface DevicesDeps {
   deviceInfo(name: string): DeviceInfo;
   /** A random name for a new device. */
   makeName(): string;
+  /**
+   * The name a new device takes, given the one it drew and the names of
+   * the devices it can see: `drawn` when none of them has it.
+   */
+  uniqueName(drawn: string, taken: readonly string[]): string;
   /**
    * Reopens the stream at once: taken over, or fresh for a new device. With
    * `paced`, a back-off under way runs out first.
@@ -97,8 +112,11 @@ export interface Devices {
   stop(): void;
   renameDevice(deviceId: string, name: string): Promise<void>;
   removeDevice(deviceId: string): Promise<void>;
-  /** The account's devices, from a presence event. */
-  onMyDevices(devices: readonly Device[]): void;
+  /**
+   * A presence event: the account's devices, and the devices a name just
+   * drawn is checked against.
+   */
+  onPresence(presence: PresenceEvent): void;
   /**
    * A stream connected, as the device the identity is now: the login it
    * went with, if any, worked.
@@ -138,6 +156,20 @@ export function createDevices(deps: DevicesDeps): Devices {
    */
   const untrusting = new Map<string, number>();
   const loggedIn = () => store.get().user !== null;
+  /**
+   * The name this tab just drew for this device, not checked yet: once a
+   * stream connects as it, the next presence event checks it.
+   */
+  let drawn:
+    { secret: Uint8Array; name: string; connected: boolean } | undefined =
+    identity.created
+      ? { secret: identity.secret, name: identity.name, connected: false }
+      : undefined;
+  /**
+   * The registered device whose new name UpdateDevice couldn't save (rate
+   * limited, say): sent again on the next reconnect.
+   */
+  let nameDue: string | undefined;
 
   function count(deviceId: string, by: 1 | -1) {
     const n = (untrusting.get(deviceId) ?? 0) + by;
@@ -350,7 +382,9 @@ export function createDevices(deps: DevicesDeps): Devices {
     // logout made already (its Firebase told this tab late) is taken as it is.
     let made: boolean;
     try {
-      made = await identity.resetFrom(sent, deps.makeName());
+      const name = deps.makeName();
+      made = await identity.resetFrom(sent, name);
+      if (made) drew(name);
     } catch (err) {
       // The same stream goes on: no stream opens after this one.
       await register(false).catch(() => undefined);
@@ -372,6 +406,63 @@ export function createDevices(deps: DevicesDeps): Devices {
     deps.reopen(true);
   }
 
+  /**
+   * Sends this device's new name: saved through the API when it's
+   * registered (as `deviceId`); else only presence shows it.
+   */
+  async function sendName(deviceId: string, name: string, registered: boolean) {
+    if (registered) {
+      await devices.updateDevice({ id: deviceId, name });
+    } else {
+      await deps.presence.updatePresence({ info: deps.deviceInfo(name) });
+    }
+  }
+
+  /** A new identity whose name this tab drew: checked once it's online. */
+  function drew(name: string) {
+    drawn = { secret: identity.secret, name, connected: false };
+  }
+
+  /**
+   * The name just drawn, against the devices this one can see: a taken one
+   * gives way to `uniqueName`'s, saved and sent, unless the stored device
+   * is another one or has another name by now. Only once.
+   */
+  async function checkDrawn(presence: PresenceEvent) {
+    const check = drawn;
+    if (check === undefined || !check.connected) return;
+    drawn = undefined;
+    // Renamed meanwhile: the person's name stays.
+    if (identity.name !== check.name) return;
+    const self = identity.deviceId;
+    const others = [
+      ...presence.nearby,
+      ...presence.myDevices.filter((d) => d.id !== self),
+    ];
+    const taken = others.flatMap((d) => (d.info ? [d.info.name] : []));
+    const name = deps.uniqueName(check.name, taken);
+    if (name === check.name) return;
+    if (!(await identity.renameFrom(check.secret, check.name, name))) return;
+    showSelf();
+    const registered = presence.myDevices.some((d) => d.id === self);
+    // Unregistered, the next stream carries the name anyway.
+    await sendName(self, name, registered).catch(() => {
+      if (registered) nameDue = self;
+    });
+  }
+
+  /** The name UpdateDevice couldn't save, sent again; due again if it fails. */
+  function saveDue() {
+    const deviceId = nameDue;
+    nameDue = undefined;
+    if (deviceId !== identity.deviceId || !loggedIn()) return;
+    void devices
+      .updateDevice({ id: deviceId, name: identity.name })
+      .catch(() => {
+        nameDue = deviceId;
+      });
+  }
+
   async function renameDevice(deviceId: string, input: string) {
     const name = nameOf(input);
     if (deviceId !== identity.deviceId) {
@@ -383,12 +474,7 @@ export function createDevices(deps: DevicesDeps): Devices {
     const registered = store.get().myDevices.some((d) => d.id === deviceId);
     await identity.rename(name);
     showSelf();
-    // Saved through the API when registered; else only presence shows it.
-    if (registered) {
-      await devices.updateDevice({ id: deviceId, name });
-    } else {
-      await deps.presence.updatePresence({ info: deps.deviceInfo(name) });
-    }
+    await sendName(deviceId, name, registered);
   }
 
   async function removeDevice(deviceId: string) {
@@ -406,6 +492,11 @@ export function createDevices(deps: DevicesDeps): Devices {
       ...s,
       myDevices: s.myDevices.filter((d) => d.id !== deviceId),
     }));
+  }
+
+  function onPresence(presence: PresenceEvent) {
+    onMyDevices(presence.myDevices);
+    void checkDrawn(presence).catch(() => undefined);
   }
 
   function onMyDevices(list: readonly Device[]) {
@@ -447,9 +538,9 @@ export function createDevices(deps: DevicesDeps): Devices {
     const sent = identity.secret;
     const old = { deviceId: identity.deviceId, name: identity.name };
     await deps.leaveAll({ withoutLogin: true });
-    const made = await identity
-      .resetFrom(sent, deps.makeName())
-      .catch(() => false);
+    const name = deps.makeName();
+    const made = await identity.resetFrom(sent, name).catch(() => false);
+    if (made) drew(name);
     showUser(null, { unregistered: null, notRemoved: made ? old : null });
     showRenewed();
     deps.reopen(true);
@@ -516,7 +607,7 @@ export function createDevices(deps: DevicesDeps): Devices {
 
     removeDevice,
 
-    onMyDevices,
+    onPresence,
 
     async refused(sent) {
       await renewFor(sent).catch(() => undefined);
@@ -525,6 +616,8 @@ export function createDevices(deps: DevicesDeps): Devices {
     onConnected() {
       store.update((s) => (s.loginRefused ? { ...s, loginRefused: false } : s));
       unconfirmed = false;
+      if (drawn !== undefined) drawn.connected = true;
+      if (nameDue !== undefined) saveDue();
       if (!again.due) return;
       if (again.skip) {
         again.skip = false;

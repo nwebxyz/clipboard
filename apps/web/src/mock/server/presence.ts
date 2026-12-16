@@ -14,6 +14,7 @@ import {
   type PublicDeviceService,
 } from '@clipboard/proto-gen';
 import { callerOf } from './callers';
+import { checkedInfo } from './names';
 import { now, type OpenStream, type ServerState } from './state';
 
 /*
@@ -125,7 +126,7 @@ export function deviceService(
   return {
     async updatePresence(req, ctx) {
       const caller = await callerOf(state, ctx.requestHeader);
-      const info = req.info ?? create(DeviceInfoSchema);
+      const info = checkedInfo(req.info);
       let changed: OpenStream | undefined;
       for (const s of state.streams.values()) {
         if (s.deviceId !== caller.deviceId) continue;

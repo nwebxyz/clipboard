@@ -28,7 +28,12 @@ export interface Script {
   start(page: Engine): void;
 }
 
-/** The page's name on a first visit: a fruit no fake device has. */
+/**
+ * The page's name on a first visit: a fruit no fake device has. The script
+ * makes the page's device, as an earlier visit would have, so the engine
+ * doesn't check this name as one it drew (docs/devices.md, "A new device's
+ * name"); it does at logout.
+ */
 function pageName(): string {
   for (;;) {
     const name = randomFruitName();

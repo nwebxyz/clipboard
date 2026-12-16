@@ -66,6 +66,21 @@ describe('loadIdentity', () => {
     expect(makeName).not.toHaveBeenCalled();
   });
 
+  test('a first run that stores its own device has created it', async () => {
+    const identity = await loadIdentity(
+      createMemoryDeviceStore(),
+      () => 'Mango',
+    );
+    expect(identity.created).toBe(true);
+  });
+
+  test('a load that finds a device stored has not created it', async () => {
+    const store = createMemoryDeviceStore();
+    await loadIdentity(store, () => 'Mango');
+    const again = await loadIdentity(store, () => 'Kiwi');
+    expect(again.created).toBe(false);
+  });
+
   test('two first runs make two different devices', async () => {
     const a = await loadIdentity(createMemoryDeviceStore(), () => 'Mango');
     const b = await loadIdentity(createMemoryDeviceStore(), () => 'Mango');
@@ -273,6 +288,41 @@ describe('several tabs on one store', () => {
     expect(bytesEqual(b.secret, a.secret)).toBe(true);
   });
 
+  test('renameFrom renames while the stored device still has the name given', async () => {
+    const store = createMemoryDeviceStore();
+    const identity = await loadIdentity(store, () => 'Mango');
+
+    await expect(
+      identity.renameFrom(identity.secret, 'Mango', 'Plum'),
+    ).resolves.toBe(true);
+    expect(identity.name).toBe('Plum');
+    expect((await store.load())?.name).toBe('Plum');
+  });
+
+  test('renameFrom keeps a name another tab gave meanwhile, and shows it', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    const b = await loadIdentity(store, () => 'x');
+
+    await a.rename('Desk');
+    await expect(b.renameFrom(b.secret, 'Mango', 'Plum')).resolves.toBe(false);
+    expect(b.name).toBe('Desk');
+    expect((await store.load())?.name).toBe('Desk');
+  });
+
+  test('renameFrom leaves another tab’s new device as it is, though it has the same name', async () => {
+    const store = createMemoryDeviceStore();
+    const a = await loadIdentity(store, () => 'Mango');
+    const b = await loadIdentity(store, () => 'x');
+    const sent = new Uint8Array(b.secret);
+
+    await a.reset('Mango');
+    await expect(b.renameFrom(sent, 'Mango', 'Plum')).resolves.toBe(false);
+    expect(b.deviceId).toBe(a.deviceId);
+    expect(b.name).toBe('Mango');
+    expect((await store.load())?.name).toBe('Mango');
+  });
+
   test('a trust added in one tab is not lost by a change in another', async () => {
     const store = createMemoryDeviceStore();
     const a = await loadIdentity(store, () => 'Mango');
@@ -379,6 +429,18 @@ describe('several tabs on one store', () => {
     expect(await deviceIdFromSecret(stored.secret)).toBe(a.deviceId);
     expect(stored.name).toBe(a.name);
     expect(stored.signing.privateKey).toBe(a.signing.privateKey);
+  });
+
+  test('two first runs at once: only the tab whose device was stored has created it', async () => {
+    const store = createMemoryDeviceStore();
+    const [a, b] = await Promise.all([
+      loadIdentity(store, () => 'Mango'),
+      loadIdentity(store, () => 'Kiwi'),
+    ]);
+
+    expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
+    // The one that created it drew the stored name.
+    expect((await store.load())?.name).toBe(a.created ? 'Mango' : 'Kiwi');
   });
 
   test('a store emptied behind a tab’s back gets that tab’s device back on its next change', async () => {

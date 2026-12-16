@@ -141,6 +141,8 @@ export function createCast(server: MockServer, clock: Clock): Cast {
         clock,
         deviceInfo: (name) => create(DeviceInfoSchema, { ...o.info, name }),
         makeName: () => o.name,
+        // The script's devices keep the names it gives them.
+        uniqueName: (drawn) => drawn,
       });
       await engine.start();
       return engine;

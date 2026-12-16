@@ -3,7 +3,6 @@ import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
   type Clipboard,
   Clipboard_State,
-  DeviceInfoSchema,
   type Event,
   EventSchema,
   type PublicStreamService,
@@ -15,6 +14,7 @@ import { deviceOffline, deviceOnline } from './invites';
 import { expireUploads, itemEventsFor, moveUploads } from './itemLife';
 import { clipboardEvent, publishClipboard } from './lifecycle';
 import { limitsFor } from './limits';
+import { checkedInfo } from './names';
 import { deviceSeen, presenceFor, publishPresence } from './presence';
 import {
   type ClipboardEntry,
@@ -232,6 +232,7 @@ export function streamService(
   return {
     async *subscribe(req, ctx) {
       const caller = await callerOf(state, ctx.requestHeader);
+      const info = checkedInfo(req.info);
       if (state.fullIps.has(caller.ip)) {
         throw new ConnectError(
           'Too many streams on this network.',
@@ -252,7 +253,7 @@ export function streamService(
       const stream: OpenStream = {
         id: newId(),
         deviceId: caller.deviceId,
-        info: req.info ?? create(DeviceInfoSchema),
+        info,
         ip: caller.ip,
         user: caller.user,
         previousStreamId: req.previousStreamId,
@@ -278,7 +279,7 @@ export function streamService(
       // Registered only now, so nothing reaches it before Connected.
       state.streams.set(stream.id, stream);
       deviceOnline(state, stream.deviceId);
-      deviceSeen(state, stream.deviceId, req.info);
+      deviceSeen(state, stream.deviceId, info);
       firstEvents(state, caller, stream, req.clipboardIds);
       // Others see the owner or member active again, and the device online.
       for (const entry of moved) publishClipboard(state, entry, stream.id);
