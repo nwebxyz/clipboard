@@ -1,4 +1,4 @@
-import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import {
   type DeviceInfo,
@@ -17,6 +17,7 @@ import {
   type HandlerContext,
   type ServiceImpl,
 } from '@connectrpc/connect';
+import { STREAM_EVENT_INTERVAL } from '@clipboard/config';
 import type { PublicCaller } from '../../auth/caller';
 import { PublicHandler } from '../../auth/handlers';
 import { invalidArgument, streamError } from '../../errors';
@@ -42,7 +43,10 @@ interface OpenStream {
   readonly ipGroup: string;
   /** The caller's device, when it's registered to the caller's account. */
   readonly registered: DeviceRecord | undefined;
-  readonly topics: readonly string[];
+  /** What the stream listens to: its IP group, and its account when signed in. */
+  readonly listen: readonly string[];
+  /** What opening it changed: `listen`, and a reconnect's previous IP group. */
+  readonly announce: readonly string[];
 }
 
 export class Public_Stream
@@ -74,29 +78,82 @@ export class Public_Stream
     this.deps.streams.track(
       new Promise<void>((resolve) => (finished = resolve)),
     );
+    const { presence, events, config } = this.deps;
+    const tick = config.presence.ttl / 3;
+    const wake = new Wakeup(ctx.signal);
+    /** Something changed since the last snapshot was built. */
+    let dirty = false;
+    /** The account's devices changed: re-read them from the database. */
+    let staleMine = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     try {
       // Listen before telling anyone and before the first snapshot, so no
       // change in between is missed.
-      unsubscribe = await this.deps.events.subscribe(stream.topics, () => {});
-      await Promise.all(stream.topics.map((t) => this.deps.events.publish(t)));
+      unsubscribe = await events.subscribe(stream.listen, (topic) => {
+        dirty = true;
+        if (topic !== topics.ip(stream.ipGroup)) staleMine = true;
+        wake.notify();
+      });
+      await Promise.all(stream.announce.map((t) => events.publish(t)));
 
       yield event({ case: 'connected', value: { streamId: stream.id } });
-      yield event({
-        case: 'limits',
-        value: limitsFor(this.deps.config, caller),
-      });
-      const myDevices = await this.readMyDevices(stream);
-      yield event({
-        case: 'presence',
-        value: await this.snapshot(stream, myDevices),
-      });
+      yield event({ case: 'limits', value: limitsFor(config, caller) });
+      dirty = staleMine = false;
+      let myDevices = await this.readMyDevices(stream);
+      let last = await this.snapshot(stream, myDevices);
+      // Times are taken before each yield: a slow reader doesn't move them.
+      let lastBuildAt = Date.now();
+      let lastSentAt = lastBuildAt;
+      let refreshAt = lastBuildAt + tick;
+      yield event({ case: 'presence', value: last });
 
-      await new Promise<void>((resolve) => {
-        if (ctx.signal.aborted) resolve();
-        ctx.signal.addEventListener('abort', () => resolve(), { once: true });
-      });
+      while (!ctx.signal.aborted) {
+        const buildAt = Math.max(
+          lastBuildAt + STREAM_EVENT_INTERVAL,
+          Date.now(),
+        );
+        await wake.until(
+          Math.min(refreshAt, lastSentAt + tick, dirty ? buildAt : Infinity),
+        );
+        if (ctx.signal.aborted) break;
+
+        if (Date.now() >= refreshAt) {
+          // Gone: the same tab reconnected, or it expired while this instance
+          // stalled. Either way this stream is over.
+          if (
+            (await presence.refresh(stream.id, config.presence.ttl)) ===
+            undefined
+          ) {
+            return;
+          }
+          refreshAt = Date.now() + tick;
+          // Rebuild from the index at least this often: a device whose
+          // instance died drops out once its record expires.
+          dirty = true;
+        }
+
+        if (dirty && Date.now() >= lastBuildAt + STREAM_EVENT_INTERVAL) {
+          dirty = false;
+          if (staleMine) {
+            staleMine = false;
+            myDevices = await this.readMyDevices(stream);
+          }
+          const next = await this.snapshot(stream, myDevices);
+          lastBuildAt = Date.now();
+          if (!equals(PresenceEventSchema, next, last)) {
+            last = next;
+            lastSentAt = Date.now();
+            yield event({ case: 'presence', value: next });
+          }
+        }
+
+        if (Date.now() >= lastSentAt + tick) {
+          lastSentAt = Date.now();
+          yield event({ case: 'heartbeat', value: {} });
+        }
+      }
     } finally {
+      wake.dispose();
       await this.close(stream, unsubscribe);
       finished();
     }
@@ -128,12 +185,12 @@ export class Public_Stream
     // The same tab reconnecting: its old record goes first, so it doesn't
     // count against the cap. Anything that isn't one of this device's streams
     // is ignored, so the answer never says whether a stream exists.
-    const groups = new Set([caller.ipGroup]);
+    let previousGroup: string | undefined;
     if (previousStreamId !== undefined && isStreamId(previousStreamId)) {
       const previous = await presence.get(previousStreamId);
       if (previous?.deviceId === caller.device.id) {
         await presence.remove(previousStreamId);
-        groups.add(previous.publicIp);
+        previousGroup = previous.publicIp;
       }
     }
 
@@ -158,14 +215,21 @@ export class Public_Stream
         'Too many open streams on this network.',
       );
     }
+    const listen = [
+      topics.ip(caller.ipGroup),
+      ...(caller.user === undefined ? [] : [topics.user(caller.user.id)]),
+    ];
     return {
       id,
       caller,
       ipGroup: caller.ipGroup,
       registered,
-      topics: [
-        ...[...groups].map(topics.ip),
-        ...(caller.user === undefined ? [] : [topics.user(caller.user.id)]),
+      listen,
+      announce: [
+        ...listen,
+        ...(previousGroup === undefined || previousGroup === caller.ipGroup
+          ? []
+          : [topics.ip(previousGroup)]),
       ],
     };
   }
@@ -206,12 +270,10 @@ export class Public_Stream
     const steps: [string, () => Promise<unknown>][] = [
       ['unsubscribe', async () => unsubscribe?.()],
       ['remove presence', () => presence.remove(stream.id)],
-      ...[topics.ip(stream.ipGroup), ...stream.topics.filter(isUserTopic)].map(
-        (t): [string, () => Promise<unknown>] => [
-          'publish',
-          () => events.publish(t),
-        ],
-      ),
+      ...stream.listen.map((t): [string, () => Promise<unknown>] => [
+        'publish',
+        () => events.publish(t),
+      ]),
     ];
     if (stream.registered !== undefined && devices !== null) {
       const id = stream.registered.id;
@@ -234,4 +296,40 @@ function event(value: MessageInitShape<typeof EventSchema>['event']): Event {
   return create(EventSchema, { event: value });
 }
 
-const isUserTopic = (topic: string) => topic.startsWith(topics.user(''));
+/**
+ * Wakes the loop at a time, on a bus event, or when the client goes away,
+ * whichever comes first. An event while the loop is busy isn't lost: the next
+ * wait returns at once.
+ */
+class Wakeup {
+  private notified = false;
+  private wakeNow: (() => void) | undefined;
+
+  constructor(private readonly signal: AbortSignal) {
+    signal.addEventListener('abort', this.notify);
+  }
+
+  readonly notify = (): void => {
+    this.notified = true;
+    this.wakeNow?.();
+  };
+
+  async until(at: number): Promise<void> {
+    if (!this.notified) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(done, Math.max(0, at - Date.now()));
+        function done() {
+          clearTimeout(timer);
+          resolve();
+        }
+        this.wakeNow = done;
+      });
+      this.wakeNow = undefined;
+    }
+    this.notified = false;
+  }
+
+  dispose(): void {
+    this.signal.removeEventListener('abort', this.notify);
+  }
+}

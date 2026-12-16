@@ -270,4 +270,45 @@ describe('Subscribe', () => {
     expect(presence?.nearby.map((d) => d.id)).toEqual([unregistered.id]);
     for (const s of [...others, stream]) await s.close();
   });
+
+  test('a reconnect from another network tells the old one, but listens to the new one only', async () => {
+    api = await startServicesApi();
+    const device = await newDevice();
+    const before = subscribe(device, { ip: '198.51.100.1' });
+    const previousStreamId = streamIdOf((await before.opened()).connected)!;
+    const listen = vi.spyOn(api.stores.events, 'subscribe');
+    const publish = vi.spyOn(api.stores.events, 'publish');
+    const after = subscribe(device, { request: { previousStreamId } });
+    await after.opened();
+    expect(listen.mock.calls.map(([t]) => t)).toEqual([[topics.ip(IP)]]);
+    expect(publish.mock.calls.map(([t]) => t).sort()).toEqual(
+      [topics.ip(IP), topics.ip('198.51.100.1')].sort(),
+    );
+    await before.close();
+    await after.close();
+  });
+
+  test('a store failing while the stream is open ends it with unavailable; cleanup does not throw', async () => {
+    api = await startServicesApi();
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const stream = subscribe(await newDevice());
+    await stream.opened();
+    const failure = new Error('connect ECONNREFUSED redis.internal:6379');
+    vi.spyOn(api.stores.presence, 'listIp').mockRejectedValue(failure);
+    vi.spyOn(api.stores.presence, 'remove').mockRejectedValue(failure);
+    await api.stores.events.publish(topics.ip(IP));
+    const err = await stream.next().then(
+      () => undefined,
+      (e: unknown) => ConnectError.from(e),
+    );
+    expect(err?.code).toBe(Code.Unavailable);
+    expect(err?.rawMessage).not.toContain('redis.internal');
+    await api.streams.drain(5000);
+    expect(api.streams.size).toBe(0);
+    expect(
+      stderr.mock.calls.some(([line]) =>
+        String(line).includes('stream cleanup: remove presence failed'),
+      ),
+    ).toBe(true);
+  });
 });
