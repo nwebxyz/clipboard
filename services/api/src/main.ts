@@ -9,6 +9,7 @@ import { connectRedis } from './redis';
 import { createApiServer } from './server/app';
 import { createServices } from './services';
 import { deviceCheck } from './services/device/check';
+import { StreamRegistry } from './services/stream/registry';
 import { flexibleRateLimiter } from './stores/rateLimiter';
 
 /*
@@ -50,6 +51,7 @@ async function main(): Promise<void> {
   const loginOn = config.auth.provider !== 'none';
   const database = loginOn ? await openDatabase(config.database) : null;
   const devices = database?.devices ?? null;
+  const streams = new StreamRegistry();
 
   const server = createApiServer({
     config,
@@ -58,6 +60,7 @@ async function main(): Promise<void> {
       presence: redisPresenceStore(redis),
       events: redisEventBus(redis, subscriber),
       devices,
+      streams,
     }),
     deps: {
       blocklist,

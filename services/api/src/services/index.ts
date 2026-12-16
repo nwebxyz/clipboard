@@ -1,11 +1,17 @@
 import type { ServerConfig } from '@clipboard/config/server';
-import { AuthDeviceService, PublicDeviceService } from '@clipboard/proto-gen';
+import {
+  AuthDeviceService,
+  PublicDeviceService,
+  PublicStreamService,
+} from '@clipboard/proto-gen';
 import type { Services } from '../server/routes';
 import type { DeviceStore } from '../stores/devices';
 import type { EventBus } from '../stores/events';
 import type { PresenceStore } from '../stores/presence';
 import { Auth_Device } from './device/Auth_Device';
 import { Public_Device } from './device/Public_Device';
+import { Public_Stream } from './stream/Public_Stream';
+import type { StreamRegistry } from './stream/registry';
 
 /*
  * Every service the API serves. Each domain adds its handlers here:
@@ -20,12 +26,17 @@ export interface ServiceDeps {
   readonly events: EventBus;
   /** null with login off: there's no database. */
   readonly devices: DeviceStore | null;
+  /** This instance's streams, which shutdown waits to clean up. */
+  readonly streams: StreamRegistry;
 }
 
 export function createServices(deps: ServiceDeps): Services {
   const { devices } = deps;
   return {
-    public: [{ service: PublicDeviceService, impl: new Public_Device(deps) }],
+    public: [
+      { service: PublicDeviceService, impl: new Public_Device(deps) },
+      { service: PublicStreamService, impl: new Public_Stream(deps) },
+    ],
     auth:
       devices === null
         ? []
