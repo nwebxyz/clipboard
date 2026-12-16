@@ -29,6 +29,7 @@ export function memoryDatabase(): Database {
         return clone(UserSchema, user);
       },
     },
+    devices: memoryDeviceStore(),
     async close() {},
   };
 }
