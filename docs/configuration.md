@@ -109,7 +109,7 @@ Sizes, durations and `unlimited` as in [value formats](#value-formats).
 | `LIMIT_PAID_MAX_ITEM_SIZE`              | `10GB`              | `10GB`                 |
 | `LIMIT_PAID_CLIPBOARD_MAX_DEVICES`      | `unlimited`         | `1000`                 |
 | `LIMIT_PAID_MAX_CLIPBOARDS`             | `unlimited`         | `100`                  |
-| `LIMIT_FREE_MAX_DEVICES`                | `unlimited`         | `20`                   |
+| `LIMIT_FREE_MAX_DEVICES`                | `10`                | `10`                   |
 | `LIMIT_PAID_MAX_DEVICES`                | `unlimited`         | `100`                  |
 | `CLIPBOARD_IDLE_TTL`                    | `10m`               | `10m`                  |
 | `CLIPBOARD_MAX_LIFETIME`                | `24h`               | `24h`                  |
@@ -122,7 +122,8 @@ Sizes, durations and `unlimited` as in [value formats](#value-formats).
 | `ITEM_UPLOAD_URL_TTL`                   | `15m`               | `15m`                  |
 | `ITEM_DOWNLOAD_URL_TTL`                 | `5m`                | `5m`                   |
 
-`LIMIT_<TIER>_MAX_DEVICES` caps the devices registered to one account. `CLIPBOARD_MAX_ITEMS` and
+`LIMIT_<TIER>_MAX_DEVICES` caps the devices registered to one account: 10 per free account by default, unlimited for
+paid. Set it higher, or to `unlimited`, for more. `CLIPBOARD_MAX_ITEMS` and
 `CLIPBOARD_MAX_UPLOADED_ITEMS` count one uploader's items in a clipboard, at once and ever. `ITEM_PART_SIZE` is from
 5MB to 16MB. See [docs/items.md](items.md).
 

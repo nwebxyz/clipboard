@@ -28,3 +28,11 @@ export const WRAPPED_KEY_MAX_SIZE: Bytes = 128;
  * signatures".
  */
 export const SIGNATURE_MAX_SIZE: Bytes = 128;
+
+/**
+ * A device name has this many characters (code points), counted after
+ * trimming: DeviceInfo.name in device/v1/device.proto. The API refuses
+ * others with invalid_argument (docs/devices.md, "Renaming").
+ */
+export const DEVICE_NAME_MIN_LENGTH = 1;
+export const DEVICE_NAME_MAX_LENGTH = 64;

@@ -338,7 +338,7 @@ const schema = z.object({
   LIMIT_ANONYMOUS_MAX_CLIPBOARDS: withDefault(countOrUnlimited, '1'),
   LIMIT_FREE_MAX_CLIPBOARDS: withDefault(countOrUnlimited, 'unlimited'),
   LIMIT_PAID_MAX_CLIPBOARDS: withDefault(countOrUnlimited, 'unlimited'),
-  LIMIT_FREE_MAX_DEVICES: withDefault(countOrUnlimited, 'unlimited'),
+  LIMIT_FREE_MAX_DEVICES: withDefault(countOrUnlimited, '10'),
   LIMIT_PAID_MAX_DEVICES: withDefault(countOrUnlimited, 'unlimited'),
 
   CLIPBOARD_IDLE_TTL: withDefault(duration, '10m'),

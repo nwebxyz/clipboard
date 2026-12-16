@@ -13,12 +13,12 @@ export const PRESENCE_TTL: Milliseconds = MINUTE;
 
 /**
  * LIMIT_<TIER>_MAX_DEVICES: registered devices per account, the suggested
- * hosted values (the open-source default is unlimited). Anonymous devices
- * aren't registered.
+ * hosted values (the open-source defaults are 10 for free accounts and
+ * unlimited for paid ones). Anonymous devices aren't registered.
  */
 export const SUGGESTED_HOSTED_MAX_DEVICES: Readonly<
   Record<Exclude<TierName, 'anonymous'>, number>
 > = {
-  free: 20,
+  free: 10,
   paid: 100,
 };

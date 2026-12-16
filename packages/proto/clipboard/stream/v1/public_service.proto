@@ -14,8 +14,10 @@ service PublicStreamService {
   // open, and sends every live change the tab shows. Logged in, presence also lists the account's devices, and the
   // account's open clipboards (on_account) are sent too, and every clipboard with an INVITED entry for its device.
   // Errors: permission_denied with AccessError REASON_IP_BLOCKED (the client doesn't reconnect);
-  // resource_exhausted with StreamError REASON_STREAM_LIMIT; invalid_argument when clipboard_ids is longer
-  // than the caller's LIMIT_<TIER>_MAX_CLIPBOARDS (anonymous: LIMIT_ANONYMOUS_MAX_CLIPBOARDS).
+  // permission_denied with device.v1.DeviceError REASON_REGISTERED_TO_ANOTHER_USER (signed in only: the client makes
+  // a new identity, then reconnects); resource_exhausted with StreamError REASON_STREAM_LIMIT; invalid_argument when clipboard_ids is longer
+  // than the caller's LIMIT_<TIER>_MAX_CLIPBOARDS (anonymous: LIMIT_ANONYMOUS_MAX_CLIPBOARDS), or when info.name is
+  // outside 1 to 64 characters.
   rpc Subscribe(SubscribeRequest) returns (stream Event);
 }
 

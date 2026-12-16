@@ -40,8 +40,8 @@ message NearbyDevice {
 // The presence part of the live stream (clipboard.stream.v1.Event.presence). Always a full snapshot of both lists,
 // at most one per second per stream.
 message PresenceEvent {
-  // Devices online on this public IP, except this device and the account's own devices. At most
-  // PRESENCE_MAX_NEARBY.
+  // Devices online on this public IP, except this device and the account's registered devices (those are in
+  // my_devices). At most PRESENCE_MAX_NEARBY: the ones that came online most recently.
   repeated NearbyDevice nearby = 1;
   // Every device of the account, online or not. Empty when the stream was opened anonymously.
   repeated Device my_devices = 2;

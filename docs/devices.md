@@ -30,7 +30,8 @@ flowchart LR
   end
   subgraph Redis["Redis (ephemeral)"]
     P["PresenceRecord<br/>one per open stream, TTL"]
-    I["presence index per public IP<br/>(capped)"]
+    I["presence indexes per public IP<br/>(stream IDs, capped)"]
+    J["presence index per device<br/>(stream IDs)"]
     L["rate-limit counters"]
   end
   subgraph Mongo["Database: PostgreSQL or MongoDB (durable, logged-in only)"]
@@ -42,13 +43,14 @@ flowchart LR
   K -. "public key only" .-> D
 ```
 
-| Where                                 | What                                                    | Who writes it                        | How long                                 |
-| ------------------------------------- | ------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
-| Device storage (IndexedDB on the web) | Device secret, signing key pair, trusted list, name     | The client                           | Until logout or the user clears it       |
-| Redis `PresenceRecord`                | Device ID, info (name, type, OS, client), IP, user ID   | The API, while a stream is open      | `PRESENCE_TTL` after the last heartbeat  |
-| Redis presence index                  | Device IDs online from one public IP                    | The API                              | Entries expire with their record         |
-| Database `User`                       | ID (from the login token), tier                         | The API, on the first logged-in call | Durable                                  |
-| Database `DeviceRecord`               | Device ID, user ID, info, signing public key, last seen | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
+| Where                                 | What                                                                                                        | Who writes it                        | How long                                 |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| Device storage (IndexedDB on the web) | Device secret, signing key pair, trusted list, name                                                         | The client                           | Until logout or the user clears it       |
+| Redis `PresenceRecord`                | Device ID, info (name, type, OS, client), IP, user ID                                                       | The API, while a stream is open      | `PRESENCE_TTL` after the last heartbeat  |
+| Redis presence indexes per public IP  | Stream IDs open from one public IP, by expiry (counted against `STREAM_MAX_PER_IP`) and by when they opened | The API                              | Entries expire with their record         |
+| Redis presence index per device       | Stream IDs open for one device, by expiry. Finds a device's streams (online, renames); not a cap            | The API                              | Entries expire with their record         |
+| Database `User`                       | ID (from the login token), tier                                                                             | The API, on the first logged-in call | Durable                                  |
+| Database `DeviceRecord`               | Device ID, user ID, info, signing public key, last seen                                                     | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
 
 The API stores no email, name or picture for a user. The web app reads those from the login provider.
 
@@ -96,7 +98,7 @@ sequenceDiagram
     opt Authenticated RPC
       A->>R: Rate limit for this user
     end
-    A->>M: User (tier), DeviceRecord for this ID (cached)
+    A->>M: User (tier), DeviceRecord for this ID
     Note over A: Registered to another user → permission_denied
   else Anonymous
     Note over A: Nothing else. Never reads the database
@@ -109,7 +111,8 @@ sequenceDiagram
   token itself before it expires (Firebase's ID token, renewed before each call once it's within five minutes of
   expiring), so a token the API refuses all the same isn't sent again on purpose: the call fails, the page says
   "Your login was refused. Log out, then log in again." and the client keeps its identity.
-- An authenticated call whose device ID is registered to **another** user → `permission_denied`. The client then
+- A signed-in call, public or authenticated, whose device ID is registered to **another** user →
+  `permission_denied`. The client then
   makes a new device secret, a new signing key pair and a new ID (it keeps its fruit name), and registers it.
   This happens when someone logs in to a different account on a browser that was never logged out.
 
@@ -146,7 +149,7 @@ sequenceDiagram
   alt Over the cap
     A-->>C: resource_exhausted (StreamError REASON_STREAM_LIMIT)
   else Under the cap
-    A->>R: Write PresenceRecord (TTL PRESENCE_TTL), add to the IP index
+    A->>R: Write PresenceRecord (TTL PRESENCE_TTL), add to the IP and device indexes
     A->>R: Publish "presence changed" for this IP (and this account)
     A-->>C: connected(stream_id), then a PresenceEvent snapshot (nearby + my devices)
     R-->>O: "presence changed"
@@ -168,9 +171,12 @@ sequenceDiagram
   when logged in, `my_devices` (every registered device of the account, with online and last seen). A
   reconnecting client needs nothing special: the first event is the whole picture. The API sends at most one
   snapshot per second per stream, merging changes that arrive faster.
-- **Nearby** lists every online device on the same IP except this device and the account's own devices (those
-  are under "My devices"). Each one shows the same fields for everyone: name, type, OS, client and "Online". No
-  account name, email or picture, ever.
+- **Nearby** lists every online device on the same IP except this device and the account's registered devices
+  (those are under "My devices"). A device logged in to the account but not registered (`CreateDevice` refused it at
+  the device limit) is listed here, like any other device on the network. Each one shows the same fields for
+  everyone: name, type, OS, client and "Online". No account name, email or picture, ever. When more than
+  `PRESENCE_MAX_NEARBY` devices are online on the IP, the list holds the ones that came online most recently, in a
+  stable order.
 - **Same network** means the same public IPv4 address, or the same IPv6 `/64` (devices on one home or office
   network get different IPv6 addresses inside one `/64`). A device on IPv4 and another on IPv6 don't see each
   other; that's a known limit of server-side discovery.
@@ -203,7 +209,8 @@ sequenceDiagram
   end
 ```
 
-Device names are 1 to 64 characters. For a registered device, the name in the database wins: the API uses it in
+Device names are 1 to 64 characters, counted after trimming spaces, and the API stores the trimmed name. A name
+outside that is `invalid_argument` on `Subscribe`, `UpdatePresence`, `CreateDevice` and `UpdateDevice`. For a registered device, the name in the database wins: the API uses it in
 presence, whatever the stream request says. Type, OS and client are different: the API refreshes them in the database
 from each `CreateDevice` and each stream open when they've changed (after a browser update, say). So
 `UpdateDevice` only renames.
@@ -238,6 +245,9 @@ sequenceDiagram
 ```
 
 - `CreateDevice` is called after every login and is idempotent.
+- The signing key is a raw 32-byte Ed25519 public key (`KEY_ALGORITHM_ED25519`); anything else is `invalid_argument`.
+- The device limit is a count followed by an insert, not one atomic step: `CreateDevice` calls sent at the same moment
+  can take an account a little past `LIMIT_<TIER>_MAX_DEVICES`. That's accepted.
 - A signing key never changes for a device ID. A new key means a new device, so other devices see it as a new
   device to trust (see [my devices](transfer-protocol.md#my-devices-trusting-a-new-device)), never as a silent
   key change.
@@ -266,13 +276,13 @@ or by account, never by device.
 
 ### What an anonymous device can make the API store
 
-| Action                     | What it stores                     | Bounded by                                                             |
-| -------------------------- | ---------------------------------- | ---------------------------------------------------------------------- |
-| Any call with a new secret | Nothing                            | The per-IP request rate limit                                          |
-| Opening a stream           | One `PresenceRecord` (~300 bytes)  | `STREAM_MAX_PER_IP`; gone `PRESENCE_TTL` after close                   |
-| Starting clipboards        | See [clipboards.md](clipboards.md) | `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` per stream, `RATE_LIMIT_CODES_PER_IP` |
-| Uploading items            | Covered in the item PR             | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`, clipboard lifetime                    |
-| Anything in the database   | **Nothing.** Never                 | Only authenticated calls write the database                            |
+| Action                     | What it stores                                                | Bounded by                                                             |
+| -------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Any call with a new secret | Nothing                                                       | The per-IP request rate limit                                          |
+| Opening a stream           | One `PresenceRecord` (~300 bytes) and its three index entries | `STREAM_MAX_PER_IP`; gone `PRESENCE_TTL` after close                   |
+| Starting clipboards        | See [clipboards.md](clipboards.md)                            | `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` per stream, `RATE_LIMIT_CODES_PER_IP` |
+| Uploading items            | Covered in the item PR                                        | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`, clipboard lifetime                    |
+| Anything in the database   | **Nothing.** Never                                            | Only authenticated calls write the database                            |
 
 ### The limits
 
@@ -286,11 +296,12 @@ or by account, never by device.
    `resource_exhausted` and no stream at all (so no clipboards either), and the app says the network is busy.
    Many people can share one carrier IP, so the default is high (`1000`).
 4. **Bounded presence lists.** A snapshot never lists more than `PRESENCE_MAX_NEARBY` nearby devices, so a busy IP
-   can't make snapshots huge. Someone with many tabs on the same IP can still crowd the list; that only hides
-   devices, it can't join or invite anything.
+   can't make snapshots huge. On a crowded IP the list holds the devices that came online most recently, so someone
+   opening many tabs on the same IP can still crowd it; that only hides devices, it can't join or invite anything.
 5. **The database is for logged-in devices only,** behind a verified login token, and capped per account by
-   `LIMIT_<TIER>_MAX_DEVICES`. Flooding the database means making accounts, which the login provider limits.
-6. **Redis memory has a ceiling you can work out:** about `STREAM_MAX_PER_IP` × 300 bytes per active IP, plus
+   `LIMIT_<TIER>_MAX_DEVICES` (counted, then inserted: a burst of `CreateDevice` calls can go a little past it). Flooding the database means making accounts, which the login provider limits.
+6. **Redis memory has a ceiling you can work out:** about `STREAM_MAX_PER_IP` × 450 bytes per active IP (each stream's record and
+   its three index entries), plus
    small counters. Nothing anonymous lives longer than its TTL.
 
 ### New configuration (lands with the API code, not with the contracts)
@@ -303,11 +314,12 @@ or by account, never by device.
 | `RATE_LIMIT_PUBLIC_PER_IP` | `600/1m`            | `600/1m`               | Public RPC calls per public IP                          |
 | `RATE_LIMIT_AUTH_PER_USER` | `600/1m`            | `600/1m`               | Authenticated RPC calls per signed-in user              |
 | `RATE_LIMIT_ENABLED`       | `true`              | `true`                 | `false` turns off the two limits above                  |
-| `LIMIT_FREE_MAX_DEVICES`   | `unlimited`         | `20`                   | Registered devices per account, free tier               |
+| `LIMIT_FREE_MAX_DEVICES`   | `10`                | `10`                   | Registered devices per account, free tier               |
 | `LIMIT_PAID_MAX_DEVICES`   | `unlimited`         | `100`                  | Registered devices per account, paid tier               |
 
-The abuse limits (the first six) have real defaults even when self-hosted, unlike the tier limits: a
-self-hosted server open to the internet needs them just as much.
+The abuse limits (the first six) have real defaults even when self-hosted, unlike the other tier limits: a
+self-hosted server open to the internet needs them just as much. `LIMIT_FREE_MAX_DEVICES` has one too (10); set it
+higher, or to `unlimited`, for more.
 
 ## Contracts
 
