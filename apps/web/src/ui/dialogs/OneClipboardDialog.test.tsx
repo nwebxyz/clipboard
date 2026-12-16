@@ -34,6 +34,7 @@ import {
   transferOf,
 } from '../testing/renderStart';
 import { useOneClipboard } from './OneClipboardProvider';
+import { LoginError } from '../../client/login';
 
 afterEach(cleanup);
 
@@ -297,9 +298,46 @@ describe('one clipboard at a time', () => {
     expect(engine.close).not.toHaveBeenCalled();
   });
 
+  test('with several ways to log in: their list opens over it, and the one chosen logs in and carries on', async () => {
+    const { engine, user } = renderStart(
+      inOne([ownerClipboard()], { loginProviders: ['google', 'github'] }),
+    );
+    dropFile();
+    const dialog = await popUp();
+    await user.click(within(dialog).getByRole('button', { name: 'Log in' }));
+    const list = await screen.findByRole('dialog', { name: 'Log in' });
+    expect(engine.login).not.toHaveBeenCalled();
+    await user.click(
+      within(list).getByRole('button', { name: 'Sign in with GitHub' }),
+    );
+    expect(engine.login).toHaveBeenCalledWith('github');
+    await waitFor(() => expect(engine.startClipboard).toHaveBeenCalled());
+    expect(engine.close).not.toHaveBeenCalled();
+  });
+
+  test('with several ways to log in, cancelling their list leaves this pop-up open', async () => {
+    const { engine, user } = renderStart(
+      inOne([ownerClipboard()], { loginProviders: ['google', 'github'] }),
+    );
+    dropFile();
+    const dialog = await popUp();
+    await user.click(within(dialog).getByRole('button', { name: 'Log in' }));
+    const list = await screen.findByRole('dialog', { name: 'Log in' });
+    await user.click(within(list).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Log in' })).toBeNull(),
+    );
+    expect(await popUp()).toBeVisible();
+    expect(
+      within(await popUp()).getByRole('button', { name: 'Log in' }),
+    ).toBeEnabled();
+    expect(engine.login).not.toHaveBeenCalled();
+    expect(engine.startClipboard).not.toHaveBeenCalled();
+  });
+
   test('a login that did not finish leaves the pop-up open', async () => {
     const { engine, user } = renderStart(inOne([ownerClipboard()]));
-    engine.login.mockRejectedValueOnce(new Error('Pop-up closed.'));
+    engine.login.mockRejectedValueOnce(new LoginError('cancelled'));
     dropFile();
     const dialog = await popUp();
     await user.click(within(dialog).getByRole('button', { name: 'Log in' }));

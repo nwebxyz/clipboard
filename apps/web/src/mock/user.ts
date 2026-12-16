@@ -30,6 +30,8 @@ export function createMockLogin(
 
   return {
     available: true,
+    // A simulated login with no provider: Log in goes straight to it.
+    providers: [],
     current: () => user,
     login() {
       if (user !== null) return Promise.resolve();

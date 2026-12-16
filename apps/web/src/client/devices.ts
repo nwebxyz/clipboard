@@ -15,7 +15,7 @@ import {
 } from '@clipboard/proto-gen';
 import type { Identity } from './identity';
 import type { Account } from './joining/trust';
-import type { Login } from './login';
+import type { Login, LoginProvider, LoginUser } from './login';
 import type { Store } from './store';
 import type { EngineState } from './types';
 
@@ -31,6 +31,13 @@ import type { EngineState } from './types';
  *   makes a new device: new secret, new signing key, an empty trusted list
  *   and a new name, on a fresh stream. A DeleteDevice that fails doesn't
  *   stop it: `notRemoved` says which device stays on the account.
+ * - A login or logout that happens outside this tab's own (in another tab,
+ *   which shares the login and the device, or the provider ending the login)
+ *   is followed the same way. Logged out elsewhere, the tab leaves every
+ *   clipboard as this device alone, and takes the new device the other tab
+ *   made, or makes one when none did; with no token left it can't delete the
+ *   old one, so `notRemoved` names it. Logged in elsewhere, it registers and
+ *   takes its stream over with the token. Another account is both.
  * - A call the API answers by refusing the device itself (an invalid
  *   secret, its ID registered to another account, another signing key) makes
  *   a new identity the same way, keeping the name: its clipboards are left
@@ -69,6 +76,8 @@ export interface DevicesDeps {
    * with `withoutLogin`, it goes without the login token.
    */
   leaveAll(o?: { now?: boolean; withoutLogin?: boolean }): Promise<void>;
+  /** The user shown changed: cards and own-device joins again. */
+  userChanged(): void;
 }
 
 export interface Devices {
@@ -76,13 +85,24 @@ export interface Devices {
   readonly account: Account;
   /** Registers this device when logged in. Never rejects. */
   register(): Promise<void>;
-  login(): Promise<void>;
+  login(provider?: LoginProvider): Promise<void>;
   logout(): Promise<void>;
+  /**
+   * The login says the user changed: followed, unless it's this tab's own
+   * login or logout on its way, which follows what changed meanwhile once
+   * it's done. Never throws.
+   */
+  onLoginChange(): void;
+  /** The engine stopped: no login change is followed from now on. */
+  stop(): void;
   renameDevice(deviceId: string, name: string): Promise<void>;
   removeDevice(deviceId: string): Promise<void>;
   /** The account's devices, from a presence event. */
   onMyDevices(devices: readonly Device[]): void;
-  /** A stream connected, as the device the identity is now. */
+  /**
+   * A stream connected, as the device the identity is now: the login it
+   * went with, if any, worked.
+   */
   onConnected(): void;
   /**
    * The API refused the device a call was sent as (`sentSecret`): a new
@@ -202,6 +222,19 @@ export function createDevices(deps: DevicesDeps): Devices {
   }
 
   /**
+   * Shows `user`, with what else changes with it. A refused token is the
+   * last login's: no longer said. Cards and joins again when the user did.
+   */
+  function showUser(
+    user: LoginUser | null,
+    with_: Partial<Pick<EngineState, 'unregistered' | 'notRemoved'>> = {},
+  ) {
+    const before = store.get().user;
+    store.update((s) => ({ ...s, ...with_, user, loginRefused: false }));
+    if (user !== before) deps.userChanged();
+  }
+
+  /**
    * A CreateDevice that failed for any other reason than a refusal of the
    * device or the device limit (rate limited, say): one of the tab's own
    * steps, it goes again by itself on the next reconnect. `skip` lets the
@@ -298,6 +331,165 @@ export function createDevices(deps: DevicesDeps): Devices {
     return { renewed: await renewFor(sent) };
   }
 
+  async function logout() {
+    // A follow on its way (another tab's logout, say) settles first: this tab
+    // may be logged out by then, on the device the other tab made.
+    await following;
+    if (!loggedIn()) return;
+    await deps.leaveAll();
+    const sent = identity.secret;
+    const old = { deviceId: identity.deviceId, name: identity.name };
+    // Its own entry goes from "My devices" while the token still works.
+    const removed = await devices.deleteDevice({ id: old.deviceId }).then(
+      () => true,
+      () => false,
+    );
+    // The new device first: if it can't be made, this tab stays logged in
+    // as the old one, never logged out with the old keys and trusted list,
+    // and registered again (its entry was deleted above). One another tab's
+    // logout made already (its Firebase told this tab late) is taken as it is.
+    let made: boolean;
+    try {
+      made = await identity.resetFrom(sent, deps.makeName());
+    } catch (err) {
+      // The same stream goes on: no stream opens after this one.
+      await register(false).catch(() => undefined);
+      throw err;
+    }
+    try {
+      await login.logout();
+    } catch (err) {
+      // Still logged in, as the new device: shown and registered as one.
+      showRenewed();
+      await register().catch(() => undefined);
+      deps.reopen(true);
+      throw err;
+    }
+    // A tab that logged out first took the old device off the account.
+    const notRemoved = removed || !made ? null : old;
+    showUser(null, { unregistered: null, notRemoved });
+    showRenewed();
+    deps.reopen(true);
+  }
+
+  async function renameDevice(deviceId: string, input: string) {
+    const name = nameOf(input);
+    if (deviceId !== identity.deviceId) {
+      if (!loggedIn()) throw new Error('Log in to rename your devices.');
+      await devices.updateDevice({ id: deviceId, name });
+      return;
+    }
+    // Registered: in the last "My devices" list, read before the rename.
+    const registered = store.get().myDevices.some((d) => d.id === deviceId);
+    await identity.rename(name);
+    showSelf();
+    // Saved through the API when registered; else only presence shows it.
+    if (registered) {
+      await devices.updateDevice({ id: deviceId, name });
+    } else {
+      await deps.presence.updatePresence({ info: deps.deviceInfo(name) });
+    }
+  }
+
+  async function removeDevice(deviceId: string) {
+    if (deviceId === identity.deviceId) {
+      throw new Error('To remove this device, log out.');
+    }
+    if (!loggedIn()) throw new Error('Log in to remove your devices.');
+    // Untrusted before the API is asked: not accepted by itself from the
+    // first moment, while the trusted list is written too, and whatever the
+    // API answers. A clipboard it's in keeps it as a member.
+    listed.delete(deviceId);
+    await untrust(deviceId);
+    await devices.deleteDevice({ id: deviceId });
+    store.update((s) => ({
+      ...s,
+      myDevices: s.myDevices.filter((d) => d.id !== deviceId),
+    }));
+  }
+
+  function onMyDevices(list: readonly Device[]) {
+    // A list without this device isn't the account's yet (not registered).
+    if (!list.some((d) => d.id === identity.deviceId)) return;
+    const now = new Set(list.map((d) => d.id));
+    // Listed, then gone (removed elsewhere, or logged out), or trusted and
+    // not listed (it may have gone while this tab was closed): untrusted.
+    const gone = new Set(
+      [...listed, ...identity.trusted.map((t) => t.deviceId)].filter(
+        (id) => !now.has(id),
+      ),
+    );
+    for (const id of gone) prune(id);
+    for (const id of now) listed.add(id);
+  }
+
+  /**
+   * Logged in, by this tab or elsewhere: shown, registered, and the stream
+   * taken over with the token.
+   */
+  async function loggedInNow() {
+    // "My devices" lists a device a logout couldn't remove.
+    showUser(login.current(), { notRemoved: null });
+    const { renewed } = await register().catch(() => ({ renewed: false }));
+    // The same stream, now with the token; a new device opened its own.
+    if (!renewed) deps.reopen(false);
+  }
+
+  /**
+   * Logged out elsewhere: the token's gone, so this tab can't log out as it
+   * would itself. It leaves every clipboard as this device alone, then takes
+   * the new device the other tab made, or makes one (a login the provider
+   * ended), on a fresh stream. One it made leaves the old one on the account,
+   * which `notRemoved` says; another tab's logout took it off. If the new
+   * device can't be made, it stays this device, logged out.
+   */
+  async function loggedOutElsewhere() {
+    const sent = identity.secret;
+    const old = { deviceId: identity.deviceId, name: identity.name };
+    await deps.leaveAll({ withoutLogin: true });
+    const made = await identity
+      .resetFrom(sent, deps.makeName())
+      .catch(() => false);
+    showUser(null, { unregistered: null, notRemoved: made ? old : null });
+    showRenewed();
+    deps.reopen(true);
+  }
+
+  /** This tab's own logins and logouts on their way: not followed. */
+  let own = 0;
+  let following: Promise<void> = Promise.resolve();
+  /** The engine stopped: nothing is followed, so no tab's device changes. */
+  let stopped = false;
+
+  /** Brings the tab to the user the login has now, one change at a time. */
+  function follow() {
+    following = following.then(followOnce).catch(() => undefined);
+  }
+
+  async function followOnce() {
+    if (own > 0 || stopped) return;
+    const now = login.current();
+    const shown = store.get().user;
+    if (now?.id === shown?.id) {
+      // The same account, or still none: shown as the login has it.
+      if (now !== shown) showUser(now);
+      return;
+    }
+    if (shown !== null) await loggedOutElsewhere();
+    if (own === 0 && login.current() !== null) await loggedInNow();
+  }
+
+  /** Runs this tab's own login or logout, then follows what changed meanwhile. */
+  async function asOwn(action: () => Promise<void>): Promise<void> {
+    own++;
+    try {
+      await action();
+    } finally {
+      own--;
+      follow();
+    }
+  }
+
   return {
     account,
 
@@ -305,109 +497,33 @@ export function createDevices(deps: DevicesDeps): Devices {
       await register().catch(() => undefined);
     },
 
-    async login() {
-      await login.login();
-      // "My devices" lists a device a logout couldn't remove.
-      store.update((s) => ({ ...s, user: login.current(), notRemoved: null }));
-      const { renewed } = await register().catch(() => ({ renewed: false }));
-      // The same stream, now with the token; a new device opened its own.
-      if (!renewed) deps.reopen(false);
+    // Not async before the login's: its pop-up opens in the caller's turn.
+    login: (provider) =>
+      asOwn(async () => {
+        await login.login(provider);
+        await loggedInNow();
+      }),
+
+    onLoginChange: follow,
+
+    stop() {
+      stopped = true;
     },
 
-    async logout() {
-      if (!loggedIn()) return;
-      await deps.leaveAll();
-      const old = { deviceId: identity.deviceId, name: identity.name };
-      // Its own entry goes from "My devices" while the token still works.
-      const removed = await devices.deleteDevice({ id: old.deviceId }).then(
-        () => true,
-        () => false,
-      );
-      // The new device first: if it can't be made, this tab stays logged in
-      // as the old one, never logged out with the old keys and trusted list,
-      // and registered again (its entry was deleted above).
-      try {
-        await identity.reset(deps.makeName());
-      } catch (err) {
-        // The same stream goes on: no stream opens after this one.
-        await register(false).catch(() => undefined);
-        throw err;
-      }
-      try {
-        await login.logout();
-      } catch (err) {
-        // Still logged in, as the new device: shown and registered as one.
-        showRenewed();
-        await register().catch(() => undefined);
-        deps.reopen(true);
-        throw err;
-      }
-      store.update((s) => ({
-        ...s,
-        user: null,
-        unregistered: null,
-        notRemoved: removed ? null : old,
-      }));
-      showRenewed();
-      deps.reopen(true);
-    },
+    logout: () => asOwn(logout),
 
-    async renameDevice(deviceId, input) {
-      const name = nameOf(input);
-      if (deviceId !== identity.deviceId) {
-        if (!loggedIn()) throw new Error('Log in to rename your devices.');
-        await devices.updateDevice({ id: deviceId, name });
-        return;
-      }
-      // Registered: in the last "My devices" list, read before the rename.
-      const registered = store.get().myDevices.some((d) => d.id === deviceId);
-      await identity.rename(name);
-      showSelf();
-      // Saved through the API when registered; else only presence shows it.
-      if (registered) {
-        await devices.updateDevice({ id: deviceId, name });
-      } else {
-        await deps.presence.updatePresence({ info: deps.deviceInfo(name) });
-      }
-    },
+    renameDevice,
 
-    async removeDevice(deviceId) {
-      if (deviceId === identity.deviceId) {
-        throw new Error('To remove this device, log out.');
-      }
-      if (!loggedIn()) throw new Error('Log in to remove your devices.');
-      // Untrusted before the API is asked: not accepted by itself from the
-      // first moment, while the trusted list is written too, and whatever the
-      // API answers. A clipboard it's in keeps it as a member.
-      listed.delete(deviceId);
-      await untrust(deviceId);
-      await devices.deleteDevice({ id: deviceId });
-      store.update((s) => ({
-        ...s,
-        myDevices: s.myDevices.filter((d) => d.id !== deviceId),
-      }));
-    },
+    removeDevice,
 
-    onMyDevices(list) {
-      // A list without this device isn't the account's yet (not registered).
-      if (!list.some((d) => d.id === identity.deviceId)) return;
-      const now = new Set(list.map((d) => d.id));
-      // Listed, then gone (removed elsewhere, or logged out), or trusted and
-      // not listed (it may have gone while this tab was closed): untrusted.
-      const gone = new Set(
-        [...listed, ...identity.trusted.map((t) => t.deviceId)].filter(
-          (id) => !now.has(id),
-        ),
-      );
-      for (const id of gone) prune(id);
-      for (const id of now) listed.add(id);
-    },
+    onMyDevices,
 
     async refused(sent) {
       await renewFor(sent).catch(() => undefined);
     },
 
     onConnected() {
+      store.update((s) => (s.loginRefused ? { ...s, loginRefused: false } : s));
       unconfirmed = false;
       if (!again.due) return;
       if (again.skip) {

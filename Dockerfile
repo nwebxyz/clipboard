@@ -44,7 +44,15 @@ FROM build AS web
 # proxy that sends the API's requests to the api service. Or the API's URL, or
 # "mock" for the demo with no API.
 ARG VITE_API_URL=/
-# TODO: RUN yarn workspace @clipboard/web build (it reads VITE_API_URL), then
+# Login (docs/configuration.md): off unless VITE_AUTH_PROVIDER=firebase and all
+# four VITE_FIREBASE_* values are given. None of them is a secret.
+ARG VITE_AUTH_PROVIDER=none
+ARG VITE_LOGIN_PROVIDERS=
+ARG VITE_FIREBASE_API_KEY=
+ARG VITE_FIREBASE_AUTH_DOMAIN=
+ARG VITE_FIREBASE_PROJECT_ID=
+ARG VITE_FIREBASE_APP_ID=
+# TODO: RUN yarn workspace @clipboard/web build (it reads the VITE_* above), then
 #       switch to a small static server image (e.g. caddy or nginx) and copy
 #       /repo/apps/web/dist into it. Expose 8080.
 CMD ["node", "-e", "console.log('clipboard web: skeleton target, not implemented yet')"]

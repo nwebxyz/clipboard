@@ -17,7 +17,7 @@ import type {
 import type { ActivityEntry } from '@clipboard/protocol';
 import type { Clock } from './clock';
 import type { DeviceStore } from './identity';
-import type { Login, LoginUser } from './login';
+import type { Login, LoginProvider, LoginUser } from './login';
 
 /** Why a code join didn't start (`joinByCode` rejects with one). */
 export { JoinError, type JoinErrorReason } from './joining/outcomes';
@@ -72,6 +72,17 @@ export interface EngineState {
    */
   notRemoved: { deviceId: string; name: string } | null;
   loginAvailable: boolean;
+  /**
+   * The ways to log in the UI offers (`Login.providers`), in order. Empty
+   * when Log in goes straight to the login's one way, or there's no login.
+   */
+  loginProviders: readonly LoginProvider[];
+  /**
+   * The API refused this tab's login token (a bare `unauthenticated`,
+   * docs/devices.md), though the token was renewed before it went: the UI
+   * says so. Cleared when the login changes, or a stream connects again.
+   */
+  loginRefused: boolean;
   limits: Event_Limits | null;
   nearby: NearbyDevice[];
   myDevices: Device[];
@@ -252,6 +263,12 @@ export interface Engine {
   revealSecret(itemId: string): Promise<string>;
   renameDevice(deviceId: string, name: string): Promise<void>;
   removeDevice(deviceId: string): Promise<void>;
-  login(): Promise<void>;
+  /**
+   * Logs in with `provider` (one of `loginProviders`; the first when left
+   * out) in the login's pop-up. Call it in the click that asked for it: the
+   * pop-up opens in the same turn once the engine has started. Rejects with
+   * the login's `LoginError` when it didn't log in.
+   */
+  login(provider?: LoginProvider): Promise<void>;
   logout(): Promise<void>;
 }

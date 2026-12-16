@@ -47,6 +47,8 @@ export function createEngine(deps: EngineDeps): Engine {
     unregistered: null,
     notRemoved: null,
     loginAvailable: deps.login.available,
+    loginProviders: deps.login.providers,
+    loginRefused: false,
     limits: null,
     nearby: [],
     myDevices: [],
@@ -54,6 +56,8 @@ export function createEngine(deps: EngineDeps): Engine {
   });
   let starting: Promise<void> | undefined;
   let stopped = false;
+  /** Stops following the login: set once start has subscribed. */
+  let unwatchLogin: (() => void) | undefined;
   let runner: StreamRunner | undefined;
   let clipboards: Clipboards | undefined;
   let actions: ClipboardActions | undefined;
@@ -178,6 +182,11 @@ export function createEngine(deps: EngineDeps): Engine {
           ),
         // Whichever call it answers: a new identity.
         onDeviceRefused: (sent) => void devices?.refused(sent),
+        // The token was renewed before it went: the person is told.
+        onLoginRefused: () =>
+          store.update((s) =>
+            s.loginRefused ? s : { ...s, loginRefused: true },
+          ),
       }),
     ];
     const transport = deps.makeTransport(interceptors);
@@ -227,6 +236,7 @@ export function createEngine(deps: EngineDeps): Engine {
       makeName: deps.makeName,
       reopen: (fresh, paced) => runner?.reopen(fresh, { paced }),
       leaveAll: (o) => leaving.leaveAll(o),
+      userChanged: reconsider,
     });
     const { account } = devices;
     const records = createRecords();
@@ -281,14 +291,15 @@ export function createEngine(deps: EngineDeps): Engine {
       store.update((s) => ({ ...s, blocked: true }));
       stopRunner.stop();
     });
-    deps.login.onChange(() => {
-      store.update((s) => ({ ...s, user: deps.login.current() }));
-      reconsider();
-    });
+    // Logged in or out, here or in another tab: devices follows it.
+    const heldDevices = devices;
+    unwatchLogin = deps.login.onChange(() => heldDevices.onLoginChange());
     partsMade();
     // Registered first, so the stream opens with "My devices".
     await devices.register();
     await runner.start();
+    // A login or logout while the page loaded, before the engine listened.
+    heldDevices.onLoginChange();
   }
 
   return {
@@ -312,6 +323,8 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     stop() {
       stopped = true;
+      unwatchLogin?.();
+      devices?.stop();
       partsFailed(stoppedError());
       ready.stop();
       clipboards?.stop();

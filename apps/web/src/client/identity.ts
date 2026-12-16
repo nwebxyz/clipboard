@@ -1,5 +1,6 @@
 import {
   type SigningKeyPair,
+  bytesEqual,
   deviceIdFromSecret,
   generateDeviceSecret,
   generateSigningKeyPair,
@@ -101,6 +102,12 @@ export interface Identity {
    * name unless given a new one.
    */
   reset(name?: string): Promise<void>;
+  /**
+   * `reset`, unless the stored device is no longer the one whose secret is
+   * `sent` (another tab made a new one already): then shows the stored one,
+   * as it is. Resolves whether it made a new one.
+   */
+  resetFrom(sent: Uint8Array, name?: string): Promise<boolean>;
 }
 
 interface State {
@@ -199,5 +206,19 @@ export async function loadIdentity(
           trusted: [],
         }));
       }),
+    async resetFrom(sent, name) {
+      let made = false;
+      await inTurn(async () => {
+        const secret = generateDeviceSecret();
+        const signing = await generateSigningKeyPair();
+        await commit((c) => {
+          // Another tab's new device: kept, whatever this tab holds.
+          if (!bytesEqual(c.secret, sent)) return c;
+          made = true;
+          return { secret, signing, name: name ?? c.name, trusted: [] };
+        });
+      });
+      return made;
+    },
   };
 }
