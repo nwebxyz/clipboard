@@ -212,7 +212,7 @@ message Member {
 }
 
 // A member entry as the API stores it. Redis: a hash per clipboard with the same lifetime as its ClipboardRecord;
-// an ended entry is deleted PRESENCE_TTL after ended_at. At most LIMIT_<tier>_CLIPBOARD_MAX_DEVICES joined plus
+// an ended entry is left out of every snapshot PRESENCE_TTL after ended_at, and deleted by the clipboard's next write. At most LIMIT_<tier>_CLIPBOARD_MAX_DEVICES joined plus
 // CLIPBOARD_MAX_PENDING waiting or recently ended entries per clipboard. Never returned: the stream and user stay
 // here, and public_ip goes to the owner tab only.
 message MemberRecord {
@@ -239,8 +239,8 @@ message MemberRecord {
   bytes owner_nonce = 18;
 }
 
-// A clipboard as the API stores it. Redis, with a TTL a little past its close time (a safety net: the close sweep
-// closes it on time). Never returned: the owner's stream, user and tier stay here. There is no stored owner
+// A clipboard as the API stores it. Redis, with a TTL of its close time + PRESENCE_TTL (a safety net: the close
+// sweep closes it on time); once closed, it stays PRESENCE_TTL, so a tab that reconnects meanwhile learns why. Never returned: the owner's stream, user and tier stay here. There is no stored owner
 // state: active or inactive comes from the owner's stream, and gone from owner_left_at.
 message ClipboardRecord {
   string id = 1;
