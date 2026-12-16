@@ -63,6 +63,24 @@ const mockImportPatterns = [
   },
 ];
 
+// Import patterns that keep Firebase in the one module that uses it,
+// src/platform/firebaseLogin.ts, which src/bootstrap.ts loads by a dynamic
+// import() only when login is configured: a build without login has none.
+const firebaseImportPatterns = [
+  {
+    group: ['firebase', 'firebase/*', '@firebase/*'],
+    message:
+      'Only src/platform/firebaseLogin.ts may import Firebase: src/bootstrap.ts loads it by a dynamic import().',
+  },
+];
+// The Firebase login itself: app code reaches it only through that import().
+const firebaseLoginImportPatterns = [
+  {
+    group: ['**/firebaseLogin'],
+    message:
+      'The Firebase login is loaded only by a dynamic import() in src/bootstrap.ts.',
+  },
+];
 // Import patterns that keep src/client UI-free.
 const uiImportPatterns = [
   {
@@ -142,14 +160,34 @@ export default [
   // Web app boundaries. The in-browser mock backend lives in apps/web/src/mock
   // and is reached only through a dynamic import() in src/bootstrap.ts, so a
   // real build never bundles it. No other file outside src/mock may import
-  // it, statically or dynamically.
+  // it, statically or dynamically. The Firebase login is kept the same way.
   {
     files: ['apps/web/src/**/*.{ts,tsx}'],
     ignores: ['apps/web/src/mock/**'],
     rules: {
       // Covers static imports only. bootstrap.ts passes because it uses
       // import(), which this rule does not see.
-      'no-restricted-imports': ['error', { patterns: mockImportPatterns }],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...mockImportPatterns,
+            ...firebaseImportPatterns,
+            ...firebaseLoginImportPatterns,
+          ],
+        },
+      ],
+    },
+  },
+  // Tests may import the Firebase login (over a fake Firebase), never Firebase.
+  {
+    files: ['apps/web/src/**/*.test.{ts,tsx}'],
+    ignores: ['apps/web/src/mock/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [...mockImportPatterns, ...firebaseImportPatterns] },
+      ],
     },
   },
   {
@@ -161,6 +199,10 @@ export default [
         {
           selector: String.raw`ImportExpression[source.value=/(^|\/)mock(\/|$)/]`,
           message: 'Only src/bootstrap.ts may import() the mock backend.',
+        },
+        {
+          selector: String.raw`ImportExpression[source.value=/(^|\/)firebaseLogin$/]`,
+          message: 'Only src/bootstrap.ts may import() the Firebase login.',
         },
       ],
     },
@@ -175,7 +217,12 @@ export default [
       'no-restricted-imports': [
         'error',
         {
-          patterns: [...mockImportPatterns, ...uiImportPatterns],
+          patterns: [
+            ...mockImportPatterns,
+            ...uiImportPatterns,
+            ...firebaseImportPatterns,
+            ...firebaseLoginImportPatterns,
+          ],
         },
       ],
       'no-restricted-globals': [
@@ -204,9 +251,17 @@ export default [
                 'Engine tests may reach the mock only through src/mock/testing.',
             },
             ...uiImportPatterns,
+            ...firebaseImportPatterns,
           ],
         },
       ],
+    },
+  },
+  // The Firebase login is the one module that imports Firebase.
+  {
+    files: ['apps/web/src/platform/firebaseLogin.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: mockImportPatterns }],
     },
   },
   // TypeScript only: Node runs .js and .mjs files (this config among them) as

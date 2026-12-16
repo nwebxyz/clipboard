@@ -1,7 +1,8 @@
 # @clipboard/web — web app
 
 > Status: built. The home page below runs on the in-tab demo (`VITE_API_URL=mock`); a build for a real API talks to
-> `services/api`, which isn't built yet. Firebase login isn't built: with a real API the app runs anonymous-only.
+> `services/api`, which isn't built yet. Login is Firebase's when it's configured (`VITE_AUTH_PROVIDER=firebase`
+> and all four `VITE_FIREBASE_*` values); otherwise the app runs anonymous-only.
 
 ## Purpose
 
@@ -24,7 +25,7 @@ ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
 | Path                                                    | What it is                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/client/`                                           | The engine: the protocol against the API (the stream, devices, joining, items), encrypting through `@clipboard/crypto`. Plain TypeScript with no React, MUI or browser globals (ESLint enforces it), so it runs in node and behind any UI. What it needs from the browser comes in as dependencies (`EngineDeps` in `types.ts`). |
-| `src/platform/`                                         | The browser's parts: the IndexedDB device store, the system clipboard, image previews, saving downloads, and what the browser says about the device.                                                                                                                                                                             |
+| `src/platform/`                                         | The browser's parts: the IndexedDB device store, the system clipboard, image previews, saving downloads, what the browser says about the device, and the Firebase login (`firebaseLogin.ts`, the engine's `Login`; `testing/fakeFirebase.ts` stands in for the SDK in tests).                                                    |
 | `src/ui/`                                               | The home page in React, from the mockup: the start area, the clipboard cards, the device lists, the pop-ups, the header, About and the FAQ. It reads the engine's state and calls its actions; it never calls the API itself.                                                                                                    |
 | `src/mock/`                                             | The in-tab demo: a mock of the API and its storage (`server/`, `storage.ts`), a simulated login (`user.ts`), the fake devices and what they do (`script.ts`, `script/`), and its URL parameters (`params.ts`). See the [README](README.md#the-demo).                                                                             |
 | `src/config.ts`                                         | `readConfig`: the `VITE_*` values, checked. `vite.config.ts` runs it too, so a bad build fails before anything is bundled.                                                                                                                                                                                                       |
@@ -37,6 +38,16 @@ reaches the engine only through the engine's dependencies (transport, storage `f
 nothing in `client` or `ui` knows it's there. The header's label ("Demo · nothing leaves this tab") comes from the
 mock too, so no real build has it. The demo keeps its device in an IndexedDB store of its own, apart from the
 browser's real one. Engine tests reach the mock only through `src/mock/testing`.
+
+**The Firebase login's boundary.** Only `src/platform/firebaseLogin.ts` imports Firebase, and only `src/bootstrap.ts`
+reaches it, by a dynamic `import()` behind `import.meta.env.VITE_AUTH_PROVIDER`, which `vite.config.ts` defines as
+`readConfig` decides it (`firebase` only with all four values). So a build without login has no Firebase code in
+it; ESLint refuses any other import of either (tests may import the login, over the fake SDK). The bootstrap
+waits for Firebase to read the login it kept before it makes the engine, so the first stream opens logged in or
+out as the browser is. The engine sees only its `Login`: `providers`, `login(provider)` (a pop-up, opened in the
+click's turn), `token()` (Firebase's ID token, renewed when it's within five minutes of expiring) and `onChange`,
+which also tells of a login or logout in another tab, or one Firebase ended; the engine follows those
+(`devices.ts`).
 
 ## Home page (MVP)
 
@@ -143,7 +154,16 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 - **Anonymous users are in one clipboard at a time.** Dropping, pasting, entering a code or accepting an invite
   while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
 - **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard
-  started before login stays on this device only.
+  started before login stays on this device only. With several ways to log in (`VITE_LOGIN_PROVIDERS`), every
+  _Log in_ opens a "Log in" pop-up listing them ("Continue with Google", "Continue with GitHub", …, then _Cancel_);
+  with one, or the demo's simulated login, its window opens at once. A login that fails says why in that pop-up
+  (the browser blocked the window; the email logs in another way; anything else: "Couldn't log in. Try again."),
+  whose buttons try again; one the person closed says nothing.
+- **Other tabs share the login**: a login or logout in one tab reaches the others, which follow it (see
+  [logging in and out](../../docs/devices.md#logging-in-and-out)).
+- **A login token the API refuses** (a bare `unauthenticated`, though the token was renewed before it went): the
+  page says "Your login was refused. Log out, then log in again." above the clipboards, until the login changes or
+  a stream connects again.
 - **Logging out**: the user chip in the header opens a menu with _Log out_ (also on mobile). When this device is in
   a clipboard, a pop-up asks first: "Logging out leaves every clipboard you're in."
 - A clipboard lives only in its owner tab's memory: warn before a reload or close takes the tab out of the
@@ -191,7 +211,8 @@ yarn workspace @clipboard/web typecheck
 | `VITE_API_URL`              | No default. The URL of `services/api`, a path on the page's own origin (`/`, resolved there, so one build works behind any hostname), or `mock` for the in-tab demo. Unset: the demo in `vite` dev; a build fails |
 | `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it                                                                                                                  |
 | `VITE_CONTACT_EMAIL`        | The _Contact_ link in the header and footer is `mailto:` this address; empty (the default) hides it                                                                                                               |
-| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`. `firebase` has no effect yet: the app runs anonymous-only and logs one warning                                                                   |
+| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`. `firebase` turns login on only with all four `VITE_FIREBASE_*` values; without one, the app runs anonymous-only and logs one warning naming it   |
+| `VITE_LOGIN_PROVIDERS`      | The ways to log in, comma-separated, in order: `google`, `github`, `microsoft`, `apple`, `facebook`, `twitter`. Default `google`. Another name fails the build. Read only when login is on                        |
 | `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
 | `VITE_FIREBASE_PROJECT_ID`  | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |

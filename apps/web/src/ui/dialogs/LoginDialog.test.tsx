@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { Tier } from '@clipboard/proto-gen';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, test } from 'vitest';
+import { LoginError } from '../../client/login';
+import type { EngineState } from '../../client/types';
+import { App } from '../App';
+import { EngineProvider } from '../EngineContext';
+import { createFakeEngine } from '../testing/fakeEngine';
+
+/*
+ * Logging in from the page (docs/devices.md, "Logging in and out"): with
+ * several ways to log in, a pop-up lists them; with one, or the demo's, its
+ * window opens at once. A login that fails says why; one the person closed
+ * says nothing. A login token the API refused says so above the clipboards.
+ */
+
+afterEach(cleanup);
+
+const SAM = { id: 'sam', name: 'Sam', tier: Tier.UNKNOWN };
+const REFUSED = 'Your login was refused. Log out, then log in again.';
+
+function renderApp(state: Partial<EngineState>) {
+  const engine = createFakeEngine({ loginAvailable: true, ...state });
+  const user = userEvent.setup();
+  render(
+    <EngineProvider engine={engine}>
+      <App />
+    </EngineProvider>,
+  );
+  return { engine, user };
+}
+
+/** The header's Log in. */
+const headerLogIn = () =>
+  within(screen.getByRole('banner')).getByRole('button', { name: 'Log in' });
+
+const chooser = () => screen.getByRole('dialog', { name: 'Log in' });
+const noChooser = () => screen.queryByRole('dialog', { name: 'Log in' });
+
+describe('Log in with one way to log in', () => {
+  test('opens its window at once, in the click: no list', async () => {
+    const { engine, user } = renderApp({ loginProviders: ['google'] });
+    await user.click(headerLogIn());
+    expect(engine.login).toHaveBeenCalledWith('google');
+    expect(noChooser()).toBeNull();
+  });
+
+  test('the demo’s simulated login: straight to it', async () => {
+    const { engine, user } = renderApp({ loginProviders: [] });
+    await user.click(headerLogIn());
+    expect(engine.login).toHaveBeenCalledWith(undefined);
+    expect(noChooser()).toBeNull();
+  });
+
+  test('closed by the person: nothing to say', async () => {
+    const { engine, user } = renderApp({ loginProviders: ['google'] });
+    engine.login.mockRejectedValueOnce(new LoginError('cancelled'));
+    await user.click(headerLogIn());
+    expect(noChooser()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('a blocked window: a pop-up says so, and its button tries again', async () => {
+    const { engine, user } = renderApp({ loginProviders: ['google'] });
+    engine.login.mockRejectedValueOnce(new LoginError('popup-blocked'));
+    await user.click(headerLogIn());
+    const dialog = await screen.findByRole('dialog', { name: 'Log in' });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Your browser blocked the login window. Allow pop-ups for this site, then try again.',
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Continue with Google' }),
+    );
+    expect(engine.login).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(noChooser()).toBeNull());
+  });
+});
+
+describe('Log in with several ways to log in', () => {
+  test('lists them in order; the one chosen opens its window, and the list closes once logged in', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: [
+        'github',
+        'google',
+        'microsoft',
+        'apple',
+        'facebook',
+        'twitter',
+      ],
+    });
+    await user.click(headerLogIn());
+    expect(engine.login).not.toHaveBeenCalled();
+    const dialog = chooser();
+    expect(
+      within(dialog)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([
+      'Continue with GitHub',
+      'Continue with Google',
+      'Continue with Microsoft',
+      'Continue with Apple',
+      'Continue with Facebook',
+      'Continue with X',
+      'Cancel',
+    ]);
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Continue with Google' }),
+    );
+    expect(engine.login).toHaveBeenCalledWith('google');
+    await waitFor(() => expect(noChooser()).toBeNull());
+  });
+
+  test('a window the person closed leaves the list open for another choice, with nothing to say', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: ['google', 'github'],
+    });
+    engine.login.mockRejectedValueOnce(new LoginError('cancelled'));
+    await user.click(headerLogIn());
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Continue with Google' }),
+    );
+    await waitFor(() =>
+      expect(
+        within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
+      ).toBeEnabled(),
+    );
+    expect(within(chooser()).queryByRole('alert')).toBeNull();
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
+    );
+    expect(engine.login).toHaveBeenLastCalledWith('github');
+  });
+
+  test('an email that logs in another way says so', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: ['google', 'github'],
+    });
+    engine.login.mockRejectedValueOnce(new LoginError('account-exists'));
+    await user.click(headerLogIn());
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
+    );
+    expect(await within(chooser()).findByRole('alert')).toHaveTextContent(
+      'This email already logs in another way. Choose that one instead.',
+    );
+  });
+
+  test('any other failure: try again', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: ['google', 'github'],
+    });
+    engine.login.mockRejectedValueOnce(new Error('offline'));
+    await user.click(headerLogIn());
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Continue with GitHub' }),
+    );
+    expect(await within(chooser()).findByRole('alert')).toHaveTextContent(
+      "Couldn't log in. Try again.",
+    );
+  });
+
+  test('Cancel closes it, and nothing logs in', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: ['google', 'github'],
+    });
+    await user.click(headerLogIn());
+    await user.click(within(chooser()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(noChooser()).toBeNull());
+    expect(engine.login).not.toHaveBeenCalled();
+  });
+});
+
+describe('a login token the API refused', () => {
+  test('says so above the clipboards, until the engine clears it', () => {
+    const { engine } = renderApp({ user: SAM, loginRefused: true });
+    expect(screen.getByRole('alert')).toHaveTextContent(REFUSED);
+    act(() => engine.set({ loginRefused: false }));
+    expect(screen.queryByText(REFUSED)).toBeNull();
+  });
+
+  test('says nothing once logged out', () => {
+    renderApp({ user: null, loginRefused: true });
+    expect(screen.queryByText(REFUSED)).toBeNull();
+  });
+});

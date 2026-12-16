@@ -105,8 +105,10 @@ sequenceDiagram
 ```
 
 - A missing or malformed header → `unauthenticated` with `REASON_DEVICE_SECRET_INVALID`, before any Redis or
-  database call. A bare `unauthenticated`, without that reason, is about the login token: the client refreshes its
-  login and keeps its identity.
+  database call. A bare `unauthenticated`, without that reason, is about the login token. The client renews its
+  token itself before it expires (Firebase's ID token, renewed before each call once it's within five minutes of
+  expiring), so a token the API refuses all the same isn't sent again on purpose: the call fails, the page says
+  "Your login was refused. Log out, then log in again." and the client keeps its identity.
 - An authenticated call whose device ID is registered to **another** user → `permission_denied`. The client then
   makes a new device secret, a new signing key pair and a new ID (it keeps its fruit name), and registers it.
   This happens when someone logs in to a different account on a browser that was never logged out.
@@ -125,7 +127,7 @@ background steps again later.
 | Device ID registered to another account | `permission_denied`   | `REASON_REGISTERED_TO_ANOTHER_USER` | Makes a new identity                                   |
 | Same device ID, different signing key   | `failed_precondition` | `REASON_SIGNING_KEY_CHANGED`        | Makes a new identity                                   |
 | Missing or malformed device secret      | `unauthenticated`     | `REASON_DEVICE_SECRET_INVALID`      | Makes a new identity                                   |
-| Login token missing, invalid or expired | `unauthenticated`     | none                                | Refreshes its login                                    |
+| Login token missing, invalid or expired | `unauthenticated`     | none                                | Says the login was refused; keeps its identity         |
 
 ## Presence: "On this network" and "My devices"
 
@@ -208,7 +210,9 @@ from each `CreateDevice` and each stream open when they've changed (after a brow
 
 ## Logging in and out
 
-Login happens in a pop-up, so the tab keeps its device secret, its clipboards and their keys.
+Login happens in a pop-up, so the tab keeps its device secret, its clipboards and their keys. With several ways to
+log in (`VITE_LOGIN_PROVIDERS`), _Log in_ first lists them ("Continue with Google", …); with one, its window opens
+at once.
 
 ```mermaid
 sequenceDiagram
@@ -243,6 +247,13 @@ sequenceDiagram
   (`DeleteDevice`) fails, the user is told.
 - Logging out, and a login that turns out to need a new identity, leave every open clipboard first: a clipboard
   can't survive a device ID change.
+- **Other tabs.** The browser keeps the login, so it's still there after a reload, and every tab of the browser
+  shares it, as they share the device. A tab follows a login or logout that happens outside it. Logged in
+  elsewhere, it registers (`CreateDevice`) and reopens its stream with the token. Logged out elsewhere, or when the
+  login provider ends the login (the account disabled or deleted), it leaves every clipboard it's in as the device
+  alone, takes the new device the logging-out tab made, or makes one, and opens a fresh stream. A login the provider
+  ended has no token left for `DeleteDevice`, so the old device stays on the account, and the user is told, as when
+  `DeleteDevice` fails.
 - `DeleteDevice` also works for any other device of the account (a lost phone). The other devices drop it from
   their trusted lists the next time they see the account's device list without it.
 
