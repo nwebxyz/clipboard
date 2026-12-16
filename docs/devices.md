@@ -255,7 +255,7 @@ sequenceDiagram
 - A name given meanwhile stays: if the person renamed the device, or another tab made a new device, nothing changes.
   Only the tab that drew the name checks it. Another tab of the browser that takes the device doesn't.
 - If `UpdatePresence` fails, the device's next stream carries the new name. If `UpdateDevice` fails, the tab sends
-  it again on its next reconnect.
+  it again on its next reconnect, while "My devices" still lists the device.
 - A name is checked once. A tab closed before its first stream connected leaves its name unchecked: on the next visit
   it's no longer a name just drawn.
 - Every name it can give is within `DEVICE_NAME_MIN_LENGTH` to `DEVICE_NAME_MAX_LENGTH` (1 to 64 characters): the
