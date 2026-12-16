@@ -80,6 +80,11 @@ export function itemError(
   ]);
 }
 
+/** Bare `invalid_argument`: a request the contract's bounds refuse. */
+export function invalidArgument(message: string): ConnectError {
+  return new ConnectError(message, Code.InvalidArgument);
+}
+
 /** Bare `resource_exhausted`: a rate limit. */
 export function rateLimited(): ConnectError {
   return new ConnectError(
