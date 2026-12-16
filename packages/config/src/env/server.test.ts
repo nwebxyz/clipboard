@@ -1,0 +1,331 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, test } from 'vitest';
+import { ITEM_MAX_SIZE, ITEM_PART_SIZE } from '../items';
+import { ConfigError, loadServerConfig, SERVER_ENV_NAMES } from './server';
+
+/*
+ * The API's env (docs/configuration.md and the domain docs' configuration
+ * tables): defaults, formats, and the checks that fail startup.
+ */
+
+const GiB = 1024 ** 3;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+function problemsOf(env: Record<string, string>): string[] {
+  try {
+    loadServerConfig(env);
+  } catch (err) {
+    if (err instanceof ConfigError) return err.problems;
+    throw err;
+  }
+  throw new Error('expected a ConfigError');
+}
+
+/** The KEY=value lines of a .env file, comments and VITE_* keys left out. */
+function readEnvFile(path: URL): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
+    if (match && !match[1]!.startsWith('VITE_')) env[match[1]!] = match[2]!;
+  }
+  return env;
+}
+
+describe('defaults (open-source)', () => {
+  const { config, warnings } = loadServerConfig({});
+
+  test('server, stores and login', () => {
+    expect(config.port).toBe(8080);
+    expect(config.corsOrigins).toEqual(['http://localhost:5173']);
+    expect(config.redisUrl).toBe('redis://localhost:6379');
+    expect(config.database).toEqual({
+      driver: 'postgres',
+      url: 'postgres://clipboard:clipboard@localhost:5432/clipboard',
+    });
+    expect(config.storage).toEqual({
+      driver: 'disk',
+      diskPath: './data/blobs',
+    });
+    expect(config.auth).toEqual({ provider: 'none' });
+    expect(config.trustedIpHeader).toBeUndefined();
+    expect(config.blockedIps).toEqual([]);
+    expect(config.anonymousCreateDisabled).toBe(false);
+    expect(config.defaultTier).toBe('free');
+    expect(warnings).toEqual([]);
+  });
+
+  test('tiers: items of up to 10 GB, one clipboard for anonymous, the rest unlimited', () => {
+    expect(config.tiers).toEqual({
+      anonymous: {
+        maxItemSize: 10 * GiB,
+        clipboardMaxDevices: null,
+        maxClipboards: 1,
+      },
+      free: {
+        maxItemSize: 10 * GiB,
+        clipboardMaxDevices: null,
+        maxClipboards: null,
+      },
+      paid: {
+        maxItemSize: 10 * GiB,
+        clipboardMaxDevices: null,
+        maxClipboards: null,
+      },
+    });
+    expect(config.maxDevices).toEqual({ free: null, paid: null });
+  });
+
+  test('clipboards, items and presence', () => {
+    expect(config.clipboards).toEqual({
+      idleTtl: 10 * MINUTE,
+      maxLifetime: 24 * HOUR,
+      codeCooldown: 7 * 24 * HOUR,
+      maxPending: 20,
+    });
+    expect(config.items).toEqual({
+      storageGrace: 20 * MINUTE,
+      maxItems: 100,
+      maxUploadedItems: 300,
+      headerMaxSize: 8 * 1024,
+      partSize: 16 * 1024 ** 2,
+      uploadUrlTtl: 15 * MINUTE,
+      downloadUrlTtl: 5 * MINUTE,
+    });
+    expect(config.items.partSize).toBe(ITEM_PART_SIZE);
+    expect(config.presence).toEqual({
+      ttl: MINUTE,
+      streamMaxPerIp: 1000,
+      maxNearby: 50,
+    });
+  });
+
+  test('rate limits', () => {
+    expect(config.rateLimits).toEqual({
+      enabled: true,
+      publicPerIp: { amount: 600, period: MINUTE },
+      authPerUser: { amount: 600, period: MINUTE },
+      codesPerIp: { amount: 100, period: HOUR },
+      codesPerUser: { amount: 30, period: HOUR },
+      lookupsPerIp: { amount: 30, period: MINUTE },
+      joinsPerIp: { amount: 60, period: HOUR },
+      uploadBytesPerIp: { amount: 10 * GiB, period: HOUR },
+      uploadBytesPerUser: { amount: 100 * GiB, period: HOUR },
+      downloadsPerIp: { amount: 6000, period: HOUR },
+      downloadBytesPerIp: { amount: 100 * GiB, period: HOUR },
+    });
+  });
+});
+
+describe('.env.sample', () => {
+  test('loads as it is, empty values counting as unset', () => {
+    const env = readEnvFile(
+      new URL('../../../../.env.sample', import.meta.url),
+    );
+    expect(Object.keys(env).length).toBeGreaterThan(20);
+    const { config } = loadServerConfig(env);
+    expect(config.auth).toEqual({ provider: 'none' });
+    expect(config.trustedIpHeader).toBeUndefined();
+    expect(config.blockedIps).toEqual([]);
+  });
+
+  test('every variable the schema reads is in it', () => {
+    const env = readEnvFile(
+      new URL('../../../../.env.sample', import.meta.url),
+    );
+    const sample = readFileSync(
+      new URL('../../../../.env.sample', import.meta.url),
+      'utf8',
+    );
+    for (const name of SERVER_ENV_NAMES) {
+      expect(name in env || sample.includes(`# ${name}=`), name).toBe(true);
+    }
+  });
+});
+
+describe('docs/configuration.md', () => {
+  test('documents every variable the schema reads', () => {
+    const docs = readFileSync(
+      new URL('../../../../docs/configuration.md', import.meta.url),
+      'utf8',
+    );
+    for (const name of SERVER_ENV_NAMES) {
+      expect(docs.includes(`| \`${name}\``), name).toBe(true);
+    }
+  });
+});
+
+describe('values', () => {
+  test('lists are trimmed and empty entries dropped', () => {
+    const { config } = loadServerConfig({
+      BLOCKED_IPS: ' 203.0.113.7 , 198.51.100.0/24 ,',
+      CORS_ORIGINS: 'https://a.example, https://b.example',
+    });
+    expect(config.blockedIps).toEqual(['203.0.113.7', '198.51.100.0/24']);
+    expect(config.corsOrigins).toEqual([
+      'https://a.example',
+      'https://b.example',
+    ]);
+  });
+
+  test('LIMIT_<TIER>_MAX_ITEM_SIZE=unlimited is the largest item', () => {
+    const { config } = loadServerConfig({
+      LIMIT_FREE_MAX_ITEM_SIZE: 'unlimited',
+      LIMIT_ANONYMOUS_MAX_ITEM_SIZE: '10MB',
+      LIMIT_PAID_CLIPBOARD_MAX_DEVICES: '1000',
+      LIMIT_FREE_MAX_DEVICES: '20',
+    });
+    expect(config.tiers.free.maxItemSize).toBe(ITEM_MAX_SIZE);
+    expect(config.tiers.anonymous.maxItemSize).toBe(10 * 1024 ** 2);
+    expect(config.tiers.paid.clipboardMaxDevices).toBe(1000);
+    expect(config.maxDevices.free).toBe(20);
+  });
+
+  test('a storage driver brings its own settings', () => {
+    expect(
+      loadServerConfig({ STORAGE_DRIVER: 'gcs', GCS_BUCKET: 'b' }).config
+        .storage,
+    ).toEqual({ driver: 'gcs', bucket: 'b' });
+    expect(
+      loadServerConfig({
+        STORAGE_DRIVER: 's3',
+        S3_BUCKET: 'clipboard',
+        S3_ENDPOINT: 'http://localhost:9000',
+      }).config.storage,
+    ).toEqual({
+      driver: 's3',
+      bucket: 'clipboard',
+      endpoint: 'http://localhost:9000',
+    });
+  });
+
+  test('MONGODB_URI may list several hosts (a replica set)', () => {
+    const uri =
+      'mongodb://u:p@h1:27017,h2:27017,h3:27017/clipboard?replicaSet=rs0';
+    expect(
+      loadServerConfig({ DATABASE_DRIVER: 'mongodb', MONGODB_URI: uri }).config
+        .database,
+    ).toEqual({ driver: 'mongodb', uri });
+    expect(problemsOf({ MONGODB_URI: 'http://h1' })[0]).toContain(
+      'MONGODB_URI',
+    );
+  });
+
+  test('DATABASE_DRIVER=mongodb uses MONGODB_URI', () => {
+    expect(
+      loadServerConfig({ DATABASE_DRIVER: 'mongodb' }).config.database,
+    ).toEqual({
+      driver: 'mongodb',
+      uri: 'mongodb://localhost:27017/clipboard',
+    });
+  });
+
+  test('RATE_LIMIT_ENABLED=false', () => {
+    expect(
+      loadServerConfig({ RATE_LIMIT_ENABLED: 'false' }).config.rateLimits
+        .enabled,
+    ).toBe(false);
+  });
+});
+
+describe('login', () => {
+  test('firebase without a project falls back to none, with a warning', () => {
+    const { config, warnings } = loadServerConfig({
+      AUTH_PROVIDER: 'firebase',
+      FIREBASE_PROJECT_ID: '',
+    });
+    expect(config.auth).toEqual({ provider: 'none' });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('FIREBASE_PROJECT_ID');
+  });
+
+  test('firebase with a project verifies tokens itself', () => {
+    expect(
+      loadServerConfig({ AUTH_PROVIDER: 'firebase', FIREBASE_PROJECT_ID: 'p' })
+        .config.auth,
+    ).toEqual({
+      provider: 'firebase',
+      verifier: 'firebase',
+      firebaseProjectId: 'p',
+    });
+  });
+
+  test('the gateway verifier needs no project', () => {
+    expect(
+      loadServerConfig({ AUTH_PROVIDER: 'firebase', AUTH_VERIFIER: 'gateway' })
+        .config.auth,
+    ).toEqual({
+      provider: 'firebase',
+      verifier: 'gateway',
+      gatewayHeader: 'X-Endpoint-API-UserInfo',
+    });
+  });
+});
+
+describe('startup fails', () => {
+  test.each([
+    ['LIMIT_FREE_MAX_ITEM_SIZE', '11GB'],
+    ['STREAM_MAX_PER_IP', 'unlimited'],
+    ['RATE_LIMIT_PUBLIC_PER_IP', 'unlimited'],
+    ['ITEM_PART_SIZE', '4MB'],
+    ['ITEM_PART_SIZE', '17MB'],
+    ['DEFAULT_TIER', 'anonymous'],
+    ['PORT', '70000'],
+    ['CLIPBOARD_IDLE_TTL', '10'],
+    ['RATE_LIMIT_ENABLED', 'yes'],
+    ['AUTH_VERIFIER', 'jwt'],
+  ])('%s=%s', (name, value) => {
+    const problems = problemsOf({ [name]: value });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(name);
+  });
+
+  test('the lifetime is shorter than the idle TTL', () => {
+    const problems = problemsOf({
+      CLIPBOARD_IDLE_TTL: '2h',
+      CLIPBOARD_MAX_LIFETIME: '1h',
+    });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('CLIPBOARD_MAX_LIFETIME');
+  });
+
+  test('the selected storage driver misses its bucket', () => {
+    expect(problemsOf({ STORAGE_DRIVER: 's3' })[0]).toContain('S3_BUCKET');
+    expect(problemsOf({ STORAGE_DRIVER: 'gcs' })[0]).toContain('GCS_BUCKET');
+  });
+
+  test('every bad variable is reported at once', () => {
+    const err = (() => {
+      try {
+        loadServerConfig({ PORT: 'x', DEFAULT_TIER: 'gold' });
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as ConfigError).problems).toHaveLength(2);
+    expect((err as ConfigError).message).toContain('PORT');
+    expect((err as ConfigError).message).toContain('DEFAULT_TIER');
+  });
+
+  test('no credential reaches a message', () => {
+    const err = (() => {
+      try {
+        loadServerConfig({
+          DATABASE_DRIVER: 'bogus',
+          POSTGRES_URL: 'postgres://u:hunter2@db.example/clipboard',
+          REDIS_URL: 'redis://:hunter3@cache.example',
+          STORAGE_DRIVER: 's3',
+          S3_SECRET_ACCESS_KEY: 'hunter4',
+          LIMIT_FREE_MAX_ITEM_SIZE: 'hunter5',
+        });
+      } catch (e) {
+        return e;
+      }
+    })() as ConfigError;
+    expect(err).toBeInstanceOf(ConfigError);
+    for (const secret of ['hunter2', 'hunter3', 'hunter4']) {
+      expect(err.message).not.toContain(secret);
+    }
+  });
+});

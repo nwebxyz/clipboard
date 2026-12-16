@@ -1,6 +1,8 @@
 # @clipboard/api — backend service
 
-> Status: planned. This file defines the service; code arrives with the first backend feature.
+> Status: partly built. Built: the foundation (env config, the HTTP server with CORS, the per-call pipeline,
+> `PublicHandler` / `AuthHandler`, error helpers, and the user and rate-limit stores on Redis, PostgreSQL and
+> MongoDB). No domain RPCs yet: devices, clipboards and items add theirs in `src/services/`.
 
 ## Purpose
 
@@ -55,6 +57,31 @@ or storage client directly.
 The database holds only signed-in users' data. With login off (`AUTH_PROVIDER=none`, or the fallback to `none`), the
 API doesn't connect to one at all.
 
+## Code layout
+
+| Path                          | What it is                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/main.ts`                 | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server             |
+| `src/server/`                 | The `node:http` server (`app.ts`), CORS, and service registration by name (`routes.ts`)              |
+| `src/pipeline.ts`             | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers    |
+| `src/auth/`                   | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway) |
+| `src/services/`               | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each        |
+| `src/stores/`                 | Store interfaces (`RateLimiter`, `UserStore`) and the proto record codec (`records.ts`)              |
+| `src/db/`                     | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                             |
+| `migrations/postgres/`        | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                |
+| `src/paths.ts`                | Folders read at run time (the migrations), the same from `src/` and `dist/`                          |
+| `src/net/ip.ts`               | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                   |
+| `src/errors.ts`, `src/log.ts` | Typed error helpers; one JSON line per log event                                                     |
+| `src/testing/`                | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores    |
+
+Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
+Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations are plain SQL files in
+`migrations/postgres/`, one per change, each with an `-- Up Migration` and a `-- Down Migration` section. Create one
+with `migrate:create <name>` (e.g. `create-devices`). node-pg-migrate applies the pending ones in name order when the
+API starts, each in its own transaction and under an advisory lock (instances starting together wait for each other),
+and records them in the `pgmigrations` table. Add the next file; never edit one that has shipped. `migrate:down` undoes
+the last one, for development. Deployments ship `migrations/` next to `dist/`.
+
 ## Must not
 
 - Ever receive plaintext content or keys. It stores and relays ciphertext only.
@@ -88,7 +115,8 @@ account). The split is visible everywhere:
 | `PublicHandler` | `this.caller(ctx)` | `PublicCaller`: `{ user?, tier }` | `{ tier: 'anonymous' }`             |
 | `AuthHandler`   | `this.caller(ctx)` | `AuthCaller`: `{ user, tier }`    | throws ConnectRPC `unauthenticated` |
 
-Both callers also carry `clientIp` (from `TRUSTED_IP_HEADER`) and `device: { id }`. `user` is
+Both callers also carry `clientIp` (from `TRUSTED_IP_HEADER`), `ipGroup` (what per-IP limits count under: the
+IPv4 address, or the IPv6 `/64`) and `device: { id }`. `user` is
 `{ id, email?, name?, picture? }`.
 `tier` comes from the user's database record (`DEFAULT_TIER` for a new user), or is `anonymous`. Handlers make
 their decisions (limits, lifetimes, what to list) from this result only, never from raw headers.
@@ -110,15 +138,18 @@ must allow the header.
 - Anonymous calls never read or write the database. Only signed-in calls do.
 - Every RPC is rate-limited: public RPCs per public IP (`RATE_LIMIT_PUBLIC_PER_IP`; IPv6 grouped by `/64`),
   checked before the login; authenticated RPCs per user (`RATE_LIMIT_AUTH_PER_USER`), checked after it.
-  `RATE_LIMIT_ENABLED=false` turns both off; the domain limits stay on. A call refused for a bad device secret or a
-  missing or invalid login isn't counted: it's refused before any Redis call. Limits sit behind a `RateLimiter`
-  interface (Redis by default, through `rate-limiter-flexible`, fixed windows), written as an amount per period
-  (`600/1m`, `10GB/1h`).
+  `RATE_LIMIT_ENABLED=false` turns both off; the domain limits stay on. A limit counts only calls that reach its
+  step: a blocked IP or a bad device secret is counted by none, and an authenticated call without a valid login isn't
+  counted per user. A public call with an invalid login token is counted per IP, which also bounds token guessing.
+  Limits sit behind a `RateLimiter` interface (Redis by default, through `rate-limiter-flexible`, fixed windows),
+  written as an amount per period (`600/1m`, `10GB/1h`).
+- The pipeline runs as Connect's request gate: once the headers are in, before the body is read, decompressed or
+  parsed, so a refused call costs no body. A body over `REQUEST_MAX_SIZE` (1 MiB, after decompression) is refused
+  with `resource_exhausted`.
 - Streams are capped per IP (`STREAM_MAX_PER_IP`), and clipboard codes are rate limited
-  (`RATE_LIMIT_CODES_PER_USER` signed in, `RATE_LIMIT_CODES_PER_IP` anonymous). The proposed variables are listed in
-  [docs/devices.md](../../docs/devices.md), [docs/clipboards.md](../../docs/clipboards.md),
-  [docs/joining.md](../../docs/joining.md) and [docs/items.md](../../docs/items.md); they're added to
-  `docs/configuration.md` with the code that reads them.
+  (`RATE_LIMIT_CODES_PER_USER` signed in, `RATE_LIMIT_CODES_PER_IP` anonymous). Every variable, the domain docs'
+  included, is in [docs/configuration.md](../../docs/configuration.md), and `@clipboard/config/server` reads and
+  checks them all.
 - Operator switches ([docs/security.md](../../docs/security.md#operator-switches)): a caller whose public IP
   matches `BLOCKED_IPS` (addresses and CIDR ranges, parsed once at startup) gets `permission_denied` with
   `AccessError` `REASON_IP_BLOCKED` on every RPC, right after the IP is read and before rate limits or any Redis
@@ -168,20 +199,24 @@ end. See [docs/joining.md](../../docs/joining.md).
 
 `@clipboard/proto-gen`, `@clipboard/protocol`, `@clipboard/config`, and `@clipboard/crypto` for the device ID
 (`deviceIdFromSecret`, `fromBase64Url`). Redis, PostgreSQL, MongoDB, S3, GCS and Firebase Admin client libraries,
-and `rate-limiter-flexible`.
+`rate-limiter-flexible`, and `node-pg-migrate` for PostgreSQL migrations.
 
-## Commands (planned)
+## Commands
 
 ```sh
-yarn workspace @clipboard/api dev
-yarn workspace @clipboard/api build
-yarn workspace @clipboard/api test
+yarn workspace @clipboard/api dev               # tsx watch; reads the repo-root .env
+yarn workspace @clipboard/api build             # esbuild → dist/main.js
+yarn workspace @clipboard/api start             # node dist/main.js
+yarn workspace @clipboard/api test              # unit tests: no Docker
+yarn workspace @clipboard/api test:integration  # needs: docker compose up -d --wait redis postgres mongo
+yarn workspace @clipboard/api migrate:create <name>  # new SQL file in migrations/postgres
+yarn workspace @clipboard/api migrate:down [N]  # undo the last N migrations (default 1); reads the repo-root .env
 ```
 
 The build bundles the service (e.g. esbuild): its relative imports have no extension and the workspace packages
 export TypeScript source, so plain `tsc` output can't run on Node as it is.
 
-## Env vars (planned)
+## Env vars
 
 | Var                                                                                 | Default                                                   | Notes                                                               |
 | ----------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -207,4 +242,4 @@ export TypeScript source, so plain `tsc` output can't run on Node as it is.
 | `ANONYMOUS_CREATE_DISABLED`                                                         | `false`                                                   | `true`: anonymous callers can't start clipboards or add items       |
 | `DEFAULT_TIER`                                                                      | `free`                                                    | Tier for new users                                                  |
 
-Tier limits and clipboard timing are listed in [`docs/configuration.md`](../../docs/configuration.md).
+Tier limits, abuse limits and clipboard timing are listed in [`docs/configuration.md`](../../docs/configuration.md).

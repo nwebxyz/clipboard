@@ -27,4 +27,8 @@ yarn format:check
 step "Tests"
 yarn test
 
+step "Integration tests (Redis, PostgreSQL and MongoDB from docker-compose; needs Docker)"
+docker compose up -d --wait redis postgres mongo
+yarn test:integration
+
 printf '\nAll checks passed.\n'

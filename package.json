@@ -15,6 +15,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
     "dev": "turbo run dev",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

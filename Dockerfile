@@ -51,7 +51,8 @@ CMD ["node", "-e", "console.log('clipboard web: skeleton target, not implemented
 
 # ── api: ConnectRPC backend ─────────────────────────────────────────────────
 FROM build AS api
-# TODO: production-only install, copy services/api/dist, run as non-root.
+# TODO: production-only install, copy services/api/dist and services/api/migrations
+# (read at startup, next to dist/), run as non-root.
 ENV PORT=8080
 EXPOSE 8080
 CMD ["node", "-e", "console.log('clipboard api: skeleton target, not implemented yet')"]

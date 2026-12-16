@@ -1,0 +1,87 @@
+import { ConfigError, loadServerConfig } from '@clipboard/config/server';
+import { verifierFor } from './auth/verifiers';
+import { openDatabase } from './db/open';
+import { log } from './log';
+import { createIpBlocklist } from './net/ip';
+import { connectRedis } from './redis';
+import { createApiServer } from './server/app';
+import { services } from './services';
+import { flexibleRateLimiter } from './stores/rateLimiter';
+
+/*
+ * Startup: config, blocklist, Redis, the database only when login is on, then
+ * the server. SIGTERM or SIGINT: stop accepting, drop open connections (tabs
+ * reconnect to another instance), close Redis and the database.
+ */
+
+function loadConfig() {
+  try {
+    return loadServerConfig(process.env);
+  } catch (err) {
+    if (err instanceof ConfigError) {
+      process.stderr.write(`${err.message}\n`);
+      process.exit(1);
+    }
+    throw err;
+  }
+}
+
+async function main(): Promise<void> {
+  const { config, warnings } = loadConfig();
+  for (const warning of warnings) log.warn(warning);
+
+  let blocklist;
+  try {
+    blocklist = createIpBlocklist(config.blockedIps);
+  } catch (err) {
+    process.stderr.write(
+      `Invalid configuration:\n  ${(err as Error).message}\n`,
+    );
+    process.exit(1);
+  }
+
+  const redis = await connectRedis(config.redisUrl);
+  const loginOn = config.auth.provider !== 'none';
+  const database = loginOn ? await openDatabase(config.database) : null;
+
+  const server = createApiServer({
+    config,
+    services,
+    deps: {
+      blocklist,
+      verifier: verifierFor(config.auth),
+      rateLimiter: flexibleRateLimiter(config.rateLimits, { redis }),
+      users: database?.users ?? null,
+    },
+  });
+  server.listen(config.port, () => {
+    log.info('API listening', {
+      port: config.port,
+      login: loginOn ? config.auth.provider : 'off',
+      database: loginOn ? config.database.driver : 'none',
+    });
+  });
+
+  let stopping = false;
+  const stop = (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    log.info('API stopping', { signal });
+    server.close(() => {
+      void Promise.allSettled([redis.close(), database?.close()]).then(() => {
+        log.info('API stopped');
+        process.exit(0);
+      });
+    });
+    server.closeAllConnections();
+  };
+  process.on('SIGTERM', () => stop('SIGTERM'));
+  process.on('SIGINT', () => stop('SIGINT'));
+}
+
+main().catch((err: unknown) => {
+  log.error('API failed to start', {
+    error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+  });
+  process.exit(1);
+});

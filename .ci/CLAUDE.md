@@ -11,7 +11,8 @@ only call these scripts, so CI behavior never lives only in YAML.
 .ci/
   scripts/
     check.sh        all PR checks, in order, fail-fast (install, buf lint, codegen, typecheck,
-                    lint, format, test)
+                    lint, format, test, then integration tests against docker-compose's
+                    redis, postgres and mongo, so it needs Docker)
     proto-breaking.sh  buf breaking against origin/main (or main); skips until main has .proto files,
                        with PROTO_BREAKING_ALLOWED=true (proto-breaking-allowed label) it lists
                        breaking changes without failing
