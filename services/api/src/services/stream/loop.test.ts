@@ -1,0 +1,291 @@
+import { create } from '@bufbuild/protobuf';
+import { timestampMs } from '@bufbuild/protobuf/wkt';
+import { loadServerConfig } from '@clipboard/config/server';
+import {
+  DeviceInfoSchema,
+  type DeviceRecord,
+  type Event,
+  type PresenceEvent,
+  SubscribeRequestSchema,
+  Tier,
+} from '@clipboard/proto-gen';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { PublicCaller } from '../../auth/caller';
+import { memoryDatabase } from '../../db/memory';
+import { memoryEventBus, topics } from '../../stores/events';
+import { memoryPresenceStore } from '../../stores/presence';
+import { handlerContext } from '../../testing/context';
+import { deviceRecord } from '../../testing/deviceStoreContract';
+import { presenceRecord } from '../../testing/presenceStoreContract';
+import { Public_Stream } from './Public_Stream';
+import { StreamRegistry } from './registry';
+
+/*
+ * The open stream's loop, on fake time: PRESENCE_TTL is 1 minute, so the
+ * refresh tick and the heartbeat are 20 s, and STREAM_EVENT_INTERVAL is 1 s.
+ */
+
+const IP = '203.0.113.7';
+const T0 = Date.UTC(2026, 11, 1);
+const { config } = loadServerConfig({});
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: [
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'Date',
+    ],
+  });
+  vi.setSystemTime(T0);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function setUp() {
+  const presence = memoryPresenceStore();
+  const events = memoryEventBus();
+  const database = memoryDatabase();
+  const streams = new StreamRegistry();
+  const handler = new Public_Stream({
+    config,
+    presence,
+    events,
+    devices: database.devices,
+    streams,
+  });
+  /** Another device's stream on the IP, as another instance would write it. */
+  const other = async (deviceId: string, name = deviceId) => {
+    await presence.open(
+      presenceRecord({
+        streamId: `s-${deviceId}`,
+        deviceId,
+        ipGroup: IP,
+        createdAt: Date.now(),
+        name,
+      }),
+      100,
+    );
+  };
+  return { presence, events, database, streams, handler, other };
+}
+
+type Read = Event | 'ended' | undefined;
+
+/** Reads a stream's events on fake time. */
+function reader(generator: AsyncGenerator<Event>) {
+  let pending: Promise<IteratorResult<Event>> | undefined;
+  return {
+    /**
+     * The next event if one comes within `ms` of fake time (undefined if
+     * not, still waiting), and when it came.
+     */
+    async within(ms: number): Promise<{ read: Read; at: number }> {
+      pending ??= generator.next();
+      let result: IteratorResult<Event> | undefined;
+      let error: unknown;
+      pending.then(
+        (r) => (result = r),
+        (e: unknown) => (error = e ?? new Error('rejected')),
+      );
+      const end = Date.now() + ms;
+      while (result === undefined && error === undefined && Date.now() < end) {
+        await vi.advanceTimersByTimeAsync(Math.min(50, end - Date.now()));
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      if (error !== undefined) {
+        pending = undefined;
+        throw error;
+      }
+      if (result === undefined) return { read: undefined, at: Date.now() };
+      pending = undefined;
+      return { read: result.done ? 'ended' : result.value, at: Date.now() };
+    },
+    /** Skips heartbeats until a presence event, within `ms`. */
+    async presence(ms: number): Promise<PresenceEvent | undefined> {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        const { read } = await this.within(end - Date.now());
+        if (read === undefined || read === 'ended') return undefined;
+        if (read.event.case === 'presence') return read.event.value;
+      }
+      return undefined;
+    },
+  };
+}
+
+const anonymous: PublicCaller = {
+  tier: 'anonymous',
+  clientIp: IP,
+  ipGroup: IP,
+  device: { id: 'me' },
+};
+
+async function open(
+  handler: Public_Stream,
+  caller: PublicCaller = anonymous,
+  record?: DeviceRecord,
+) {
+  const abort = new AbortController();
+  const stream = reader(
+    handler.subscribe(
+      create(SubscribeRequestSchema, {
+        info: create(DeviceInfoSchema, { name: 'Mango' }),
+      }),
+      handlerContext(caller, {
+        signal: abort.signal,
+        ...(record === undefined ? {} : { record }),
+      }),
+    ),
+  );
+  const connected = (await stream.within(10)).read as Event;
+  await stream.within(10); // Limits
+  const first = (await stream.within(10)).read as Event;
+  const streamId =
+    connected.event.case === 'connected' ? connected.event.value.streamId : '';
+  return {
+    stream,
+    streamId,
+    first: first.event.case === 'presence' ? first.event.value : undefined,
+    close: () => abort.abort(),
+  };
+}
+
+const ids = (event: PresenceEvent | undefined) =>
+  event?.nearby.map((d) => d.id);
+
+describe('the open stream', () => {
+  test('a change on the IP sends a new snapshot', async () => {
+    const { handler, events, other } = setUp();
+    const { stream, close } = await open(handler);
+    await other('kiwi');
+    await events.publish(topics.ip(IP));
+    expect(ids(await stream.presence(1500))).toEqual(['kiwi']);
+    close();
+  });
+
+  test('changes within a second merge into one snapshot', async () => {
+    const { handler, events, other } = setUp();
+    const { stream, close } = await open(handler);
+    await vi.advanceTimersByTimeAsync(100);
+    await other('kiwi');
+    await events.publish(topics.ip(IP));
+    await vi.advanceTimersByTimeAsync(300);
+    await other('plum');
+    await events.publish(topics.ip(IP));
+    const { read, at } = await stream.within(1500);
+    expect(
+      read !== undefined && read !== 'ended' && read.event.case === 'presence'
+        ? ids(read.event.value)?.sort()
+        : read,
+    ).toEqual(['kiwi', 'plum']);
+    expect(at - T0).toBeGreaterThanOrEqual(1000);
+    expect((await stream.within(2000)).read).toBeUndefined();
+    close();
+  });
+
+  test('a change after a quiet second goes out at once', async () => {
+    const { handler, events, other } = setUp();
+    const { stream, close } = await open(handler);
+    await vi.advanceTimersByTimeAsync(5000);
+    await other('kiwi');
+    await events.publish(topics.ip(IP));
+    const { read, at } = await stream.within(1500);
+    expect(read).not.toBeUndefined();
+    expect(at - T0 - 5000).toBeLessThan(100);
+    close();
+  });
+
+  test('an unchanged rebuild sends nothing', async () => {
+    const { handler, events } = setUp();
+    const { stream, close } = await open(handler);
+    await events.publish(topics.ip(IP));
+    expect((await stream.within(1500)).read).toBeUndefined();
+    close();
+  });
+
+  test('a heartbeat follows 20 s of silence', async () => {
+    const { handler } = setUp();
+    const { stream, close } = await open(handler);
+    const { read, at } = await stream.within(25_000);
+    expect(read !== undefined && read !== 'ended' && read.event.case).toBe(
+      'heartbeat',
+    );
+    expect(at - T0).toBeGreaterThanOrEqual(20_000);
+    expect(at - T0).toBeLessThan(20_100);
+    close();
+  });
+
+  test('the record is refreshed every 20 s', async () => {
+    const { handler, presence } = setUp();
+    const { stream, streamId, close } = await open(handler);
+    await stream.within(20_050);
+    const record = await presence.get(streamId);
+    expect(timestampMs(record!.expiresAt!)).toBeGreaterThanOrEqual(
+      T0 + 20_000 + config.presence.ttl,
+    );
+    for (let i = 0; i < 4; i++) await stream.within(20_000);
+    expect(await presence.get(streamId)).toBeDefined();
+    close();
+  });
+
+  test('the stream ends when its record is gone', async () => {
+    const { handler, presence, streams } = setUp();
+    const { stream, streamId } = await open(handler);
+    await presence.remove(streamId);
+    expect((await stream.within(21_000)).read).toBe('ended');
+    expect(streams.size).toBe(0);
+  });
+
+  test('the client going away ends it and cleans up', async () => {
+    const { handler, presence, streams } = setUp();
+    const { stream, streamId, close } = await open(handler);
+    close();
+    expect((await stream.within(100)).read).toBe('ended');
+    expect(await presence.get(streamId)).toBeUndefined();
+    expect(streams.size).toBe(0);
+  });
+
+  test("a dead instance's device disappears after it expires", async () => {
+    const { handler, other } = setUp();
+    await other('ghost');
+    const { stream, first, close } = await open(handler);
+    expect(ids(first)).toEqual(['ghost']);
+    // Nobody refreshes ghost's record: it expires at T0 + 60 s.
+    const gone = await stream.presence(config.presence.ttl + 21_000);
+    expect(ids(gone)).toEqual([]);
+    close();
+  });
+
+  test('a user-topic event re-reads my_devices', async () => {
+    const { handler, events, database } = setUp();
+    await database.users.getOrCreate('u1', Tier.FREE);
+    await database.devices.create(deviceRecord('u1', { id: 'laptop' }));
+    const listByUser = vi.spyOn(database.devices, 'listByUser');
+    const caller: PublicCaller = {
+      ...anonymous,
+      user: { id: 'u1' },
+      tier: 'free',
+    };
+    const { stream, first, close } = await open(handler, caller);
+    expect(first?.myDevices.map((d) => d.id)).toEqual(['laptop']);
+    await vi.advanceTimersByTimeAsync(2000); // its own opening publish
+    listByUser.mockClear();
+
+    await events.publish(topics.ip(IP));
+    await stream.within(1500);
+    expect(listByUser).not.toHaveBeenCalled();
+
+    await database.devices.create(
+      deviceRecord('u1', { id: 'phone', minutesAgo: 0 }),
+    );
+    await events.publish(topics.user('u1'));
+    const next = await stream.presence(1500);
+    expect(next?.myDevices.map((d) => d.id)).toEqual(['laptop', 'phone']);
+    expect(listByUser).toHaveBeenCalledTimes(1);
+    close();
+  });
+});

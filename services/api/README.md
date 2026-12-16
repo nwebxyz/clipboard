@@ -1,6 +1,6 @@
 # @clipboard/api
 
-> Status: partly built — the foundation (config, server, per-call checks, users and rate limits). No domain RPCs yet.
+> Status: partly built — the foundation (config, server, per-call checks, users and rate limits), devices, and the live stream with presence. Clipboards and items aren't built yet.
 
 The clipboard.now backend: a stateless ConnectRPC server in TypeScript, backed by Redis, a database (PostgreSQL by default, or MongoDB) and object storage (disk, S3-compatible or GCS).
 

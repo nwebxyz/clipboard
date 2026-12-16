@@ -1,4 +1,4 @@
-import { type Bytes, HOUR, MiB, type Milliseconds } from './units';
+import { type Bytes, HOUR, MiB, type Milliseconds, SECOND } from './units';
 
 /*
  * The API's own fixed values: not env vars, and not limits a deployment
@@ -14,3 +14,12 @@ export const REQUEST_MAX_SIZE: Bytes = MiB;
 
 /** How long a browser may cache the API's CORS preflight answer. */
 export const CORS_PREFLIGHT_MAX_AGE: Milliseconds = 2 * HOUR;
+
+/**
+ * A stream sends at most one presence event, one event per clipboard and one
+ * per item in this time, merging what changed in between.
+ */
+export const STREAM_EVENT_INTERVAL: Milliseconds = SECOND;
+
+/** At shutdown, how long the API waits for open streams to clean up. */
+export const STREAM_CLEANUP_WAIT: Milliseconds = 5 * SECOND;

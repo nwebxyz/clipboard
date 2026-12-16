@@ -1,0 +1,341 @@
+import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
+import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
+import {
+  type DeviceInfo,
+  type DeviceRecord,
+  type Event,
+  EventSchema,
+  type PresenceEvent,
+  PresenceEventSchema,
+  PresenceRecordSchema,
+  type PublicStreamService,
+  StreamError_Reason,
+  type SubscribeRequest,
+} from '@clipboard/proto-gen';
+import {
+  Code,
+  type HandlerContext,
+  type ServiceImpl,
+} from '@connectrpc/connect';
+import { STREAM_EVENT_INTERVAL } from '@clipboard/config';
+import type { PublicCaller } from '../../auth/caller';
+import { PublicHandler } from '../../auth/handlers';
+import { invalidArgument, streamError } from '../../errors';
+import { errorName, log } from '../../log';
+import { topics } from '../../stores/events';
+import type { ServiceDeps } from '..';
+import { registeredDevice } from '../device/check';
+import { checkedInfo } from '../device/validate';
+import { limitsFor } from './limits';
+import { buildMyDevices, buildNearby } from './snapshot';
+import { isStreamId, newStreamId } from './streamId';
+
+/*
+ * The one live stream per tab (docs/devices.md, "Presence"). While it's open
+ * the device is online: one PresenceRecord per stream, refreshed every third
+ * of PRESENCE_TTL. It sends Connected, Limits, then presence events.
+ */
+
+/** What one open stream knows about itself. */
+interface OpenStream {
+  readonly id: string;
+  readonly caller: PublicCaller;
+  readonly ipGroup: string;
+  /** The caller's device, when it's registered to the caller's account. */
+  readonly registered: DeviceRecord | undefined;
+  /** What the stream listens to: its IP group, and its account when signed in. */
+  readonly listen: readonly string[];
+  /** What opening it changed: `listen`, and a reconnect's previous IP group. */
+  readonly announce: readonly string[];
+}
+
+export class Public_Stream
+  extends PublicHandler
+  implements ServiceImpl<typeof PublicStreamService>
+{
+  constructor(private readonly deps: ServiceDeps) {
+    super();
+  }
+
+  async *subscribe(
+    request: SubscribeRequest,
+    ctx: HandlerContext,
+  ): AsyncGenerator<Event> {
+    const caller = this.caller(ctx);
+    const info = checkedInfo(request.info);
+    const maxClipboards = this.deps.config.tiers[caller.tier].maxClipboards;
+    if (maxClipboards !== null && request.clipboardIds.length > maxClipboards) {
+      throw invalidArgument('Too many clipboards for this account.');
+    }
+
+    const stream = await this.open(
+      caller,
+      info,
+      registeredDevice(ctx),
+      request.previousStreamId,
+    );
+    let finished!: () => void;
+    this.deps.streams.track(
+      new Promise<void>((resolve) => (finished = resolve)),
+    );
+    const { presence, events, config } = this.deps;
+    const tick = config.presence.ttl / 3;
+    const wake = new Wakeup(ctx.signal);
+    /** Something changed since the last snapshot was built. */
+    let dirty = false;
+    /** The account's devices changed: re-read them from the database. */
+    let staleMine = false;
+    let unsubscribe: (() => Promise<void>) | undefined;
+    try {
+      // Listen before telling anyone and before the first snapshot, so no
+      // change in between is missed.
+      unsubscribe = await events.subscribe(stream.listen, (topic) => {
+        dirty = true;
+        if (topic !== topics.ip(stream.ipGroup)) staleMine = true;
+        wake.notify();
+      });
+      await Promise.all(stream.announce.map((t) => events.publish(t)));
+
+      yield event({ case: 'connected', value: { streamId: stream.id } });
+      yield event({ case: 'limits', value: limitsFor(config, caller) });
+      dirty = staleMine = false;
+      let myDevices = await this.readMyDevices(stream);
+      let last = await this.snapshot(stream, myDevices);
+      // Times are taken before each yield: a slow reader doesn't move them.
+      let lastBuildAt = Date.now();
+      let lastSentAt = lastBuildAt;
+      let refreshAt = lastBuildAt + tick;
+      yield event({ case: 'presence', value: last });
+
+      while (!ctx.signal.aborted) {
+        const buildAt = Math.max(
+          lastBuildAt + STREAM_EVENT_INTERVAL,
+          Date.now(),
+        );
+        await wake.until(
+          Math.min(refreshAt, lastSentAt + tick, dirty ? buildAt : Infinity),
+        );
+        if (ctx.signal.aborted) break;
+
+        if (Date.now() >= refreshAt) {
+          // Gone: the same tab reconnected, or it expired while this instance
+          // stalled. Either way this stream is over.
+          if (
+            (await presence.refresh(stream.id, config.presence.ttl)) ===
+            undefined
+          ) {
+            return;
+          }
+          refreshAt = Date.now() + tick;
+          // Rebuild from the index at least this often: a device whose
+          // instance died drops out once its record expires.
+          dirty = true;
+        }
+
+        if (dirty && Date.now() >= lastBuildAt + STREAM_EVENT_INTERVAL) {
+          dirty = false;
+          if (staleMine) {
+            staleMine = false;
+            myDevices = await this.readMyDevices(stream);
+          }
+          const next = await this.snapshot(stream, myDevices);
+          lastBuildAt = Date.now();
+          if (!equals(PresenceEventSchema, next, last)) {
+            last = next;
+            lastSentAt = Date.now();
+            yield event({ case: 'presence', value: next });
+          }
+        }
+
+        if (Date.now() >= lastSentAt + tick) {
+          lastSentAt = Date.now();
+          yield event({ case: 'heartbeat', value: {} });
+        }
+      }
+    } finally {
+      wake.dispose();
+      await this.close(stream, unsubscribe);
+      finished();
+    }
+  }
+
+  /** Writes the stream's record (or refuses at the IP's cap) and returns it. */
+  private async open(
+    caller: PublicCaller,
+    info: DeviceInfo,
+    registered: DeviceRecord | undefined,
+    previousStreamId: string | undefined,
+  ): Promise<OpenStream> {
+    const { presence, config } = this.deps;
+    const now = Date.now();
+
+    // A registered device shows the name stored with it.
+    let shown = info;
+    if (registered !== undefined && this.deps.devices !== null) {
+      const at = new Date(now);
+      const refreshed = await this.deps.devices.refreshInfo(
+        registered.id,
+        info,
+        at,
+      );
+      await this.deps.devices.touchLastSeen(registered.id, at);
+      shown = refreshed?.info ?? registered.info ?? info;
+    }
+
+    // The same tab reconnecting: its old record goes first, so it doesn't
+    // count against the cap. Anything that isn't one of this device's streams
+    // is ignored, so the answer never says whether a stream exists.
+    let previousGroup: string | undefined;
+    // The tab keeps its place in "On this network": others see no change if
+    // it's back within PRESENCE_TTL.
+    let openedAt = now;
+    if (previousStreamId !== undefined && isStreamId(previousStreamId)) {
+      const previous = await presence.get(previousStreamId);
+      if (previous?.deviceId === caller.device.id) {
+        await presence.remove(previousStreamId);
+        previousGroup = previous.publicIp;
+        if (previous.publicIp === caller.ipGroup && previous.createdAt) {
+          openedAt = timestampMs(previous.createdAt);
+        }
+      }
+    }
+
+    const id = newStreamId();
+    const opened = await presence.open(
+      create(PresenceRecordSchema, {
+        streamId: id,
+        deviceId: caller.device.id,
+        info: shown,
+        publicIp: caller.ipGroup,
+        ...(caller.user === undefined ? {} : { userId: caller.user.id }),
+        createdAt: timestampFromMs(openedAt),
+        updatedAt: timestampFromMs(now),
+        expiresAt: timestampFromMs(now + config.presence.ttl),
+      }),
+      config.presence.streamMaxPerIp,
+    );
+    if (opened === 'limit') {
+      throw streamError(
+        Code.ResourceExhausted,
+        StreamError_Reason.STREAM_LIMIT,
+        'Too many open streams on this network.',
+      );
+    }
+    const listen = [
+      topics.ip(caller.ipGroup),
+      ...(caller.user === undefined ? [] : [topics.user(caller.user.id)]),
+    ];
+    return {
+      id,
+      caller,
+      ipGroup: caller.ipGroup,
+      registered,
+      listen,
+      announce: [
+        ...listen,
+        ...(previousGroup === undefined || previousGroup === caller.ipGroup
+          ? []
+          : [topics.ip(previousGroup)]),
+      ],
+    };
+  }
+
+  /** The account's registered devices, from the database. */
+  private async readMyDevices(stream: OpenStream): Promise<DeviceRecord[]> {
+    const user = stream.caller.user;
+    if (user === undefined || this.deps.devices === null) return [];
+    return this.deps.devices.listByUser(user.id);
+  }
+
+  private async snapshot(
+    stream: OpenStream,
+    myDevices: readonly DeviceRecord[],
+  ): Promise<PresenceEvent> {
+    const exclude = new Set([
+      stream.caller.device.id,
+      ...myDevices.map((d) => d.id),
+    ]);
+    const [nearby, mine] = await Promise.all([
+      buildNearby(
+        this.deps.presence,
+        stream.ipGroup,
+        exclude,
+        this.deps.config.presence.maxNearby,
+      ),
+      buildMyDevices(this.deps.presence, myDevices),
+    ]);
+    return create(PresenceEventSchema, { nearby, myDevices: mine });
+  }
+
+  /** Whatever ended the stream: its record goes, and the network hears. Never throws. */
+  private async close(
+    stream: OpenStream,
+    unsubscribe: (() => Promise<void>) | undefined,
+  ): Promise<void> {
+    const { presence, events, devices } = this.deps;
+    const steps: [string, () => Promise<unknown>][] = [
+      ['unsubscribe', async () => unsubscribe?.()],
+      ['remove presence', () => presence.remove(stream.id)],
+      ...stream.listen.map((t): [string, () => Promise<unknown>] => [
+        'publish',
+        () => events.publish(t),
+      ]),
+    ];
+    if (stream.registered !== undefined && devices !== null) {
+      const id = stream.registered.id;
+      steps.push([
+        'touch last seen',
+        () => devices.touchLastSeen(id, new Date()),
+      ]);
+    }
+    for (const [what, run] of steps) {
+      try {
+        await run();
+      } catch (err) {
+        log.error(`stream cleanup: ${what} failed`, { error: errorName(err) });
+      }
+    }
+  }
+}
+
+function event(value: MessageInitShape<typeof EventSchema>['event']): Event {
+  return create(EventSchema, { event: value });
+}
+
+/**
+ * Wakes the loop at a time, on a bus event, or when the client goes away,
+ * whichever comes first. An event while the loop is busy isn't lost: the next
+ * wait returns at once.
+ */
+class Wakeup {
+  private notified = false;
+  private wakeNow: (() => void) | undefined;
+
+  constructor(private readonly signal: AbortSignal) {
+    signal.addEventListener('abort', this.notify);
+  }
+
+  readonly notify = (): void => {
+    this.notified = true;
+    this.wakeNow?.();
+  };
+
+  async until(at: number): Promise<void> {
+    if (!this.notified) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(done, Math.max(0, at - Date.now()));
+        function done() {
+          clearTimeout(timer);
+          resolve();
+        }
+        this.wakeNow = done;
+      });
+      this.wakeNow = undefined;
+    }
+    this.notified = false;
+  }
+
+  dispose(): void {
+    this.signal.removeEventListener('abort', this.notify);
+  }
+}

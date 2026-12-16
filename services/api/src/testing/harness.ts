@@ -32,6 +32,7 @@ import { createApiServer } from '../server/app';
 import type { Services } from '../server/routes';
 import { createServices } from '../services';
 import { deviceCheck } from '../services/device/check';
+import { StreamRegistry } from '../services/stream/registry';
 import { type EventBus, memoryEventBus } from '../stores/events';
 import { memoryPresenceStore, type PresenceStore } from '../stores/presence';
 import { flexibleRateLimiter, type RateLimiter } from '../stores/rateLimiter';
@@ -185,6 +186,13 @@ export function memoryStores(): TestStores {
   };
 }
 
+/** A test API serving the real services, with the stores it runs on. */
+export interface ServicesApi extends TestApi {
+  readonly stores: TestStores;
+  /** Its open streams: `drain` waits for closed ones to clean up. */
+  readonly streams: StreamRegistry;
+}
+
 /**
  * A real API serving the real services on `stores` (fresh memory stores by
  * default). Two APIs given the same stores behave like two instances sharing
@@ -196,7 +204,7 @@ export async function startServicesApi(
     verifier?: IdentityVerifier | null;
     stores?: TestStores;
   } = {},
-): Promise<TestApi & { stores: TestStores }> {
+): Promise<ServicesApi> {
   const stores = options.stores ?? memoryStores();
   const verifier =
     options.verifier === undefined ? testVerifier : options.verifier;
@@ -205,6 +213,7 @@ export async function startServicesApi(
     ...options.env,
   });
   const devices = verifier === null ? null : stores.database.devices;
+  const streams = new StreamRegistry();
   const api = await startTestApi({
     ...(options.env === undefined ? {} : { env: options.env }),
     verifier,
@@ -215,7 +224,8 @@ export async function startServicesApi(
       presence: stores.presence,
       events: stores.events,
       devices,
+      streams,
     }),
   });
-  return Object.assign(api, { stores });
+  return Object.assign(api, { stores, streams });
 }

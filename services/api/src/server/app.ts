@@ -46,8 +46,14 @@ export function createApiServer({
     },
   });
   const origins = new Set(config.corsOrigins);
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     if (handleCors(req, res, origins)) return;
     handler(req, res);
   });
+  // A connection with nothing moving for PRESENCE_TTL is closed: a client
+  // that stops reading would otherwise keep its stream (and its bus listener)
+  // after its presence record expired and freed its place under
+  // STREAM_MAX_PER_IP. A healthy stream writes every third of it.
+  server.setTimeout(config.presence.ttl);
+  return server;
 }
