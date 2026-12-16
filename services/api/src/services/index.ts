@@ -1,8 +1,10 @@
 import type { ServerConfig } from '@clipboard/config/server';
+import { AuthDeviceService } from '@clipboard/proto-gen';
 import type { Services } from '../server/routes';
 import type { DeviceStore } from '../stores/devices';
 import type { EventBus } from '../stores/events';
 import type { PresenceStore } from '../stores/presence';
+import { Auth_Device } from './device/Auth_Device';
 
 /*
  * Every service the API serves. Each domain adds its handlers here:
@@ -19,6 +21,18 @@ export interface ServiceDeps {
   readonly devices: DeviceStore | null;
 }
 
-export function createServices(_deps: ServiceDeps): Services {
-  return { public: [], auth: [] };
+export function createServices(deps: ServiceDeps): Services {
+  const { devices } = deps;
+  return {
+    public: [],
+    auth:
+      devices === null
+        ? []
+        : [
+            {
+              service: AuthDeviceService,
+              impl: new Auth_Device({ ...deps, devices }),
+            },
+          ],
+  };
 }
