@@ -18,6 +18,16 @@ export async function openDatabase(config: DatabaseConfig): Promise<Database> {
     }
     return { users: postgresUserStore(pool), close: () => pool.end() };
   }
-  const client = await connectMongo(config.uri);
-  return { users: mongoUserStore(client.db()), close: () => client.close() };
+  if (config.driver === 'mongodb') {
+    const client = await connectMongo(config.uri);
+    return { users: mongoUserStore(client.db()), close: () => client.close() };
+  }
+  // Config lets through only the drivers above; this catches one added there
+  // but not here (and fails typechecking until it is).
+  throw unsupported(config);
+}
+
+function unsupported(config: never): Error {
+  const { driver } = config as { driver: unknown };
+  return new Error(`DATABASE_DRIVER "${String(driver)}" is not supported`);
 }

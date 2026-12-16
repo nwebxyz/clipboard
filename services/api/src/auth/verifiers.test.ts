@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { AuthConfig } from '@clipboard/config/server';
 import { verifierFor } from './verifiers';
 
 test('login off: no verifier', () => {
@@ -26,4 +27,24 @@ test('firebase: no credentials is anonymous, without loading the SDK', async () 
     firebaseProjectId: 'p',
   });
   expect(await verifier!.verify(new Headers())).toBeNull();
+});
+
+// Config lets through only the verifiers verifierFor knows. One added there
+// but not here must fail loudly, not fall back to Firebase.
+test('an unsupported AUTH_VERIFIER is refused', () => {
+  const auth = {
+    provider: 'firebase',
+    verifier: 'oidc',
+    firebaseProjectId: 'p',
+  } as unknown as AuthConfig;
+  expect(() => verifierFor(auth)).toThrow(
+    'AUTH_VERIFIER "oidc" is not supported',
+  );
+});
+
+test('an unsupported AUTH_PROVIDER is refused', () => {
+  const auth = { provider: 'oidc' } as unknown as AuthConfig;
+  expect(() => verifierFor(auth)).toThrow(
+    'AUTH_PROVIDER "oidc" is not supported',
+  );
 });
