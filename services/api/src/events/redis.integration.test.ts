@@ -31,7 +31,7 @@ test('a publish from another instance arrives', async () => {
   const onEvent = vi.fn();
   await one.bus.subscribe(['t'], onEvent);
   await two.bus.publish('t');
-  await eventually(() => expect(onEvent).toHaveBeenCalledWith('t'));
+  await eventually(() => expect(onEvent).toHaveBeenCalledWith('t', ''));
 });
 
 test('after the subscriber reconnects, every topic fires once and messages arrive again', async () => {
@@ -42,12 +42,12 @@ test('after the subscriber reconnects, every topic fires once and messages arriv
   const id = await subscriber.clientId();
   await admin.sendCommand(['CLIENT', 'KILL', 'ID', String(id)]);
   await eventually(() => {
-    expect(onEvent).toHaveBeenCalledWith('a');
-    expect(onEvent).toHaveBeenCalledWith('b');
+    expect(onEvent).toHaveBeenCalledWith('a', '');
+    expect(onEvent).toHaveBeenCalledWith('b', '');
   });
   onEvent.mockClear();
   await eventually(async () => {
     await bus.publish('a');
-    expect(onEvent).toHaveBeenCalledWith('a');
+    expect(onEvent).toHaveBeenCalledWith('a', '');
   });
 });

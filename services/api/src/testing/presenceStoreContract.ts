@@ -184,6 +184,25 @@ export function describePresenceStore(
       expect(await presence.onlineDevices([])).toEqual(new Set());
     });
 
+    test('liveStreams sees live, unremoved streams only', async () => {
+      const ip = fresh('ip');
+      const [a, b, c] = [record(ip), record(ip, { ttlMs: 100 }), record(ip)];
+      for (const r of [a, b, c]) await presence.open(r, 10);
+      await presence.remove(c.streamId);
+      now += 200;
+      expect(
+        await presence.liveStreams([
+          a.streamId,
+          b.streamId,
+          c.streamId,
+          fresh('s'),
+          a.streamId,
+          '',
+        ]),
+      ).toEqual(new Set([a.streamId]));
+      expect(await presence.liveStreams([])).toEqual(new Set());
+    });
+
     test('remove returns the record and frees a place under the cap', async () => {
       const ip = fresh('ip');
       const r = record(ip);
