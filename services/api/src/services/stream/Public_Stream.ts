@@ -1,5 +1,5 @@
 import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
-import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import {
   type DeviceInfo,
   type DeviceRecord,
@@ -186,11 +186,17 @@ export class Public_Stream
     // count against the cap. Anything that isn't one of this device's streams
     // is ignored, so the answer never says whether a stream exists.
     let previousGroup: string | undefined;
+    // The tab keeps its place in "On this network": others see no change if
+    // it's back within PRESENCE_TTL.
+    let openedAt = now;
     if (previousStreamId !== undefined && isStreamId(previousStreamId)) {
       const previous = await presence.get(previousStreamId);
       if (previous?.deviceId === caller.device.id) {
         await presence.remove(previousStreamId);
         previousGroup = previous.publicIp;
+        if (previous.publicIp === caller.ipGroup && previous.createdAt) {
+          openedAt = timestampMs(previous.createdAt);
+        }
       }
     }
 
@@ -202,7 +208,7 @@ export class Public_Stream
         info: shown,
         publicIp: caller.ipGroup,
         ...(caller.user === undefined ? {} : { userId: caller.user.id }),
-        createdAt: timestampFromMs(now),
+        createdAt: timestampFromMs(openedAt),
         updatedAt: timestampFromMs(now),
         expiresAt: timestampFromMs(now + config.presence.ttl),
       }),

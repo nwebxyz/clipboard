@@ -311,4 +311,26 @@ describe('Subscribe', () => {
       ),
     ).toBe(true);
   });
+
+  test('a reconnect keeps its place in "On this network"', async () => {
+    api = await startServicesApi();
+    const [a, b] = [await newDevice(), await newDevice()];
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+    const first = subscribe(a);
+    const previousStreamId = streamIdOf((await first.opened()).connected)!;
+    const created = (await api.stores.presence.get(previousStreamId))
+      ?.createdAt;
+    await pause();
+    const other = subscribe(b);
+    await other.opened();
+    await pause();
+    const again = subscribe(a, { request: { previousStreamId } });
+    const streamId = streamIdOf((await again.opened()).connected)!;
+    expect((await api.stores.presence.get(streamId))?.createdAt).toEqual(
+      created,
+    );
+    const { records } = await api.stores.presence.listIp(IP, 0, 10);
+    expect(records.map((r) => r.deviceId)).toEqual([b.id, a.id]);
+    for (const s of [first, other, again]) await s.close();
+  });
 });
