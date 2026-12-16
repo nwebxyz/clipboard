@@ -194,7 +194,8 @@ Browsers support only unary and server-streaming ConnectRPC calls. Each tab open
 (`clipboard.stream.v1`) that carries everything live: presence, clipboard state with its members (each tab gets its
 own view: the owner every entry, a member only its own), and later item events and wrapped keys. Everything else is a unary call. Events fan out across instances through Redis
 pub/sub. The stream is the tab's presence: while it's open the device is online and the tab's clipboards have an
-active owner. A close sweep on every instance closes clipboards that are due (idle or maximum lifetime), from a
+active owner. A connection with nothing moving for `PRESENCE_TTL` is closed (a client that stops reading), so a
+stream never outlives its presence record. A close sweep on every instance closes clipboards that are due (idle or maximum lifetime), from a
 Redis sorted set by close time, so they close on time even with no stream watching. See
 [docs/clipboards.md](../../docs/clipboards.md). Members are a hash per clipboard in Redis, at most one live entry per
 device; an invite goes to every open tab of the target device; ended entries are deleted `PRESENCE_TTL` after they
