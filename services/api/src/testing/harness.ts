@@ -1,4 +1,5 @@
 import { create, type DescService } from '@bufbuild/protobuf';
+import { PRESENCE_TTL } from '@clipboard/config';
 import { loadServerConfig } from '@clipboard/config/server';
 import {
   AuthDeviceService,
@@ -33,7 +34,20 @@ import type { Services } from '../server/routes';
 import { createServices } from '../services';
 import { deviceCheck } from '../services/device/check';
 import { StreamRegistry } from '../services/stream/registry';
+import {
+  type ClipboardIndexStore,
+  memoryClipboardIndexStore,
+} from '../stores/clipboardIndexes';
+import {
+  type ClipboardStore,
+  memoryClipboardStore,
+} from '../stores/clipboards';
+import { type CodeStore, memoryCodeStore } from '../stores/codes';
 import { type EventBus, memoryEventBus } from '../stores/events';
+import {
+  memoryOpenInviteStore,
+  type OpenInviteStore,
+} from '../stores/openInvites';
 import { memoryPresenceStore, type PresenceStore } from '../stores/presence';
 import { flexibleRateLimiter, type RateLimiter } from '../stores/rateLimiter';
 import type { UserStore } from '../stores/users';
@@ -176,13 +190,30 @@ export interface TestStores {
   readonly presence: PresenceStore;
   readonly events: EventBus;
   readonly database: Database;
+  readonly clipboards: ClipboardStore;
+  readonly codes: CodeStore;
+  readonly indexes: ClipboardIndexStore;
+  readonly invites: OpenInviteStore;
+  /** The per-call limits and the domain's (codes, lookups, joins). */
+  readonly rateLimiter: RateLimiter;
 }
 
-export function memoryStores(): TestStores {
+/** Fresh memory stores; `presenceTtl` is the API's PRESENCE_TTL (the default unless a test sets it). */
+export function memoryStores(
+  options: { presenceTtl?: number; env?: Record<string, string> } = {},
+): TestStores {
+  const { config } = loadServerConfig({ ...options.env });
   return {
     presence: memoryPresenceStore(),
     events: memoryEventBus(),
     database: memoryDatabase(),
+    clipboards: memoryClipboardStore({
+      graceMs: options.presenceTtl ?? PRESENCE_TTL,
+    }),
+    codes: memoryCodeStore(),
+    indexes: memoryClipboardIndexStore(),
+    invites: memoryOpenInviteStore(),
+    rateLimiter: flexibleRateLimiter(config.rateLimits, 'memory'),
   };
 }
 
@@ -205,24 +236,35 @@ export async function startServicesApi(
     stores?: TestStores;
   } = {},
 ): Promise<ServicesApi> {
-  const stores = options.stores ?? memoryStores();
   const verifier =
     options.verifier === undefined ? testVerifier : options.verifier;
   const { config } = loadServerConfig({
     TRUSTED_IP_HEADER: TEST_IP_HEADER,
     ...options.env,
   });
+  const stores =
+    options.stores ??
+    memoryStores({
+      presenceTtl: config.presence.ttl,
+      ...(options.env === undefined ? {} : { env: options.env }),
+    });
   const devices = verifier === null ? null : stores.database.devices;
   const streams = new StreamRegistry();
   const api = await startTestApi({
     ...(options.env === undefined ? {} : { env: options.env }),
     verifier,
+    rateLimiter: stores.rateLimiter,
     users: stores.database.users,
     checks: devices === null ? [] : [deviceCheck(devices)],
     services: createServices({
       config,
       presence: stores.presence,
       events: stores.events,
+      clipboards: stores.clipboards,
+      codes: stores.codes,
+      indexes: stores.indexes,
+      invites: stores.invites,
+      rateLimiter: stores.rateLimiter,
       devices,
       streams,
     }),

@@ -1,0 +1,391 @@
+import { timestampMs } from '@bufbuild/protobuf/wkt';
+import type { ServerConfig } from '@clipboard/config/server';
+import {
+  type Clipboard,
+  Member_Status,
+  type PresenceRecord,
+  Tier,
+} from '@clipboard/proto-gen';
+import { generateCode } from '@clipboard/protocol';
+import type { PublicCaller } from '../../auth/caller';
+import { rateLimited, unavailable } from '../../errors';
+import { errorName, log } from '../../log';
+import type { ClipboardIndexStore } from '../../stores/clipboardIndexes';
+import {
+  type ClipboardStore,
+  copyClipboard,
+  type StoredClipboard,
+} from '../../stores/clipboards';
+import type { CodeStore } from '../../stores/codes';
+import { type EventBus, topics } from '../../stores/events';
+import type { OpenInviteStore } from '../../stores/openInvites';
+import type { PresenceStore } from '../../stores/presence';
+import type { RateLimiter } from '../../stores/rateLimiter';
+import { isStreamId } from '../stream/streamId';
+import {
+  clipboardLimit,
+  closed,
+  unknownClipboard,
+  unknownStream,
+} from './errors';
+import {
+  inAccount,
+  inDevice,
+  inStream,
+  isId,
+  isOpen,
+  partiesOf,
+  pruneEnded,
+} from './rules';
+import { buildView, streamsOf, type Tab, viewerOf } from './views';
+
+/*
+ * The clipboard domain over its stores (docs/clipboards.md, docs/joining.md),
+ * shared by the clipboard handlers, the stream and the close sweep. Every
+ * change to a clipboard goes through `change`: the clipboard is written in one
+ * compare-and-set, then everything that follows from it is brought in line
+ * (codes, the account and device indexes, the anonymous clipboard slots, the
+ * open invites) and every stream that may see it hears.
+ */
+
+/** What the clipboard domain is built from. */
+export interface ClipboardDeps {
+  readonly config: ServerConfig;
+  readonly presence: PresenceStore;
+  readonly events: EventBus;
+  readonly clipboards: ClipboardStore;
+  readonly codes: CodeStore;
+  readonly indexes: ClipboardIndexStore;
+  readonly invites: OpenInviteStore;
+  readonly rateLimiter: RateLimiter;
+}
+
+/** How often a free code is looked for before giving up: 30 bits make a clash rare. */
+const CODE_TRIES = 16;
+
+export const TIERS: Readonly<Record<PublicCaller['tier'], Tier>> = {
+  anonymous: Tier.ANONYMOUS,
+  free: Tier.FREE,
+  paid: Tier.PAID,
+};
+
+/** A tab as a view sees it, from its stream's record. */
+export function tabOf(stream: PresenceRecord): Tab {
+  return {
+    streamId: stream.streamId,
+    deviceId: stream.deviceId,
+    userId: stream.userId,
+  };
+}
+
+export class ClipboardDomain {
+  constructor(readonly deps: ClipboardDeps) {}
+
+  get presenceTtl(): number {
+    return this.deps.config.presence.ttl;
+  }
+
+  /**
+   * The caller's stream a request names: it must be open, of the caller's
+   * device, and opened under the same login (a call made signed out never acts
+   * for a signed-in tab of the same browser). Anything else is not_found.
+   */
+  async stream(
+    caller: PublicCaller,
+    streamId: string,
+  ): Promise<PresenceRecord> {
+    if (!isStreamId(streamId)) throw unknownStream();
+    const stream = await this.deps.presence.get(streamId);
+    if (
+      stream === undefined ||
+      stream.deviceId !== caller.device.id ||
+      stream.userId !== caller.user?.id
+    ) {
+      throw unknownStream();
+    }
+    return stream;
+  }
+
+  /** The clipboard, open or closed. Unknown: not_found. */
+  async load(id: string): Promise<StoredClipboard> {
+    const clipboard = isId(id) ? await this.deps.clipboards.get(id) : undefined;
+    if (clipboard === undefined) throw unknownClipboard();
+    return clipboard;
+  }
+
+  /**
+   * Changes a clipboard: `edit` runs on its current state, with the entries
+   * that ended PRESENCE_TTL ago already deleted, and may throw to refuse (it
+   * may run more than once, so it does no I/O). Then what follows from the
+   * change is brought in line, and the streams hear. Unknown: not_found.
+   */
+  async change<T>(
+    id: string,
+    edit: (clipboard: StoredClipboard, now: number) => T,
+  ): Promise<{ clipboard: StoredClipboard; result: T }> {
+    if (!isId(id)) throw unknownClipboard();
+    let before: StoredClipboard | undefined;
+    const done = await this.deps.clipboards.update(id, (c, now) => {
+      before = copyClipboard(c);
+      pruneEnded(c, now, this.presenceTtl);
+      return edit(c, now);
+    });
+    if (done === undefined || before === undefined) throw unknownClipboard();
+    const written =
+      done.clipboard.record.updatedAt === undefined ||
+      before.record.updatedAt === undefined ||
+      timestampMs(done.clipboard.record.updatedAt) !==
+        timestampMs(before.record.updatedAt);
+    if (written) await this.settle(before, done.clipboard);
+    return done;
+  }
+
+  /**
+   * What follows from a written change, best effort (each index is checked
+   * again where it counts): a closed clipboard's code cools down; the users,
+   * devices and streams no longer in it leave its indexes and slots; invites
+   * that ended leave the open-invite index; and the streams hear.
+   */
+  async settle(before: StoredClipboard, after: StoredClipboard): Promise<void> {
+    const { codes, indexes, invites, config } = this.deps;
+    const id = after.record.id;
+    const now = Date.now();
+    const steps: [string, Promise<unknown>][] = [];
+    if (isOpen(before) && !isOpen(after)) {
+      steps.push([
+        'retire code',
+        codes.retire(
+          after.record.code,
+          id,
+          now + config.clipboards.codeCooldown,
+        ),
+      ]);
+    }
+    const was = partiesOf(before);
+    const is = partiesOf(after);
+    for (const user of union(was.users, is.users)) {
+      if (inAccount(before, user) && !inAccount(after, user)) {
+        steps.push([
+          'leave account index',
+          indexes.removeFromAccount(user, id),
+        ]);
+      }
+    }
+    for (const device of union(was.devices, is.devices)) {
+      if (inDevice(before, device) && !inDevice(after, device)) {
+        steps.push([
+          'leave device index',
+          indexes.removeFromDevice(device, id),
+        ]);
+      }
+    }
+    for (const stream of union(was.streams, is.streams)) {
+      if (inStream(before, stream) && !inStream(after, stream)) {
+        steps.push(['free slot', this.freeSlot(stream, id)]);
+      }
+    }
+    const stillInvited = new Set(
+      isOpen(after)
+        ? after.members
+            .filter((m) => m.status === Member_Status.INVITED)
+            .map((m) => m.id)
+        : [],
+    );
+    for (const m of before.members) {
+      if (!isOpen(before) || m.status !== Member_Status.INVITED) continue;
+      if (stillInvited.has(m.id)) continue;
+      steps.push([
+        'end invite',
+        invites.remove({
+          clipboardId: id,
+          memberId: m.id,
+          deviceId: m.deviceId,
+        }),
+      ]);
+    }
+    steps.push(['publish', this.publish(before, after)]);
+    await settleAll(steps);
+  }
+
+  /** Tells every stream that may see the clipboard that it changed. */
+  async publish(...states: StoredClipboard[]): Promise<void> {
+    const sent = new Set<string>();
+    let id = '';
+    for (const c of states) {
+      id = c.record.id;
+      if (c.record.owner !== undefined) {
+        sent.add(topics.clipboardDevice(c.record.owner.deviceId));
+      }
+      for (const m of c.members) sent.add(topics.clipboardDevice(m.deviceId));
+      if (c.record.onAccount && c.record.ownerUserId !== undefined) {
+        sent.add(topics.clipboardUser(c.record.ownerUserId));
+      }
+    }
+    await Promise.all([...sent].map((t) => this.deps.events.publish(t, id)));
+  }
+
+  /** The clipboard as `tab` sees it now, or undefined when it doesn't see it. */
+  async view(c: StoredClipboard, tab: Tab): Promise<Clipboard | undefined> {
+    return (await this.views([c], tab)).get(c.record.id);
+  }
+
+  /** Each clipboard as `tab` sees it now, by ID; the ones it doesn't see are left out. */
+  async views(
+    clipboards: readonly StoredClipboard[],
+    tab: Tab,
+  ): Promise<Map<string, Clipboard>> {
+    const now = Date.now();
+    const seen = clipboards
+      .map((c) => ({ c, viewer: viewerOf(c, tab, now, this.presenceTtl) }))
+      .filter((x) => x.viewer !== undefined);
+    const live = await this.deps.presence.liveStreams(
+      seen.flatMap(({ c }) => streamsOf(c)),
+    );
+    const views = new Map<string, Clipboard>();
+    for (const { c, viewer } of seen) {
+      views.set(
+        c.record.id,
+        buildView(c, viewer!, tab, {
+          live,
+          now,
+          presenceTtl: this.presenceTtl,
+        }),
+      );
+    }
+    return views;
+  }
+
+  // ── Codes ──────────────────────────────────────────────────────────────
+
+  /**
+   * Counts a new code against the caller's code limit: per user signed in,
+   * per public IP anonymous. Bare resource_exhausted past it.
+   */
+  async countCode(caller: PublicCaller): Promise<void> {
+    const allowed =
+      caller.user === undefined
+        ? await this.deps.rateLimiter.consume('codesPerIp', caller.ipGroup)
+        : await this.deps.rateLimiter.consume('codesPerUser', caller.user.id);
+    if (!allowed) throw rateLimited();
+  }
+
+  /**
+   * Takes a random code that's neither in use nor cooling down for the
+   * clipboard. It's kept past the clipboard's last possible close and the
+   * cool-down, so a code whose clipboard vanished still cools down.
+   */
+  async claimCode(clipboardId: string, maxExpiresAt: number): Promise<string> {
+    const { config } = this.deps;
+    const keepUntil =
+      maxExpiresAt + this.presenceTtl + config.clipboards.codeCooldown;
+    for (let i = 0; i < CODE_TRIES; i++) {
+      const code = generateCode();
+      if (await this.deps.codes.claim(code, clipboardId, keepUntil))
+        return code;
+    }
+    log.error('no free clipboard code', { tries: CODE_TRIES });
+    throw unavailable();
+  }
+
+  // ── The clipboard limit ────────────────────────────────────────────────
+
+  /**
+   * Takes a place under the caller's clipboard limit for the clipboard
+   * (docs/clipboards.md, "Starting a clipboard"): signed in, in the account
+   * index (LIMIT_<TIER>_MAX_CLIPBOARDS distinct clipboards; one the user is in
+   * already takes none); anonymous, in the stream's record
+   * (PresenceRecord.clipboard_ids). Entries that no longer count are dropped
+   * first. Returns what gives the place back if the call fails later.
+   */
+  async takeSlot(
+    caller: PublicCaller,
+    stream: PresenceRecord,
+    clipboardId: string,
+    maxExpiresAt: number,
+  ): Promise<() => Promise<void>> {
+    const max = this.deps.config.tiers[caller.tier].maxClipboards;
+    if (caller.user !== undefined) {
+      const userId = caller.user.id;
+      const { indexes } = this.deps;
+      let added = await indexes.addToAccount(
+        userId,
+        clipboardId,
+        maxExpiresAt,
+        max,
+      );
+      if (!added) {
+        const ids = await indexes.account(userId);
+        const found = await this.deps.clipboards.getMany(ids);
+        const stale = ids.filter((id) => {
+          const c = found.get(id);
+          return c === undefined || !inAccount(c, userId);
+        });
+        await Promise.all(
+          stale.map((id) => indexes.removeFromAccount(userId, id)),
+        );
+        if (stale.length > 0) {
+          added = await indexes.addToAccount(
+            userId,
+            clipboardId,
+            maxExpiresAt,
+            max,
+          );
+        }
+      }
+      if (!added) throw clipboardLimit();
+      return () => indexes.removeFromAccount(userId, clipboardId);
+    }
+    if (max === null) return async () => {};
+    const { presence } = this.deps;
+    let stale = new Set<string>();
+    if (stream.clipboardIds.length >= max) {
+      const found = await this.deps.clipboards.getMany(stream.clipboardIds);
+      stale = new Set(
+        stream.clipboardIds.filter((id) => {
+          const c = found.get(id);
+          return c === undefined || !inStream(c, stream.streamId);
+        }),
+      );
+    }
+    const taken = await presence.update(stream.streamId, (r) => {
+      r.clipboardIds = r.clipboardIds.filter((id) => !stale.has(id));
+      if (r.clipboardIds.includes(clipboardId)) return;
+      if (r.clipboardIds.length >= max) throw clipboardLimit();
+      r.clipboardIds.push(clipboardId);
+    });
+    if (taken === undefined) throw unknownStream();
+    return () => this.freeSlot(stream.streamId, clipboardId);
+  }
+
+  /** Gives back a stream's anonymous place for a clipboard, if it holds one. */
+  async freeSlot(streamId: string, clipboardId: string): Promise<void> {
+    const stream = await this.deps.presence.get(streamId);
+    if (stream === undefined || !stream.clipboardIds.includes(clipboardId)) {
+      return;
+    }
+    await this.deps.presence.update(streamId, (r) => {
+      r.clipboardIds = r.clipboardIds.filter((id) => id !== clipboardId);
+    });
+  }
+}
+
+/** Refuses a clipboard that has closed: failed_precondition, REASON_CLOSED. */
+export function assertOpen(c: StoredClipboard): void {
+  if (!isOpen(c)) throw closed();
+}
+
+function union<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): Set<T> {
+  return new Set([...a, ...b]);
+}
+
+/** Runs every step; one that fails is logged, and the others still run. */
+async function settleAll(steps: [string, Promise<unknown>][]): Promise<void> {
+  const results = await Promise.allSettled(steps.map(([, p]) => p));
+  results.forEach((result, i) => {
+    if (result.status === 'rejected') {
+      log.error(`clipboard: ${steps[i]![0]} failed`, {
+        error: errorName(result.reason),
+      });
+    }
+  });
+}

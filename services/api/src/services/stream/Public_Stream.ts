@@ -24,16 +24,22 @@ import { invalidArgument, streamError } from '../../errors';
 import { errorName, log } from '../../log';
 import { topics } from '../../stores/events';
 import type { ServiceDeps } from '..';
+import { ClipboardDomain } from '../clipboard/domain';
 import { registeredDevice } from '../device/check';
 import { checkedInfo } from '../device/validate';
+import { ClipboardFeed } from './clipboards';
 import { limitsFor } from './limits';
 import { buildMyDevices, buildNearby } from './snapshot';
 import { isStreamId, newStreamId } from './streamId';
 
 /*
- * The one live stream per tab (docs/devices.md, "Presence"). While it's open
- * the device is online: one PresenceRecord per stream, refreshed every third
- * of PRESENCE_TTL. It sends Connected, Limits, then presence events.
+ * The one live stream per tab (docs/devices.md, "Presence";
+ * docs/clipboards.md, "One stream per tab"). While it's open the device is
+ * online and the tab's clipboards have an active owner: one PresenceRecord
+ * per stream, refreshed every third of PRESENCE_TTL. It sends Connected,
+ * Limits, a presence snapshot and every clipboard the tab sees, then each new
+ * presence snapshot and clipboard state, and a heartbeat when nothing else
+ * was sent.
  */
 
 /** What one open stream knows about itself. */
@@ -53,8 +59,11 @@ export class Public_Stream
   extends PublicHandler
   implements ServiceImpl<typeof PublicStreamService>
 {
+  private readonly clipboards: ClipboardDomain;
+
   constructor(private readonly deps: ServiceDeps) {
     super();
+    this.clipboards = new ClipboardDomain(deps);
   }
 
   async *subscribe(
@@ -81,6 +90,16 @@ export class Public_Stream
     const { presence, events, config } = this.deps;
     const tick = config.presence.ttl / 3;
     const wake = new Wakeup(ctx.signal);
+    const feed = new ClipboardFeed(
+      this.clipboards,
+      {
+        streamId: stream.id,
+        deviceId: caller.device.id,
+        userId: caller.user?.id,
+      },
+      caller,
+    );
+    const clipboardTopics = new Set(feed.topics);
     /** Something changed since the last snapshot was built. */
     let dirty = false;
     /** The account's devices changed: re-read them from the database. */
@@ -89,12 +108,25 @@ export class Public_Stream
     try {
       // Listen before telling anyone and before the first snapshot, so no
       // change in between is missed.
-      unsubscribe = await events.subscribe(stream.listen, (topic) => {
-        dirty = true;
-        if (topic !== topics.ip(stream.ipGroup)) staleMine = true;
-        wake.notify();
-      });
+      unsubscribe = await events.subscribe(
+        [...stream.listen, ...clipboardTopics],
+        (topic, message) => {
+          if (clipboardTopics.has(topic)) {
+            feed.heard(message);
+          } else {
+            dirty = true;
+            if (topic !== topics.ip(stream.ipGroup)) staleMine = true;
+          }
+          wake.notify();
+        },
+      );
       await Promise.all(stream.announce.map((t) => events.publish(t)));
+      if (
+        request.previousStreamId !== undefined &&
+        isStreamId(request.previousStreamId)
+      ) {
+        await feed.takeOver(request.previousStreamId, request.clipboardIds);
+      }
 
       yield event({ case: 'connected', value: { streamId: stream.id } });
       yield event({ case: 'limits', value: limitsFor(config, caller) });
@@ -106,6 +138,10 @@ export class Public_Stream
       let lastSentAt = lastBuildAt;
       let refreshAt = lastBuildAt + tick;
       yield event({ case: 'presence', value: last });
+      for (const clipboard of await feed.first(request.clipboardIds)) {
+        lastSentAt = Date.now();
+        yield event({ case: 'clipboard', value: clipboard });
+      }
 
       while (!ctx.signal.aborted) {
         const buildAt = Math.max(
@@ -113,7 +149,12 @@ export class Public_Stream
           Date.now(),
         );
         await wake.until(
-          Math.min(refreshAt, lastSentAt + tick, dirty ? buildAt : Infinity),
+          Math.min(
+            refreshAt,
+            lastSentAt + tick,
+            dirty ? buildAt : Infinity,
+            feed.dueAt,
+          ),
         );
         if (ctx.signal.aborted) break;
 
@@ -128,8 +169,10 @@ export class Public_Stream
           }
           refreshAt = Date.now() + tick;
           // Rebuild from the index at least this often: a device whose
-          // instance died drops out once its record expires.
+          // instance died drops out once its record expires, and so does an
+          // owner or member whose stream ended.
           dirty = true;
+          feed.markAll();
         }
 
         if (dirty && Date.now() >= lastBuildAt + STREAM_EVENT_INTERVAL) {
@@ -144,6 +187,13 @@ export class Public_Stream
             last = next;
             lastSentAt = Date.now();
             yield event({ case: 'presence', value: next });
+          }
+        }
+
+        if (Date.now() >= feed.dueAt) {
+          for (const clipboard of await feed.build()) {
+            lastSentAt = Date.now();
+            yield event({ case: 'clipboard', value: clipboard });
           }
         }
 

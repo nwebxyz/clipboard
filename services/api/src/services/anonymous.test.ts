@@ -8,6 +8,7 @@ import { afterEach, expect, test } from 'vitest';
 import type { Database } from '../db/database';
 import { memoryDatabase } from '../db/memory';
 import { callHeaders, newDevice } from '../testing/callers';
+import { createFrom, openTab } from '../testing/clipboardCalls';
 import {
   memoryStores,
   startServicesApi,
@@ -63,6 +64,26 @@ test('anonymous Subscribe and UpdatePresence never touch the database', async ()
     .client(PublicDeviceService, callHeaders(device))
     .updatePresence({ info: create(DeviceInfoSchema, { name: 'Kiwi' }) });
   abort.abort();
+  await api.streams.drain(5000);
+
+  expect(calls).toEqual([]);
+});
+
+test('anonymous clipboard calls never touch the database', async () => {
+  const calls: string[] = [];
+  api = await startServicesApi({
+    stores: { ...memoryStores(), database: untouchable(calls) },
+  });
+  const owner = await openTab(api, await newDevice());
+  const created = await createFrom(owner);
+  const own = { id: created.id, streamId: owner.id };
+  await owner.calls().extendClipboard(own);
+  await owner.calls().createClipboardCode(own);
+  await owner.calls().closeClipboard(own);
+  await owner
+    .calls()
+    .leaveClipboards({ streamId: owner.id, clipboardIds: [created.id] });
+  await owner.close();
   await api.streams.drain(5000);
 
   expect(calls).toEqual([]);
