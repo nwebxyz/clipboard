@@ -47,6 +47,8 @@ export function emptyState(): EngineState {
     unregistered: null,
     notRemoved: null,
     loginAvailable: false,
+    loginProviders: [],
+    loginRefused: false,
     limits: null,
     nearby: [],
     myDevices: [],

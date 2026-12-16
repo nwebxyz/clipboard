@@ -7,15 +7,16 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { realClock } from './client/clock';
 import { createMemoryDeviceStore, type DeviceStore } from './client/identity';
-import { createAnonymousLogin } from './client/login';
-import type { AppConfig } from './config';
+import { createAnonymousLogin, type LoginProvider } from './client/login';
+import type { AppConfig, AuthConfig, FirebaseConfig } from './config';
 import { createFakeEngine } from './ui/testing/fakeEngine';
 import { memberClipboard, ownerClipboard } from './ui/testing/fixtures';
 
 /*
  * The bootstrap: the engine for the configured API (a URL, or the in-tab
- * demo, whose code is loaded only for the demo), and the page's life the
- * engine follows (visibility, a reload or close, the page going away).
+ * demo, whose code is loaded only for the demo) and login (Firebase, whose
+ * code is loaded only when it's configured), and the page's life the engine
+ * follows (visibility, a reload or close, the page going away).
  */
 
 /** What the demo's stand-in saw: whether it was loaded, and what it did. */
@@ -27,6 +28,37 @@ const demo = {
 
 const notHere = () => {
   throw new Error('Not in this test.');
+};
+
+/** What the Firebase login's stand-in saw. */
+const firebaseLogin = {
+  imported: vi.fn(),
+  created: vi.fn(),
+};
+
+/** A stand-in for the Firebase login's module (`src/platform/firebaseLogin.ts`). */
+function firebaseLoginModule() {
+  firebaseLogin.imported();
+  return {
+    async createFirebaseLogin(
+      config: FirebaseConfig,
+      providers: readonly LoginProvider[],
+    ) {
+      firebaseLogin.created(config, providers);
+      return { ...createAnonymousLogin(), available: true, providers };
+    },
+  };
+}
+
+const FIREBASE: AuthConfig = {
+  provider: 'firebase',
+  firebase: {
+    apiKey: 'key',
+    authDomain: 'example.firebaseapp.com',
+    projectId: 'example',
+    appId: '1:2:web:3',
+  },
+  providers: ['github', 'google'],
 };
 
 /** A stand-in for the demo's module (`src/mock/index.ts`). */
@@ -58,12 +90,12 @@ const ANDROID_PHONE_UA =
 
 const real = (o: Partial<AppConfig> = {}): AppConfig => ({
   api: { kind: 'url', url: API_URL },
-  authProvider: 'none',
+  auth: { provider: 'none' },
   ...o,
 });
 const mock = (o: Partial<AppConfig> = {}): AppConfig => ({
   api: { kind: 'mock' },
-  authProvider: 'none',
+  auth: { provider: 'none' },
   ...o,
 });
 
@@ -76,12 +108,13 @@ function page() {
 }
 
 /**
- * The bootstrap, loaded afresh with the demo's stand-in: the stand-in is
- * loaded only if the bootstrap asks for it.
+ * The bootstrap, loaded afresh with the demo's and the Firebase login's
+ * stand-ins: each is loaded only if the bootstrap asks for it.
  */
 async function bootstrap() {
   vi.resetModules();
   vi.doMock('./mock/index', demoModule);
+  vi.doMock('./platform/firebaseLogin', firebaseLoginModule);
   return import('./bootstrap');
 }
 
@@ -89,6 +122,10 @@ beforeEach(() => {
   demo.imported.mockClear();
   demo.created.mockClear();
   demo.started.mockClear();
+  firebaseLogin.imported.mockClear();
+  firebaseLogin.created.mockClear();
+  // As built without login, whatever the developer's own .env says.
+  vi.stubEnv('BUILT_WITH_LOGIN', 'none');
 });
 
 afterEach(() => {
@@ -134,16 +171,51 @@ describe('createApp with a real API', () => {
     );
   });
 
-  test('VITE_AUTH_PROVIDER=firebase: one warning, and still no login', async () => {
+  test('login off: no Firebase code is loaded', async () => {
+    const { createApp } = await bootstrap();
+    await createApp(real(), page());
+    expect(firebaseLogin.imported).not.toHaveBeenCalled();
+  });
+
+  test('Firebase login: its code is loaded only then, with its config and ways to log in', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { createApp } = await bootstrap();
+    const { engine } = await createApp(real({ auth: FIREBASE }), page());
+    expect(firebaseLogin.imported).toHaveBeenCalledTimes(1);
+    expect(firebaseLogin.created).toHaveBeenCalledWith(
+      FIREBASE.provider === 'firebase' && FIREBASE.firebase,
+      ['github', 'google'],
+    );
+    expect(engine.getState().loginAvailable).toBe(true);
+    expect(engine.getState().loginProviders).toEqual(['github', 'google']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test('login asked for without every Firebase value: one warning naming what it lacks, and no login', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { createApp } = await bootstrap();
     const { engine } = await createApp(
-      real({ authProvider: 'firebase' }),
+      real({
+        auth: { provider: 'none', missing: ['VITE_FIREBASE_APP_ID'] },
+      }),
       page(),
     );
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toContain('VITE_AUTH_PROVIDER');
+    expect(String(warn.mock.calls[0]?.[0])).toContain('VITE_FIREBASE_APP_ID');
     expect(engine.getState().loginAvailable).toBe(false);
+    expect(firebaseLogin.imported).not.toHaveBeenCalled();
+  });
+
+  test('a build without login, given a Firebase config: one warning, no login, no Firebase code', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { createApp } = await bootstrap();
+    const { engine } = await createApp(real({ auth: FIREBASE }), page());
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('no login');
+    expect(engine.getState().loginAvailable).toBe(false);
+    expect(firebaseLogin.imported).not.toHaveBeenCalled();
   });
 
   test('VITE_AUTH_PROVIDER=none: no warning', async () => {
@@ -189,11 +261,14 @@ describe('createApp with the demo', () => {
     );
   });
 
-  test('VITE_AUTH_PROVIDER=firebase: no warning, its login is simulated', async () => {
+  test('VITE_AUTH_PROVIDER=firebase: no warning, no Firebase code, its login is simulated', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { createApp } = await bootstrap();
-    await createApp(mock({ authProvider: 'firebase' }), page());
+    const { engine } = await createApp(mock({ auth: FIREBASE }), page());
     expect(warn).not.toHaveBeenCalled();
+    expect(firebaseLogin.imported).not.toHaveBeenCalled();
+    expect(engine.getState().loginAvailable).toBe(true);
   });
 
   test('in `vite` dev with VITE_API_URL unset: the demo', async () => {

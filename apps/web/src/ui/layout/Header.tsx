@@ -1,7 +1,8 @@
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import { type MouseEvent, useId, useState } from 'react';
-import { useAppInfo, useEngine, useEngineState } from '../EngineContext';
+import { useLogIn } from '../dialogs/LoginDialog';
+import { useAppInfo, useEngineState } from '../EngineContext';
 import { Icon, Logo } from '../icons';
 import { UserMenu } from './UserMenu';
 
@@ -26,7 +27,7 @@ function goHome(e: MouseEvent<HTMLElement>) {
  * when configured.
  */
 export function Header() {
-  const engine = useEngine();
+  const logInAsAsked = useLogIn();
   const { demoLabel, githubUrl, contactEmail } = useAppInfo();
   const loginAvailable = useEngineState((s) => s.loginAvailable);
   const user = useEngineState((s) => s.user);
@@ -39,9 +40,9 @@ export function Header() {
     contactEmail === undefined ? undefined : `mailto:${contactEmail}`;
 
   const logIn = () => {
-    // A login that doesn't finish (its pop-up closed) leaves the page as it
-    // was: there is nothing to show.
-    engine.login().catch(() => {});
+    // In the click, so the browser allows the login window. One the person
+    // gives up on leaves the page as it was: there is nothing to show.
+    logInAsAsked().catch(() => {});
   };
 
   return (

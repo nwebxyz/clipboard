@@ -1,4 +1,5 @@
-import { useEngine, useEngineState } from '../EngineContext';
+import { useLogIn } from '../dialogs/LoginDialog';
+import { useEngineState } from '../EngineContext';
 import { CREATE_DISABLED_MESSAGE } from '../messages';
 
 /*
@@ -9,12 +10,12 @@ import { CREATE_DISABLED_MESSAGE } from '../messages';
  * place of Add more or Send something back.
  */
 export function CreationDisabled({ compact = false }: { compact?: boolean }) {
-  const engine = useEngine();
+  const logInAsAsked = useLogIn();
   const loginAvailable = useEngineState((s) => s.loginAvailable);
   const logIn = () => {
-    // A login that doesn't finish (its pop-up closed) leaves things as they
-    // were: there is nothing to show.
-    engine.login().catch(() => {});
+    // One the person gives up on leaves things as they were: there is
+    // nothing to show.
+    logInAsAsked().catch(() => {});
   };
   const button = loginAvailable && (
     <button

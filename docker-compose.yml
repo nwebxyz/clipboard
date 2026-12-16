@@ -88,6 +88,13 @@ services:
         # The API the web app calls, fixed when the image is built: from .env,
         # else the api service above, as a browser on this machine reaches it.
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+        # Login, from .env: off unless firebase with all four values.
+        VITE_AUTH_PROVIDER: ${VITE_AUTH_PROVIDER:-none}
+        VITE_LOGIN_PROVIDERS: ${VITE_LOGIN_PROVIDERS:-}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
     ports: ['5173:8080']
     depends_on: [api]
 
