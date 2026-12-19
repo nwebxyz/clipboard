@@ -70,7 +70,8 @@ its value, since some hold credentials).
 ## Value formats
 
 - **Sizes:** a number of bytes or a value with a unit, in powers of 1024: `8KB`, `10MB`, `10GB`.
-- **Durations:** a whole number with `s`, `m`, `h` or `d`: `30s`, `10m`, `24h`, `7d`.
+- **Durations:** a whole number with `s`, `m`, `h` or `d`: `30s`, `10m`, `24h`, `7d`. The ones the API waits for
+  (`PRESENCE_TTL`, `STREAM_EVENT_INTERVAL`, `STREAM_CLEANUP_WAIT`, `CLIPBOARD_SWEEP_INTERVAL`) are at most `24d`.
 - **Rates:** an amount per duration: `600/1m`, or a size for byte limits, `10GB/1h`.
 - **Counts:** a whole number, at least 1.
 - **`unlimited`:** only for the `LIMIT_<TIER>_*` variables. For an item size it means 10 GB, the largest item. The

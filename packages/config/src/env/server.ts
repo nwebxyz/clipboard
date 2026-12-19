@@ -256,11 +256,23 @@ const duration: Field<Milliseconds> = textField(
   'a duration such as 30s, 10m, 24h or 7d',
 );
 
+const durationUpTo = (max: Milliseconds, expected: string) =>
+  textField((text) => {
+    const value = parseDuration(text);
+    return value !== undefined && value <= max ? value : undefined;
+  }, expected);
+
+/** What a timer waits for. Node's hold 24.8 days at most, and fire at once for more. */
+const timerDuration: Field<Milliseconds> = durationUpTo(
+  24 * 24 * HOUR,
+  'a duration of at most 24d, such as 30s',
+);
+
 /** S3 and Google Cloud Storage sign a URL for 7 days at most. */
-const urlDuration: Field<Milliseconds> = textField((text) => {
-  const value = parseDuration(text);
-  return value !== undefined && value <= 7 * 24 * HOUR ? value : undefined;
-}, 'a duration of at most 7d, such as 15m');
+const urlDuration: Field<Milliseconds> = durationUpTo(
+  7 * 24 * HOUR,
+  'a duration of at most 7d, such as 15m',
+);
 
 const countRate: Field<RateLimit> = textField(
   (text) => parseRate(text, 'count'),
@@ -413,7 +425,7 @@ const schema = z.object({
   CLIPBOARD_MAX_LIFETIME: withDefault(duration, '24h'),
   CLIPBOARD_CODE_COOLDOWN: withDefault(duration, '7d'),
   CLIPBOARD_MAX_PENDING: withDefault(count, '20'),
-  CLIPBOARD_SWEEP_INTERVAL: withDefault(duration, '5s'),
+  CLIPBOARD_SWEEP_INTERVAL: withDefault(timerDuration, '5s'),
 
   ITEM_STORAGE_GRACE: withDefault(duration, '20m'),
   CLIPBOARD_MAX_ITEMS: withDefault(count, '100'),
@@ -430,11 +442,11 @@ const schema = z.object({
   ITEM_UPLOAD_URL_TTL: withDefault(urlDuration, '15m'),
   ITEM_DOWNLOAD_URL_TTL: withDefault(urlDuration, '5m'),
 
-  PRESENCE_TTL: withDefault(duration, '1m'),
+  PRESENCE_TTL: withDefault(timerDuration, '1m'),
   STREAM_MAX_PER_IP: withDefault(count, '1000'),
   PRESENCE_MAX_NEARBY: withDefault(count, '50'),
-  STREAM_EVENT_INTERVAL: withDefault(duration, '1s'),
-  STREAM_CLEANUP_WAIT: withDefault(duration, '5s'),
+  STREAM_EVENT_INTERVAL: withDefault(timerDuration, '1s'),
+  STREAM_CLEANUP_WAIT: withDefault(timerDuration, '5s'),
 
   RATE_LIMIT_ENABLED: withDefault(bool, 'true'),
   RATE_LIMIT_PUBLIC_PER_IP: withDefault(countRate, '600/1m'),
