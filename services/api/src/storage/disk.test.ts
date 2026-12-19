@@ -139,7 +139,7 @@ describe('disk', () => {
     vi.spyOn(t.disk, 'openObject').mockResolvedValueOnce(file);
     const download = await t.disk.signDownload(upload.key, soon());
     await expect(httpTab.get(download)).rejects.toThrow();
-    expect(logged).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(2));
     logged.mockRestore();
   });
 
