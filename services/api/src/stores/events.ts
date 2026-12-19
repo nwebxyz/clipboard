@@ -37,6 +37,17 @@ export const topics = {
 export const itemMessage = (clipboardId: string, itemId: string): string =>
   `${clipboardId}/${itemId}`;
 
+/** The IDs in an `itemMessage`, or undefined when the message isn't one. */
+export function itemOf(
+  message: string,
+): { clipboardId: string; itemId: string } | undefined {
+  const [clipboardId, itemId, ...rest] = message.split('/');
+  if (!clipboardId || !itemId || rest.length > 0) {
+    return undefined;
+  }
+  return { clipboardId, itemId };
+}
+
 /** An in-process EventBus for unit tests. Never used by a running API. */
 export function memoryEventBus(): EventBus {
   const listeners = new Map<

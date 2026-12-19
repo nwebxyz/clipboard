@@ -6,6 +6,7 @@ import {
   ClipboardErrorSchema,
   DeviceInfoSchema,
   type Event,
+  type Item,
   ItemErrorSchema,
   PublicClipboardService,
   PublicItemService,
@@ -38,6 +39,12 @@ export interface TestTab {
   clipboards(): Clipboard[];
   /** Waits for a clipboard event that matches, from those so far or to come. */
   clipboard(match: (c: Clipboard) => boolean, ms?: number): Promise<Clipboard>;
+  /** The item events so far. */
+  itemViews(): Item[];
+  /** Waits for an item event that matches, likewise. */
+  item(match: (i: Item) => boolean, ms?: number): Promise<Item>;
+  /** Whether the stream has ended. */
+  ended(): boolean;
   /** The clipboard client, as this tab's device and login. */
   calls(): Client<typeof PublicClipboardService>;
   /** The item client, likewise. */
@@ -103,6 +110,8 @@ export async function openTab(
     events.flatMap((e) =>
       e.event.case === 'clipboard' ? [e.event.value] : [],
     );
+  const itemViews = () =>
+    events.flatMap((e) => (e.event.case === 'item' ? [e.event.value] : []));
   const id = await waitFor(() =>
     events[0]?.event.case === 'connected'
       ? events[0].event.value.streamId
@@ -116,6 +125,9 @@ export async function openTab(
     events,
     clipboards,
     clipboard: (match, ms) => waitFor(() => clipboards().find(match), ms),
+    itemViews,
+    item: (match, ms) => waitFor(() => itemViews().find(match), ms),
+    ended: () => ended,
     calls: () => api.client(PublicClipboardService, headers),
     items: () => api.client(PublicItemService, headers),
     async close() {
