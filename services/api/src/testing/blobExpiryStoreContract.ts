@@ -37,6 +37,15 @@ export function describeBlobExpiryStore(
       await blobs.remove(['a'], 5000);
     });
 
+    test('add leaves a blob that has a time as it is', async () => {
+      await blobs.set(['a'], 5000);
+      await blobs.add(['a', 'b'], 1000);
+      await blobs.add([], 1);
+      expect(await blobs.due(1000, 10)).toEqual(['b']);
+      expect(await blobs.due(5000, 10)).toEqual(['b', 'a']);
+      await blobs.remove(['a', 'b'], 5000);
+    });
+
     test('one instance at a time lists storage', async () => {
       const taken = await Promise.all([
         blobs.takeListing(200),

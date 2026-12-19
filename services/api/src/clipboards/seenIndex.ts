@@ -15,9 +15,9 @@ export function redisSeenIndex<T>(
     async add(entry, seenAt) {
       await redis.zAdd(key, { score: seenAt, value: keys.toKey(entry) });
     },
-    async due(before, limit) {
+    async due(before, limit, skip = 0) {
       const found = await redis.zRangeByScore(key, '-inf', before, {
-        LIMIT: { offset: 0, count: limit },
+        LIMIT: { offset: skip, count: limit },
       });
       return found.flatMap((k) => keys.fromKey(k) ?? []);
     },

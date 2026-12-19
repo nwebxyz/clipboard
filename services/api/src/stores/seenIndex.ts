@@ -9,8 +9,11 @@
 export interface SeenIndex<T> {
   /** Adds an entry confirmed online at `seenAt`. */
   add(entry: T, seenAt: number): Promise<void>;
-  /** The entries last confirmed online at or before `before`, longest ago first, at most `limit`. */
-  due(before: number, limit: number): Promise<T[]>;
+  /**
+   * The entries last confirmed online at or before `before`, longest ago
+   * first: at most `limit`, after the first `skip`.
+   */
+  due(before: number, limit: number, skip?: number): Promise<T[]>;
   /** Moves an entry's last confirmation to `seenAt`, if it's still in the index. */
   seen(entry: T, seenAt: number): Promise<void>;
   remove(entry: T): Promise<void>;
@@ -29,11 +32,11 @@ export function memorySeenIndex<T>(keys: EntryKeys<T>): SeenIndex<T> {
     async add(entry, seenAt) {
       entries.set(keys.toKey(entry), seenAt);
     },
-    async due(before, limit) {
+    async due(before, limit, skip = 0) {
       return [...entries]
         .filter(([, at]) => at <= before)
         .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1))
-        .slice(0, limit)
+        .slice(skip, skip + limit)
         .flatMap(([key]) => keys.fromKey(key) ?? []);
     },
     async seen(entry, seenAt) {

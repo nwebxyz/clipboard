@@ -32,7 +32,8 @@ target) only when there's a concrete reason, such as scaling clipboard events on
   waiting entries per clipboard; enforce the owner's `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included) and
   each user's `LIMIT_<TIER>_MAX_CLIPBOARDS`. Track whether each owner is active. List a signed-in account's open
   clipboards (those owned by its devices) and let any of its devices close one. Keep each clipboard alive while
-  it's used: reset its idle TTL when a device joins, an item is added or the owner extends it; close it at
+  it's used: reset its idle TTL when a device joins, an item is added, an upload reports progress or the owner extends
+  it; close it at
   `CLIPBOARD_IDLE_TTL` / `CLIPBOARD_MAX_LIFETIME` or when it's closed; tell every member. Only send each member the
   events that involve it.
 - **Items** ([docs/items.md](../../docs/items.md)): signed upload URLs per part and signed download URLs (the API

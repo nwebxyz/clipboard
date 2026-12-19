@@ -26,9 +26,9 @@ import { close, dueReason, isOpen, moveMember } from './rules';
  * offline fails the same way (docs/items.md, "An item").
  */
 
-/** Clipboards taken from the index at once. */
+/** Entries taken from an index at once. */
 const BATCH = 100;
-/** Batches in one pass at most, so a pass always ends; the next one goes on. */
+/** Batches of clipboards in one pass at most, so it always ends; the next one goes on. */
 const MAX_BATCHES = 10;
 
 export class CloseSweep {
@@ -100,37 +100,43 @@ export class CloseSweep {
   }
 
   /**
-   * Confirms the entries of an index whose device or tab is online, and ends
-   * the ones last confirmed online 1.5 × PRESENCE_TTL ago. Returns how many it
-   * ended.
+   * Confirms the entries of an index whose device or tab is online, then ends
+   * the ones last confirmed online 1.5 × PRESENCE_TTL ago. `end` says whether
+   * it did, or undefined when it failed and the entry is still there. Returns
+   * how many it ended.
+   *
+   * It looks at every entry that's due. The ones that wait for their end come
+   * first in the index, and anyone can make many of those: with a limit, the
+   * others wouldn't be confirmed, and would end at their next short disconnect.
    */
   private async expire<T>(
     index: SeenIndex<T>,
     onlineOf: (entries: readonly T[]) => Promise<(entry: T) => boolean>,
-    end: (entry: T) => Promise<boolean>,
+    end: (entry: T) => Promise<boolean | undefined>,
   ): Promise<number> {
     const ttl = this.domain.presenceTtl;
-    let ended = 0;
-    for (let batch = 0; batch < MAX_BATCHES; batch++) {
-      const now = Date.now();
-      const expired = await index.due(now - 1.5 * ttl, BATCH);
-      const stale = await index.due(now - ttl / 2, BATCH);
-      if (stale.length === 0) {
-        break;
-      }
-      const isOnline = await onlineOf([...expired, ...stale]);
-      // First the ones to keep: ending may take longer.
+    const now = Date.now();
+    /** Confirms the online ones, and returns the others. */
+    const confirm = async (entries: readonly T[]): Promise<T[]> => {
+      const isOnline = await onlineOf(entries);
+      const seenAt = Date.now();
       await Promise.all(
-        [...expired, ...stale].filter(isOnline).map((e) => index.seen(e, now)),
+        entries.filter(isOnline).map((e) => index.seen(e, seenAt)),
       );
-      const results = await Promise.all(
-        expired.filter((e) => !isOnline(e)).map((e) => end(e)),
-      );
-      ended += results.filter(Boolean).length;
-      if (stale.length < BATCH) {
-        break;
-      }
-    }
+      return entries.filter((e) => !isOnline(e));
+    };
+    // First the ones to keep: ending may take longer.
+    await eachDue(
+      index,
+      now - ttl / 2,
+      async (entries) => (await confirm(entries)).length,
+    );
+    let ended = 0;
+    await eachDue(index, now - 1.5 * ttl, async (entries) => {
+      const results = await Promise.all((await confirm(entries)).map(end));
+      ended += results.filter((r) => r === true).length;
+      return results.filter((r) => r === undefined).length;
+    });
     return ended;
   }
 
@@ -161,7 +167,7 @@ export class CloseSweep {
   }
 
   /** Fails an upload; one that's done, or gone with its clipboard, just leaves the index. */
-  private async failUpload(upload: OpenUpload): Promise<boolean> {
+  private async failUpload(upload: OpenUpload): Promise<boolean | undefined> {
     const { clipboards, items, uploads } = this.domain.deps;
     const { clipboardId, itemId } = upload;
     try {
@@ -182,12 +188,12 @@ export class CloseSweep {
       log.error('close sweep: failing an upload failed', {
         error: errorName(err),
       });
-      return false;
+      return undefined;
     }
   }
 
   /** Cancels an invite nobody holds yet; one that's gone or moved on just leaves the index. */
-  private async endInvite(invite: OpenInvite): Promise<boolean> {
+  private async endInvite(invite: OpenInvite): Promise<boolean | undefined> {
     try {
       const { result } = await this.domain.change(
         invite.clipboardId,
@@ -218,7 +224,7 @@ export class CloseSweep {
       log.error('close sweep: ending an invite failed', {
         error: errorName(err),
       });
-      return false;
+      return undefined;
     }
   }
 
@@ -250,6 +256,28 @@ export class CloseSweep {
         error: errorName(err),
       });
       return false;
+    }
+  }
+}
+
+/**
+ * Hands every entry due by `before` to `handle`, a batch at a time. Those it
+ * deals with leave the index or move past `before`; it returns how many are
+ * still there, to go past them. So each is handled once, and it always ends.
+ */
+async function eachDue<T>(
+  index: SeenIndex<T>,
+  before: number,
+  handle: (entries: readonly T[]) => Promise<number>,
+): Promise<void> {
+  let left = 0;
+  for (;;) {
+    const entries = await index.due(before, BATCH, left);
+    if (entries.length > 0) {
+      left += await handle(entries);
+    }
+    if (entries.length < BATCH) {
+      return;
     }
   }
 }

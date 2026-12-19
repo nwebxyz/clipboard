@@ -7,7 +7,7 @@
 
 How a device gets into a clipboard: an invite on this network, the code (or link, or QR), or one of the account's
 own devices. It builds on [clipboards.md](clipboards.md) (the stream, the owner tab) and [devices.md](devices.md)
-(device identity, presence). Items, wrapped keys and downloads come next.
+(device identity, presence). Items, wrapped keys and downloads are in [items.md](items.md).
 
 ## Summary
 

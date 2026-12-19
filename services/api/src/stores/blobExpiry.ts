@@ -23,6 +23,8 @@ export const blobOf = (entry: string): string =>
 export interface BlobExpiryStore {
   /** Sets when the blobs are to be deleted, whatever it was before. */
   set(keys: readonly string[], dueAt: number): Promise<void>;
+  /** The same, but a blob that has an entry keeps it as it is. */
+  add(keys: readonly string[], dueAt: number): Promise<void>;
   /** The blobs to delete by `now`, soonest first, at most `limit`. */
   due(now: number, limit: number): Promise<string[]>;
   /** Takes blobs off, except one whose time was moved past `by` meanwhile. */
@@ -41,6 +43,11 @@ export function memoryBlobExpiryStore(
     async set(keys, dueAt) {
       for (const key of keys) {
         blobs.set(key, dueAt);
+      }
+    },
+    async add(keys, dueAt) {
+      for (const key of keys) {
+        blobs.set(key, blobs.get(key) ?? dueAt);
       }
     },
     async due(now, limit) {

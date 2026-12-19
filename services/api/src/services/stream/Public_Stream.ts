@@ -148,11 +148,38 @@ export class Public_Stream
       let lastBuildAt = Date.now();
       let lastSentAt = lastBuildAt;
       let refreshAt = lastBuildAt + tick;
+      /**
+       * Refreshes the presence record when it's time. False when it's gone:
+       * the same tab reconnected, or it expired while this instance stalled.
+       * Either way this stream is over.
+       */
+      const stillOnline = async (): Promise<boolean> => {
+        if (Date.now() < refreshAt) {
+          return true;
+        }
+        if (
+          (await presence.refresh(stream.id, config.presence.ttl)) === undefined
+        ) {
+          return false;
+        }
+        refreshAt = Date.now() + tick;
+        // Rebuild from the index at least this often: a device whose
+        // instance died drops out once its record expires, and so does an
+        // owner or member whose stream ended.
+        dirty = true;
+        feed.markAll();
+        return true;
+      };
       yield event({ case: 'presence', value: last });
       const first = await feed.first(request.clipboardIds);
+      // Many items take a slow tab longer than PRESENCE_TTL, so the record is
+      // refreshed between them too.
       for await (const sent of withItems(first, items)) {
         lastSentAt = Date.now();
         yield sent;
+        if (!(await stillOnline())) {
+          return;
+        }
       }
 
       while (!ctx.signal.aborted) {
@@ -170,21 +197,8 @@ export class Public_Stream
           break;
         }
 
-        if (Date.now() >= refreshAt) {
-          // Gone: the same tab reconnected, or it expired while this instance
-          // stalled. Either way this stream is over.
-          if (
-            (await presence.refresh(stream.id, config.presence.ttl)) ===
-            undefined
-          ) {
-            return;
-          }
-          refreshAt = Date.now() + tick;
-          // Rebuild from the index at least this often: a device whose
-          // instance died drops out once its record expires, and so does an
-          // owner or member whose stream ended.
-          dirty = true;
-          feed.markAll();
+        if (!(await stillOnline())) {
+          return;
         }
 
         if (dirty && Date.now() >= lastBuildAt + interval) {
@@ -206,6 +220,9 @@ export class Public_Stream
           for await (const sent of withItems(await feed.build(), items)) {
             lastSentAt = Date.now();
             yield sent;
+            if (!(await stillOnline())) {
+              return;
+            }
           }
         }
 
@@ -218,6 +235,9 @@ export class Public_Stream
           for (const item of changed) {
             lastSentAt = Date.now();
             yield event({ case: 'item', value: item });
+            if (!(await stillOnline())) {
+              return;
+            }
           }
         }
 

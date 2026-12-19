@@ -68,7 +68,7 @@ The mobile app can also discover peers with mDNS/Bonjour without the server, and
 ## Real-time communication
 
 ConnectRPC in browsers supports unary and server-streaming calls only. Each tab opens one server-streaming
-`Subscribe` call that carries every real-time flow (presence, clipboard state, and later join requests and item
+`Subscribe` call that carries every real-time flow (presence, clipboard state with its join requests, and item
 events); everything else is a unary call. One stream per tab keeps connections, heartbeats and Redis records to
 one per tab. See [clipboards.md](clipboards.md).
 

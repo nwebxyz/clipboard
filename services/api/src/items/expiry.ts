@@ -25,13 +25,17 @@ export function redisBlobExpiryStore(
 ): BlobExpiryStore {
   const prefix = options.prefix ?? 'blob';
   const index = `${prefix}:expiry`;
+  const entries = (keys: readonly string[], score: number) =>
+    keys.map((value) => ({ score, value }));
   return {
     async set(keys, dueAt) {
       if (keys.length > 0) {
-        await redis.zAdd(
-          index,
-          keys.map((value) => ({ score: dueAt, value })),
-        );
+        await redis.zAdd(index, entries(keys, dueAt));
+      }
+    },
+    async add(keys, dueAt) {
+      if (keys.length > 0) {
+        await redis.zAdd(index, entries(keys, dueAt), { condition: 'NX' });
       }
     },
     async due(now, limit) {
