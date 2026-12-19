@@ -49,8 +49,9 @@ service PublicClipboardService {
   // Finds a clipboard by its code, for the code, link or QR. Returns it with viewer NONE and only what a stranger may
   // see (see Clipboard.Viewer), including the owner's public key, which the joining tab needs before it makes its own
   // key. Stores nothing. Rate limited per public IP (RATE_LIMIT_LOOKUPS_PER_IP), and needs an open stream.
-  // Errors: bare not_found for an unknown code; failed_precondition with ClipboardError REASON_CLOSED for a code
-  // that is cooling down.
+  // The code is read as the wire format says (case, whitespace and dashes don't matter; O is 0, I and L are 1).
+  // Errors: bare not_found for an unknown code; invalid_argument for input that can't be a code; failed_precondition
+  // with ClipboardError REASON_CLOSED for a code that is cooling down.
   rpc LookupClipboard(LookupClipboardRequest) returns (Clipboard);
   // Asks to join, for every way in, with a commitment to a fresh key (the key itself comes with RevealJoin): after a
   // lookup (via CODE, with the code), as an account's own device (via ACCOUNT), or as the invited tab (via INVITE: the
