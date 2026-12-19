@@ -11,7 +11,8 @@ import { close, dueReason, isOpen, moveMember } from './rules';
  * instance takes the clipboards that are due from the close-time index every
  * CLIPBOARD_SWEEP_INTERVAL and closes them, so a clipboard closes on time even
  * when no stream watches it. Instances race safely: closing is a
- * compare-and-set, and the first one wins.
+ * compare-and-set, and the first one wins. A clipboard it finds closed or
+ * expired is one nobody cleaned up after: it deletes the items that are left.
  *
  * It also ends invites whose device went offline (docs/joining.md, "What each
  * store holds"): an invite last confirmed online PRESENCE_TTL / 2 ago is
@@ -146,22 +147,30 @@ export class CloseSweep {
     }
   }
 
-  /** Closes one clipboard if it's still open and due. */
+  /** Closes one clipboard if it's still open and due; cleans up after one that's closed or expired. */
   private async closeDue(id: string): Promise<boolean> {
     try {
-      const { result } = await this.domain.change(id, (c, now) => {
-        if (!isOpen(c) || closeTimeOf(c.record) > now) {
-          return false;
-        }
-        return close(c, dueReason(c, now), now);
-      });
-      return result;
-    } catch (err) {
-      // Its record expired: only the index entry is left.
-      if (ConnectError.from(err).code === Code.NotFound) {
-        await this.domain.deps.clipboards.unindex(id);
-        return false;
+      const found = await this.domain
+        .change(id, (c, now) => {
+          if (!isOpen(c) || closeTimeOf(c.record) > now) {
+            return false;
+          }
+          return close(c, dueReason(c, now), now);
+        })
+        .catch((err: unknown) => {
+          if (ConnectError.from(err).code === Code.NotFound) {
+            return undefined;
+          }
+          throw err;
+        });
+      if (found?.result) {
+        return true;
       }
+      if (found === undefined || !isOpen(found.clipboard)) {
+        await this.domain.cleanUp(id);
+      }
+      return false;
+    } catch (err) {
       log.error('close sweep: closing a clipboard failed', {
         error: errorName(err),
       });

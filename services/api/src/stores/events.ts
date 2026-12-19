@@ -1,9 +1,10 @@
 /*
  * Events between API instances: "something under this topic changed". A
  * presence event (docs/devices.md, "Presence") has an empty message; a
- * clipboard event (docs/clipboards.md) carries the clipboard's ID. Each
- * stream that hears one builds its own fresh snapshot, because no two
- * viewers see the same one.
+ * clipboard event (docs/clipboards.md) carries the clipboard's ID, and an
+ * item event (docs/items.md), on the same topics, the clipboard's and the
+ * item's. Each stream that hears one builds its own fresh snapshot, because
+ * no two viewers see the same one.
  */
 
 export interface EventBus {
@@ -26,11 +27,15 @@ export const topics = {
   ip: (ipGroup: string) => `presence:ip:${ipGroup}`,
   /** The account's devices: a stream that hears it reads them again. */
   user: (userId: string) => `presence:user:${userId}`,
-  /** A clipboard the device's tabs may see changed; the message is its ID. */
+  /** A clipboard the device's tabs may see changed, or an item in it; the message is its ID, or `itemMessage`. */
   clipboardDevice: (deviceId: string) => `clipboard:device:${deviceId}`,
   /** A clipboard on the user's account changed; the message is its ID. */
   clipboardUser: (userId: string) => `clipboard:user:${userId}`,
 };
+
+/** The message for an item that changed: both IDs, so a clipboard's own message is never mistaken for one. */
+export const itemMessage = (clipboardId: string, itemId: string): string =>
+  `${clipboardId}/${itemId}`;
 
 /** An in-process EventBus for unit tests. Never used by a running API. */
 export function memoryEventBus(): EventBus {

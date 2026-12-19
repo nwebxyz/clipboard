@@ -17,7 +17,7 @@ import type { Clock } from '../stores/presence';
  *
  *   <p>:rec:<id>   ClipboardRecord, binary proto, PX until its lifetime ends
  *   <p>:mem:<id>   hash, member ID → MemberRecord, the same lifetime
- *   <p>:closing    sorted set, clipboard ID → close time (ms), open ones only
+ *   <p>:closing    sorted set, clipboard ID → when the close sweep looks at it (ms)
  *
  * A write is a compare-and-set on the record's bytes, which change on every
  * write (updated_at moves forward), and writes the record, the members that
@@ -26,18 +26,18 @@ import type { Clock } from '../stores/presence';
  * lifetime as gone, on the instance's clock, as Redis soon will.
  */
 
-/** KEYS: record, closing. ARGV: bytes, px, close time (empty: closed), id. */
+/** KEYS: record, closing. ARGV: bytes, px, due time, id. */
 const CREATE = `
 if not redis.call('SET', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2]) then return 0 end
-if ARGV[3] ~= '' then redis.call('ZADD', KEYS[2], ARGV[3], ARGV[4]) end
+redis.call('ZADD', KEYS[2], ARGV[3], ARGV[4])
 return 1
 `;
 
 /**
- * KEYS: record, members, closing. ARGV: old bytes, new bytes, px, close time
- * (empty: closed, leave the index), id, the number of members to write, then
- * each one's ID and bytes, then the IDs of the members to delete. Returns 1
- * when written, 0 when the record changed meanwhile, -1 when it's gone.
+ * KEYS: record, members, closing. ARGV: old bytes, new bytes, px, due time,
+ * id, the number of members to write, then each one's ID and bytes, then the
+ * IDs of the members to delete. Returns 1 when written, 0 when the record
+ * changed meanwhile, -1 when it's gone.
  */
 const UPDATE = `
 local current = redis.call('GET', KEYS[1])
@@ -55,11 +55,7 @@ while i <= #ARGV do
   i = i + 1
 end
 redis.call('PEXPIRE', KEYS[2], ARGV[3])
-if ARGV[4] == '' then
-  redis.call('ZREM', KEYS[3], ARGV[5])
-else
-  redis.call('ZADD', KEYS[3], ARGV[4], ARGV[5])
-end
+redis.call('ZADD', KEYS[3], ARGV[4], ARGV[5])
 return 1
 `;
 
@@ -123,13 +119,13 @@ export function redisClipboardStore(
   return {
     async create(record) {
       const now = clock();
-      const { expiresAt, closeAt } = lifetimeOf(record, options.graceMs, now);
+      const { expiresAt, dueAt } = lifetimeOf(record, options.graceMs, now);
       const result = await redis.eval(CREATE, {
         keys: [recordKey(record.id), closingKey],
         arguments: [
           Buffer.from(toBinary(ClipboardRecordSchema, record)),
           ttl(expiresAt, now),
-          closeAt === undefined ? '' : String(closeAt),
+          String(dueAt),
           record.id,
         ],
       });
@@ -180,7 +176,7 @@ export function redisClipboardStore(
         if (diff === undefined) {
           return { clipboard: after, result };
         }
-        const { expiresAt, closeAt } = lifetimeOf(
+        const { expiresAt, dueAt } = lifetimeOf(
           diff.record,
           options.graceMs,
           now,
@@ -189,7 +185,7 @@ export function redisClipboardStore(
           current.bytes,
           Buffer.from(toBinary(ClipboardRecordSchema, diff.record)),
           ttl(expiresAt, now),
-          closeAt === undefined ? '' : String(closeAt),
+          String(dueAt),
           id,
           String(diff.put.length),
         ];

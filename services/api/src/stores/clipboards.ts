@@ -18,8 +18,10 @@ import type { Clock } from './presence';
  *   sooner of idle_expires_at and max_expires_at), and its record and member
  *   hash expire `graceMs` after it (a safety net: the sweep closes it on
  *   time).
- * - A closed one leaves the index, and its record and member hash expire
- *   `graceMs` after closed_at, so a tab that reconnects meanwhile learns why.
+ * - A closed one's record and member hash expire `graceMs` after closed_at, so
+ *   a tab that reconnects meanwhile learns why. It stays in the index, due at
+ *   that same time, until `unindex`: whoever closed it takes it off once its
+ *   items are gone, and the sweep finishes that when they couldn't.
  * - Every write moves updated_at forward, at least by a millisecond: the
  *   record's bytes are the version a compare-and-set checks.
  */
@@ -49,9 +51,12 @@ export interface ClipboardStore {
     id: string,
     change: (clipboard: StoredClipboard, now: number) => T,
   ): Promise<{ clipboard: StoredClipboard; result: T } | undefined>;
-  /** Open clipboards due to close by `now`, from the close-time index: at most `limit`, soonest first. */
+  /**
+   * Clipboards due by `now`, from the close-time index: open ones to close, and
+   * closed or expired ones nobody cleaned up after. At most `limit`, soonest first.
+   */
   due(now: number, limit: number): Promise<string[]>;
-  /** Takes an ID off the close-time index (its record is gone). */
+  /** Takes an ID off the close-time index: nothing of it is left to clean up. */
   unindex(id: string): Promise<void>;
 }
 
@@ -59,8 +64,8 @@ export interface ClipboardStore {
 export interface Lifetime {
   /** When the record and member hash expire, in ms. */
   readonly expiresAt: number;
-  /** Its place in the close-time index, or undefined when it's closed. */
-  readonly closeAt: number | undefined;
+  /** Its place in the close-time index, in ms. */
+  readonly dueAt: number;
 }
 
 /** The lifetime the store gives a record (see the top of this file). */
@@ -71,10 +76,10 @@ export function lifetimeOf(
 ): Lifetime {
   if (record.state === Clipboard_State.CLOSED) {
     const closedAt = record.closedAt ? timestampMs(record.closedAt) : now;
-    return { expiresAt: closedAt + graceMs, closeAt: undefined };
+    return { expiresAt: closedAt + graceMs, dueAt: closedAt + graceMs };
   }
   const closeAt = closeTimeOf(record);
-  return { expiresAt: closeAt + graceMs, closeAt };
+  return { expiresAt: closeAt + graceMs, dueAt: closeAt };
 }
 
 /** When an open clipboard closes if nothing happens: the sooner of its two expiries. */
@@ -154,7 +159,6 @@ export function memoryClipboardStore(options: {
     }
     if (entry.expiresAt <= clock()) {
       stored.delete(id);
-      closing.delete(id);
       return undefined;
     }
     return entry;
@@ -170,12 +174,8 @@ export function memoryClipboardStore(options: {
     });
   };
   const index = (id: string, record: ClipboardRecord, now: number) => {
-    const { closeAt, expiresAt } = lifetimeOf(record, options.graceMs, now);
-    if (closeAt === undefined) {
-      closing.delete(id);
-    } else {
-      closing.set(id, closeAt);
-    }
+    const { dueAt, expiresAt } = lifetimeOf(record, options.graceMs, now);
+    closing.set(id, dueAt);
     return expiresAt;
   };
 

@@ -1,7 +1,8 @@
 # Items
 
-> **Status:** the contracts exist (`clipboard.item.v1`, in [packages/proto](../packages/proto/CLAUDE.md)); the
-> API and clients aren't built yet. The product rules are in
+> **Status:** the contracts exist (`clipboard.item.v1`, in [packages/proto](../packages/proto/CLAUDE.md)), and in the
+> API the storage drivers and `PublicItemService`. Not built yet: items on the stream, the sweeps that delete blobs by
+> their deadline and fail uploads whose tab is gone, and the clients. The product rules are in
 > [transfer-protocol.md](transfer-protocol.md#sending-items); this document is how the API and clients carry them
 > out.
 
@@ -188,7 +189,8 @@ sequenceDiagram
   part. Readers see it in the item's events.
 - **A short text or a secret** fits in one part: `CreateItem` already returns its URL, so it takes three calls
   (create, upload, complete).
-- **`CreateItem` counts as activity**, like every progress report. Nothing else about an upload does.
+- **`CreateItem` counts as activity**, like every progress report. Nothing else about an upload does. A report that
+  would move the idle close by less than `STREAM_EVENT_INTERVAL` doesn't write the clipboard.
 - **A very slow upload can outlast the idle timer.** The web app reports whole parts, and sends four of 16 MiB at a
   time. With the defaults, below about 0.9 Mbps that's 10 minutes without a report, and the clipboard closes as idle.
   The owner can extend it. An operator expecting slow lines can raise `CLIPBOARD_IDLE_TTL` or lower `ITEM_PART_SIZE`.

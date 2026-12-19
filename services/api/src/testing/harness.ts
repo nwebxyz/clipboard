@@ -36,6 +36,10 @@ import { deviceCheck } from '../services/device/check';
 import { StreamRegistry } from '../services/stream/registry';
 import type { BlobRoutes } from '../storage/diskRoutes';
 import {
+  type BlobExpiryStore,
+  memoryBlobExpiryStore,
+} from '../stores/blobExpiry';
+import {
   type ClipboardIndexStore,
   memoryClipboardIndexStore,
 } from '../stores/clipboardIndexes';
@@ -45,12 +49,18 @@ import {
 } from '../stores/clipboards';
 import { type CodeStore, memoryCodeStore } from '../stores/codes';
 import { type EventBus, memoryEventBus } from '../stores/events';
+import { type ItemStore, memoryItemStore } from '../stores/items';
 import {
   memoryOpenInviteStore,
   type OpenInviteStore,
 } from '../stores/openInvites';
+import {
+  memoryOpenUploadStore,
+  type OpenUploadStore,
+} from '../stores/openUploads';
 import { memoryPresenceStore, type PresenceStore } from '../stores/presence';
 import { flexibleRateLimiter, type RateLimiter } from '../stores/rateLimiter';
+import { type MemoryBlobStorage, memoryBlobStorage } from '../stores/storage';
 import type { UserStore } from '../stores/users';
 
 /*
@@ -209,6 +219,10 @@ export interface TestStores {
   readonly codes: CodeStore;
   readonly indexes: ClipboardIndexStore;
   readonly invites: OpenInviteStore;
+  readonly items: ItemStore;
+  readonly uploads: OpenUploadStore;
+  readonly blobs: BlobExpiryStore;
+  readonly storage: MemoryBlobStorage;
   /** The per-call limits and the domain's (codes, lookups, joins). */
   readonly rateLimiter: RateLimiter;
 }
@@ -228,6 +242,10 @@ export function memoryStores(
     codes: memoryCodeStore(),
     indexes: memoryClipboardIndexStore(),
     invites: memoryOpenInviteStore(),
+    items: memoryItemStore({ endedMs: options.presenceTtl ?? PRESENCE_TTL }),
+    uploads: memoryOpenUploadStore(),
+    blobs: memoryBlobExpiryStore(),
+    storage: memoryBlobStorage(),
     rateLimiter: flexibleRateLimiter(config.rateLimits, 'memory'),
   };
 }
@@ -279,6 +297,10 @@ export async function startServicesApi(
       codes: stores.codes,
       indexes: stores.indexes,
       invites: stores.invites,
+      items: stores.items,
+      uploads: stores.uploads,
+      blobs: stores.blobs,
+      storage: stores.storage,
       rateLimiter: stores.rateLimiter,
       devices,
       streams,

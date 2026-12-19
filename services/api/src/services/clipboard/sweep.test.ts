@@ -11,9 +11,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { topics } from '../../stores/events';
 import { clipboardRecord, memberRecord } from '../../testing/clipboardFixtures';
 import { memoryStores } from '../../testing/harness';
+import { itemRecord } from '../../testing/itemFixtures';
 import { presenceRecord } from '../../testing/presenceStoreContract';
 import { ClipboardDomain } from './domain';
-import { newId } from './rules';
+import { close, newId } from './rules';
 import { CloseSweep } from './sweep';
 
 /*
@@ -116,6 +117,87 @@ test('a record that expired leaves the index', async () => {
   expect(await s.stores.clipboards.due(Date.now(), 10)).not.toContain(
     record.id,
   );
+});
+
+/** An upload in the clipboard, with a blob in storage, as CreateItem leaves it. */
+async function addItem(s: ReturnType<typeof setUp>, clipboardId: string) {
+  const { items, uploads, blobs, storage } = s.stores;
+  const record = itemRecord({ id: newId(), clipboardId, now: Date.now() });
+  const size = Number(record.size);
+  record.uploadId = await storage.startUpload(record.storageKey, {
+    size,
+    partSize: Number(record.partSize),
+    expiresAt: Date.now() + 1000 * MINUTE,
+  });
+  await blobs.set([record.storageKey], Date.now() + 1000 * MINUTE);
+  await uploads.add({ clipboardId, itemId: record.id }, Date.now());
+  const room = { live: 10, ever: 10 };
+  await items.create(record, room, Date.now() + 1000 * MINUTE);
+  return record;
+}
+
+/** Nothing is left of the clipboard's items, its blob but for one more delete later. */
+async function expectCleanedUp(
+  s: ReturnType<typeof setUp>,
+  clipboardId: string,
+  storageKey: string,
+) {
+  const { items, uploads, blobs, storage, clipboards } = s.stores;
+  expect(await items.list(clipboardId)).toEqual([]);
+  expect(await uploads.due(Date.now(), 10)).toEqual([]);
+  expect(await clipboards.due(Date.now() + 1000 * MINUTE, 10)).toEqual([]);
+  await vi.waitFor(async () => {
+    expect(storage.keys()).toEqual([]);
+    expect(await blobs.due(Date.now(), 10)).toEqual([]);
+  });
+  expect(await blobs.due(Date.now() + 1000 * MINUTE, 10)).toEqual([storageKey]);
+}
+
+test('closing a clipboard deletes its items and their blobs', async () => {
+  const s = setUp();
+  const { id } = await seed(s, { idleMs: 10 * MINUTE, maxMs: 60 * MINUTE });
+  const { storageKey } = await addItem(s, id);
+  vi.setSystemTime(T0 + 10 * MINUTE);
+  expect(await s.sweep.pass()).toBe(1);
+  await expectCleanedUp(s, id, storageKey);
+});
+
+test('cleans up after a clipboard that was closed by an instance that then died', async () => {
+  const s = setUp();
+  const { id } = await seed(s, { idleMs: 10 * MINUTE, maxMs: 60 * MINUTE });
+  const { storageKey } = await addItem(s, id);
+  // The closing write alone, with nothing after it.
+  await s.stores.clipboards.update(id, (c, now) => {
+    close(c, Clipboard_CloseReason.BY_OWNER, now);
+  });
+  expect(await s.sweep.pass()).toBe(0);
+  expect(s.stores.storage.keys()).toEqual([storageKey]);
+  vi.setSystemTime(T0 + MINUTE - 1);
+  await s.sweep.pass();
+  expect(s.stores.storage.keys()).toEqual([storageKey]);
+  vi.setSystemTime(T0 + MINUTE);
+  expect(await s.sweep.pass()).toBe(0);
+  await expectCleanedUp(s, id, storageKey);
+});
+
+test('cleans up after a clipboard whose record expired before any sweep ran', async () => {
+  const s = setUp();
+  const { id } = await seed(s, { idleMs: 10 * MINUTE, maxMs: 60 * MINUTE });
+  const { storageKey } = await addItem(s, id);
+  vi.setSystemTime(T0 + 20 * MINUTE);
+  expect(await s.sweep.pass()).toBe(0);
+  await expectCleanedUp(s, id, storageKey);
+});
+
+test('with storage down a clipboard still closes, and its blobs stay due', async () => {
+  const s = setUp();
+  const { id } = await seed(s, { idleMs: 10 * MINUTE, maxMs: 60 * MINUTE });
+  const { storageKey } = await addItem(s, id);
+  s.stores.storage.down(true);
+  vi.setSystemTime(T0 + 10 * MINUTE);
+  expect(await s.sweep.pass()).toBe(1);
+  expect(await s.stores.items.list(id)).toEqual([]);
+  expect(await s.stores.blobs.due(Date.now(), 10)).toEqual([storageKey]);
 });
 
 test('started, it sweeps every interval until stopped', async () => {

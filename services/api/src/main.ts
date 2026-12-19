@@ -6,6 +6,9 @@ import { redisOpenInviteStore } from './clipboards/invites';
 import { redisClipboardStore } from './clipboards/redis';
 import { openDatabase } from './db/open';
 import { redisEventBus } from './events/redis';
+import { redisBlobExpiryStore } from './items/expiry';
+import { redisItemStore } from './items/redis';
+import { redisOpenUploadStore } from './items/uploads';
 import { log } from './log';
 import { createIpBlocklist } from './net/ip';
 import { redisPresenceStore } from './presence/redis';
@@ -61,7 +64,7 @@ async function main(): Promise<void> {
   const loginOn = config.auth.provider !== 'none';
   const database = loginOn ? await openDatabase(config.database) : null;
   const devices = database?.devices ?? null;
-  const { blobRoutes } = await openStorage(config.storage);
+  const { storage, blobRoutes } = await openStorage(config.storage);
   const streams = new StreamRegistry();
   const rateLimiter = flexibleRateLimiter(config.rateLimits, { redis });
   const services: ServiceDeps = {
@@ -72,6 +75,10 @@ async function main(): Promise<void> {
     codes: redisCodeStore(redis),
     indexes: redisClipboardIndexStore(redis),
     invites: redisOpenInviteStore(redis),
+    items: redisItemStore(redis, { endedMs: config.presence.ttl }),
+    uploads: redisOpenUploadStore(redis),
+    blobs: redisBlobExpiryStore(redis),
+    storage,
     rateLimiter,
     devices,
     streams,

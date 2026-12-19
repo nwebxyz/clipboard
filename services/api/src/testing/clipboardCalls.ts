@@ -6,7 +6,9 @@ import {
   ClipboardErrorSchema,
   DeviceInfoSchema,
   type Event,
+  ItemErrorSchema,
   PublicClipboardService,
+  PublicItemService,
   PublicStreamService,
   type SubscribeRequestSchema,
 } from '@clipboard/proto-gen';
@@ -38,6 +40,8 @@ export interface TestTab {
   clipboard(match: (c: Clipboard) => boolean, ms?: number): Promise<Clipboard>;
   /** The clipboard client, as this tab's device and login. */
   calls(): Client<typeof PublicClipboardService>;
+  /** The item client, likewise. */
+  items(): Client<typeof PublicItemService>;
   close(): Promise<void>;
 }
 
@@ -113,6 +117,7 @@ export async function openTab(
     clipboards,
     clipboard: (match, ms) => waitFor(() => clipboards().find(match), ms),
     calls: () => api.client(PublicClipboardService, headers),
+    items: () => api.client(PublicItemService, headers),
     async close() {
       abort.abort();
       await pump;
@@ -139,5 +144,7 @@ export async function refusal(call: Promise<unknown>) {
     code: err?.code,
     reason: err?.findDetails(ClipboardErrorSchema)[0]?.reason,
     access: err?.findDetails(AccessErrorSchema)[0]?.reason,
+    item: err?.findDetails(ItemErrorSchema)[0]?.reason,
+    missingParts: err?.findDetails(ItemErrorSchema)[0]?.missingParts,
   };
 }
