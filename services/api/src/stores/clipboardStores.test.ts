@@ -4,7 +4,7 @@ import {
   GRACE,
 } from '../testing/clipboardStoreContract';
 import { describeCodeStore } from '../testing/codeStoreContract';
-import { describeOpenInviteStore } from '../testing/openInviteStoreContract';
+import { describeSeenIndex } from '../testing/seenIndexContract';
 import { memoryClipboardIndexStore } from './clipboardIndexes';
 import { memoryClipboardStore } from './clipboards';
 import { memoryCodeStore } from './codes';
@@ -27,7 +27,8 @@ describeClipboardIndexStore('memory', async (clock) => ({
   close: done,
 }));
 
-describeOpenInviteStore('memory', async () => ({
-  invites: memoryOpenInviteStore(),
-  close: done,
-}));
+describeSeenIndex(
+  'OpenInviteStore: memory',
+  (n) => ({ clipboardId: `c${n}`, memberId: `m${n}`, deviceId: `d${n}` }),
+  async () => ({ index: memoryOpenInviteStore(), close: done }),
+);
