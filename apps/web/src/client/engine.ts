@@ -127,7 +127,7 @@ export function createEngine(deps: EngineDeps): Engine {
           nearby: event.value.nearby,
           myDevices: event.value.myDevices,
         }));
-        devices?.onMyDevices(event.value.myDevices);
+        devices?.onPresence(event.value);
         reconsider();
         break;
       case 'clipboard':
@@ -234,6 +234,7 @@ export function createEngine(deps: EngineDeps): Engine {
       presence: createClient(PublicDeviceService, transport),
       deviceInfo: deps.deviceInfo,
       makeName: deps.makeName,
+      uniqueName: deps.uniqueName,
       reopen: (fresh, paced) => runner?.reopen(fresh, { paced }),
       leaveAll: (o) => leaving.leaveAll(o),
       userChanged: reconsider,

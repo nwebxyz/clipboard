@@ -394,6 +394,7 @@ __metadata:
   resolution: "@clipboard/protocol@workspace:packages/protocol"
   dependencies:
     "@bufbuild/protobuf": "npm:^2.17.0"
+    "@clipboard/config": "workspace:*"
     "@clipboard/crypto": "workspace:*"
     "@clipboard/proto-gen": "workspace:*"
     "@types/node": "npm:^26.6.12"

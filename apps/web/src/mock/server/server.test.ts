@@ -166,6 +166,7 @@ describe('the mock server', () => {
     const owner = device();
     const first = await owner.tab();
     const subscribe = owner.streams.subscribe({
+      info: { name: 'Desk' },
       previousStreamId: first.streamId,
       clipboardIds: ['a', 'b'],
     });
@@ -189,6 +190,53 @@ describe('the mock server', () => {
       const nearby =
         last?.event.case === 'presence' ? last.event.value.nearby : [];
       expect(nearby.map((d) => d.info?.name)).toEqual(['Papaya']);
+    });
+  });
+
+  test('UpdatePresence refuses a name outside 1 to 64 characters, counted trimmed, and keeps it trimmed', async () => {
+    const { device } = setup();
+    const mango = device();
+    await mango.tab();
+    const watcher = await device().tab();
+    for (const name of ['', '   ', 'x'.repeat(65)]) {
+      const err = await rejection(
+        mango.devices.updatePresence({ info: { name } }),
+      );
+      expect(err.code).toBe(Code.InvalidArgument);
+    }
+    await expect(
+      mango.devices.updatePresence({ info: { name: '🍑'.repeat(64) } }),
+    ).resolves.toBeDefined();
+    await mango.devices.updatePresence({ info: { name: '  Papaya  ' } });
+    await vi.waitFor(() => {
+      const last = watcher.events.findLast((e) => e.event.case === 'presence');
+      const nearby =
+        last?.event.case === 'presence' ? last.event.value.nearby : [];
+      expect(nearby.map((d) => d.info?.name)).toEqual(['Papaya']);
+    });
+  });
+
+  test('Subscribe refuses a name outside 1 to 64 characters, counted trimmed, and keeps it trimmed', async () => {
+    const { device } = setup();
+    const kiwi = device();
+    for (const name of ['', '   ', 'x'.repeat(65)]) {
+      const err = await rejection(
+        (async () => {
+          for await (const _event of kiwi.streams.subscribe({
+            info: { name },
+          }))
+            break;
+        })(),
+      );
+      expect(err.code).toBe(Code.InvalidArgument);
+    }
+    const watcher = await device().tab();
+    await kiwi.tab(undefined, [], '  Kiwi  ');
+    await vi.waitFor(() => {
+      const last = watcher.events.findLast((e) => e.event.case === 'presence');
+      const nearby =
+        last?.event.case === 'presence' ? last.event.value.nearby : [];
+      expect(nearby.map((d) => d.info?.name)).toEqual(['Kiwi']);
     });
   });
 });

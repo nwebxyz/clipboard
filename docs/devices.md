@@ -86,7 +86,7 @@ sequenceDiagram
   participant A as API
   participant R as Redis
   participant M as Database
-  Note over C: First run: makes the device secret,<br/>a signing key pair and a fruit name
+  Note over C: First run: makes the device secret,<br/>a signing key pair and a fruit name<br/>(checked once it's online)
   C->>A: Any call + x-device-secret (+ Authorization when logged in)
   Note over A: Public IP blocked? → permission_denied (no I/O)
   Note over A: Checks the header's shape (no I/O)
@@ -216,6 +216,53 @@ presence, whatever the stream request says. Type, OS and client are different: t
 from each `CreateDevice` and each stream open when they've changed (after a browser update, say). So
 `UpdateDevice` only renames.
 
+### A new device's name
+
+A browser can't read its device's name, so a new browser device draws a random fruit name (`randomFruitName` in
+[`@clipboard/protocol`](../packages/protocol/CLAUDE.md)). It draws it before its stream opens, so it knows no other
+names yet. So that two devices on one network, or on one account, rarely show the same name, the device checks a name
+it has just drawn once it can see the others:
+
+```mermaid
+sequenceDiagram
+  participant C as Client (new device)
+  participant A as API
+  Note over C: Draws a name ("Kiwi") and saves it
+  C->>A: Subscribe(info: Kiwi, …)
+  A-->>C: connected, then the first PresenceEvent
+  Note over C: "Kiwi" is under "On this network" or "My devices"<br/>Draws again ("Plum") and saves it
+  alt Not registered
+    C->>A: UpdatePresence(info: Plum, …)
+  else Registered
+    C->>A: UpdateDevice(id, Plum)
+  end
+```
+
+- **Only a name just drawn:** the first run's, and the new device's that logging out makes (also when the tab follows
+  a logout in another tab, or one the login provider ended, and makes the new device itself). Never a name the person
+  typed, one kept from an earlier visit, or the name a new identity keeps after the API refused the device.
+- The device opens its stream as usual. On the **first presence event** of a stream that connected as that device, it
+  compares the name, trimmed and ignoring case, with the names under "On this network" and "My devices". Its own entry
+  in "My devices" doesn't count.
+- If the name is taken, it **draws again, up to 3 times**, skipping a name that is taken. If all 3 are taken, it adds
+  a random number from 0 to 999 to the last fruit drawn, after a space ("Banana 12"), choosing only among numbers
+  that give a name nobody there has. `uniqueFruitName` in `@clipboard/protocol` does this.
+- It **saves the new name** in device storage and sends it as a rename of this device is sent (see
+  [renaming](#renaming)): `UpdatePresence`, since a new device isn't registered yet. A device that is registered by
+  then gets `UpdateDevice` instead: logged in on its first run (the browser kept its login), which registers it before
+  its stream opens, or still logged in after a logout whose sign-out failed. Other devices may see the first name for
+  about a second.
+- A name given meanwhile stays: if the person renamed the device, or another tab made a new device, nothing changes.
+  Only the tab that drew the name checks it. Another tab of the browser that takes the device doesn't.
+- If `UpdatePresence` fails, the device's next stream carries the new name. If `UpdateDevice` fails, the tab sends
+  it again on its next reconnect, while "My devices" still lists the device.
+- A name is checked once. A tab closed before its first stream connected leaves its name unchecked: on the next visit
+  it's no longer a name just drawn.
+- Every name it can give is within `DEVICE_NAME_MIN_LENGTH` to `DEVICE_NAME_MAX_LENGTH` (1 to 64 characters): the
+  longest fruit with a number has 16, so the API never refuses one with `invalid_argument`.
+- It adds nothing an anonymous caller can make the API store: at most one `UpdatePresence` per new device, under the
+  per-IP rate limit.
+
 ## Logging in and out
 
 Login happens in a pop-up, so the tab keeps its device secret, its clipboards and their keys. With several ways to
@@ -253,7 +300,8 @@ sequenceDiagram
   device to trust (see [my devices](transfer-protocol.md#my-devices-trusting-a-new-device)), never as a silent
   key change.
 - **Logging out** calls `DeleteDevice` for this device, then the client deletes its device secret, its signing
-  key pair and its trusted list, and makes new ones. The next person on that browser is a new anonymous device.
+  key pair and its trusted list, and makes new ones, with a new name (see
+  [a new device's name](#a-new-devices-name)). The next person on that browser is a new anonymous device.
   This keeps "My devices" from filling up with old browsers. If removing the device from the account
   (`DeleteDevice`) fails, the user is told.
 - Logging out, and a login that turns out to need a new identity, leave every open clipboard first: a clipboard

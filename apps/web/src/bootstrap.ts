@@ -2,6 +2,7 @@ import {
   type DeviceInfoInput,
   parseDeviceInfo,
   randomFruitName,
+  uniqueFruitName,
 } from '@clipboard/protocol';
 import { clipboardsIn } from './client/clipboardsIn';
 import { realClock } from './client/clock';
@@ -64,9 +65,10 @@ export async function createApp(
   config: AppConfig,
   page: PageEnv,
 ): Promise<App> {
-  const device: Pick<EngineDeps, 'deviceInfo' | 'makeName'> = {
+  const device: Pick<EngineDeps, 'deviceInfo' | 'makeName' | 'uniqueName'> = {
     deviceInfo: (name) => parseDeviceInfo(page.device, name),
     makeName: () => randomFruitName(),
+    uniqueName: (drawn, taken) => uniqueFruitName(drawn, taken),
   };
   if (config.api.kind === 'mock') return createDemo(page, device);
 
@@ -109,7 +111,7 @@ async function createLogin(auth: AuthConfig): Promise<Login> {
 
 async function createDemo(
   page: PageEnv,
-  device: Pick<EngineDeps, 'deviceInfo' | 'makeName'>,
+  device: Pick<EngineDeps, 'deviceInfo' | 'makeName' | 'uniqueName'>,
 ): Promise<App> {
   // Settled by Vite when it builds: for a real API this is false, the
   // import goes with it, and no demo code ships. The build defines the value

@@ -31,5 +31,5 @@ export {
   buildItemHeader,
   cutCodePoints,
 } from './items';
-export { FRUIT_NAMES, randomFruitName } from './names';
+export { FRUIT_NAMES, randomFruitName, uniqueFruitName } from './names';
 export { type TrustState, type TrustedDevice, trustState } from './trust';

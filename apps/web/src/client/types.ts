@@ -36,7 +36,14 @@ export interface EngineDeps {
   store: DeviceStore;
   clock: Clock;
   deviceInfo(name: string): DeviceInfo;
+  /** A random name for a new device (randomFruitName). */
   makeName(): string;
+  /**
+   * The name a new device takes, given the name `makeName` drew and the
+   * names of the devices it can see: `drawn` when none of them has it
+   * (uniqueFruitName; docs/devices.md, "A new device's name").
+   */
+  uniqueName(drawn: string, taken: readonly string[]): string;
   /**
    * A small JPEG preview of an image file, of at most `maxBytes`, or
    * undefined when none can be made. Decoding needs the platform

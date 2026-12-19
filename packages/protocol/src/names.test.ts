@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { FRUIT_NAMES, randomFruitName } from './names';
+import {
+  DEVICE_NAME_MAX_LENGTH,
+  DEVICE_NAME_MIN_LENGTH,
+} from '@clipboard/config';
+import { FRUIT_NAMES, randomFruitName, uniqueFruitName } from './names';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -124,6 +128,111 @@ describe('randomFruitName', () => {
   test('a real draw is always one of the names', () => {
     for (let i = 0; i < 200; i++) {
       expect(FRUIT_NAMES).toContain(randomFruitName());
+    }
+  });
+});
+
+describe('uniqueFruitName', () => {
+  /** A source that gives `values` in turn, two bytes each, and records every draw's size. */
+  function source(...values: number[]) {
+    const sizes: number[] = [];
+    const random = (n: number) => {
+      const value = values[sizes.length];
+      sizes.push(n);
+      if (value === undefined) throw new Error('drew too often');
+      return twoBytes(value);
+    };
+    return { random, sizes };
+  }
+
+  test('keeps a name nobody has, without drawing', () => {
+    const s = source();
+    expect(uniqueFruitName('Mango', ['Kiwi', "Sam's iPhone"], s.random)).toBe(
+      'Mango',
+    );
+    expect(s.sizes).toEqual([]);
+  });
+
+  test('draws again when another device has the name', () => {
+    const s = source(2);
+    expect(uniqueFruitName('Mango', ['Kiwi', 'Mango'], s.random)).toBe('Plum');
+    expect(s.sizes).toEqual([2]);
+  });
+
+  test('a name is taken whatever its case and the spaces around it', () => {
+    const s = source(1);
+    expect(uniqueFruitName('Mango', ['  mANGO '], s.random)).toBe('Kiwi');
+  });
+
+  test('a name that only starts with the drawn one does not take it', () => {
+    const s = source();
+    expect(uniqueFruitName('Mango', ['Mango 2', 'Mangosteen'], s.random)).toBe(
+      'Mango',
+    );
+  });
+
+  test('skips a new draw that is taken too', () => {
+    const s = source(1, 2);
+    expect(uniqueFruitName('Mango', ['Mango', 'Kiwi'], s.random)).toBe('Plum');
+    expect(s.sizes).toEqual([2, 2]);
+  });
+
+  test('draws again at most 3 times, then adds a number to the last fruit drawn', () => {
+    // As a fourth draw, 4 would be Papaya, which is free: the number comes instead.
+    const s = source(1, 2, 3, 4);
+    expect(
+      uniqueFruitName('Mango', ['Mango', 'Kiwi', 'Plum', 'Lychee'], s.random),
+    ).toBe('Lychee 4');
+    expect(s.sizes).toEqual([2, 2, 2, 2]);
+  });
+
+  test('the number is 0 to 999, read without modulo bias', () => {
+    const numbered = (value: number, ...more: number[]) =>
+      uniqueFruitName(
+        'Mango',
+        ['Mango'],
+        source(0, 0, 0, value, ...more).random,
+      );
+    expect(numbered(0)).toBe('Mango 0');
+    expect(numbered(999)).toBe('Mango 999');
+    expect(numbered(1000)).toBe('Mango 0');
+    // 65000 is the largest multiple of 1000 in 16 bits: from there up, drawn again.
+    expect(numbered(64999)).toBe('Mango 999');
+    expect(numbered(65000, 7)).toBe('Mango 7');
+  });
+
+  test('never adds a number that makes a name already taken', () => {
+    const s = source(0, 0, 0, 0);
+    expect(
+      uniqueFruitName('Mango', ['Mango', 'Mango 0', 'mango 1'], s.random),
+    ).toBe('Mango 2');
+  });
+
+  test('every name it can give has 1 to 64 characters', () => {
+    // The shortest name it gives is a fruit alone; the longest, a fruit with 999.
+    FRUIT_NAMES.forEach((fruit, index) => {
+      // Every fruit taken, so the last draw gets the longest number.
+      const name = uniqueFruitName(
+        fruit,
+        FRUIT_NAMES,
+        source(index, index, index, 999).random,
+      );
+      expect(name).toBe(`${fruit} 999`);
+      expect([...fruit].length).toBeGreaterThanOrEqual(DEVICE_NAME_MIN_LENGTH);
+      expect([...name].length).toBeLessThanOrEqual(DEVICE_NAME_MAX_LENGTH);
+    });
+  });
+
+  test('with a real random source, never gives a name that is taken', () => {
+    // Every fruit, and every fruit with 0 to 997: only 998 and 999 are left.
+    const taken = [...FRUIT_NAMES];
+    for (const fruit of FRUIT_NAMES) {
+      for (let n = 0; n < 998; n++) taken.push(`${fruit} ${n}`);
+    }
+    for (let i = 0; i < 20; i++) {
+      const [fruit, number] = uniqueFruitName('Mango', taken).split(' ');
+      expect(FRUIT_NAMES).toContain(fruit);
+      expect(['998', '999']).toContain(number);
     }
   });
 });

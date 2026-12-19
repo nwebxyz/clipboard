@@ -67,7 +67,10 @@ One implementation shared by `apps/web`, `apps/mobile` and `services/api`, so ev
   closes), and building the item header with its file name and text preview cut by code points. Pasting from the
   system clipboard isn't a kind: it produces a text, image or file item.
 - **Device naming** (built) — the fruit-name fallback (`Mango`, `Kiwi`, `Plum`, …) used when the platform can't tell
-  us a real name (always the case in browsers). Generated once per device and persisted by the client.
+  us a real name (always the case in browsers). Generated once per device and persisted by the client. A new device
+  checks the name it drew against the devices it can see, and `uniqueFruitName` gives it another when it's taken: up
+  to 3 new draws, then a number from 0 to 999 after the last fruit ("Banana 12"). See
+  [a new device's name](../../docs/devices.md#a-new-devices-name).
 - **Device info parsing** (built) — device type (`desktop`, `mobile`, `tablet`, `watch`) and OS (macOS, Windows,
   Linux, Android, iOS, …) from User-Agent and Client Hints, into the `device.v1` proto messages.
 

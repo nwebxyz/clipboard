@@ -90,6 +90,7 @@ describe('AuthDeviceService', () => {
     const d = await registered(undefined, secret);
     const changed = await rejection(
       d.auth.createDevice({
+        info: { name: 'Desk' },
         signingPublicKey: randomBytes(32),
         signingAlgorithm: Device_KeyAlgorithm.ED25519,
       }),
@@ -103,6 +104,7 @@ describe('AuthDeviceService', () => {
     const asAlex = device(secret, '192.0.2.1', alex);
     const taken = await rejection(
       asAlex.auth.createDevice({
+        info: { name: 'Desk' },
         signingPublicKey: d.signing.publicKey,
         signingAlgorithm: Device_KeyAlgorithm.ED25519,
       }),
@@ -111,6 +113,22 @@ describe('AuthDeviceService', () => {
     expect(taken.findDetails(DeviceErrorSchema)[0]?.reason).toBe(
       DeviceError_Reason.REGISTERED_TO_ANOTHER_USER,
     );
+  });
+
+  test('CreateDevice refuses a name outside 1 to 64 characters, counted trimmed, and keeps it trimmed', async () => {
+    const { device, sam } = world();
+    const signing = await generateSigningKeyPair();
+    const d = device(generateDeviceSecret(), '192.0.2.1', sam);
+    const create = (name: string) =>
+      d.auth.createDevice({
+        info: { name },
+        signingPublicKey: signing.publicKey,
+        signingAlgorithm: Device_KeyAlgorithm.ED25519,
+      });
+    for (const name of ['', '   ', 'x'.repeat(65)]) {
+      expect((await rejection(create(name))).code).toBe(Code.InvalidArgument);
+    }
+    expect((await create('  Desk  ')).info?.name).toBe('Desk');
   });
 
   test('an account has at most LIMIT_FREE_MAX_DEVICES devices', async () => {

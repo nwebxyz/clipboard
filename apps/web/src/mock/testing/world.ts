@@ -7,6 +7,7 @@ import {
   DeviceInfo_Type,
   DeviceInfoSchema,
 } from '@clipboard/proto-gen';
+import { uniqueFruitName } from '@clipboard/protocol';
 import type { Clock } from '../../client/clock';
 import { createEngine } from '../../client/engine';
 import { heartbeatMs } from '../../client/presenceTtl';
@@ -60,6 +61,11 @@ export interface DeviceOptions {
    * every new device is named `name`.
    */
   makeName?: () => string;
+  /**
+   * The name a new device takes when the one it drew is taken. Left out,
+   * the app's own (uniqueFruitName).
+   */
+  uniqueName?: EngineDeps['uniqueName'];
   /**
    * The mock login (`createMockLogin`), logged in as this user, or logged out
    * but able to log in when null. Left out, login is off for the device.
@@ -139,6 +145,7 @@ export function createTestWorld(
           client: DeviceInfo_Client.CHROME,
         }),
       makeName: o.makeName ?? (() => o.name),
+      uniqueName: o.uniqueName ?? uniqueFruitName,
     });
     if (o.start !== false) await engine.start();
     return engine;

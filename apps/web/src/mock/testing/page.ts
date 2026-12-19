@@ -6,6 +6,7 @@ import {
   DeviceInfoSchema,
 } from '@clipboard/proto-gen';
 import { expect } from 'vitest';
+import { uniqueFruitName } from '@clipboard/protocol';
 import { createEngine } from '../../client/engine';
 import { createMemoryDeviceStore } from '../../client/identity';
 import { createTestClock } from '../../client/testing/clock';
@@ -33,6 +34,7 @@ export async function openPage(search = '') {
         client: DeviceInfo_Client.CHROME,
       }),
     makeName: () => 'Mango',
+    uniqueName: uniqueFruitName,
   });
   backend.start(page);
   await page.start();
