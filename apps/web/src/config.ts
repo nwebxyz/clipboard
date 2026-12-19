@@ -19,8 +19,8 @@ export interface AppConfig {
   /** Source code link for the header and footer. Undefined hides it. */
   githubUrl?: string;
   /**
-   * The Contact link in the header and footer is `mailto:` this address.
-   * Undefined hides it.
+   * The address on the Contact page. Undefined: no Contact page, and no link
+   * to it in the header and footer.
    */
   contactEmail?: string;
   auth: AuthConfig;
@@ -61,6 +61,7 @@ const FIREBASE_VARS = {
 const DEFAULT_LOGIN_PROVIDERS: readonly LoginProvider[] = ['google'];
 
 const DEFAULT_GITHUB_URL = 'https://github.com/nwebxyz/clipboard';
+const DEFAULT_CONTACT_EMAIL = 'hello@clipboard.now';
 
 // Constant messages: a bad value is never echoed back, in case it holds a secret.
 const BUILD_NEEDS_API_URL =
@@ -226,10 +227,14 @@ export function readConfig(
     env['VITE_GITHUB_URL'] === undefined
       ? DEFAULT_GITHUB_URL
       : env['VITE_GITHUB_URL'].trim() || undefined;
+  const contactEmail =
+    env['VITE_CONTACT_EMAIL'] === undefined
+      ? DEFAULT_CONTACT_EMAIL
+      : env['VITE_CONTACT_EMAIL'].trim() || undefined;
   return {
     api: readApiTarget(env['VITE_API_URL'], mode, origin),
     githubUrl,
-    contactEmail: env['VITE_CONTACT_EMAIL']?.trim() || undefined,
+    contactEmail,
     auth: readAuth(env),
   };
 }

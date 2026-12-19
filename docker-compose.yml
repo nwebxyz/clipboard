@@ -88,6 +88,8 @@ services:
         # The API the web app calls, fixed when the image is built: from .env,
         # else the api service above, as a browser on this machine reaches it.
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+        # The address on the Contact page, from .env; empty for no Contact page.
+        VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL-hello@clipboard.now}
         # Login, from .env: off unless firebase with all four values.
         VITE_AUTH_PROVIDER: ${VITE_AUTH_PROVIDER:-none}
         VITE_LOGIN_PROVIDERS: ${VITE_LOGIN_PROVIDERS:-}

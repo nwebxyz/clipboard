@@ -51,6 +51,9 @@ add the web app's origin to the API's `CORS_ORIGINS`:
 docker build --target web --build-arg VITE_API_URL=https://api.example.com -t clipboard-web .
 ```
 
+The Contact page shows `hello@clipboard.now` unless you pass your own address with
+`--build-arg VITE_CONTACT_EMAIL=you@example.com`. Pass it empty for no Contact page. With Compose, set it in `.env`.
+
 The API is stateless, so run as many instances as you need, pointed at the same Redis, database and storage.
 
 ## Storage
