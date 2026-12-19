@@ -1,8 +1,12 @@
-import { Member_Status } from '@clipboard/proto-gen';
+import { Item_State, Member_Status } from '@clipboard/proto-gen';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { errorName, log } from '../../log';
 import { closeTimeOf } from '../../stores/clipboards';
 import type { OpenInvite } from '../../stores/openInvites';
+import type { OpenUpload } from '../../stores/openUploads';
+import type { SeenIndex } from '../../stores/seenIndex';
+import { uploaderStream } from '../item/rules';
+import { Repeat } from '../repeat';
 import type { ClipboardDomain } from './domain';
 import { close, dueReason, isOpen, moveMember } from './rules';
 
@@ -18,7 +22,8 @@ import { close, dueReason, isOpen, moveMember } from './rules';
  * store holds"): an invite last confirmed online PRESENCE_TTL / 2 ago is
  * confirmed again while its device is online, and cancelled once it was last
  * confirmed 1.5 × PRESENCE_TTL ago, so it ends between PRESENCE_TTL and
- * 1.5 × PRESENCE_TTL after its device went offline.
+ * 1.5 × PRESENCE_TTL after its device went offline. An upload whose tab went
+ * offline fails the same way (docs/items.md, "An item").
  */
 
 /** Clipboards taken from the index at once. */
@@ -27,48 +32,27 @@ const BATCH = 100;
 const MAX_BATCHES = 10;
 
 export class CloseSweep {
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private running: Promise<void> | undefined;
-  private stopped = false;
+  private readonly repeat: Repeat;
 
-  constructor(private readonly domain: ClipboardDomain) {}
+  constructor(private readonly domain: ClipboardDomain) {
+    this.repeat = new Repeat(
+      'close sweep',
+      domain.deps.config.clipboards.sweepInterval,
+      () => this.pass(),
+    );
+  }
 
   /** Runs a pass every interval until `stop`. */
   start(): void {
-    this.stopped = false;
-    this.schedule();
+    this.repeat.start();
   }
 
   /** Stops, once the pass running now (if any) has finished. */
-  async stop(): Promise<void> {
-    this.stopped = true;
-    if (this.timer !== undefined) {
-      clearTimeout(this.timer);
-    }
-    this.timer = undefined;
-    await this.running;
+  stop(): Promise<void> {
+    return this.repeat.stop();
   }
 
-  private schedule(): void {
-    if (this.stopped) {
-      return;
-    }
-    this.timer = setTimeout(() => {
-      this.running = this.pass()
-        .then(
-          () => undefined,
-          (err: unknown) =>
-            log.error('close sweep failed', { error: errorName(err) }),
-        )
-        .finally(() => {
-          this.running = undefined;
-          this.schedule();
-        });
-    }, this.domain.deps.config.clipboards.sweepInterval);
-    this.timer.unref?.();
-  }
-
-  /** Closes every clipboard due by now, then ends the invites due. Returns how many clipboards it closed. */
+  /** Closes every clipboard due by now, then ends the invites and uploads due. Returns how many clipboards it closed. */
   async pass(): Promise<number> {
     const { clipboards } = this.domain.deps;
     let closed = 0;
@@ -81,34 +65,125 @@ export class CloseSweep {
       }
     }
     await this.expireInvites();
+    await this.expireUploads();
     return closed;
   }
 
-  /**
-   * Confirms the invites whose device is online, and cancels the ones whose
-   * device was last confirmed online 1.5 × PRESENCE_TTL ago. Returns how many
-   * it cancelled.
-   */
-  async expireInvites(): Promise<number> {
+  /** Cancels the invites whose device has been offline too long. Returns how many. */
+  expireInvites(): Promise<number> {
     const { invites, presence } = this.domain.deps;
+    return this.expire(
+      invites,
+      async (found) => {
+        const online = await presence.onlineDevices([
+          ...new Set(found.map((i) => i.deviceId)),
+        ]);
+        return (i) => online.has(i.deviceId);
+      },
+      (i) => this.endInvite(i),
+    );
+  }
+
+  /** Fails the uploads whose tab has been offline too long. Returns how many. */
+  expireUploads(): Promise<number> {
+    return this.expire(
+      this.domain.deps.uploads,
+      async (found) => {
+        const tabs = await this.tabsOf(found);
+        const live = await this.domain.deps.presence.liveStreams([
+          ...new Set(tabs.values()),
+        ]);
+        return (u) => live.has(tabs.get(u.itemId) ?? '');
+      },
+      (u) => this.failUpload(u),
+    );
+  }
+
+  /**
+   * Confirms the entries of an index whose device or tab is online, and ends
+   * the ones last confirmed online 1.5 × PRESENCE_TTL ago. Returns how many it
+   * ended.
+   */
+  private async expire<T>(
+    index: SeenIndex<T>,
+    onlineOf: (entries: readonly T[]) => Promise<(entry: T) => boolean>,
+    end: (entry: T) => Promise<boolean>,
+  ): Promise<number> {
     const ttl = this.domain.presenceTtl;
-    const now = Date.now();
-    const expired = await invites.due(now - 1.5 * ttl, BATCH);
-    const stale = await invites.due(now - ttl / 2, BATCH);
-    const online = await presence.onlineDevices([
-      ...new Set([...expired, ...stale].map((i) => i.deviceId)),
-    ]);
+    let ended = 0;
+    for (let batch = 0; batch < MAX_BATCHES; batch++) {
+      const now = Date.now();
+      const expired = await index.due(now - 1.5 * ttl, BATCH);
+      const stale = await index.due(now - ttl / 2, BATCH);
+      if (stale.length === 0) {
+        break;
+      }
+      const isOnline = await onlineOf([...expired, ...stale]);
+      // First the ones to keep: ending may take longer.
+      await Promise.all(
+        [...expired, ...stale].filter(isOnline).map((e) => index.seen(e, now)),
+      );
+      const results = await Promise.all(
+        expired.filter((e) => !isOnline(e)).map((e) => end(e)),
+      );
+      ended += results.filter(Boolean).length;
+      if (stale.length < BATCH) {
+        break;
+      }
+    }
+    return ended;
+  }
+
+  /** The stream of each upload's tab, by item ID; none when its tab isn't in the clipboard any more. */
+  private async tabsOf(
+    uploads: readonly OpenUpload[],
+  ): Promise<Map<string, string>> {
+    const { clipboards, items } = this.domain.deps;
+    const byClipboard = new Map<string, Set<string>>();
+    for (const { clipboardId, itemId } of uploads) {
+      const ids = byClipboard.get(clipboardId) ?? new Set();
+      byClipboard.set(clipboardId, ids.add(itemId));
+    }
+    const found = await clipboards.getMany([...byClipboard.keys()]);
+    const tabs = new Map<string, string>();
     await Promise.all(
-      [...expired, ...stale]
-        .filter((i) => online.has(i.deviceId))
-        .map((i) => invites.seen(i, now)),
+      [...found].map(async ([id, c]) => {
+        const records = await items.getMany(id, [...byClipboard.get(id)!]);
+        for (const record of records.values()) {
+          const stream = uploaderStream(c, record);
+          if (stream !== undefined) {
+            tabs.set(record.id, stream);
+          }
+        }
+      }),
     );
-    const ended = await Promise.all(
-      expired
-        .filter((i) => !online.has(i.deviceId))
-        .map((i) => this.endInvite(i)),
-    );
-    return ended.filter(Boolean).length;
+    return tabs;
+  }
+
+  /** Fails an upload; one that's done, or gone with its clipboard, just leaves the index. */
+  private async failUpload(upload: OpenUpload): Promise<boolean> {
+    const { clipboards, items, uploads } = this.domain.deps;
+    const { clipboardId, itemId } = upload;
+    try {
+      const c = await clipboards.get(clipboardId);
+      const record = await items.get(clipboardId, itemId);
+      const failed =
+        c !== undefined &&
+        record !== undefined &&
+        isOpen(c) &&
+        (await this.domain.itemLife.end(c, record, Item_State.FAILED)) !==
+          undefined;
+      // Failing it took it out of the index; anything else, this does.
+      if (!failed) {
+        await uploads.remove(upload);
+      }
+      return failed;
+    } catch (err) {
+      log.error('close sweep: failing an upload failed', {
+        error: errorName(err),
+      });
+      return false;
+    }
   }
 
   /** Cancels an invite nobody holds yet; one that's gone or moved on just leaves the index. */
