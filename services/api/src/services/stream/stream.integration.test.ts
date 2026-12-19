@@ -8,6 +8,7 @@ import {
   Clipboard_Viewer,
   DeviceInfoSchema,
   type Event,
+  Item_State,
   Member_Status,
   MemberState,
   PublicStreamService,
@@ -20,6 +21,9 @@ import { redisOpenInviteStore } from '../../clipboards/invites';
 import { redisClipboardStore } from '../../clipboards/redis';
 import { memoryDatabase } from '../../db/memory';
 import { redisEventBus } from '../../events/redis';
+import { redisBlobExpiryStore } from '../../items/expiry';
+import { redisItemStore } from '../../items/redis';
+import { redisOpenUploadStore } from '../../items/uploads';
 import { redisPresenceStore } from '../../presence/redis';
 import { connectRedis } from '../../redis';
 import { callHeaders, newDevice, type TestDevice } from '../../testing/callers';
@@ -30,6 +34,8 @@ import {
   type ServicesApi,
 } from '../../testing/harness';
 import { TEST_REDIS_URL, uniqueName } from '../../testing/integration';
+import { addReady, KEY } from '../../testing/itemCalls';
+import { memoryBlobStorage } from '../../stores/storage';
 
 /*
  * Two API instances on one Redis, as behind a load balancer: presence,
@@ -51,6 +57,10 @@ afterAll(async () => {
 const presencePrefix = uniqueName('presence');
 const eventPrefix = uniqueName('ev');
 const clipboardPrefix = uniqueName('clip');
+const itemPrefix = uniqueName('item');
+const blobPrefix = uniqueName('blob');
+/** One bucket for every instance. */
+const storage = memoryBlobStorage();
 
 async function instance(): Promise<ServicesApi> {
   const redis = await connectRedis(TEST_REDIS_URL);
@@ -69,6 +79,13 @@ async function instance(): Promise<ServicesApi> {
       codes: redisCodeStore(redis, { prefix: clipboardPrefix }),
       indexes: redisClipboardIndexStore(redis, { prefix: clipboardPrefix }),
       invites: redisOpenInviteStore(redis, { prefix: clipboardPrefix }),
+      items: redisItemStore(redis, {
+        endedMs: PRESENCE_TTL,
+        prefix: itemPrefix,
+      }),
+      uploads: redisOpenUploadStore(redis, { prefix: itemPrefix }),
+      blobs: redisBlobExpiryStore(redis, { prefix: blobPrefix }),
+      storage,
     },
   });
   apis.push(api);
@@ -183,6 +200,27 @@ test('a device joins through a code on the other instance: each side sees its ow
     );
     expect(ownerView.members[0]!.publicIp).toBeDefined();
     expect(ownerView.members[0]!.publicKey).toEqual(key);
+
+    // An item sent on one instance reaches the tab on the other, with its key;
+    // deleted, so does its final state.
+    const itemId = await addReady(one, owner, created.id, {
+      keys: [{ memberId, wrappedKey: KEY }],
+    });
+    const got = await member.item((i) => i.state === Item_State.READY);
+    expect(got).toMatchObject({ id: itemId, wrappedKey: KEY });
+    await owner.items().deleteItem({ itemId, streamId: owner.id });
+    const ended = await member.item((i) => i.state === Item_State.DELETED);
+    expect(ended.id).toBe(itemId);
+    expect(ended.wrappedKey).toBeUndefined();
+
+    // And what the member sends back goes the other way.
+    const reply = await addReady(two, member, created.id, {
+      keys: [{ wrappedKey: KEY }],
+    });
+    const back = await owner.item(
+      (i) => i.id === reply && i.state === Item_State.READY,
+    );
+    expect(back).toMatchObject({ memberId, wrappedKey: KEY });
   } finally {
     await owner.close();
     await member.close();

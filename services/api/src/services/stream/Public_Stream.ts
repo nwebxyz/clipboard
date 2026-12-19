@@ -1,6 +1,7 @@
 import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import {
+  type Clipboard,
   type DeviceInfo,
   type DeviceRecord,
   type Event,
@@ -21,12 +22,14 @@ import type { PublicCaller } from '../../auth/caller';
 import { PublicHandler } from '../../auth/handlers';
 import { invalidArgument, streamError } from '../../errors';
 import { errorName, log } from '../../log';
-import { topics } from '../../stores/events';
+import { itemOf, topics } from '../../stores/events';
 import type { ServiceDeps } from '..';
 import { ClipboardDomain } from '../clipboard/domain';
 import { registeredDevice } from '../device/check';
+import type { Tab } from '../clipboard/views';
 import { checkedInfo } from '../device/validate';
 import { ClipboardFeed } from './clipboards';
+import { ItemFeed } from './items';
 import { limitsFor } from './limits';
 import { buildMyDevices, buildNearby } from './snapshot';
 import { isStreamId, newStreamId } from './streamId';
@@ -36,9 +39,9 @@ import { isStreamId, newStreamId } from './streamId';
  * docs/clipboards.md, "One stream per tab"). While it's open the device is
  * online and the tab's clipboards have an active owner: one PresenceRecord
  * per stream, refreshed every third of PRESENCE_TTL. It sends Connected,
- * Limits, a presence snapshot and every clipboard the tab sees, then each new
- * presence snapshot and clipboard state, and a heartbeat when nothing else
- * was sent.
+ * Limits, a presence snapshot and every clipboard the tab sees, each followed
+ * by its items, then each new presence snapshot, clipboard and item state, and
+ * a heartbeat when nothing else was sent.
  */
 
 /** What one open stream knows about itself. */
@@ -90,15 +93,13 @@ export class Public_Stream
     const tick = config.presence.ttl / 3;
     const interval = config.streams.eventInterval;
     const wake = new Wakeup(ctx.signal);
-    const feed = new ClipboardFeed(
-      this.clipboards,
-      {
-        streamId: stream.id,
-        deviceId: caller.device.id,
-        userId: caller.user?.id,
-      },
-      caller,
-    );
+    const tab: Tab = {
+      streamId: stream.id,
+      deviceId: caller.device.id,
+      userId: caller.user?.id,
+    };
+    const feed = new ClipboardFeed(this.clipboards, tab, caller);
+    const items = new ItemFeed(this.clipboards, tab);
     const clipboardTopics = new Set(feed.topics);
     /** Something changed since the last snapshot was built. */
     let dirty = false;
@@ -112,7 +113,15 @@ export class Public_Stream
         [...stream.listen, ...clipboardTopics],
         (topic, message) => {
           if (clipboardTopics.has(topic)) {
-            feed.heard(message);
+            const item = itemOf(message);
+            if (item !== undefined) {
+              items.heard(item.clipboardId, item.itemId);
+            } else {
+              feed.heard(message);
+            }
+            if (message === '') {
+              items.resync();
+            }
           } else {
             dirty = true;
             if (topic !== topics.ip(stream.ipGroup)) {
@@ -140,9 +149,10 @@ export class Public_Stream
       let lastSentAt = lastBuildAt;
       let refreshAt = lastBuildAt + tick;
       yield event({ case: 'presence', value: last });
-      for (const clipboard of await feed.first(request.clipboardIds)) {
+      const first = await feed.first(request.clipboardIds);
+      for await (const sent of withItems(first, items)) {
         lastSentAt = Date.now();
-        yield event({ case: 'clipboard', value: clipboard });
+        yield sent;
       }
 
       while (!ctx.signal.aborted) {
@@ -153,6 +163,7 @@ export class Public_Stream
             lastSentAt + tick,
             dirty ? buildAt : Infinity,
             feed.dueAt,
+            items.dueAt,
           ),
         );
         if (ctx.signal.aborted) {
@@ -192,9 +203,21 @@ export class Public_Stream
         }
 
         if (Date.now() >= feed.dueAt) {
-          for (const clipboard of await feed.build()) {
+          for await (const sent of withItems(await feed.build(), items)) {
             lastSentAt = Date.now();
-            yield event({ case: 'clipboard', value: clipboard });
+            yield sent;
+          }
+        }
+
+        // After the clipboards: a closed one has no more item events.
+        if (Date.now() >= items.dueAt) {
+          const changed = await items.build();
+          if (changed === 'restart') {
+            return;
+          }
+          for (const item of changed) {
+            lastSentAt = Date.now();
+            yield event({ case: 'item', value: item });
           }
         }
 
@@ -353,6 +376,19 @@ export class Public_Stream
 
 function event(value: MessageInitShape<typeof EventSchema>['event']): Event {
   return create(EventSchema, { event: value });
+}
+
+/** Each clipboard, followed by the items the tab sees now that it's in it. */
+async function* withItems(
+  clipboards: readonly Clipboard[],
+  items: ItemFeed,
+): AsyncGenerator<Event> {
+  for (const clipboard of clipboards) {
+    yield event({ case: 'clipboard', value: clipboard });
+    for (const item of await items.after(clipboard)) {
+      yield event({ case: 'item', value: item });
+    }
+  }
 }
 
 /**
