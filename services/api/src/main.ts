@@ -18,16 +18,17 @@ import { createServices, type ServiceDeps } from './services';
 import { ClipboardDomain } from './services/clipboard/domain';
 import { CloseSweep } from './services/clipboard/sweep';
 import { deviceCheck } from './services/device/check';
+import { BlobSweep } from './services/item/blobSweep';
 import { StreamRegistry } from './services/stream/registry';
 import { openStorage } from './storage/open';
 import { flexibleRateLimiter } from './stores/rateLimiter';
 
 /*
  * Startup: config, blocklist, Redis (and a second connection for pub/sub), the
- * database only when login is on, then the server and the close sweep.
+ * database only when login is on, then the server and the sweeps.
  * SIGTERM or SIGINT: stop accepting, drop open connections (tabs reconnect to
  * another instance), wait up to STREAM_CLEANUP_WAIT for the streams to clean
- * up, stop the sweep, then close Redis and the database.
+ * up, stop the sweeps, then close Redis and the database.
  */
 
 function loadConfig() {
@@ -83,7 +84,10 @@ async function main(): Promise<void> {
     devices,
     streams,
   };
-  const sweep = new CloseSweep(new ClipboardDomain(services));
+  const sweeps = [
+    new CloseSweep(new ClipboardDomain(services)),
+    new BlobSweep(services),
+  ];
 
   const server = createApiServer({
     config,
@@ -97,7 +101,7 @@ async function main(): Promise<void> {
     },
     ...(blobRoutes === undefined ? {} : { blobRoutes }),
   });
-  sweep.start();
+  sweeps.forEach((s) => s.start());
   server.listen(config.port, () => {
     log.info('API listening', {
       port: config.port,
@@ -121,7 +125,7 @@ async function main(): Promise<void> {
     server.closeAllConnections();
     await closed;
     await streams.drain(config.streams.cleanupWait);
-    await sweep.stop();
+    await Promise.all(sweeps.map((s) => s.stop()));
     await Promise.allSettled([
       subscriber.close(),
       redis.close(),
