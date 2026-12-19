@@ -380,3 +380,22 @@ function isSigned(keys: StubKeys, req: IncomingMessage, url: URL): boolean {
   );
   return hmac(key, toSign).toString('hex') === signature;
 }
+
+/** A server that takes every request and never answers. */
+export async function startSilentServer(): Promise<{
+  url: string;
+  close(): Promise<void>;
+}> {
+  const server = createServer(() => {});
+  await new Promise<void>((resolve) =>
+    server.listen(0, '127.0.0.1', () => resolve()),
+  );
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}

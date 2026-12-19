@@ -9,7 +9,11 @@ import {
   partSizeOf,
   type StoredPart,
 } from '../stores/storage';
-import { limiter, STORAGE_CALLS_AT_ONCE } from './limiter';
+import {
+  limiter,
+  STORAGE_CALL_TIMEOUT,
+  STORAGE_CALLS_AT_ONCE,
+} from './limiter';
 
 /*
  * STORAGE_DRIVER=gcs: Google Cloud Storage, with the credentials Google's
@@ -55,10 +59,13 @@ export function gcsStorage(
     /** For tests: another address, and credentials that aren't the environment's. */
     readonly endpoint?: string;
     readonly auth?: GoogleAuth;
+    readonly callTimeout?: number;
   } = {},
 ): BlobStorage {
   const auth = options.auth ?? new GoogleAuth({ scopes: SCOPE });
+  const timeout = options.callTimeout ?? STORAGE_CALL_TIMEOUT;
   const storage = new Storage({
+    timeout,
     authClient: auth,
     ...(options.endpoint === undefined
       ? {}
@@ -79,6 +86,7 @@ export function gcsStorage(
       url: `${storage.apiEndpoint}/${path}?${new URLSearchParams(query)}`,
       method,
       responseType: 'text',
+      timeout,
       retry: method !== 'POST',
       ...extra,
     });

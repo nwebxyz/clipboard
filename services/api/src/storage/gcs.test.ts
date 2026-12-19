@@ -10,6 +10,7 @@ import {
 import {
   type BucketStub,
   startBucketStub,
+  startSilentServer,
   STUB_BUCKET,
 } from '../testing/bucketStub';
 import { gcsStorage } from './gcs';
@@ -69,6 +70,19 @@ describe('gcs', () => {
     uploadId: 'u1',
     size,
     partSize: 10,
+  });
+
+  test('a call storage never answers ends', async () => {
+    const silent = await startSilentServer();
+    const storage = gcsStorage(
+      { driver: 'gcs', bucket: STUB_BUCKET },
+      { endpoint: silent.url, auth: await testAuth(), callTimeout: 100 },
+    );
+    const key = blobKey(newId(), newId());
+    await expect(
+      storage.startUpload(key, { size: 1, partSize: 1, expiresAt: soon() }),
+    ).rejects.toThrow();
+    await silent.close();
   });
 
   test("an upload carries the blob's deadline as its Custom-Time", async () => {

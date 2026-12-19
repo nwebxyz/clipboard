@@ -8,6 +8,7 @@ import {
 import {
   type BucketStub,
   startBucketStub,
+  startSilentServer,
   STUB_BUCKET,
 } from '../testing/bucketStub';
 import { s3Storage } from './s3';
@@ -87,6 +88,16 @@ describe('s3', () => {
     await expect(
       storage.removePrefix(key.slice(0, key.lastIndexOf('/') + 1)),
     ).rejects.toThrow();
+  });
+
+  test('a call storage never answers ends', async () => {
+    const silent = await startSilentServer();
+    const storage = s3Storage(
+      { driver: 's3', bucket: STUB_BUCKET, endpoint: silent.url, ...keys },
+      { callTimeout: 100 },
+    );
+    await expect(storage.remove(blobKey(newId(), newId()))).rejects.toThrow();
+    await silent.close();
   });
 
   test('only a whole clipboard is a prefix to remove', async () => {

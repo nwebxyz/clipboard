@@ -21,7 +21,11 @@ import {
   partSizeOf,
   type StoredPart,
 } from '../stores/storage';
-import { limiter, STORAGE_CALLS_AT_ONCE } from './limiter';
+import {
+  limiter,
+  STORAGE_CALL_TIMEOUT,
+  STORAGE_CALLS_AT_ONCE,
+} from './limiter';
 
 /*
  * STORAGE_DRIVER=s3: AWS S3 or any service that speaks its protocol. With
@@ -45,11 +49,17 @@ const secondsUntil = (expiresAt: number): number =>
 
 export function s3Storage(
   config: Extract<StorageConfig, { driver: 's3' }>,
+  options: { readonly callTimeout?: number } = {},
 ): BlobStorage {
   const { bucket: Bucket, endpoint, accessKeyId, secretAccessKey } = config;
   const region =
     config.region ?? (endpoint === undefined ? undefined : DEFAULT_REGION);
+  const callTimeout = options.callTimeout ?? STORAGE_CALL_TIMEOUT;
   const client = new S3Client({
+    requestHandler: {
+      connectionTimeout: callTimeout,
+      socketTimeout: callTimeout,
+    },
     ...(endpoint === undefined ? {} : { endpoint, forcePathStyle: true }),
     ...(region === undefined ? {} : { region }),
     // Without keys, the SDK looks where AWS tools do (its environment
