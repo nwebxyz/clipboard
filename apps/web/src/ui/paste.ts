@@ -93,6 +93,28 @@ function sameDestination(a: Destination | null, b: Destination | null) {
 }
 
 /**
+ * Refuses files dropped on a page that takes none: the browser would open
+ * them in place of the app, and end the tab's clipboards.
+ */
+export function useRefuseFileDrops(): void {
+  useEffect(() => {
+    function refuse(e: DragEvent) {
+      const data = e.dataTransfer;
+      if (data !== null && hasFiles(data)) {
+        e.preventDefault();
+        data.dropEffect = 'none';
+      }
+    }
+    document.addEventListener('dragover', refuse);
+    document.addEventListener('drop', refuse);
+    return () => {
+      document.removeEventListener('dragover', refuse);
+      document.removeEventListener('drop', refuse);
+    };
+  }, []);
+}
+
+/**
  * Listens for pastes and drops on the whole page and hands each one that
  * goes somewhere, with its items, to `onItems`. Returns where a drag over
  * the page would drop now, for the drop zone under it to light up.

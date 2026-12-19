@@ -812,6 +812,79 @@ h2.sec {
   line-height: 1.7;
   font-size: 14.5px;
 }
+
+/* ---------- contact page ---------- */
+.contact-banner {
+  background: var(--tint2);
+  border-bottom: 1px solid var(--line);
+  padding: 64px 0;
+  text-align: center;
+}
+.contact-banner h1 {
+  margin: 0;
+  font-size: 2.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.contact-banner p {
+  margin: 12px auto 0;
+  max-width: 560px;
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1.6;
+  text-wrap: balance;
+}
+/* .wrap.channels outranks .wrap, whose padding has no top or bottom */
+.wrap.channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 24px;
+  padding-top: 48px;
+  padding-bottom: 64px;
+}
+.channel {
+  padding: 32px;
+}
+.channel h2 {
+  margin: 10px 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.015em;
+  color: var(--deep);
+}
+.channel p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.reach {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+.reach .ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--tint);
+  color: var(--deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.reach a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  color: var(--deep);
+  text-decoration: none;
+}
+.reach a:hover {
+  text-decoration: underline;
+}
+
 footer {
   border-top: 1px solid var(--line);
   padding: 24px 0;
@@ -1260,6 +1333,22 @@ details.clip:not([open]) {
   }
   .hero h1 {
     font-size: 1.6rem;
+  }
+  .contact-banner {
+    padding: 40px 0;
+  }
+  .contact-banner h1 {
+    font-size: 2rem;
+  }
+  .contact-banner p {
+    font-size: 1.05rem;
+  }
+  .wrap.channels {
+    padding-top: 24px;
+    padding-bottom: 40px;
+  }
+  .channel {
+    padding: 22px;
   }
   .features,
   .steps {
