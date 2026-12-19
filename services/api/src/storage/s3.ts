@@ -6,9 +6,9 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   ListMultipartUploadsCommand,
+  ListPartsCommand,
   type MultipartUpload,
   paginateListObjectsV2,
-  paginateListParts,
   S3Client,
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
@@ -146,12 +146,15 @@ export function s3Storage(
 
     async listParts(upload) {
       const parts: StoredPart[] = [];
+      const { key: Key, uploadId: UploadId } = upload;
+      let after: { PartNumberMarker?: string } = {};
       try {
-        const pages = paginateListParts(
-          { client },
-          { Bucket, Key: upload.key, UploadId: upload.uploadId },
-        );
-        for await (const page of pages) {
+        // Not the SDK's paginator: it goes by the marker alone, and MinIO
+        // sends a 0 on the last page, so it would start over without end.
+        for (;;) {
+          const page = await client.send(
+            new ListPartsCommand({ Bucket, Key, UploadId, ...after }),
+          );
           for (const p of page.Parts ?? []) {
             parts.push({
               part: p.PartNumber ?? 0,
@@ -159,6 +162,13 @@ export function s3Storage(
               tag: p.ETag ?? '',
             });
           }
+          if (
+            page.IsTruncated !== true ||
+            page.NextPartNumberMarker === undefined
+          ) {
+            return parts;
+          }
+          after = { PartNumberMarker: page.NextPartNumberMarker };
         }
       } catch (err) {
         if (isNamed(err, 'NoSuchUpload')) {
@@ -166,7 +176,6 @@ export function s3Storage(
         }
         throw err;
       }
-      return parts;
     },
 
     async completeUpload(upload, parts) {

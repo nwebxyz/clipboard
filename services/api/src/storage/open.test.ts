@@ -1,8 +1,8 @@
 import { loadServerConfig } from '@clipboard/config/server';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { blobKey } from '../stores/storage';
 import { newId } from '../testing/blobStorageContract';
 import { openStorage } from './open';
@@ -51,12 +51,37 @@ test("disk: a folder it can't make stops the start", async () => {
   ).rejects.toThrow();
 });
 
+// Root may write anywhere.
+test.skipIf(process.getuid?.() === 0)(
+  "disk: a folder it can't write to stops the start",
+  async () => {
+    await chmod(folder, 0o500);
+    await expect(open({ STORAGE_DISK_PATH: folder })).rejects.toThrow();
+  },
+);
+
+const s3Env = {
+  STORAGE_DRIVER: 's3',
+  S3_BUCKET: 'b',
+  S3_ACCESS_KEY_ID: 'id',
+  S3_SECRET_ACCESS_KEY: 'key',
+};
+
+test('s3: no region anywhere stops the start', async () => {
+  // Nowhere for the SDK to find one: not this machine's AWS settings either.
+  vi.stubEnv('AWS_REGION', undefined);
+  vi.stubEnv('AWS_CONFIG_FILE', join(folder, 'none'));
+  vi.stubEnv('AWS_SHARED_CREDENTIALS_FILE', join(folder, 'none'));
+  try {
+    await expect(open(s3Env)).rejects.toThrow(/region/i);
+    await open({ ...s3Env, S3_ENDPOINT: 'https://s3.example' });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test('s3 and gcs: the bucket serves the URLs, not the API', async () => {
-  const s3 = await open({
-    STORAGE_DRIVER: 's3',
-    S3_BUCKET: 'b',
-    S3_REGION: 'eu-west-1',
-  });
+  const s3 = await open({ ...s3Env, S3_REGION: 'eu-west-1' });
   expect(s3.blobRoutes).toBeUndefined();
   const gcs = await open({ STORAGE_DRIVER: 'gcs', GCS_BUCKET: 'b' });
   expect(gcs.blobRoutes).toBeUndefined();

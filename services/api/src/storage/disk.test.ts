@@ -2,7 +2,9 @@ import { mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { Readable } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { log } from '../log';
 import { blobKey, type Upload } from '../stores/storage';
 import {
   blobStorageContract,
@@ -80,7 +82,8 @@ describe('disk', () => {
     expect(await httpTab.put(url.href, body)).toBe(200);
     expect(await t.disk.listParts(upload)).toHaveLength(1);
 
-    // Sent again, and the connection drops after half of it.
+    // Sent again, and the connection drops after half of it: no error of ours.
+    const logged = vi.spyOn(log, 'error');
     await new Promise<void>((resolve, reject) => {
       const socket = connect(Number(url.port), url.hostname, () => {
         socket.write(
@@ -96,11 +99,48 @@ describe('disk', () => {
     await expect.poll(() => t.disk.listParts(upload)).toEqual([]);
 
     expect(await httpTab.put(url.href, body)).toBe(200);
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
     await t.disk.completeUpload(upload);
     const got = await httpTab.get(
       await t.disk.signDownload(upload.key, soon()),
     );
     expect(Buffer.compare(got.body, body)).toBe(0);
+  });
+
+  test('a disk that fails is logged, and the tab gets a 500', async () => {
+    const body = randomBytes(1_000_000);
+    const upload = await start(body.length);
+    const url = await t.disk.signPart(upload, 1, soon());
+    const logged = vi.spyOn(log, 'error').mockImplementation(() => {});
+    vi.spyOn(t.disk, 'writePart').mockImplementationOnce(async (_, parts) => {
+      for await (const _chunk of parts) {
+        throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+      }
+      return true;
+    });
+    expect(await httpTab.put(url, body)).toBe(500);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(upload.key);
+
+    // Halfway through a download it's too late for a status.
+    await httpTab.put(url, body);
+    await t.disk.completeUpload(upload);
+    const file = await t.disk.openObject(upload.key);
+    vi.spyOn(file, 'createReadStream').mockImplementation(
+      () =>
+        Readable.from(
+          (async function* () {
+            yield body.slice(0, 1000);
+            throw Object.assign(new Error('bad sector'), { code: 'EIO' });
+          })(),
+        ) as ReturnType<typeof file.createReadStream>,
+    );
+    vi.spyOn(t.disk, 'openObject').mockResolvedValueOnce(file);
+    const download = await t.disk.signDownload(upload.key, soon());
+    await expect(httpTab.get(download)).rejects.toThrow();
+    expect(logged).toHaveBeenCalledTimes(2);
+    logged.mockRestore();
   });
 
   test('an upload the API joined just before it died counts as gone', async () => {

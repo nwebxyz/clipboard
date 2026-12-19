@@ -291,11 +291,10 @@ function listParts(
     .sort(([a], [b]) => a - b)
     .filter(([part]) => part > after);
   const page = rest.slice(0, PAGE);
-  return `<ListPartsResult><IsTruncated>${rest.length > PAGE}</IsTruncated>${
-    rest.length > PAGE
-      ? `<NextPartNumberMarker>${page.at(-1)![0]}</NextPartNumberMarker>`
-      : ''
-  }${page
+  // On the last page the marker is 0, as MinIO has it; others leave it out.
+  return `<ListPartsResult><IsTruncated>${rest.length > PAGE}</IsTruncated><NextPartNumberMarker>${
+    rest.length > PAGE ? page.at(-1)![0] : 0
+  }</NextPartNumberMarker>${page
     .map(
       ([part, body]) =>
         `<Part><PartNumber>${part}</PartNumber><ETag>${tagOf(body).replaceAll('"', '&quot;')}</ETag><Size>${body.length}</Size></Part>`,

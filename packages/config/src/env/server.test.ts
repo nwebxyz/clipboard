@@ -237,6 +237,23 @@ describe('values', () => {
     expect(secret('s'.repeat(32))).toBe('s'.repeat(32));
   });
 
+  test('disk without API_PUBLIC_URL warns when the web app is on another machine', () => {
+    const warned = (env: Record<string, string>) =>
+      loadServerConfig(env).warnings.filter((w) => w.includes('API_PUBLIC_URL'))
+        .length;
+    const CORS_ORIGINS = 'http://localhost:5173,https://app.example';
+    expect(warned({ CORS_ORIGINS })).toBe(1);
+    expect(
+      warned({ CORS_ORIGINS, API_PUBLIC_URL: 'https://api.example' }),
+    ).toBe(0);
+    expect(
+      warned({ CORS_ORIGINS, STORAGE_DRIVER: 'gcs', GCS_BUCKET: 'b' }),
+    ).toBe(0);
+    expect(
+      warned({ CORS_ORIGINS: 'http://127.0.0.1:5173,http://[::1]:5173' }),
+    ).toBe(0);
+  });
+
   test('MONGODB_URI may list several hosts (a replica set)', () => {
     const uri =
       'mongodb://u:p@h1:27017,h2:27017,h3:27017/clipboard?replicaSet=rs0';

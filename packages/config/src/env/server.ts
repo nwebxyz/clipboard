@@ -471,7 +471,8 @@ export const SERVER_ENV_NAMES: readonly string[] = Object.keys(schema.shape);
 /**
  * Validates the API's env and applies the defaults. Throws a ConfigError
  * listing every problem; `warnings` are for settings the API runs without
- * (Firebase login without a project falls back to no login).
+ * (Firebase login without a project falls back to no login, blobs on disk
+ * without the API's public address).
  */
 export function loadServerConfig(
   env: Readonly<Record<string, string | undefined>>,
@@ -494,7 +495,7 @@ export function loadServerConfig(
   if (e.REQUEST_MAX_SIZE <= e.ITEM_HEADER_MAX_SIZE) {
     problems.push('REQUEST_MAX_SIZE: must be more than ITEM_HEADER_MAX_SIZE');
   }
-  const storage = storageConfig(e, problems);
+  const storage = storageConfig(e, problems, warnings);
   const auth = authConfig(e, warnings);
   if (problems.length > 0) {
     throw new ConfigError(problems);
@@ -579,9 +580,21 @@ export function loadServerConfig(
   return { config, warnings };
 }
 
-function storageConfig(e: Env, problems: string[]): StorageConfig | undefined {
+const isLocal = (origin: string): boolean =>
+  /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(origin).hostname);
+
+function storageConfig(
+  e: Env,
+  problems: string[],
+  warnings: string[],
+): StorageConfig | undefined {
   switch (e.STORAGE_DRIVER) {
     case 'disk':
+      if (e.API_PUBLIC_URL === undefined && !e.CORS_ORIGINS.every(isLocal)) {
+        warnings.push(
+          "API_PUBLIC_URL isn't set, so browsers on other devices can't upload or download: the URLs they get say localhost. Set it to the API's address as they reach it.",
+        );
+      }
       return {
         driver: 'disk',
         diskPath: e.STORAGE_DISK_PATH,

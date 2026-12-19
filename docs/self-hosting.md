@@ -29,8 +29,13 @@ Without `--profile app`, only `redis` starts (plus the profiles you name). That'
 
 The web app's configuration is built into the `web` image. Compose passes `VITE_API_URL` from `.env` to the image
 build as a build argument, and defaults it to `http://localhost:8080`, where `api` listens. That matches the
-default `CORS_ORIGINS`, `http://localhost:5173`, where `web` listens. On a server, set `VITE_API_URL` to the API's
-public URL and `CORS_ORIGINS` to the web app's in `.env`, then rebuild: `docker compose --profile app up -d --build`.
+default `CORS_ORIGINS`, `http://localhost:5173`, where `web` listens. On a server, set these in `.env`, then rebuild
+with `docker compose --profile app up -d --build`:
+
+- `VITE_API_URL` and `API_PUBLIC_URL`: the API's public URL. The web app calls the first. The second is in the upload and
+  download URLs the API signs when blobs are on disk; left out, they point at `localhost` and no other device can use
+  them.
+- `CORS_ORIGINS`: the web app's public URL.
 
 ## Option 2: your own platform
 
@@ -50,6 +55,9 @@ add the web app's origin to the API's `CORS_ORIGINS`:
 ```sh
 docker build --target web --build-arg VITE_API_URL=https://api.example.com -t clipboard-web .
 ```
+
+With blobs on disk, also set the API's `API_PUBLIC_URL` to its address as browsers reach it, with the path if there is
+one (`https://example.com/api`).
 
 The Contact page shows `hello@clipboard.now` unless you pass your own address with
 `--build-arg VITE_CONTACT_EMAIL=you@example.com`. Pass it empty for no Contact page. With Compose, set it in `.env`.
@@ -108,6 +116,10 @@ can't encrypt or decrypt anything. Put a reverse proxy with a certificate in fro
 If a reverse proxy or CDN sits in front of the API, set `TRUSTED_IP_HEADER` to the header it uses for the client
 IP. "On this network" groups devices by public IP, so getting it wrong groups everyone together.
 
+With blobs on disk, the API also serves the uploads and downloads, under `/blobs/`. A proxy that sends only some paths to
+the API must send that one too, and must accept bodies of `ITEM_PART_SIZE`, 16 MB by default. nginx, for example, takes
+1 MB unless you set `client_max_body_size`.
+
 ## Limits
 
 Self-hosted defaults are item sizes up to 10 GB, unlimited devices per clipboard, and one clipboard at a time for
@@ -115,7 +127,8 @@ anonymous users. Items are kept until their clipboard closes. See [configuration
 
 ## Troubleshooting
 
-- **If uploads stay at "uploading", check your storage's CORS settings.** Browsers upload and download straight to
-  and from storage, so with `STORAGE_DRIVER=s3` the bucket must accept requests from the web app's origin. A
-  storage service that refuses the browser's cross-origin request looks like a dropped connection, which the tab
+- **If uploads stay at "uploading", check that browsers can reach your storage.** They upload and download straight to
+  and from it. With `STORAGE_DRIVER=disk`, that's `API_PUBLIC_URL`: set it to the API's address as browsers reach it, and
+  see [behind a proxy](#behind-a-proxy). With `s3` or `gcs`, the bucket's CORS rule must accept requests from the web
+  app's origin. A storage service that refuses the browser's cross-origin request looks like a dropped connection, which the tab
   retries without counting, so the upload never fails and never finishes.

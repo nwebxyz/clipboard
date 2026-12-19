@@ -20,16 +20,27 @@ export type BlobRoutes = (req: IncomingMessage, res: ServerResponse) => void;
 export function diskRoutes(disk: DiskStorage): BlobRoutes {
   return (req, res) => {
     handle(disk, req, res).catch((err: unknown) => {
-      // The tab went away, or the disk failed. Never the URL: it's a credential.
-      if (!req.destroyed && !res.headersSent) {
-        log.error('blob request failed', { error: errorName(err) });
-        answer(res, 500);
-      } else {
+      if (tabLeft(err)) {
         res.destroy();
+        return;
+      }
+      // The disk failed. Never the URL: it's a credential.
+      log.error('blob request failed', { error: errorName(err) });
+      if (res.headersSent) {
+        res.destroy();
+      } else {
+        req.resume();
+        answer(res, 500);
       }
     });
   };
 }
+
+/** The connection closed before the body, or the answer, was through. */
+const tabLeft = (err: unknown): boolean =>
+  ['ECONNRESET', 'ERR_STREAM_PREMATURE_CLOSE'].includes(
+    (err as NodeJS.ErrnoException | undefined)?.code ?? '',
+  );
 
 function answer(
   res: ServerResponse,
@@ -66,7 +77,9 @@ async function handle(
       } else if (Number(length) !== grant.size) {
         answer(res, 400);
       } else {
-        answer(res, (await disk.writePart(grant, req)) ? 200 : 400);
+        // When writing fails, the request stays open for the answer.
+        const body = req.iterator({ destroyOnReturn: false });
+        answer(res, (await disk.writePart(grant, body)) ? 200 : 400);
       }
       return;
     }

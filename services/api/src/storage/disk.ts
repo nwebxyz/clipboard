@@ -36,7 +36,8 @@ import {
  * no second copy of a 10 GB blob. A part's marker goes before its bytes are
  * written and comes back after the last one, so a part cut off halfway counts
  * as missing. An object keeps its upload's start time, which is what the last
- * pass by age goes by.
+ * pass by age goes by. A part still being sent when its upload is joined goes on
+ * writing to the blob: only its uploader can do that, to an item of its own.
  *
  * The API serves the signed URLs itself (diskRoutes.ts). They're signed with
  * HMAC-SHA-256 over everything they say.

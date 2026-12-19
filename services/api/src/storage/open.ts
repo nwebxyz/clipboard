@@ -1,7 +1,7 @@
 import type { ServerConfig } from '@clipboard/config/server';
 import { randomBytes } from '@clipboard/crypto';
-import { mkdir } from 'node:fs/promises';
-import type { BlobStorage } from '../stores/storage';
+import { access, constants, mkdir } from 'node:fs/promises';
+import { BLOB_ROOT, type BlobStorage } from '../stores/storage';
 import { DiskStorage } from './disk';
 import { type BlobRoutes, diskRoutes } from './diskRoutes';
 import { gcsStorage } from './gcs';
@@ -13,8 +13,10 @@ export async function openStorage(
 ): Promise<{ storage: BlobStorage; blobRoutes?: BlobRoutes }> {
   switch (config.driver) {
     case 'disk': {
-      // A folder the API can't make should stop it now, not at the first upload.
+      // A folder the API can't make or write to should stop it now, not at the
+      // first upload.
       await mkdir(config.diskPath, { recursive: true });
+      await access(config.diskPath, constants.W_OK | constants.X_OK);
       const storage = new DiskStorage({
         path: config.diskPath,
         publicUrl: config.publicUrl,
@@ -25,8 +27,13 @@ export async function openStorage(
       });
       return { storage, blobRoutes: diskRoutes(storage) };
     }
-    case 's3':
-      return { storage: s3Storage(config) };
+    case 's3': {
+      const storage = s3Storage(config);
+      // Signing is done here, not by storage: with no region or no keys to be
+      // found, it fails now.
+      await storage.signDownload(BLOB_ROOT, Date.now() + 1000);
+      return { storage };
+    }
     case 'gcs':
       return { storage: gcsStorage(config) };
   }
