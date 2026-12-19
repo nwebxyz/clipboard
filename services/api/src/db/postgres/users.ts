@@ -44,7 +44,9 @@ export function postgresUserStore(pool: pg.Pool): UserStore {
           rows: [row],
         } = await pool.query('SELECT * FROM users WHERE id = $1', [userId]));
       }
-      if (row === undefined) throw new Error('User missing after insert');
+      if (row === undefined) {
+        throw new Error('User missing after insert');
+      }
       return fromRecord(UserSchema, row);
     },
   };

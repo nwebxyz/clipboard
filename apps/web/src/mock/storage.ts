@@ -69,7 +69,9 @@ function respond(status: number, body?: BodyInit, headers?: HeadersInit) {
 /** Waits `ms` on the mock's clock; an abort ends the wait with its reason. */
 function sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
+    if (signal.aborted) {
+      return reject(signal.reason);
+    }
     const timer = clock.setTimeout(() => {
       signal.removeEventListener('abort', onAbort);
       resolve();
@@ -85,7 +87,9 @@ function sleep(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
 /** `bytes=a-b` or `bytes=a-` of a blob of `size` bytes, or undefined. */
 function rangeOf(header: string | null, size: number) {
   const m = header === null ? null : /^bytes=(\d+)-(\d*)$/.exec(header);
-  if (m === null) return undefined;
+  if (m === null) {
+    return undefined;
+  }
   const start = Number(m[1]);
   const end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
   return start <= end ? { start, end } : undefined;
@@ -101,7 +105,9 @@ export function createMockStorage(o: MockStorageOptions): MockStorage {
   function sign(grant: Grant): string {
     // Expired URLs are of no use to anyone: they go as new ones are made.
     for (const [sig, g] of grants) {
-      if (clock.now() > g.expiresAtMs) grants.delete(sig);
+      if (clock.now() > g.expiresAtMs) {
+        grants.delete(sig);
+      }
     }
     const sig = toBase32Lower(randomBytes(16));
     grants.set(sig, grant);
@@ -113,7 +119,9 @@ export function createMockStorage(o: MockStorageOptions): MockStorage {
     const i = failures.findIndex(
       (f) => f.part === undefined || f.part === part,
     );
-    if (i < 0) return false;
+    if (i < 0) {
+      return false;
+    }
     failures.splice(i, 1);
     return true;
   }
@@ -121,16 +129,22 @@ export function createMockStorage(o: MockStorageOptions): MockStorage {
   async function put(req: Request, grant: Grant): Promise<Response> {
     const body = new Uint8Array(await req.arrayBuffer());
     const part = grant.part ?? 0;
-    if (body.length > (grant.maxSize ?? 0)) return respond(400);
+    if (body.length > (grant.maxSize ?? 0)) {
+      return respond(400);
+    }
     await sleep(
       clock,
       delayMs * Math.max(1, Math.ceil(body.length / STEP_BYTES)),
       req.signal,
     );
-    if (failsNow(part)) return respond(503);
+    if (failsNow(part)) {
+      return respond(503);
+    }
     const parts = uploads.get(grant.itemId);
     // Aborted or completed meanwhile.
-    if (parts === undefined) return respond(404);
+    if (parts === undefined) {
+      return respond(404);
+    }
     parts.set(part, body);
     return respond(200, undefined, { etag: `"${grant.itemId}-${part}"` });
   }
@@ -138,19 +152,25 @@ export function createMockStorage(o: MockStorageOptions): MockStorage {
   function get(req: Request, grant: Grant): Response {
     // A download already under way may finish: it keeps these bytes.
     const blob = blobs.get(grant.itemId);
-    if (blob === undefined) return respond(404);
+    if (blob === undefined) {
+      return respond(404);
+    }
     const range = rangeOf(req.headers.get('range'), blob.length);
     const bytes = range ? blob.subarray(range.start, range.end + 1) : blob;
     let offset = 0;
     const body = new ReadableStream<Uint8Array>({
       async pull(controller) {
-        if (offset >= bytes.length) return controller.close();
+        if (offset >= bytes.length) {
+          return controller.close();
+        }
         await sleep(clock, delayMs, req.signal);
         controller.enqueue(bytes.slice(offset, offset + STEP_BYTES));
         offset += STEP_BYTES;
       },
     });
-    if (range === undefined) return respond(200, body);
+    if (range === undefined) {
+      return respond(200, body);
+    }
     return respond(206, body, {
       'content-range': `bytes ${range.start}-${range.end}/${blob.length}`,
     });
@@ -187,8 +207,9 @@ export function createMockStorage(o: MockStorageOptions): MockStorage {
     fetch: storageFetch,
 
     signPart(itemId, part, size, expiresAtMs) {
-      if (!uploads.has(itemId) && !blobs.has(itemId))
+      if (!uploads.has(itemId) && !blobs.has(itemId)) {
         uploads.set(itemId, new Map());
+      }
       const sig = sign({
         method: 'PUT',
         itemId,
@@ -211,7 +232,9 @@ export function createMockStorage(o: MockStorageOptions): MockStorage {
 
     join(itemId, count) {
       const parts = uploads.get(itemId);
-      if (parts === undefined) return;
+      if (parts === undefined) {
+        return;
+      }
       const pieces = Array.from(
         { length: count },
         (_, i) => parts.get(i + 1) ?? new Uint8Array(0),
@@ -233,7 +256,9 @@ export function createMockStorage(o: MockStorageOptions): MockStorage {
     },
 
     failNextPartUploads(n, part) {
-      for (let i = 0; i < n; i++) failures.push({ part });
+      for (let i = 0; i < n; i++) {
+        failures.push({ part });
+      }
     },
   };
 }

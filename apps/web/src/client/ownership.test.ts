@@ -66,7 +66,9 @@ function dishonest(t: Tamper): Interceptor {
       t.declined.push((req.message as DeclineJoinRequest).memberId);
     }
     const res = await next(req);
-    if (!res.stream || req.method.name !== 'Subscribe') return res;
+    if (!res.stream || req.method.name !== 'Subscribe') {
+      return res;
+    }
     const source = res.message as AsyncIterable<Event>;
     async function* edited() {
       for await (const e of source) {
@@ -180,7 +182,9 @@ describe('a server that says this tab owns a clipboard it joins', () => {
     // The lookup answer, too, says Kiwi owns the clipboard.
     const ownerLookup: Interceptor = (next) => async (req) => {
       const res = await next(req);
-      if (res.stream || req.method.name !== 'LookupClipboard') return res;
+      if (res.stream || req.method.name !== 'LookupClipboard') {
+        return res;
+      }
       const message = { ...res.message, viewer: Clipboard_Viewer.OWNER };
       return { ...res, message };
     };
@@ -191,7 +195,9 @@ describe('a server that says this tab owns a clipboard it joins', () => {
     const roles = new Set<string>();
     kiwi.subscribe(() => {
       const c = kiwi.getState().clipboards.find((x) => x.clipboard.id === id);
-      if (c) roles.add(c.role);
+      if (c) {
+        roles.add(c.role);
+      }
     });
 
     const code = clipboardOf(owner, id).clipboard.code;
@@ -212,8 +218,12 @@ describe('a clipboard this tab owned that a snapshot closed', () => {
     let closed = false;
     let afterClose = 0;
     const t = tamper((c) => {
-      if (closed) afterClose++;
-      if (!closeNext) return undefined;
+      if (closed) {
+        afterClose++;
+      }
+      if (!closeNext) {
+        return undefined;
+      }
       closeNext = false;
       closed = true;
       return {
@@ -258,8 +268,12 @@ describe('a clipboard this tab owned that a snapshot closed', () => {
     let closed = false;
     let afterClose = 0;
     const t = tamper((c) => {
-      if (closed) afterClose++;
-      if (!closeNext) return undefined;
+      if (closed) {
+        afterClose++;
+      }
+      if (!closeNext) {
+        return undefined;
+      }
       closeNext = false;
       closed = true;
       return {

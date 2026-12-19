@@ -80,9 +80,13 @@ export function patchDevice(
   patch: Partial<Device>,
 ): void {
   const r = state.devices.get(deviceId);
-  if (r === undefined) throw new Error('No such registered device.');
+  if (r === undefined) {
+    throw new Error('No such registered device.');
+  }
   for (const key of PATCHABLE) {
-    if (key in patch) Object.assign(r, { [key]: patch[key] });
+    if (key in patch) {
+      Object.assign(r, { [key]: patch[key] });
+    }
   }
   publishAccount(state, r.userId);
 }
@@ -161,7 +165,9 @@ export function authDeviceService(
       }
       // Its streams show the new name on its network too.
       for (const s of state.streams.values()) {
-        if (s.deviceId !== r.id) continue;
+        if (s.deviceId !== r.id) {
+          continue;
+        }
         s.info = withName(s.info, r.info?.name ?? '');
         publishPresence(state, s);
       }

@@ -41,10 +41,14 @@ function replayer(burst = 0) {
     for await (const e of events) {
       const c = e.event.case === 'clipboard' ? e.event.value : undefined;
       const first = seen === undefined && c?.viewer === Clipboard_Viewer.NONE;
-      if (first) seen = clone(ClipboardSchema, c);
+      if (first) {
+        seen = clone(ClipboardSchema, c);
+      }
       yield e;
       if (first) {
-        for (let n = 1; n <= burst; n++) queued.push(copy(`burst-${n}`));
+        for (let n = 1; n <= burst; n++) {
+          queued.push(copy(`burst-${n}`));
+        }
       }
       for (const value of queued.splice(0)) {
         yield create(EventSchema, { event: { case: 'clipboard', value } });
@@ -53,7 +57,9 @@ function replayer(burst = 0) {
   }
   const intercept: Interceptor = (next) => async (req) => {
     const res = await next(req);
-    if (!res.stream) return res;
+    if (!res.stream) {
+      return res;
+    }
     return { ...res, message: replay(res.message as AsyncIterable<Event>) };
   };
   return { intercept, push: (id: string) => queued.push(copy(id)) };

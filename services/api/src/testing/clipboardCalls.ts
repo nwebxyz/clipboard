@@ -79,10 +79,15 @@ export async function openTab(
     const deadline = Date.now() + ms;
     for (;;) {
       const found = find();
-      if (found !== undefined) return found;
-      if (ended) throw new Error('the stream ended');
-      if (Date.now() > deadline)
+      if (found !== undefined) {
+        return found;
+      }
+      if (ended) {
+        throw new Error('the stream ended');
+      }
+      if (Date.now() > deadline) {
         throw new Error('timed out waiting for an event');
+      }
       await new Promise<void>((resolve) => {
         wake = resolve;
         setTimeout(resolve, 20);

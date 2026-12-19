@@ -69,7 +69,9 @@ export function createKeyring(): Keyring {
     mayOwn,
 
     own(id, keyPair) {
-      if (!mayOwn(id)) return false;
+      if (!mayOwn(id)) {
+        return false;
+      }
       owned.add(id);
       ownerKeys.set(id, keyPair);
       return true;
@@ -94,8 +96,12 @@ export function createKeyring(): Keyring {
     roleIn(c, existing) {
       const owner = ownerKeys.has(c.id);
       const says = roleOf(c, existing);
-      if (owner === (says === 'owner')) return says;
-      if (c.state !== Clipboard_State.CLOSED) return undefined;
+      if (owner === (says === 'owner')) {
+        return says;
+      }
+      if (c.state !== Clipboard_State.CLOSED) {
+        return undefined;
+      }
       // A close counts whoever it names: the tab keeps its own role.
       return owner ? 'owner' : (existing?.role ?? 'none');
     },

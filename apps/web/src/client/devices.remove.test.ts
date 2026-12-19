@@ -46,7 +46,9 @@ function ownerNet() {
       const lists =
         e.event.case === 'presence' &&
         e.event.value.myDevices.some((d) => d.id === net.unlisted);
-      if (!lists) yield e;
+      if (!lists) {
+        yield e;
+      }
     }
   }
   net.intercept = (next) => async (req) => {
@@ -58,7 +60,9 @@ function ownerNet() {
       net.keysFor.push((req.message as AddItemKeysRequest).memberId);
     }
     const res = await next(req);
-    if (!res.stream) return res;
+    if (!res.stream) {
+      return res;
+    }
     return { ...res, message: filter(res.message as AsyncIterable<Event>) };
   };
   return net;
@@ -83,7 +87,9 @@ function failingStore(store: DeviceStore) {
     load: () => store.load(),
     save: (d) => store.save(d),
     update(fn) {
-      if (!fail.next) return store.update(fn);
+      if (!fail.next) {
+        return store.update(fn);
+      }
       fail.next = false;
       return Promise.reject(new Error('The disk is full.'));
     },
@@ -123,7 +129,9 @@ async function joined(
   const macbook = await prepareDevice('Work MacBook');
   await trustEachOther(mango, macbook);
   const net = ownerNet();
-  if (o.unlisted) net.unlisted = macbook.deviceId;
+  if (o.unlisted) {
+    net.unlisted = macbook.deviceId;
+  }
   await registerTrusted(world, mango.store);
   const owner = await world.device({
     user: SAM,

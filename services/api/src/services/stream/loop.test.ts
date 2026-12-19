@@ -102,7 +102,9 @@ function reader(generator: AsyncGenerator<Event>) {
         pending = undefined;
         throw error;
       }
-      if (result === undefined) return { read: undefined, at: Date.now() };
+      if (result === undefined) {
+        return { read: undefined, at: Date.now() };
+      }
       pending = undefined;
       return { read: result.done ? 'ended' : result.value, at: Date.now() };
     },
@@ -111,8 +113,12 @@ function reader(generator: AsyncGenerator<Event>) {
       const end = Date.now() + ms;
       while (Date.now() < end) {
         const { read } = await this.within(end - Date.now());
-        if (read === undefined || read === 'ended') return undefined;
-        if (read.event.case === 'presence') return read.event.value;
+        if (read === undefined || read === 'ended') {
+          return undefined;
+        }
+        if (read.event.case === 'presence') {
+          return read.event.value;
+        }
       }
       return undefined;
     },
@@ -229,7 +235,9 @@ describe('the open stream', () => {
     expect(timestampMs(record!.expiresAt!)).toBeGreaterThanOrEqual(
       T0 + 20_000 + config.presence.ttl,
     );
-    for (let i = 0; i < 4; i++) await stream.within(20_000);
+    for (let i = 0; i < 4; i++) {
+      await stream.within(20_000);
+    }
     expect(await presence.get(streamId)).toBeDefined();
     close();
   });

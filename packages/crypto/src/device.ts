@@ -66,7 +66,9 @@ function isDeviceId(id: string): boolean {
 }
 
 function assertDeviceId(id: string): void {
-  if (!isDeviceId(id)) throw new RangeError('Invalid device ID');
+  if (!isDeviceId(id)) {
+    throw new RangeError('Invalid device ID');
+  }
 }
 
 function assertPublicKey(key: Uint8Array): void {

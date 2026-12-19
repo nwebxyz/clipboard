@@ -21,7 +21,9 @@ export function eligible(
   account: Account,
   s: ClipboardState | undefined,
 ): s is ClipboardState {
-  if (s === undefined || !account.loggedIn()) return false;
+  if (s === undefined || !account.loggedIn()) {
+    return false;
+  }
   const c = s.clipboard;
   const viewer =
     c.viewer === Clipboard_Viewer.NONE || c.viewer === Clipboard_Viewer.MEMBER;
@@ -70,7 +72,9 @@ export async function prepare(
   const same =
     eligible(account, now) &&
     bytesEqual(now.clipboard.ownerPublicKey, c.ownerPublicKey);
-  if (!same || attempts.get(id)?.record) return undefined;
+  if (!same || attempts.get(id)?.record) {
+    return undefined;
+  }
   const keys = { owner: how.ownerKey, member: account.signingPublicKey() };
   const record: JoinRecord = {
     clipboardId: id,

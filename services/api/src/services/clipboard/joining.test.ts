@@ -32,7 +32,9 @@ import { newId } from './rules';
 let api: ServicesApi | undefined;
 const tabs: TestTab[] = [];
 afterEach(async () => {
-  for (const tab of tabs.splice(0)) await tab.close();
+  for (const tab of tabs.splice(0)) {
+    await tab.close();
+  }
   await api?.close();
   api = undefined;
 });

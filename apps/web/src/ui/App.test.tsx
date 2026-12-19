@@ -42,7 +42,9 @@ const header = () => screen.getByRole('banner');
 const footer = () => screen.getByRole('contentinfo');
 const sectionOf = (name: string) => {
   const section = screen.getByRole('heading', { name }).closest('section');
-  if (section === null) throw new Error(`no section for ${name}`);
+  if (section === null) {
+    throw new Error(`no section for ${name}`);
+  }
   return section;
 };
 
@@ -62,8 +64,12 @@ function splitNarrow(css: string): { narrow: string; wide: string } {
     let depth = 0;
     let end = start + opening.length - 1;
     for (; end < css.length; end++) {
-      if (css[end] === '{') depth++;
-      if (css[end] === '}' && --depth === 0) break;
+      if (css[end] === '{') {
+        depth++;
+      }
+      if (css[end] === '}' && --depth === 0) {
+        break;
+      }
     }
     wide += css.slice(at, start);
     narrow += css.slice(start + opening.length, end);

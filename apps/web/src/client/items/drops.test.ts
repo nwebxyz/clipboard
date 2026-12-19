@@ -21,7 +21,9 @@ function scene() {
   const state = { open: true, id: 's-1', gone: false };
   const ready: StreamReady = {
     streamId: async () => {
-      if (!state.open) throw new ConnectError('Not open.', Code.Unavailable);
+      if (!state.open) {
+        throw new ConnectError('Not open.', Code.Unavailable);
+      }
       return state.id;
     },
     gone: () => state.gone,
@@ -82,8 +84,9 @@ describe('rideOut', () => {
     const { clock, deps } = scene();
     let calls = 0;
     const result = rideOut(deps, new AbortController().signal, async () => {
-      if (++calls <= 8)
+      if (++calls <= 8) {
         throw ConnectError.from(new TypeError('Failed to fetch'));
+      }
       return 'answer';
     });
     for (const ms of [...RECONNECT_BACKOFF, ...RECONNECT_BACKOFF]) {
@@ -103,9 +106,12 @@ describe('rideOut', () => {
       async (_id, progressed) => {
         at.push(clock.now());
         // The third try got bytes before it dropped.
-        if (at.length === 3) progressed();
-        if (at.length <= 4)
+        if (at.length === 3) {
+          progressed();
+        }
+        if (at.length <= 4) {
           throw ConnectError.from(new TypeError('Failed to fetch'));
+        }
         return 'answer';
       },
     );

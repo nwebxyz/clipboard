@@ -24,8 +24,9 @@ export function generateCode(
   random: (n: number) => Uint8Array = randomBytes,
 ): string {
   const bytes = random(RANDOM_BYTES);
-  if (bytes.length < RANDOM_BYTES)
+  if (bytes.length < RANDOM_BYTES) {
     throw new Error('random source returned too few bytes');
+  }
   // Big-endian and unsigned: the first byte holds the highest bits, so symbol 0 reads them first.
   const bits = new DataView(
     bytes.buffer,
@@ -50,11 +51,17 @@ export function generateCode(
  */
 export function normalizeCode(input: string): string | null {
   const stripped = input.replace(/[\s-]+/g, '');
-  if (!/^[0-9A-Za-z]+$/.test(stripped)) return null;
+  if (!/^[0-9A-Za-z]+$/.test(stripped)) {
+    return null;
+  }
   const code = stripped.toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1');
-  if (code.length !== CODE_LENGTH) return null;
+  if (code.length !== CODE_LENGTH) {
+    return null;
+  }
   for (const symbol of code) {
-    if (!CODE_ALPHABET.includes(symbol)) return null;
+    if (!CODE_ALPHABET.includes(symbol)) {
+      return null;
+    }
   }
   return code;
 }
@@ -76,7 +83,9 @@ export function codeLink(origin: string, code: string): string {
  */
 export function codeFromLink(hrefOrHash: string): string | null {
   const hash = hrefOrHash.indexOf('#');
-  if (hash < 0) return null;
+  if (hash < 0) {
+    return null;
+  }
   return normalizeCode(hrefOrHash.slice(hash + 1));
 }
 

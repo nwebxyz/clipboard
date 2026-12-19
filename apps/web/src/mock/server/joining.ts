@@ -88,7 +88,9 @@ export function joiningService(
         id = state.codes.get(code);
       }
       if (id === undefined) {
-        if (code !== null && state.retiredCodes.has(code)) throw closedError();
+        if (code !== null && state.retiredCodes.has(code)) {
+          throw closedError();
+        }
         throw new ConnectError('No clipboard with this code.', Code.NotFound);
       }
       const entry = entryOf(state, id);
@@ -114,7 +116,9 @@ export function joiningService(
         stream,
         req.keyCommitment,
       );
-      if (repeat !== undefined) return callerView(state, entry, stream);
+      if (repeat !== undefined) {
+        return callerView(state, entry, stream);
+      }
       // An open invite for the device makes it INVITE, a clipboard on the
       // caller's own account ACCOUNT, else it's a code join, which must carry
       // the current code: New code stops the old one.
@@ -254,9 +258,13 @@ export function joiningService(
       assertRoomToJoin(state, entry);
       // An invite counts toward the invited tab's clipboard limit from now.
       const id = entry.record.id;
-      if (invite) assertUnderClipboardLimit(state, caller, stream, id);
+      if (invite) {
+        assertUnderClipboardLimit(state, caller, stream, id);
+      }
       moveMember(state, entry, m, Member_Status.JOINED);
-      if (invite) stream.clipboardIds.add(id);
+      if (invite) {
+        stream.clipboardIds.add(id);
+      }
       // A device joining is activity.
       touchClipboard(state, entry);
       publishClipboard(state, entry);

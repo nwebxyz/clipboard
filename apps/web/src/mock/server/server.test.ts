@@ -172,7 +172,9 @@ describe('the mock server', () => {
     });
     const err = await rejection(
       (async () => {
-        for await (const _event of subscribe) break;
+        for await (const _event of subscribe) {
+          break;
+        }
       })(),
     );
     expect(err.code).toBe(Code.InvalidArgument);
@@ -224,8 +226,9 @@ describe('the mock server', () => {
         (async () => {
           for await (const _event of kiwi.streams.subscribe({
             info: { name },
-          }))
+          })) {
             break;
+          }
         })(),
       );
       expect(err.code).toBe(Code.InvalidArgument);

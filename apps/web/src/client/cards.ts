@@ -31,8 +31,11 @@ export function createCards(store: Store<EngineState>, clock: Clock): Cards {
     put(next) {
       const id = next.clipboard.id;
       const created = next.clipboard.createdAt;
-      if (created) order.set(id, timestampMs(created));
-      else if (!order.has(id)) order.set(id, clock.now());
+      if (created) {
+        order.set(id, timestampMs(created));
+      } else if (!order.has(id)) {
+        order.set(id, clock.now());
+      }
       store.update((s) => ({
         ...s,
         clipboards: [
@@ -44,8 +47,12 @@ export function createCards(store: Store<EngineState>, clock: Clock): Cards {
 
     remove(drop) {
       const gone = store.get().clipboards.filter((c) => drop(c.clipboard.id));
-      if (gone.length === 0) return;
-      for (const c of gone) order.delete(c.clipboard.id);
+      if (gone.length === 0) {
+        return;
+      }
+      for (const c of gone) {
+        order.delete(c.clipboard.id);
+      }
       store.update((s) => ({
         ...s,
         clipboards: s.clipboards.filter((c) => !drop(c.clipboard.id)),

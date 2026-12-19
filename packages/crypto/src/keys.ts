@@ -26,7 +26,9 @@ export async function generateClipboardKeyPair(): Promise<ClipboardKeyPair> {
 export async function importX25519PublicKey(
   raw: Uint8Array,
 ): Promise<CryptoKey> {
-  if (raw.length !== KEY_BYTES) throw new RangeError('Invalid public key');
+  if (raw.length !== KEY_BYTES) {
+    throw new RangeError('Invalid public key');
+  }
   // A copy, so the input can be any view and can't change during the await.
   return crypto.subtle.importKey('raw', new Uint8Array(raw), X25519, false, []);
 }

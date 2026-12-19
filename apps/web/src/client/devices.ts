@@ -174,8 +174,11 @@ export function createDevices(deps: DevicesDeps): Devices {
 
   function count(deviceId: string, by: 1 | -1) {
     const n = (untrusting.get(deviceId) ?? 0) + by;
-    if (n > 0) untrusting.set(deviceId, n);
-    else untrusting.delete(deviceId);
+    if (n > 0) {
+      untrusting.set(deviceId, n);
+    } else {
+      untrusting.delete(deviceId);
+    }
   }
 
   /**
@@ -198,7 +201,9 @@ export function createDevices(deps: DevicesDeps): Devices {
    */
   function prune(deviceId: string) {
     listed.delete(deviceId);
-    if (pruning.has(deviceId)) return;
+    if (pruning.has(deviceId)) {
+      return;
+    }
     pruning.add(deviceId);
     void untrust(deviceId)
       .catch(() => undefined)
@@ -264,7 +269,9 @@ export function createDevices(deps: DevicesDeps): Devices {
   ) {
     const before = store.get().user;
     store.update((s) => ({ ...s, ...with_, user, loginRefused: false }));
-    if (user !== before) deps.userChanged();
+    if (user !== before) {
+      deps.userChanged();
+    }
   }
 
   /**
@@ -291,7 +298,9 @@ export function createDevices(deps: DevicesDeps): Devices {
       again.due = false;
       showUnregistered(null);
     } catch (err) {
-      if (reasonOf(err) !== DeviceError_Reason.DEVICE_LIMIT) throw err;
+      if (reasonOf(err) !== DeviceError_Reason.DEVICE_LIMIT) {
+        throw err;
+      }
       showUnregistered('device-limit');
     }
   }
@@ -314,7 +323,9 @@ export function createDevices(deps: DevicesDeps): Devices {
    * identity hasn't connected. Resolves whether it made one.
    */
   function renewFor(sent: Uint8Array): Promise<boolean> {
-    if (renewing) return renewing;
+    if (renewing) {
+      return renewing;
+    }
     if (unconfirmed || !bytesEqual(sent, identity.secret)) {
       return Promise.resolve(false);
     }
@@ -327,7 +338,9 @@ export function createDevices(deps: DevicesDeps): Devices {
       unconfirmed = true;
       showRenewed();
       showUnregistered(null);
-      if (loggedIn()) await create().catch(() => goAgain(true));
+      if (loggedIn()) {
+        await create().catch(() => goAgain(true));
+      }
       deps.reopen(true, true);
       return true;
     })().finally(() => {
@@ -344,7 +357,9 @@ export function createDevices(deps: DevicesDeps): Devices {
    * stream opens right after this (start, login), which doesn't count.
    */
   async function register(opening = true): Promise<{ renewed: boolean }> {
-    if (!loggedIn()) return { renewed: false };
+    if (!loggedIn()) {
+      return { renewed: false };
+    }
     const sent = identity.secret;
     try {
       await create();
@@ -368,7 +383,9 @@ export function createDevices(deps: DevicesDeps): Devices {
     // A follow on its way (another tab's logout, say) settles first: this tab
     // may be logged out by then, on the device the other tab made.
     await following;
-    if (!loggedIn()) return;
+    if (!loggedIn()) {
+      return;
+    }
     await deps.leaveAll();
     const sent = identity.secret;
     const old = { deviceId: identity.deviceId, name: identity.name };
@@ -399,7 +416,9 @@ export function createDevices(deps: DevicesDeps): Devices {
       // Still logged in, as the new device: shown and registered as one.
       showRenewed();
       await register().catch(() => undefined);
-      if (made) drew(name);
+      if (made) {
+        drew(name);
+      }
       deps.reopen(true);
       throw err;
     }
@@ -407,7 +426,9 @@ export function createDevices(deps: DevicesDeps): Devices {
     const notRemoved = removed || !made ? null : old;
     showUser(null, { unregistered: null, notRemoved });
     showRenewed();
-    if (made) drew(name);
+    if (made) {
+      drew(name);
+    }
     deps.reopen(true);
   }
 
@@ -435,10 +456,14 @@ export function createDevices(deps: DevicesDeps): Devices {
    */
   async function checkDrawn(presence: PresenceEvent) {
     const check = drawn;
-    if (check === undefined || !check.connected) return;
+    if (check === undefined || !check.connected) {
+      return;
+    }
     drawn = undefined;
     // Renamed meanwhile: the person's name stays.
-    if (identity.name !== check.name) return;
+    if (identity.name !== check.name) {
+      return;
+    }
     const self = identity.deviceId;
     const others = [
       ...presence.nearby,
@@ -446,18 +471,24 @@ export function createDevices(deps: DevicesDeps): Devices {
     ];
     const taken = others.flatMap((d) => (d.info ? [d.info.name] : []));
     const name = deps.uniqueName(check.name, taken);
-    if (name === check.name) return;
+    if (name === check.name) {
+      return;
+    }
     const renamed = await identity.renameFrom(check.secret, check.name, name);
     // Kept as it was stored: shown, if it's still this device.
     if (!renamed) {
-      if (identity.deviceId === self) showSelf();
+      if (identity.deviceId === self) {
+        showSelf();
+      }
       return;
     }
     showSelf();
     const registered = presence.myDevices.some((d) => d.id === self);
     // Unregistered, the next stream carries the name anyway.
     await sendName(self, name, registered).catch(() => {
-      if (registered) nameDue = self;
+      if (registered) {
+        nameDue = self;
+      }
     });
   }
 
@@ -465,8 +496,12 @@ export function createDevices(deps: DevicesDeps): Devices {
   function saveDue() {
     const deviceId = nameDue;
     nameDue = undefined;
-    if (deviceId !== identity.deviceId || !loggedIn()) return;
-    if (!store.get().myDevices.some((d) => d.id === deviceId)) return;
+    if (deviceId !== identity.deviceId || !loggedIn()) {
+      return;
+    }
+    if (!store.get().myDevices.some((d) => d.id === deviceId)) {
+      return;
+    }
     void devices
       .updateDevice({ id: deviceId, name: identity.name })
       .catch(() => {
@@ -477,7 +512,9 @@ export function createDevices(deps: DevicesDeps): Devices {
   async function renameDevice(deviceId: string, input: string) {
     const name = nameOf(input);
     if (deviceId !== identity.deviceId) {
-      if (!loggedIn()) throw new Error('Log in to rename your devices.');
+      if (!loggedIn()) {
+        throw new Error('Log in to rename your devices.');
+      }
       await devices.updateDevice({ id: deviceId, name });
       return;
     }
@@ -492,7 +529,9 @@ export function createDevices(deps: DevicesDeps): Devices {
     if (deviceId === identity.deviceId) {
       throw new Error('To remove this device, log out.');
     }
-    if (!loggedIn()) throw new Error('Log in to remove your devices.');
+    if (!loggedIn()) {
+      throw new Error('Log in to remove your devices.');
+    }
     // Untrusted before the API is asked: not accepted by itself from the
     // first moment, while the trusted list is written too, and whatever the
     // API answers. A clipboard it's in keeps it as a member.
@@ -512,7 +551,9 @@ export function createDevices(deps: DevicesDeps): Devices {
 
   function onMyDevices(list: readonly Device[]) {
     // A list without this device isn't the account's yet (not registered).
-    if (!list.some((d) => d.id === identity.deviceId)) return;
+    if (!list.some((d) => d.id === identity.deviceId)) {
+      return;
+    }
     const now = new Set(list.map((d) => d.id));
     // Listed, then gone (removed elsewhere, or logged out), or trusted and
     // not listed (it may have gone while this tab was closed): untrusted.
@@ -521,8 +562,12 @@ export function createDevices(deps: DevicesDeps): Devices {
         (id) => !now.has(id),
       ),
     );
-    for (const id of gone) prune(id);
-    for (const id of now) listed.add(id);
+    for (const id of gone) {
+      prune(id);
+    }
+    for (const id of now) {
+      listed.add(id);
+    }
   }
 
   /**
@@ -534,7 +579,9 @@ export function createDevices(deps: DevicesDeps): Devices {
     showUser(login.current(), { notRemoved: null });
     const { renewed } = await register().catch(() => ({ renewed: false }));
     // The same stream, now with the token; a new device opened its own.
-    if (!renewed) deps.reopen(false);
+    if (!renewed) {
+      deps.reopen(false);
+    }
   }
 
   /**
@@ -551,7 +598,9 @@ export function createDevices(deps: DevicesDeps): Devices {
     await deps.leaveAll({ withoutLogin: true });
     const name = deps.makeName();
     const made = await identity.resetFrom(sent, name).catch(() => false);
-    if (made) drew(name);
+    if (made) {
+      drew(name);
+    }
     showUser(null, { unregistered: null, notRemoved: made ? old : null });
     showRenewed();
     deps.reopen(true);
@@ -569,16 +618,24 @@ export function createDevices(deps: DevicesDeps): Devices {
   }
 
   async function followOnce() {
-    if (own > 0 || stopped) return;
+    if (own > 0 || stopped) {
+      return;
+    }
     const now = login.current();
     const shown = store.get().user;
     if (now?.id === shown?.id) {
       // The same account, or still none: shown as the login has it.
-      if (now !== shown) showUser(now);
+      if (now !== shown) {
+        showUser(now);
+      }
       return;
     }
-    if (shown !== null) await loggedOutElsewhere();
-    if (own === 0 && login.current() !== null) await loggedInNow();
+    if (shown !== null) {
+      await loggedOutElsewhere();
+    }
+    if (own === 0 && login.current() !== null) {
+      await loggedInNow();
+    }
   }
 
   /** Runs this tab's own login or logout, then follows what changed meanwhile. */
@@ -627,9 +684,15 @@ export function createDevices(deps: DevicesDeps): Devices {
     onConnected() {
       store.update((s) => (s.loginRefused ? { ...s, loginRefused: false } : s));
       unconfirmed = false;
-      if (drawn !== undefined) drawn.connected = true;
-      if (nameDue !== undefined) saveDue();
-      if (!again.due) return;
+      if (drawn !== undefined) {
+        drawn.connected = true;
+      }
+      if (nameDue !== undefined) {
+        saveDue();
+      }
+      if (!again.due) {
+        return;
+      }
       if (again.skip) {
         again.skip = false;
         return;

@@ -73,7 +73,9 @@ export function defaultOptions(): Omit<MockServerOptions, 'clock'> {
 
 /** The tier a caller's limits come from: anonymous without a login. */
 export function tierOf(user: LoginUser | null): TierName {
-  if (user === null) return 'anonymous';
+  if (user === null) {
+    return 'anonymous';
+  }
   return user.tier === Tier.PAID ? 'paid' : 'free';
 }
 
@@ -104,16 +106,22 @@ export function clipboardsOf(
   stream: OpenStream,
 ): ReadonlySet<string> {
   // Anonymous: what this stream owns or holds an entry in.
-  if (caller.user === null) return stream.clipboardIds;
+  if (caller.user === null) {
+    return stream.clipboardIds;
+  }
   // Signed in: distinct clipboards on the account, owned, joined or waiting.
   const userId = caller.user.id;
   const ids = new Set<string>();
   for (const { record, members } of state.clipboards.values()) {
-    if (record.state !== Clipboard_State.OPEN) continue;
+    if (record.state !== Clipboard_State.OPEN) {
+      continue;
+    }
     const joined = members.some(
       (m) => m.userId === userId && countsTowardLimit(m),
     );
-    if (record.ownerUserId === userId || joined) ids.add(record.id);
+    if (record.ownerUserId === userId || joined) {
+      ids.add(record.id);
+    }
   }
   return ids;
 }
@@ -130,9 +138,13 @@ export function assertUnderClipboardLimit(
   clipboardId?: string,
 ): void {
   const max = state.opts.limits[caller.tier].maxClipboards;
-  if (max === undefined) return;
+  if (max === undefined) {
+    return;
+  }
   const ids = clipboardsOf(state, caller, stream);
-  if (clipboardId !== undefined && ids.has(clipboardId)) return;
+  if (clipboardId !== undefined && ids.has(clipboardId)) {
+    return;
+  }
   if (ids.size >= max) {
     throw clipboardError(
       Code.ResourceExhausted,

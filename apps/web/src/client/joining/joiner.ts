@@ -59,11 +59,17 @@ export function createJoiner(deps: JoinerDeps): Joiner {
    */
   function joinOf(id: string): JoinView | undefined {
     const attempt = attempts.get(id);
-    if (attempt?.record) return { ...attempt.view, how: attempt.kind };
+    if (attempt?.record) {
+      return { ...attempt.view, how: attempt.kind };
+    }
     const invite = invites.viewOf(id);
-    if (invite) return { ...invite, how: 'invite' };
+    if (invite) {
+      return { ...invite, how: 'invite' };
+    }
     const account = accounts.viewOf(id);
-    if (account) return { ...account, how: 'account' };
+    if (account) {
+      return { ...account, how: 'account' };
+    }
     return attempt && { ...attempt.view, how: attempt.kind };
   }
 
@@ -81,7 +87,9 @@ export function createJoiner(deps: JoinerDeps): Joiner {
 
     forget(id) {
       const attempt = attempts.get(id);
-      if (attempt) attempts.end(id, attempt);
+      if (attempt) {
+        attempts.end(id, attempt);
+      }
       attempts.delete(id);
       invites.forget(id);
       accounts.forget(id);
@@ -96,7 +104,9 @@ export function createJoiner(deps: JoinerDeps): Joiner {
 
     async cancelJoin(id) {
       const attempt = attempts.get(id);
-      if (attempt === undefined) throw new Error('No join to cancel here.');
+      if (attempt === undefined) {
+        throw new Error('No join to cancel here.');
+      }
       if (attempt.record !== undefined) {
         const c = view.find(id)?.clipboard;
         const m = c && attempts.ownEntry(c, attempt);
@@ -111,7 +121,9 @@ export function createJoiner(deps: JoinerDeps): Joiner {
         } catch (err) {
           // Ended already: nothing left to cancel.
           const { code } = ConnectError.from(err);
-          if (code !== Code.FailedPrecondition) throw err;
+          if (code !== Code.FailedPrecondition) {
+            throw err;
+          }
         }
       }
       view.dismiss(id);

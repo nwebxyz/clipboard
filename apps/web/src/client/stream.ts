@@ -112,13 +112,17 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
   let refused: string | undefined;
 
   function report(c: Connection) {
-    if (c === connection) return;
+    if (c === connection) {
+      return;
+    }
     connection = c;
     deps.onConnection(c);
   }
 
   function disarm() {
-    if (watchdog !== undefined) clock.clearTimeout(watchdog);
+    if (watchdog !== undefined) {
+      clock.clearTimeout(watchdog);
+    }
     watchdog = undefined;
   }
 
@@ -156,7 +160,9 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
     let busy = false;
     const lasted = () =>
       connected && clock.now() - openedAt >= deps.heartbeatMs();
-    if (reopening?.fresh) streamId = undefined;
+    if (reopening?.fresh) {
+      streamId = undefined;
+    }
     reopening = undefined;
     const previous = streamId;
     const gaveUp = refused;
@@ -164,10 +170,14 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
     try {
       const req = await deps.request(previous, gaveUp);
       // Stopped while the request was being made.
-      if (abort.signal.aborted) return { lasted: false, busy };
+      if (abort.signal.aborted) {
+        return { lasted: false, busy };
+      }
       arm(abort);
       for await (const e of deps.open(req, abort.signal)) {
-        if (stopped) break;
+        if (stopped) {
+          break;
+        }
         if (e.event.case === 'connected') {
           connected = true;
           openedAt = clock.now();
@@ -210,7 +220,9 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
     let failures = 0;
     while (!stopped && !deps.blocked()) {
       const { lasted, busy } = await attempt(settle);
-      if (stopped || deps.blocked()) break;
+      if (stopped || deps.blocked()) {
+        break;
+      }
       report(busy ? 'busy' : 'reconnecting');
       // Reopened, or a stream that stayed open a heartbeat interval ended:
       // the next stream goes at once, and the back-off starts again. A
@@ -252,7 +264,9 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
       report('stopped');
     },
     reopen(fresh, opts = {}) {
-      if (stopped) return;
+      if (stopped) {
+        return;
+      }
       const paced = opts.paced === true;
       reopening = {
         fresh: fresh || reopening?.fresh === true,
@@ -260,7 +274,9 @@ export function createStreamRunner(deps: StreamRunnerDeps): StreamRunner {
         paced: paced && (reopening?.paced ?? true),
       };
       current?.abort();
-      if (!paced) wake?.();
+      if (!paced) {
+        wake?.();
+      }
     },
   };
 }

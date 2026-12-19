@@ -208,7 +208,9 @@ describe('Identity', () => {
     const store: DeviceStore = {
       ...inner,
       update: async (fn) => {
-        if (failing) throw new Error('disk full');
+        if (failing) {
+          throw new Error('disk full');
+        }
         return inner.update(fn);
       },
     };

@@ -41,15 +41,23 @@ export async function readDeviceInput(
     maxTouchPoints: nav.maxTouchPoints,
   };
   const data = nav.userAgentData;
-  if (data === undefined) return input;
+  if (data === undefined) {
+    return input;
+  }
   let hints: Hints = { platform: data.platform, mobile: data.mobile };
   try {
     const asked = await data.getHighEntropyValues?.(['platform', 'mobile']);
-    if (asked !== undefined) hints = { ...hints, ...asked };
+    if (asked !== undefined) {
+      hints = { ...hints, ...asked };
+    }
   } catch {
     // Refused: what it has without asking.
   }
-  if (hints.platform !== undefined) input.uaPlatform = hints.platform;
-  if (hints.mobile !== undefined) input.uaMobile = hints.mobile;
+  if (hints.platform !== undefined) {
+    input.uaPlatform = hints.platform;
+  }
+  if (hints.mobile !== undefined) {
+    input.uaMobile = hints.mobile;
+  }
   return input;
 }

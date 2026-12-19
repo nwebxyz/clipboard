@@ -101,7 +101,9 @@ export class ClipboardDomain {
     caller: PublicCaller,
     streamId: string,
   ): Promise<PresenceRecord> {
-    if (!isStreamId(streamId)) throw unknownStream();
+    if (!isStreamId(streamId)) {
+      throw unknownStream();
+    }
     const stream = await this.deps.presence.get(streamId);
     if (
       stream === undefined ||
@@ -116,7 +118,9 @@ export class ClipboardDomain {
   /** The clipboard, open or closed. Unknown: not_found. */
   async load(id: string): Promise<StoredClipboard> {
     const clipboard = isId(id) ? await this.deps.clipboards.get(id) : undefined;
-    if (clipboard === undefined) throw unknownClipboard();
+    if (clipboard === undefined) {
+      throw unknownClipboard();
+    }
     return clipboard;
   }
 
@@ -130,20 +134,26 @@ export class ClipboardDomain {
     id: string,
     edit: (clipboard: StoredClipboard, now: number) => T,
   ): Promise<{ clipboard: StoredClipboard; result: T }> {
-    if (!isId(id)) throw unknownClipboard();
+    if (!isId(id)) {
+      throw unknownClipboard();
+    }
     let before: StoredClipboard | undefined;
     const done = await this.deps.clipboards.update(id, (c, now) => {
       before = copyClipboard(c);
       pruneEnded(c, now, this.presenceTtl);
       return edit(c, now);
     });
-    if (done === undefined || before === undefined) throw unknownClipboard();
+    if (done === undefined || before === undefined) {
+      throw unknownClipboard();
+    }
     const written =
       done.clipboard.record.updatedAt === undefined ||
       before.record.updatedAt === undefined ||
       timestampMs(done.clipboard.record.updatedAt) !==
         timestampMs(before.record.updatedAt);
-    if (written) await this.settle(before, done.clipboard);
+    if (written) {
+      await this.settle(before, done.clipboard);
+    }
     return done;
   }
 
@@ -199,8 +209,12 @@ export class ClipboardDomain {
         : [],
     );
     for (const m of before.members) {
-      if (!isOpen(before) || m.status !== Member_Status.INVITED) continue;
-      if (stillInvited.has(m.id)) continue;
+      if (!isOpen(before) || m.status !== Member_Status.INVITED) {
+        continue;
+      }
+      if (stillInvited.has(m.id)) {
+        continue;
+      }
       steps.push([
         'end invite',
         invites.remove({
@@ -223,7 +237,9 @@ export class ClipboardDomain {
       if (c.record.owner !== undefined) {
         sent.add(topics.clipboardDevice(c.record.owner.deviceId));
       }
-      for (const m of c.members) sent.add(topics.clipboardDevice(m.deviceId));
+      for (const m of c.members) {
+        sent.add(topics.clipboardDevice(m.deviceId));
+      }
       if (c.record.onAccount && c.record.ownerUserId !== undefined) {
         sent.add(topics.clipboardUser(c.record.ownerUserId));
       }
@@ -273,7 +289,9 @@ export class ClipboardDomain {
       caller.user === undefined
         ? await this.deps.rateLimiter.consume('codesPerIp', caller.ipGroup)
         : await this.deps.rateLimiter.consume('codesPerUser', caller.user.id);
-    if (!allowed) throw rateLimited();
+    if (!allowed) {
+      throw rateLimited();
+    }
   }
 
   /**
@@ -287,8 +305,9 @@ export class ClipboardDomain {
       maxExpiresAt + this.presenceTtl + config.clipboards.codeCooldown;
     for (let i = 0; i < CODE_TRIES; i++) {
       const code = generateCode();
-      if (await this.deps.codes.claim(code, clipboardId, keepUntil))
+      if (await this.deps.codes.claim(code, clipboardId, keepUntil)) {
         return code;
+      }
     }
     log.error('no free clipboard code', { tries: CODE_TRIES });
     throw unavailable();
@@ -344,10 +363,14 @@ export class ClipboardDomain {
           );
         }
       }
-      if (!added) throw clipboardLimit();
+      if (!added) {
+        throw clipboardLimit();
+      }
       return () => indexes.removeFromAccount(userId, clipboardId);
     }
-    if (max === null) return async () => {};
+    if (max === null) {
+      return async () => {};
+    }
     const { presence } = this.deps;
     let stale = new Set<string>();
     if (stream.clipboardIds.length >= max) {
@@ -363,11 +386,17 @@ export class ClipboardDomain {
     const taken = await presence.update(stream.streamId, (r) => {
       r.clipboardIds = r.clipboardIds.filter((id) => !stale.has(id));
       added = !r.clipboardIds.includes(clipboardId);
-      if (!added) return;
-      if (r.clipboardIds.length >= max) throw clipboardLimit();
+      if (!added) {
+        return;
+      }
+      if (r.clipboardIds.length >= max) {
+        throw clipboardLimit();
+      }
       r.clipboardIds.push(clipboardId);
     });
-    if (taken === undefined) throw unknownStream();
+    if (taken === undefined) {
+      throw unknownStream();
+    }
     return added
       ? () => this.freeSlot(stream.streamId, clipboardId)
       : async () => {};
@@ -401,12 +430,16 @@ export class ClipboardDomain {
       const undo = await prepare(current, live);
       try {
         return await this.change(id, (c, now) => {
-          if (!streamsOf(c).every((s) => checked.has(s))) throw STALE;
+          if (!streamsOf(c).every((s) => checked.has(s))) {
+            throw STALE;
+          }
           return edit(c, now, live);
         });
       } catch (err) {
         await undo?.();
-        if (err !== STALE) throw err;
+        if (err !== STALE) {
+          throw err;
+        }
       }
     }
     throw unavailable();
@@ -426,7 +459,9 @@ export class ClipboardDomain {
 
 /** Refuses a clipboard that has closed: failed_precondition, REASON_CLOSED. */
 export function assertOpen(c: StoredClipboard): void {
-  if (!isOpen(c)) throw closed();
+  if (!isOpen(c)) {
+    throw closed();
+  }
 }
 
 /** Refuses any tab but the clipboard's owner tab: permission_denied. */
@@ -434,7 +469,9 @@ export function assertOwnerTab(
   c: StoredClipboard,
   stream: PresenceRecord,
 ): void {
-  if (c.record.ownerStreamId !== stream.streamId) throw notOwner();
+  if (c.record.ownerStreamId !== stream.streamId) {
+    throw notOwner();
+  }
 }
 
 /** The latest a clipboard can close: what its index entries last until. */

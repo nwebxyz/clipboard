@@ -32,7 +32,9 @@ export function TrustDialog({
     <Dialog
       open={open}
       onClose={() => {
-        if (!trust.busy) onClose();
+        if (!trust.busy) {
+          onClose();
+        }
       }}
       aria-labelledby={titleId}
       aria-describedby={textId}

@@ -49,14 +49,18 @@ export function memoryEventBus(): EventBus {
         onEvent(topic, message);
       for (const topic of wanted) {
         let set = listeners.get(topic);
-        if (set === undefined) listeners.set(topic, (set = new Set()));
+        if (set === undefined) {
+          listeners.set(topic, (set = new Set()));
+        }
         set.add(listener);
       }
       return async () => {
         for (const topic of wanted) {
           const set = listeners.get(topic);
           set?.delete(listener);
-          if (set?.size === 0) listeners.delete(topic);
+          if (set?.size === 0) {
+            listeners.delete(topic);
+          }
         }
       };
     },

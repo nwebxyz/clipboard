@@ -124,7 +124,9 @@ export function clientInterceptors(deps: ClientInterceptorDeps): Interceptor[] {
   };
 
   const access: Interceptor = (next) => async (req) => {
-    if (gate.blocked) throw blockedError();
+    if (gate.blocked) {
+      throw blockedError();
+    }
     // The secret the identity interceptor sends: it reads it in this same
     // turn, before its first await.
     const sent = deps.secret();
@@ -136,7 +138,9 @@ export function clientInterceptors(deps: ClientInterceptorDeps): Interceptor[] {
     } catch (err) {
       throw classify(err, sent, withToken);
     }
-    if (!res.stream) return res;
+    if (!res.stream) {
+      return res;
+    }
     return {
       ...res,
       message: classifyIteration(res.message, (err) =>
@@ -150,7 +154,9 @@ export function clientInterceptors(deps: ClientInterceptorDeps): Interceptor[] {
     const token = req.contextValues.get(WITHOUT_LOGIN)
       ? null
       : await deps.token();
-    if (token) req.header.set('authorization', `Bearer ${token}`);
+    if (token) {
+      req.header.set('authorization', `Bearer ${token}`);
+    }
     return await next(req);
   };
 
@@ -223,7 +229,9 @@ export function callDeadline(clock: Clock): Interceptor {
     const abort = new AbortController();
     let timer: number | undefined;
     const disarm = () => {
-      if (timer !== undefined) clock.clearTimeout(timer);
+      if (timer !== undefined) {
+        clock.clearTimeout(timer);
+      }
       timer = undefined;
     };
     const onAbort = () => {
@@ -231,7 +239,9 @@ export function callDeadline(clock: Clock): Interceptor {
       abort.abort(outer.reason);
     };
     const timeUp = new Promise<never>((_, reject) => {
-      if (outer.aborted) return onAbort();
+      if (outer.aborted) {
+        return onAbort();
+      }
       outer.addEventListener('abort', onAbort, { once: true });
       timer = clock.setTimeout(() => {
         const err = new ConnectError(

@@ -88,7 +88,9 @@ export function redisClipboardStore(
     bytes: Buffer | null,
     members: Record<string, Buffer> | null,
   ): StoredClipboard | undefined {
-    if (bytes === null) return undefined;
+    if (bytes === null) {
+      return undefined;
+    }
     const record = fromBinary(ClipboardRecordSchema, plain(bytes));
     const now = clock();
     if (lifetimeOf(record, options.graceMs, now).expiresAt <= now) {
@@ -141,9 +143,13 @@ export function redisClipboardStore(
     async getMany(ids) {
       const unique = [...new Set(ids)];
       const found = new Map<string, StoredClipboard>();
-      if (unique.length === 0) return found;
+      if (unique.length === 0) {
+        return found;
+      }
       const multi = binary.multi();
-      for (const id of unique) multi.get(recordKey(id)).hGetAll(membersKey(id));
+      for (const id of unique) {
+        multi.get(recordKey(id)).hGetAll(membersKey(id));
+      }
       const replies = (await multi.exec()) as unknown as (
         Buffer | Record<string, Buffer> | null
       )[];
@@ -152,7 +158,9 @@ export function redisClipboardStore(
           replies[2 * i] as Buffer | null,
           replies[2 * i + 1] as Record<string, Buffer>,
         );
-        if (clipboard !== undefined) found.set(id, clipboard);
+        if (clipboard !== undefined) {
+          found.set(id, clipboard);
+        }
       });
       return found;
     },
@@ -160,14 +168,18 @@ export function redisClipboardStore(
     async update(id, change) {
       for (let i = 0; i < UPDATE_TRIES; i++) {
         const current = await read(id);
-        if (current === undefined) return undefined;
+        if (current === undefined) {
+          return undefined;
+        }
         const now = clock();
         const { after, diff, result } = applyChange(
           current.clipboard,
           change,
           now,
         );
-        if (diff === undefined) return { clipboard: after, result };
+        if (diff === undefined) {
+          return { clipboard: after, result };
+        }
         const { expiresAt, closeAt } = lifetimeOf(
           diff.record,
           options.graceMs,
@@ -189,8 +201,12 @@ export function redisClipboardStore(
           keys: [recordKey(id), membersKey(id), closingKey],
           arguments: args,
         });
-        if (written === 1) return { clipboard: after, result };
-        if (written === -1) return undefined;
+        if (written === 1) {
+          return { clipboard: after, result };
+        }
+        if (written === -1) {
+          return undefined;
+        }
       }
       throw new Error('Clipboard kept changing');
     },

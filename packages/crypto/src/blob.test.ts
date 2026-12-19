@@ -43,14 +43,18 @@ async function pipe(
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const writing = (async () => {
-    for (const piece of pieces) await writer.write(piece);
+    for (const piece of pieces) {
+      await writer.write(piece);
+    }
     await writer.close();
   })();
   const collected: Uint8Array[] = [];
   const reading = (async () => {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return;
+      if (done) {
+        return;
+      }
       collected.push(value);
     }
   })();
@@ -66,7 +70,9 @@ async function pipeUntilEnd(
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
   const writing = (async () => {
-    for (const piece of pieces) await writer.write(piece);
+    for (const piece of pieces) {
+      await writer.write(piece);
+    }
     await writer.close();
   })().catch(() => undefined);
   const collected: Uint8Array[] = [];
@@ -74,7 +80,9 @@ async function pipeUntilEnd(
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       collected.push(value);
     }
   } catch (e) {

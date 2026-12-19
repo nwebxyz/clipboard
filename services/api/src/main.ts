@@ -41,7 +41,9 @@ function loadConfig() {
 
 async function main(): Promise<void> {
   const { config, warnings } = loadConfig();
-  for (const warning of warnings) log.warn(warning);
+  for (const warning of warnings) {
+    log.warn(warning);
+  }
 
   let blocklist;
   try {
@@ -97,7 +99,9 @@ async function main(): Promise<void> {
 
   let stopping = false;
   const stop = async (signal: string) => {
-    if (stopping) return;
+    if (stopping) {
+      return;
+    }
     stopping = true;
     log.info('API stopping', { signal });
     const closed = new Promise<void>((resolve) =>

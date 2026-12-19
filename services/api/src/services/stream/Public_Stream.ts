@@ -115,7 +115,9 @@ export class Public_Stream
             feed.heard(message);
           } else {
             dirty = true;
-            if (topic !== topics.ip(stream.ipGroup)) staleMine = true;
+            if (topic !== topics.ip(stream.ipGroup)) {
+              staleMine = true;
+            }
           }
           wake.notify();
         },
@@ -156,7 +158,9 @@ export class Public_Stream
             feed.dueAt,
           ),
         );
-        if (ctx.signal.aborted) break;
+        if (ctx.signal.aborted) {
+          break;
+        }
 
         if (Date.now() >= refreshAt) {
           // Gone: the same tab reconnected, or it expired while this instance
@@ -293,7 +297,9 @@ export class Public_Stream
   /** The account's registered devices, from the database. */
   private async readMyDevices(stream: OpenStream): Promise<DeviceRecord[]> {
     const user = stream.caller.user;
-    if (user === undefined || this.deps.devices === null) return [];
+    if (user === undefined || this.deps.devices === null) {
+      return [];
+    }
     return this.deps.devices.listByUser(user.id);
   }
 

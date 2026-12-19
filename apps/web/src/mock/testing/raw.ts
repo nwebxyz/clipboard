@@ -56,10 +56,13 @@ export function setup(opts: Partial<MockServerOptions> = {}) {
       transport: {
         interceptors: [
           (next) => (req) => {
-            if (secret)
+            if (secret) {
               req.header.set(DEVICE_SECRET_HEADER, toBase64Url(secret));
+            }
             req.header.set(IP_HEADER, ip);
-            if (token) req.header.set('authorization', `Bearer ${token}`);
+            if (token) {
+              req.header.set('authorization', `Bearer ${token}`);
+            }
             return next(req);
           },
         ],

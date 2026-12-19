@@ -77,7 +77,9 @@ export function memoryCodeStore(clock: Clock = Date.now): CodeStore {
 
   return {
     async claim(code, clipboardId, keepUntil) {
-      if (live(code) !== undefined) return false;
+      if (live(code) !== undefined) {
+        return false;
+      }
       codes.set(code, {
         record: claimedCode(code, clipboardId, clock()),
         expiresAt: keepUntil,
@@ -90,14 +92,18 @@ export function memoryCodeStore(clock: Clock = Date.now): CodeStore {
     },
     async retire(code, clipboardId, until) {
       const entry = owned(code, clipboardId);
-      if (entry === undefined) return;
+      if (entry === undefined) {
+        return;
+      }
       codes.set(code, {
         record: tombstoneOf(entry.record, until),
         expiresAt: until,
       });
     },
     async release(code, clipboardId) {
-      if (owned(code, clipboardId) !== undefined) codes.delete(code);
+      if (owned(code, clipboardId) !== undefined) {
+        codes.delete(code);
+      }
     },
   };
 }

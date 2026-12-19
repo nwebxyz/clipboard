@@ -39,8 +39,12 @@ import { TEST_REDIS_URL, uniqueName } from '../../testing/integration';
 const clients: RedisClientType[] = [];
 const apis: ServicesApi[] = [];
 afterAll(async () => {
-  for (const api of apis) await api.close();
-  for (const api of apis) await api.streams.drain(5000);
+  for (const api of apis) {
+    await api.close();
+  }
+  for (const api of apis) {
+    await api.streams.drain(5000);
+  }
   await Promise.all(clients.map((c) => c.close()));
 });
 
@@ -85,7 +89,9 @@ function subscribe(api: ServicesApi, device: TestDevice) {
     async nearby(): Promise<string[]> {
       for (;;) {
         const { value, done } = await events.next();
-        if (done) throw new Error('the stream ended');
+        if (done) {
+          throw new Error('the stream ended');
+        }
         const event: Event = value;
         if (event.event.case === 'presence') {
           return event.event.value.nearby.map((d) => d.id);

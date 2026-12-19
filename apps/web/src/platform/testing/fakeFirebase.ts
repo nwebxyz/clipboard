@@ -140,7 +140,9 @@ export class FakeFirebase {
 
   /** The held token expires now: the next `getIdToken()` renews it. */
   expireToken() {
-    if (this.token) this.token = { ...this.token, expiresAt: this.opts.now() };
+    if (this.token) {
+      this.token = { ...this.token, expiresAt: this.opts.now() };
+    }
   }
 
   initializeApp(options: unknown) {
@@ -158,7 +160,9 @@ export class FakeFirebase {
     auth.listeners.add(fn);
     // Firebase tells a new listener of the login as it is, a moment later.
     void Promise.resolve().then(() => {
-      if (auth.listeners.has(fn)) fn(this.current);
+      if (auth.listeners.has(fn)) {
+        fn(this.current);
+      }
     });
     return () => auth.listeners.delete(fn);
   }
@@ -168,7 +172,9 @@ export class FakeFirebase {
     this.popups.push(provider.providerId);
     const outcome = this.nextPopup;
     return Promise.resolve().then(() => {
-      if ('code' in outcome) throw firebaseError(outcome.code);
+      if ('code' in outcome) {
+        throw firebaseError(outcome.code);
+      }
       this.setAccount(outcome.account, true);
       return { user: this.current };
     });
@@ -189,12 +195,18 @@ export class FakeFirebase {
     this.account = account;
     this.token = null;
     this.current = account === null ? null : this.userFor(account);
-    if (account !== null) this.renew(account);
-    if (!tell) return;
+    if (account !== null) {
+      this.renew(account);
+    }
+    if (!tell) {
+      return;
+    }
     const user = this.current;
     void Promise.resolve().then(() => {
       for (const auth of this.auths) {
-        for (const fn of [...auth.listeners]) fn(user);
+        for (const fn of [...auth.listeners]) {
+          fn(user);
+        }
       }
     });
   }

@@ -67,13 +67,17 @@ export function memoryPresenceStore(clock: Clock = Date.now): PresenceStore {
   return {
     async open(record, maxPerIp) {
       const onIp = liveRecords().filter((r) => r.publicIp === record.publicIp);
-      if (onIp.length >= maxPerIp) return 'limit';
+      if (onIp.length >= maxPerIp) {
+        return 'limit';
+      }
       records.set(record.streamId, copy(record));
       return 'opened';
     },
     async refresh(streamId, ttlMs) {
       const record = liveRecord(streamId);
-      if (record === undefined) return undefined;
+      if (record === undefined) {
+        return undefined;
+      }
       const now = clock();
       record.expiresAt = timestampFromMs(now + ttlMs);
       record.updatedAt = timestampFromMs(now);
@@ -81,7 +85,9 @@ export function memoryPresenceStore(clock: Clock = Date.now): PresenceStore {
     },
     async update(streamId, change) {
       const record = liveRecord(streamId);
-      if (record === undefined) return undefined;
+      if (record === undefined) {
+        return undefined;
+      }
       const changed = copy(record);
       change(changed);
       records.set(streamId, copy(changed));

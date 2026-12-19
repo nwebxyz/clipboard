@@ -24,7 +24,9 @@ function qrPath(text: string): { size: number; d: string } {
         continue;
       }
       const start = x;
-      while (x < size && modules.get(y, x)) x++;
+      while (x < size && modules.get(y, x)) {
+        x++;
+      }
       const run = x - start;
       d += `M${start} ${y}h${run}v1h-${run}z`;
     }

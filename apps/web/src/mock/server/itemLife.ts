@@ -110,12 +110,22 @@ export function itemViewFor(
   rec: ItemRecord,
   stream: OpenStream,
 ): Item | undefined {
-  if (entry.record.state !== Clipboard_State.OPEN) return undefined;
-  if (isOwnerTab(entry, stream)) return ownerViewOf(rec);
+  if (entry.record.state !== Clipboard_State.OPEN) {
+    return undefined;
+  }
+  if (isOwnerTab(entry, stream)) {
+    return ownerViewOf(rec);
+  }
   const m = joinedEntryOf(entry, stream);
-  if (m === undefined) return undefined;
-  if (rec.memberId === m.id) return itemOf(rec);
-  if (rec.memberId !== undefined) return undefined;
+  if (m === undefined) {
+    return undefined;
+  }
+  if (rec.memberId === m.id) {
+    return itemOf(rec);
+  }
+  if (rec.memberId !== undefined) {
+    return undefined;
+  }
   const key = rec.readers.find((r) => r.memberId === m.id);
   return key && itemOf(rec, key.wrappedKey);
 }
@@ -149,13 +159,21 @@ export function publishItem(
   const final = isFinal(rec.state);
   for (const stream of state.streams.values()) {
     const view = itemViewFor(entry, rec, stream);
-    if (view === undefined) continue;
+    if (view === undefined) {
+      continue;
+    }
     // Its keys go with it.
-    if (final) view.wrappedKey = undefined;
+    if (final) {
+      view.wrappedKey = undefined;
+    }
     stream.queue.push(itemEvent(view));
   }
   const owner = ownerViewOf(rec);
-  if (owner) for (const fn of state.listeners.item) fn(owner);
+  if (owner) {
+    for (const fn of state.listeners.item) {
+      fn(owner);
+    }
+  }
 }
 
 /** Ends an item: its final state goes out once, then it's gone. */
@@ -165,7 +183,9 @@ export function endItem(
   rec: ItemRecord,
   to: Item_State,
 ): void {
-  if (isFinal(rec.state)) return;
+  if (isFinal(rec.state)) {
+    return;
+  }
   rec.state = to;
   rec.endedAt = now(state);
   rec.updatedAt = rec.endedAt;
@@ -199,7 +219,9 @@ export function memberGone(
     }
     const before = rec.readers.length;
     rec.readers = rec.readers.filter((r) => r.memberId !== m.id);
-    if (rec.readers.length !== before) publishItem(state, entry, rec);
+    if (rec.readers.length !== before) {
+      publishItem(state, entry, rec);
+    }
   }
 }
 
@@ -243,7 +265,9 @@ export function expireUploads(state: ServerState, streamId: string): void {
         continue;
       }
       const entry = state.clipboards.get(rec.clipboardId);
-      if (entry) endItem(state, entry, rec, Item_State.FAILED);
+      if (entry) {
+        endItem(state, entry, rec, Item_State.FAILED);
+      }
     }
   }, state.opts.presenceTtlMs);
 }

@@ -26,7 +26,9 @@ vi.mock('@clipboard/crypto', async (importOriginal) => {
     async generateClipboardKeyPair() {
       const before = keys.before;
       keys.before = undefined;
-      if (before) await before();
+      if (before) {
+        await before();
+      }
       return actual.generateClipboardKeyPair();
     },
   };

@@ -35,7 +35,9 @@ function Card({ state }: { state: ClipboardState }) {
 
 export function Clipboards() {
   const clipboards = useEngineState((s) => s.clipboards);
-  if (clipboards.length === 0) return null;
+  if (clipboards.length === 0) {
+    return null;
+  }
   return (
     <div className="clips">
       {clipboards.map((state) => (

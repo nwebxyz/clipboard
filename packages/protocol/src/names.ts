@@ -90,15 +90,18 @@ function randomBelow(count: number, random: (n: number) => Uint8Array): number {
   const limit = DRAW_RANGE - (DRAW_RANGE % count);
   for (let draw = 0; draw < MAX_DRAWS; draw++) {
     const bytes = random(DRAW_BYTES);
-    if (bytes.length < DRAW_BYTES)
+    if (bytes.length < DRAW_BYTES) {
       throw new Error('random source returned too few bytes');
+    }
     // Big-endian (the default of getUint16): the first byte holds the high bits.
     const value = new DataView(
       bytes.buffer,
       bytes.byteOffset,
       DRAW_BYTES,
     ).getUint16(0);
-    if (value < limit) return value % count;
+    if (value < limit) {
+      return value % count;
+    }
   }
   throw new Error('random source never returned a usable value');
 }
@@ -115,7 +118,9 @@ export function randomFruitName(
 ): string {
   const name = FRUIT_NAMES[randomBelow(FRUIT_NAMES.length, random)];
   // Unreachable: the index is below the length.
-  if (name === undefined) throw new Error('no fruit name at that index');
+  if (name === undefined) {
+    throw new Error('no fruit name at that index');
+  }
   return name;
 }
 
@@ -141,13 +146,19 @@ export function uniqueFruitName(
   random: (n: number) => Uint8Array = randomBytes,
 ): string {
   const names = new Set<string>();
-  for (const name of taken) names.add(comparable(name));
+  for (const name of taken) {
+    names.add(comparable(name));
+  }
   const free = (name: string) => !names.has(comparable(name));
-  if (free(drawn)) return drawn;
+  if (free(drawn)) {
+    return drawn;
+  }
   let fruit = drawn;
   for (let draw = 0; draw < REDRAWS; draw++) {
     fruit = randomFruitName(random);
-    if (free(fruit)) return fruit;
+    if (free(fruit)) {
+      return fruit;
+    }
   }
   // A random free number is a random number drawn again until its name is free, in one draw.
   const numbers = [...Array(NUMBERS).keys()];

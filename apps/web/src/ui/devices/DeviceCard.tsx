@@ -86,7 +86,9 @@ function useNow(every: number): number {
 /** One of the account's devices: online, or when it was last seen. */
 export function AccountDeviceStatus({ device }: { device: Device }) {
   const now = useNow(MINUTE);
-  if (device.online) return <OnlineStatus />;
+  if (device.online) {
+    return <OnlineStatus />;
+  }
   const seen = device.lastSeenAt && timestampMs(device.lastSeenAt);
   return (
     <span className="status">

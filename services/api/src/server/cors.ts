@@ -27,13 +27,17 @@ export function handleCors(
   origins: ReadonlySet<string>,
 ): boolean {
   const origin = req.headers.origin;
-  if (origin !== undefined) res.setHeader('Vary', 'Origin');
+  if (origin !== undefined) {
+    res.setHeader('Vary', 'Origin');
+  }
   const allowed = origin !== undefined && origins.has(origin);
   const preflight =
     req.method === 'OPTIONS' &&
     req.headers['access-control-request-method'] !== undefined;
 
-  if (allowed) res.setHeader('Access-Control-Allow-Origin', origin);
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
   if (preflight) {
     if (allowed) {
       res.setHeader('Access-Control-Allow-Methods', ALLOW_METHODS);
@@ -43,6 +47,8 @@ export function handleCors(
     res.writeHead(204).end();
     return true;
   }
-  if (allowed) res.setHeader('Access-Control-Expose-Headers', EXPOSE_HEADERS);
+  if (allowed) {
+    res.setHeader('Access-Control-Expose-Headers', EXPOSE_HEADERS);
+  }
   return false;
 }

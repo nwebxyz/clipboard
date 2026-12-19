@@ -38,16 +38,22 @@ export function createFingerprints(partCount: number): Fingerprints {
 
   return {
     async keep(part, body) {
-      if (part < 1 || part > partCount) throw new RangeError('No such part.');
+      if (part < 1 || part > partCount) {
+        throw new RangeError('No such part.');
+      }
       prints.set(await sha256(body), at(part));
       kept.add(part);
     },
 
     async check(part, body) {
-      if (!kept.has(part)) throw new ContentChanged();
+      if (!kept.has(part)) {
+        throw new ContentChanged();
+      }
       const print = await sha256(body);
       const first = prints.subarray(at(part), at(part) + FINGERPRINT_BYTES);
-      if (!print.every((b, i) => b === first[i])) throw new ContentChanged();
+      if (!print.every((b, i) => b === first[i])) {
+        throw new ContentChanged();
+      }
     },
   };
 }

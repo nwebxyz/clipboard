@@ -58,7 +58,9 @@ function refuseOnce(
 ): { armed: { on: boolean }; intercept: Interceptor } {
   const armed = { on: false };
   const intercept: Interceptor = (next) => (req) => {
-    if (!armed.on || req.method.name !== method) return next(req);
+    if (!armed.on || req.method.name !== method) {
+      return next(req);
+    }
     armed.on = false;
     return Promise.reject(err());
   };
@@ -69,7 +71,9 @@ function refuseOnce(
 function closedOf(world: TestWorld): Map<string, Clipboard> {
   const closed = new Map<string, Clipboard>();
   world.server.on('clipboard', (c) => {
-    if (c.state === Clipboard_State.CLOSED) closed.set(c.id, c);
+    if (c.state === Clipboard_State.CLOSED) {
+      closed.set(c.id, c);
+    }
   });
   return closed;
 }
@@ -195,7 +199,9 @@ describe('the API refuses this device', () => {
     const sent: { at: number; secret: string | null }[] = [];
     const mango = await startDevice(world, prepared, {
       intercept: (next) => (req) => {
-        if (!armed.on || req.method.name !== 'Subscribe') return next(req);
+        if (!armed.on || req.method.name !== 'Subscribe') {
+          return next(req);
+        }
         sent.push({
           at: world.clock.now(),
           secret: req.header.get('x-device-secret'),
@@ -256,9 +262,13 @@ describe('the API refuses this device', () => {
     const sent: (string | null)[] = [];
     const mango = await startDevice(world, prepared, {
       intercept: (next) => (req) => {
-        if (req.method.name !== 'Subscribe') return next(req);
+        if (req.method.name !== 'Subscribe') {
+          return next(req);
+        }
         sent.push(req.header.get('x-device-secret'));
-        if (!armed.on) return next(req);
+        if (!armed.on) {
+          return next(req);
+        }
         return Promise.reject(
           deviceError(
             Code.Unauthenticated,
@@ -414,9 +424,13 @@ describe('a registration that fails', () => {
   function limitCreate() {
     const armed = { on: false, tries: 0 };
     const intercept: Interceptor = (next) => (req) => {
-      if (req.method.name !== 'CreateDevice') return next(req);
+      if (req.method.name !== 'CreateDevice') {
+        return next(req);
+      }
       armed.tries++;
-      if (!armed.on) return next(req);
+      if (!armed.on) {
+        return next(req);
+      }
       return Promise.reject(
         new ConnectError('Too many calls.', Code.ResourceExhausted),
       );

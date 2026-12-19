@@ -46,7 +46,9 @@ const KEY_BYTES = 32;
 function newCode(state: ServerState): string {
   for (;;) {
     const code = generateCode();
-    if (!state.codes.has(code) && !state.retiredCodes.has(code)) return code;
+    if (!state.codes.has(code) && !state.retiredCodes.has(code)) {
+      return code;
+    }
   }
 }
 
@@ -186,9 +188,13 @@ export function clipboardService(
       // The stream may be gone already: an inactive tab can leave too.
       for (const id of req.clipboardIds) {
         const entry = state.clipboards.get(id);
-        if (entry === undefined) continue;
+        if (entry === undefined) {
+          continue;
+        }
         const r = entry.record;
-        if (r.state !== Clipboard_State.OPEN) continue;
+        if (r.state !== Clipboard_State.OPEN) {
+          continue;
+        }
         if (
           r.ownerStreamId === req.streamId &&
           r.owner?.deviceId === caller.deviceId &&

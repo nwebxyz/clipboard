@@ -44,7 +44,11 @@ export interface ViewContext {
 /** The streams whose state a clipboard's views show: its owner's and its entries'. */
 export function streamsOf(c: StoredClipboard): string[] {
   const ids = new Set([c.record.ownerStreamId]);
-  for (const m of c.members) if (m.streamId !== '') ids.add(m.streamId);
+  for (const m of c.members) {
+    if (m.streamId !== '') {
+      ids.add(m.streamId);
+    }
+  }
   return [...ids];
 }
 
@@ -53,7 +57,9 @@ export function ownerStateOf(
   c: StoredClipboard,
   live: ReadonlySet<string>,
 ): MemberState {
-  if (c.record.ownerLeftAt !== undefined) return MemberState.GONE;
+  if (c.record.ownerLeftAt !== undefined) {
+    return MemberState.GONE;
+  }
   return live.has(c.record.ownerStreamId)
     ? MemberState.ACTIVE
     : MemberState.INACTIVE;
@@ -63,8 +69,12 @@ function memberStateOf(
   m: MemberRecord,
   live: ReadonlySet<string>,
 ): MemberState {
-  if (m.status === Member_Status.INVITED) return MemberState.UNKNOWN;
-  if (!isLive(m)) return MemberState.GONE;
+  if (m.status === Member_Status.INVITED) {
+    return MemberState.UNKNOWN;
+  }
+  if (!isLive(m)) {
+    return MemberState.GONE;
+  }
   return live.has(m.streamId) ? MemberState.ACTIVE : MemberState.INACTIVE;
 }
 
@@ -76,7 +86,9 @@ export function viewerOf(
   presenceTtl: number,
 ): Clipboard_Viewer | undefined {
   const r = c.record;
-  if (r.ownerStreamId === tab.streamId) return Clipboard_Viewer.OWNER;
+  if (r.ownerStreamId === tab.streamId) {
+    return Clipboard_Viewer.OWNER;
+  }
   const own = shownMembers(c, now, presenceTtl).filter(
     (m) => m.deviceId === tab.deviceId,
   );
@@ -94,8 +106,12 @@ export function viewerOf(
     return Clipboard_Viewer.MEMBER;
   }
   const inAnotherTab = r.owner?.deviceId === tab.deviceId || own.some(isLive);
-  if (inAnotherTab && (invited || onAccount)) return Clipboard_Viewer.OTHER_TAB;
-  if (onAccount) return Clipboard_Viewer.NONE;
+  if (inAnotherTab && (invited || onAccount)) {
+    return Clipboard_Viewer.OTHER_TAB;
+  }
+  if (onAccount) {
+    return Clipboard_Viewer.NONE;
+  }
   return undefined;
 }
 

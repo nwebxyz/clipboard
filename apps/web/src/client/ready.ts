@@ -88,8 +88,11 @@ export function createStreamReady(deps: StreamReadyDeps): StreamReady {
 
     onConnection(c) {
       const id = deps.streamId();
-      if (c === 'open' && id !== undefined) settle((w) => w.resolve(id));
-      else if (c === 'stopped') settle((w) => w.reject(notOpen()));
+      if (c === 'open' && id !== undefined) {
+        settle((w) => w.resolve(id));
+      } else if (c === 'stopped') {
+        settle((w) => w.reject(notOpen()));
+      }
     },
 
     stop() {

@@ -28,11 +28,15 @@ export function createAccessGate(): AccessGate {
       return blocked;
     },
     markBlocked() {
-      if (blocked) return;
+      if (blocked) {
+        return;
+      }
       // Set first, so a listener already reads the gate as blocked.
       blocked = true;
       // A copy, so a listener that unsubscribes does not skip the next one.
-      for (const fn of [...listeners]) fn();
+      for (const fn of [...listeners]) {
+        fn();
+      }
       listeners.clear();
     },
     onBlocked(fn) {
@@ -49,6 +53,8 @@ export function createAccessGate(): AccessGate {
  * not a ConnectError or carries no such detail.
  */
 export function accessReasonOf(err: unknown): AccessError_Reason | undefined {
-  if (!(err instanceof ConnectError)) return undefined;
+  if (!(err instanceof ConnectError)) {
+    return undefined;
+  }
   return err.findDetails(AccessErrorSchema)[0]?.reason;
 }

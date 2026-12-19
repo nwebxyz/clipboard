@@ -43,7 +43,9 @@ export function ownerInvites(
     async letIn(id, memberId) {
       const s = ownerOf(id);
       const record = records.answered(id).get(memberId);
-      if (record === undefined) throw new ApproveError('not-answered');
+      if (record === undefined) {
+        throw new ApproveError('not-answered');
+      }
       const m = s.clipboard.members.find((x) => x.id === memberId);
       if (m === undefined || m.publicKey.length === 0) {
         throw new ApproveError('not-revealed');
@@ -58,7 +60,9 @@ export function ownerInvites(
       if (!same || !awaitsLetIn(now, record)) {
         throw new ApproveError('not-waiting');
       }
-      if (deps.refused(id, memberId)) throw new ApproveError('rejected');
+      if (deps.refused(id, memberId)) {
+        throw new ApproveError('rejected');
+      }
       record.approvedKey = key;
       deps.decided(id);
       deps.onApproved?.(id, memberId);
@@ -91,7 +95,9 @@ export function ownerInvites(
         });
       } catch (err) {
         // Ended already: nothing left to withdraw.
-        if (ConnectError.from(err).code !== Code.FailedPrecondition) throw err;
+        if (ConnectError.from(err).code !== Code.FailedPrecondition) {
+          throw err;
+        }
       }
     },
   };

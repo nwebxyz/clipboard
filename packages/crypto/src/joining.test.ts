@@ -29,7 +29,9 @@ test('the code alphabet is Crockford base32: 32 distinct characters, no I, L, O 
   expect(CODE_ALPHABET).toBe('0123456789ABCDEFGHJKMNPQRSTVWXYZ');
   expect(CODE_ALPHABET).toHaveLength(32);
   expect(new Set(CODE_ALPHABET).size).toBe(32);
-  for (const excluded of 'ILOU') expect(CODE_ALPHABET).not.toContain(excluded);
+  for (const excluded of 'ILOU') {
+    expect(CODE_ALPHABET).not.toContain(excluded);
+  }
 });
 
 test('codeFromDigest takes the first 20 bits, 5 at a time from the highest', () => {

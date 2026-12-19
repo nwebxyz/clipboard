@@ -159,7 +159,9 @@ describe('CreateDevice', () => {
 
   test('the 11th device of a free account is DEVICE_LIMIT', async () => {
     await start();
-    for (let i = 0; i < 10; i++) await register('u1');
+    for (let i = 0; i < 10; i++) {
+      await register('u1');
+    }
     expect(await refusal(register('u1'))).toEqual({
       code: Code.ResourceExhausted,
       reason: DeviceError_Reason.DEVICE_LIMIT,
@@ -184,7 +186,9 @@ describe('CreateDevice', () => {
 
   test('LIMIT_FREE_MAX_DEVICES=unlimited lets it in', async () => {
     await start({ LIMIT_FREE_MAX_DEVICES: 'unlimited' });
-    for (let i = 0; i < 11; i++) await register('u1');
+    for (let i = 0; i < 11; i++) {
+      await register('u1');
+    }
     expect(await api!.stores.database.devices.countByUser('u1')).toBe(11);
   });
 

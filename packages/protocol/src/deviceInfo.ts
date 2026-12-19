@@ -67,14 +67,23 @@ function normalizePlatform(platform: string | undefined): string {
 }
 
 function detectClient(ua: string): Client {
-  if (/(?:Edg|EdgA|EdgiOS|Edge)\//.test(ua)) return Client.EDGE;
+  if (/(?:Edg|EdgA|EdgiOS|Edge)\//.test(ua)) {
+    return Client.EDGE;
+  }
   // Built on Chromium, and a Chrome UA with one more token, but not Chrome. There's no client for them.
-  if (/(?:OPR|OPT|SamsungBrowser|YaBrowser|UCBrowser|Vivaldi)\//.test(ua))
+  if (/(?:OPR|OPT|SamsungBrowser|YaBrowser|UCBrowser|Vivaldi)\//.test(ua)) {
     return Client.UNKNOWN;
-  if (/(?:Chrome|Chromium|CriOS)\//.test(ua)) return Client.CHROME;
-  if (/(?:Firefox|FxiOS)\//.test(ua)) return Client.FIREFOX;
+  }
+  if (/(?:Chrome|Chromium|CriOS)\//.test(ua)) {
+    return Client.CHROME;
+  }
+  if (/(?:Firefox|FxiOS)\//.test(ua)) {
+    return Client.FIREFOX;
+  }
   // An in-app web view on iOS has no `Safari/`, so it isn't Safari.
-  if (/Safari\//.test(ua)) return Client.SAFARI;
+  if (/Safari\//.test(ua)) {
+    return Client.SAFARI;
+  }
   return Client.UNKNOWN;
 }
 
@@ -96,17 +105,32 @@ function osFromUserAgent(
   platform: string,
   touchPoints: number,
 ): Os {
-  if (/\biPad\b/.test(ua)) return Os.IPADOS;
+  if (/\biPad\b/.test(ua)) {
+    return Os.IPADOS;
+  }
   // iPadOS 13 and later send the Mac UA, but a Mac has no touch screen. Hints that say macOS can
   // only come from a Mac, since Safari and every browser on iOS send none.
-  if (/\bMacintosh\b/.test(ua) && touchPoints > 1 && platform !== 'macos')
+  if (/\bMacintosh\b/.test(ua) && touchPoints > 1 && platform !== 'macos') {
     return Os.IPADOS;
-  if (/\b(?:iPhone|iPod)\b/.test(ua)) return Os.IOS;
-  if (/\bAndroid\b/.test(ua)) return Os.ANDROID;
-  if (/\bCrOS\b/.test(ua)) return Os.CHROMEOS;
-  if (/\bWindows\b/.test(ua)) return Os.WINDOWS;
-  if (/\b(?:Macintosh|Mac OS X)\b/.test(ua)) return Os.MACOS;
-  if (/\b(?:Linux|X11)\b/.test(ua)) return Os.LINUX;
+  }
+  if (/\b(?:iPhone|iPod)\b/.test(ua)) {
+    return Os.IOS;
+  }
+  if (/\bAndroid\b/.test(ua)) {
+    return Os.ANDROID;
+  }
+  if (/\bCrOS\b/.test(ua)) {
+    return Os.CHROMEOS;
+  }
+  if (/\bWindows\b/.test(ua)) {
+    return Os.WINDOWS;
+  }
+  if (/\b(?:Macintosh|Mac OS X)\b/.test(ua)) {
+    return Os.MACOS;
+  }
+  if (/\b(?:Linux|X11)\b/.test(ua)) {
+    return Os.LINUX;
+  }
   return Os.UNKNOWN;
 }
 

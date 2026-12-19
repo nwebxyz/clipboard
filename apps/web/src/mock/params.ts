@@ -37,7 +37,9 @@ const MAX_MS = CLIPBOARD_MAX_LIFETIME;
 
 function durationOf(value: string | null): number | undefined {
   const m = value === null ? null : /^([1-9]\d*)([smh])$/.exec(value);
-  if (m === null) return undefined;
+  if (m === null) {
+    return undefined;
+  }
   const ms = Number(m[1]) * UNIT_MS[m[2] as keyof typeof UNIT_MS];
   return ms <= MAX_MS ? ms : undefined;
 }

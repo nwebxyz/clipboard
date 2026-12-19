@@ -104,8 +104,12 @@ function watch<T>(p: Promise<T>) {
 function hangFirst(method: string, reach: boolean) {
   const seen = { held: false };
   const intercept: Interceptor = (next) => async (req) => {
-    if (req.method.name !== method || seen.held) return next(req);
-    if (reach) await next(req);
+    if (req.method.name !== method || seen.held) {
+      return next(req);
+    }
+    if (reach) {
+      await next(req);
+    }
     seen.held = true;
     return new Promise<never>(() => {});
   };
@@ -207,8 +211,9 @@ describe('CompleteItem', () => {
     const hangExtend = hangFirst('ExtendClipboard', false);
     // CompleteItem reaches the API, and its answer takes SLOW.
     const intercept: Interceptor = (next) => async (req) => {
-      if (req.method.name !== 'CompleteItem')
+      if (req.method.name !== 'CompleteItem') {
         return hangExtend.intercept(next)(req);
+      }
       seen.completes++;
       const res = await next(req);
       await new Promise<void>((resolve) =>
@@ -256,7 +261,9 @@ describe('stop', () => {
     let release = () => {};
     // The first create's request is lost; the second's response is held.
     const intercept: Interceptor = (next) => async (req) => {
-      if (req.method.name !== 'CreateClipboard') return next(req);
+      if (req.method.name !== 'CreateClipboard') {
+        return next(req);
+      }
       if (++creates === 1) {
         throw new ConnectError('The request was lost.', Code.Unavailable);
       }

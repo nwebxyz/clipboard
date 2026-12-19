@@ -60,7 +60,9 @@ export class ClipboardFeed {
       this.markAll();
       return;
     }
-    if (!isId(message)) return;
+    if (!isId(message)) {
+      return;
+    }
     const known = this.known.get(message);
     if (known === undefined) {
       this.known.set(message, { last: undefined, builtAt: 0, dirty: true });
@@ -71,15 +73,21 @@ export class ClipboardFeed {
 
   /** Rebuild everything at the next chance: owners and members may have gone inactive. */
   markAll(): void {
-    for (const known of this.known.values()) known.dirty = true;
+    for (const known of this.known.values()) {
+      known.dirty = true;
+    }
   }
 
   /** When something is due to be built, or Infinity. */
   get dueAt(): number {
-    if (this.resync) return 0;
+    if (this.resync) {
+      return 0;
+    }
     let at = Infinity;
     for (const known of this.known.values()) {
-      if (known.dirty) at = Math.min(at, known.builtAt + STREAM_EVENT_INTERVAL);
+      if (known.dirty) {
+        at = Math.min(at, known.builtAt + STREAM_EVENT_INTERVAL);
+      }
     }
     return at;
   }
@@ -112,7 +120,9 @@ export class ClipboardFeed {
               }
             }
           });
-          if (inStream(clipboard, streamId)) counted.push(id);
+          if (inStream(clipboard, streamId)) {
+            counted.push(id);
+          }
         } catch {
           // Gone, or a store failed: it comes as a stub, or on the next event.
         }
@@ -142,12 +152,18 @@ export class ClipboardFeed {
       const view = views.get(id);
       const isListed = listedIds.includes(id);
       if (!found.has(id)) {
-        if (isListed) sent.push(closedStub(id));
+        if (isListed) {
+          sent.push(closedStub(id));
+        }
         continue;
       }
-      if (view === undefined) continue;
+      if (view === undefined) {
+        continue;
+      }
       if (view.state === Clipboard_State.CLOSED) {
-        if (isListed) sent.push(view);
+        if (isListed) {
+          sent.push(view);
+        }
         continue;
       }
       // An event that came while this read keeps it marked.
@@ -176,7 +192,9 @@ export class ClipboardFeed {
     const due = [...this.known.entries()]
       .filter(([, k]) => k.dirty && now >= k.builtAt + STREAM_EVENT_INTERVAL)
       .map(([id]) => id);
-    if (due.length === 0) return [];
+    if (due.length === 0) {
+      return [];
+    }
     // Before reading: an event that comes while this builds marks it again.
     for (const id of due) {
       const known = this.known.get(id)!;
@@ -190,7 +208,9 @@ export class ClipboardFeed {
       const known = this.known.get(id)!;
       const view = this.viewOf(id, found.get(id), views.get(id), known);
       if (view === undefined) {
-        if (!known.dirty) this.known.delete(id);
+        if (!known.dirty) {
+          this.known.delete(id);
+        }
         continue;
       }
       if (
@@ -200,7 +220,9 @@ export class ClipboardFeed {
         sent.push(view);
       }
       known.last = view;
-      if (view.state === Clipboard_State.CLOSED) this.known.delete(id);
+      if (view.state === Clipboard_State.CLOSED) {
+        this.known.delete(id);
+      }
     }
     return sent;
   }
@@ -212,7 +234,9 @@ export class ClipboardFeed {
     view: Clipboard | undefined,
     known: Known,
   ): Clipboard | undefined {
-    if (clipboard !== undefined) return view;
+    if (clipboard !== undefined) {
+      return view;
+    }
     // Gone without the tab seeing it close: it gets the stub, once.
     const wasOpen =
       known.last !== undefined && known.last.state !== Clipboard_State.CLOSED;

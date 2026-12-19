@@ -115,7 +115,9 @@ function sectionOf(name: string): HTMLElement {
   const paper = screen
     .getByRole('heading', { name })
     .closest<HTMLElement>('.paper');
-  if (paper === null) throw new Error(`no section ${name}`);
+  if (paper === null) {
+    throw new Error(`no section ${name}`);
+  }
   return paper;
 }
 const nearby = () => sectionOf('On this network');
@@ -127,7 +129,9 @@ function deviceOf(name: string, inside: HTMLElement = document.body) {
     (_, el) => el?.classList.contains('dn') === true && el.textContent === name,
   );
   const card = dn.closest<HTMLElement>('.device');
-  if (card === null) throw new Error(`no device card ${name}`);
+  if (card === null) {
+    throw new Error(`no device card ${name}`);
+  }
   return card;
 }
 

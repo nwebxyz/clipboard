@@ -149,7 +149,9 @@ export function memoryClipboardStore(options: {
 
   const live = (id: string) => {
     const entry = stored.get(id);
-    if (entry === undefined) return undefined;
+    if (entry === undefined) {
+      return undefined;
+    }
     if (entry.expiresAt <= clock()) {
       stored.delete(id);
       closing.delete(id);
@@ -159,7 +161,9 @@ export function memoryClipboardStore(options: {
   };
   const read = (id: string): StoredClipboard | undefined => {
     const entry = live(id);
-    if (entry === undefined) return undefined;
+    if (entry === undefined) {
+      return undefined;
+    }
     return copyClipboard({
       record: decodeRecord(entry.record),
       members: [...entry.members.values()].map(decodeMember),
@@ -167,14 +171,19 @@ export function memoryClipboardStore(options: {
   };
   const index = (id: string, record: ClipboardRecord, now: number) => {
     const { closeAt, expiresAt } = lifetimeOf(record, options.graceMs, now);
-    if (closeAt === undefined) closing.delete(id);
-    else closing.set(id, closeAt);
+    if (closeAt === undefined) {
+      closing.delete(id);
+    } else {
+      closing.set(id, closeAt);
+    }
     return expiresAt;
   };
 
   return {
     async create(record) {
-      if (live(record.id) !== undefined) return false;
+      if (live(record.id) !== undefined) {
+        return false;
+      }
       const now = clock();
       stored.set(record.id, {
         record: toBinary(ClipboardRecordSchema, record),
@@ -190,13 +199,17 @@ export function memoryClipboardStore(options: {
       const found = new Map<string, StoredClipboard>();
       for (const id of ids) {
         const clipboard = read(id);
-        if (clipboard !== undefined) found.set(id, clipboard);
+        if (clipboard !== undefined) {
+          found.set(id, clipboard);
+        }
       }
       return found;
     },
     async update(id, change) {
       const before = read(id);
-      if (before === undefined) return undefined;
+      if (before === undefined) {
+        return undefined;
+      }
       const now = clock();
       const { after, diff, result } = applyChange(before, change, now);
       if (diff !== undefined) {
@@ -205,7 +218,9 @@ export function memoryClipboardStore(options: {
         for (const m of diff.put) {
           entry.members.set(m.id, toBinary(MemberRecordSchema, m));
         }
-        for (const memberId of diff.removed) entry.members.delete(memberId);
+        for (const memberId of diff.removed) {
+          entry.members.delete(memberId);
+        }
         entry.expiresAt = index(id, diff.record, now);
       }
       return { clipboard: copyClipboard(after), result };

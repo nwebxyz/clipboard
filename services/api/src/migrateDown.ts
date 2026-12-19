@@ -20,7 +20,9 @@ try {
   }
   url = database.url;
 } catch (err) {
-  if (!(err instanceof ConfigError)) throw err;
+  if (!(err instanceof ConfigError)) {
+    throw err;
+  }
   console.error(err.message);
   process.exit(1);
 }

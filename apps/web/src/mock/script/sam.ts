@@ -110,7 +110,9 @@ export async function startSamsDevices(
     IPHONE.name,
     page.isSam ? [trustedOf(page.identity)] : [],
   );
-  if (page.isSam) await page.identity.trust(phone.trusted);
+  if (page.isSam) {
+    await page.identity.trust(phone.trusted);
+  }
   const iphone = await cast.device({ ...IPHONE, store: phone.store });
   await iphone.startClipboard([photo(), link()]);
 

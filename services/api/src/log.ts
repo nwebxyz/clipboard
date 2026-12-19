@@ -18,8 +18,11 @@ function write(
     message,
     ...fields,
   });
-  if (level === 'info') process.stdout.write(`${line}\n`);
-  else process.stderr.write(`${line}\n`);
+  if (level === 'info') {
+    process.stdout.write(`${line}\n`);
+  } else {
+    process.stderr.write(`${line}\n`);
+  }
 }
 
 export const log = {

@@ -59,7 +59,9 @@ const dropZone = () => {
   const zone = screen
     .getByRole('heading', { name: 'Drop anything' })
     .closest('.drop');
-  if (zone === null) throw new Error('no drop zone');
+  if (zone === null) {
+    throw new Error('no drop zone');
+  }
   return zone;
 };
 

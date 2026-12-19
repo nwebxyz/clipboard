@@ -56,8 +56,12 @@ export function approvedKeyOf(
   m: Member,
 ): Uint8Array | undefined {
   const key = record?.approvedKey;
-  if (key === undefined || record?.revoked !== false) return undefined;
-  if (m.status !== Member_Status.JOINED) return undefined;
+  if (key === undefined || record?.revoked !== false) {
+    return undefined;
+  }
+  if (m.status !== Member_Status.JOINED) {
+    return undefined;
+  }
   return bytesEqual(m.publicKey, key) ? key : undefined;
 }
 
@@ -142,17 +146,23 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
     try {
       const pair = owner(id);
       const reader = approved(id).find((a) => a.memberId === memberId)?.key;
-      if (pair === undefined || reader === undefined) throw new Error('gone');
+      if (pair === undefined || reader === undefined) {
+        throw new Error('gone');
+      }
       const ctx = ctxOf(id, pair.publicKey, reader);
       const keys = [];
       for (const k of items) {
-        if (k.seal === undefined) continue;
+        if (k.seal === undefined) {
+          continue;
+        }
         keys.push({
           itemId: k.item.id,
           wrappedKey: await k.seal.wrapFor(pair.privateKey, ctx),
         });
       }
-      if (keys.length === 0) return;
+      if (keys.length === 0) {
+        return;
+      }
       const streamId = await ready.streamId();
       // Checked again right before it goes: a member removed, or seen to
       // leave, while the keys were wrapped or the stream was away gets none.
@@ -162,7 +172,9 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
       await client.addItemKeys({ clipboardId: id, streamId, memberId, keys });
     } catch {
       // Not sent: the next snapshot or item event tries again.
-      for (const mark of marks) sent.get(id)?.delete(mark);
+      for (const mark of marks) {
+        sent.get(id)?.delete(mark);
+      }
     }
   }
 
@@ -185,7 +197,9 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
         return keys;
       }
       const join = joined(id);
-      if (join === undefined) throw new Error('This tab may not send here.');
+      if (join === undefined) {
+        throw new Error('This tab may not send here.');
+      }
       const ctx = ctxOf(id, join.keyPair.publicKey, join.ownerPublicKey);
       return [{ wrappedKey: await seal.wrapFor(join.keyPair.privateKey, ctx) }];
     },
@@ -193,7 +207,9 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
     recheck(id, keys) {
       return keys.flatMap(({ memberId, wrappedKey, readerKey }) => {
         // A member's key for the owner: nothing to revoke.
-        if (memberId === undefined) return [{ wrappedKey }];
+        if (memberId === undefined) {
+          return [{ wrappedKey }];
+        }
         const ok = readerKey && stillApproved(id, memberId, readerKey);
         return ok ? [{ memberId, wrappedKey }] : [];
       });
@@ -202,7 +218,9 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
     async unwrap(k) {
       const wrapped = k.item.wrappedKey;
       const id = k.clipboardId;
-      if (wrapped === undefined || wrapped.length === 0) return undefined;
+      if (wrapped === undefined || wrapped.length === 0) {
+        return undefined;
+      }
       let own: ClipboardKeyPair | undefined;
       let uploader: Uint8Array | undefined;
       let reader: Uint8Array | undefined;
@@ -232,7 +250,9 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
     },
 
     fill(id, own) {
-      if (owner(id) === undefined) return;
+      if (owner(id) === undefined) {
+        return;
+      }
       const live = own.filter(
         (k) =>
           k.mine &&
@@ -242,7 +262,9 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
           k.upload?.failed === undefined &&
           !isFinal(k.item.state),
       );
-      if (live.length === 0) return;
+      if (live.length === 0) {
+        return;
+      }
       const marks = sentIn(id);
       for (const { memberId } of approved(id)) {
         const missing = live.filter(
@@ -250,9 +272,13 @@ export function createItemKeys(deps: ItemKeysDeps): ItemKeys {
             !k.item.readers.some((r) => r.memberId === memberId) &&
             !marks.has(`${memberId} ${k.item.id}`),
         );
-        if (missing.length === 0) continue;
+        if (missing.length === 0) {
+          continue;
+        }
         // Marked before the first await, so no second call starts meanwhile.
-        for (const k of missing) marks.add(`${memberId} ${k.item.id}`);
+        for (const k of missing) {
+          marks.add(`${memberId} ${k.item.id}`);
+        }
         void addKeys(id, memberId, missing);
       }
     },

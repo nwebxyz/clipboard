@@ -148,7 +148,9 @@ export function describePresenceStore(
       const removed = record(ip, { createdAt: now - 3000 });
       const mid = record(ip, { createdAt: now - 2000 });
       const newest = record(ip, { createdAt: now - 1000 });
-      for (const r of [old, removed, mid, newest]) await presence.open(r, 10);
+      for (const r of [old, removed, mid, newest]) {
+        await presence.open(r, 10);
+      }
       await presence.open(expired, 10);
       await presence.remove(removed.streamId);
       now += 200; // `expired` expires
@@ -187,7 +189,9 @@ export function describePresenceStore(
     test('liveStreams sees live, unremoved streams only', async () => {
       const ip = fresh('ip');
       const [a, b, c] = [record(ip), record(ip, { ttlMs: 100 }), record(ip)];
-      for (const r of [a, b, c]) await presence.open(r, 10);
+      for (const r of [a, b, c]) {
+        await presence.open(r, 10);
+      }
       await presence.remove(c.streamId);
       now += 200;
       expect(

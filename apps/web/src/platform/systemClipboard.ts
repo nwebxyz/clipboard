@@ -45,7 +45,9 @@ export async function readSystemClipboard(): Promise<NewItem[]> {
       text = await (await entry.getType('text/plain')).text();
     }
   }
-  if (images.length > 0) return images;
+  if (images.length > 0) {
+    return images;
+  }
   return text === '' ? [] : [{ kind: 'text', text }];
 }
 

@@ -29,7 +29,9 @@ function deviceCount(s: ClipboardState): string {
     (v) => v.member.status === Member_Status.JOINED,
   ).length;
   const max = s.clipboard.maxDevices;
-  if (max !== undefined) return `${n} of ${max} devices`;
+  if (max !== undefined) {
+    return `${n} of ${max} devices`;
+  }
   return n === 1 ? '1 device' : `${n} devices`;
 }
 
@@ -38,7 +40,9 @@ function itemsByMember(items: ItemState[]): Map<string, ItemState[]> {
   const by = new Map<string, ItemState[]>();
   for (const i of items) {
     const from = i.item.memberId;
-    if (i.mine || from === undefined || !isListed(i)) continue;
+    if (i.mine || from === undefined || !isListed(i)) {
+      continue;
+    }
     by.set(from, [...(by.get(from) ?? []), i]);
   }
   return by;
@@ -52,7 +56,9 @@ function Members({ state }: { state: ClipboardState }) {
     // (let in, approved or trusted, and its key checked).
     const joined = view.member.status === Member_Status.JOINED;
     const items = joined ? (sent.get(view.member.id) ?? []) : [];
-    if (joined) sent.delete(view.member.id);
+    if (joined) {
+      sent.delete(view.member.id);
+    }
     return (
       <MemberRow
         key={view.member.id}
@@ -71,12 +77,15 @@ function Members({ state }: { state: ClipboardState }) {
     const departed = state.departed?.find((d) => d.memberId === memberId);
     const ended = state.members.find((v) => v.member.id === memberId);
     let row: { name: string; items: ItemState[] } | undefined;
-    if (departed) row = { name: departed.name, items };
-    else if (ended) {
+    if (departed) {
+      row = { name: departed.name, items };
+    } else if (ended) {
       const name = deviceName(ended.member.info);
       row = { name, items: items.filter((i) => i.readable) };
     }
-    if (row === undefined || row.items.length === 0) return [];
+    if (row === undefined || row.items.length === 0) {
+      return [];
+    }
     return [<GoneRow key={memberId} name={row.name} items={row.items} />];
   });
   return (

@@ -64,7 +64,9 @@ export function rowNamed(
 /** The ID of the device named `name` on this network. */
 export function nearbyId(page: Engine, name: string): string {
   const d = page.getState().nearby.find((x) => x.info?.name === name);
-  if (d === undefined) throw new Error(`${name} is not on this network`);
+  if (d === undefined) {
+    throw new Error(`${name} is not on this network`);
+  }
   return d.id;
 }
 

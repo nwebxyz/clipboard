@@ -12,7 +12,9 @@ export const deviceIdOf = (e: Engine) => e.getState().self.deviceId;
 
 export function first<T>(list: T[]): T {
   const [x] = list;
-  if (x === undefined) throw new Error('expected one');
+  if (x === undefined) {
+    throw new Error('expected one');
+  }
   return x;
 }
 
@@ -21,7 +23,9 @@ export function rowOf(owner: Engine, id: string, joiner: Engine): MemberView {
   const row = clipboardOf(owner, id)
     .members.filter((m) => m.member.deviceId === deviceIdOf(joiner))
     .at(-1);
-  if (!row) throw new Error('no row for this device');
+  if (!row) {
+    throw new Error('no row for this device');
+  }
   return row;
 }
 
@@ -62,7 +66,9 @@ export function reveals(edit?: 'drop' | 'flip') {
     if (req.method.name === 'RevealJoin') {
       const m = req.message as { keySignature?: Uint8Array };
       sent.push(m.keySignature);
-      if (edit === 'drop') delete m.keySignature;
+      if (edit === 'drop') {
+        delete m.keySignature;
+      }
       if (edit === 'flip' && m.keySignature) {
         m.keySignature = new Uint8Array(m.keySignature);
         m.keySignature[0] = (m.keySignature[0] ?? 0) ^ 1;

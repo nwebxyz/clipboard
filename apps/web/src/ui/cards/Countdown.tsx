@@ -60,7 +60,9 @@ function timingOf(
   now: number,
   idleTtlMs?: number,
 ): Timing | undefined {
-  if (!c.idleExpiresAt || !c.maxExpiresAt || !c.createdAt) return undefined;
+  if (!c.idleExpiresAt || !c.maxExpiresAt || !c.createdAt) {
+    return undefined;
+  }
   const remaining = remainingMs(now, c);
   const timing: Timing = {
     remaining,
@@ -85,7 +87,9 @@ export function CountdownChip({ clipboard }: { clipboard: Clipboard }) {
   if (t !== undefined && (t.atCap || t.remaining === 0)) {
     return <span className="chip grey">Closing</span>;
   }
-  if (t?.soon) return <span className="chip warn">Closing soon</span>;
+  if (t?.soon) {
+    return <span className="chip warn">Closing soon</span>;
+  }
   return <span className="chip">Open</span>;
 }
 
@@ -108,7 +112,9 @@ export function Countdown({
   suffix,
 }: CountdownProps) {
   const t = useTiming(clipboard, idleTtlMs);
-  if (t === undefined) return null;
+  if (t === undefined) {
+    return null;
+  }
   const urgent = t.soon || t.remaining === 0;
   const tone = t.atCap ? 'timer hard' : urgent ? 'timer warn' : 'timer';
   const extendTo =

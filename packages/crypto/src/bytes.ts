@@ -5,7 +5,9 @@ const BASE64URL = /^[A-Za-z0-9_-]*$/;
  * Joins byte strings end to end (the `‖` in the docs). */
 export function concatBytes(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   let total = 0;
-  for (const part of parts) total += part.length;
+  for (const part of parts) {
+    total += part.length;
+  }
   const out = new Uint8Array(total);
   let offset = 0;
   for (const part of parts) {
@@ -34,14 +36,18 @@ export function toBase32Lower(b: Uint8Array): string {
     }
     buffer &= (1 << bits) - 1;
   }
-  if (bits > 0) out += BASE32_LOWER[(buffer << (5 - bits)) & 31];
+  if (bits > 0) {
+    out += BASE32_LOWER[(buffer << (5 - bits)) & 31];
+  }
   return out;
 }
 
 /** RFC 4648 base64url, without padding. */
 export function toBase64Url(b: Uint8Array): string {
   let binary = '';
-  for (const byte of b) binary += String.fromCharCode(byte);
+  for (const byte of b) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary)
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
@@ -56,7 +62,9 @@ export function fromBase64Url(s: string): Uint8Array<ArrayBuffer> {
   const base64 = s.replace(/-/g, '+').replace(/_/g, '/');
   const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
   const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
   return out;
 }
 
@@ -65,9 +73,13 @@ export function fromBase64Url(s: string): Uint8Array<ArrayBuffer> {
  * time taken doesn't reveal where they differ.
  */
 export function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
   let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i]! ^ b[i]!;
+  }
   return diff === 0;
 }
 

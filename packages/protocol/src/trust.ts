@@ -28,7 +28,9 @@ export function trustState(
   trusted: readonly TrustedDevice[],
 ): TrustState {
   const known = trusted.filter((t) => t.deviceId === device.id);
-  if (known.length === 0) return 'new';
+  if (known.length === 0) {
+    return 'new';
+  }
   return known.every((t) =>
     bytesEqual(t.signingPublicKey, device.signingPublicKey),
   )

@@ -54,11 +54,17 @@ interface Gets {
 function dropping(gets: Gets, drops: number, after: number) {
   return (storage: typeof fetch): typeof fetch =>
     async (input, init) => {
-      if (init?.method === 'PUT') return storage(input, init);
+      if (init?.method === 'PUT') {
+        return storage(input, init);
+      }
       gets.count++;
       gets.ranges.push(new Headers(init?.headers).get('range'));
-      if (gets.count > drops) return storage(input, init);
-      if (after === 0) throw new TypeError('Failed to fetch');
+      if (gets.count > drops) {
+        return storage(input, init);
+      }
+      if (after === 0) {
+        throw new TypeError('Failed to fetch');
+      }
       const res = await storage(input, init);
       const reader = res.body!.getReader();
       let sent = 0;
@@ -205,7 +211,9 @@ describe('a download whose connection drops', () => {
     const armed = { on: false, tries: 0 };
     const { world, joiner, id, itemId } = await sentToKiwi({
       intercept: (next) => (req) => {
-        if (!armed.on || req.method.name !== 'GetDownloadUrl') return next(req);
+        if (!armed.on || req.method.name !== 'GetDownloadUrl') {
+          return next(req);
+        }
         armed.tries++;
         return Promise.reject(
           new ConnectError('Too many downloads.', Code.ResourceExhausted),

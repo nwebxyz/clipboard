@@ -25,7 +25,9 @@ export function gatewayVerifier(options: {
   return {
     async verify(headers) {
       const value = headers.get(options.header);
-      if (value === null) return null;
+      if (value === null) {
+        return null;
+      }
       const claims = decode(value);
       const userId = claims['user_id'];
       const iss = claims['iss'];
@@ -48,7 +50,9 @@ export function gatewayVerifier(options: {
 /** Unpadded base64url first; a padded value has its `=` dropped. */
 function decode(value: string): Record<string, unknown> {
   const text = value.replace(/=+$/, '');
-  if (text === '' || !BASE64URL.test(text)) throw new InvalidCredentialsError();
+  if (text === '' || !BASE64URL.test(text)) {
+    throw new InvalidCredentialsError();
+  }
   let claims: unknown;
   try {
     claims = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));

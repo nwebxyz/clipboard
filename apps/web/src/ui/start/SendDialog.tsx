@@ -77,7 +77,9 @@ export function SendDialog({
     <Dialog
       open={open}
       onClose={() => {
-        if (!sending.current) onClose();
+        if (!sending.current) {
+          onClose();
+        }
       }}
       aria-labelledby={titleId}
     >
@@ -121,7 +123,9 @@ function SendForm({
   const empty = value.trim() === '';
 
   async function send() {
-    if (empty || sending.current) return;
+    if (empty || sending.current) {
+      return;
+    }
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -132,8 +136,11 @@ function SendForm({
       sending.current = false;
       setBusy(false);
     }
-    if (outcome.sent) onClose();
-    else if (outcome.error !== undefined) setError(outcome.error);
+    if (outcome.sent) {
+      onClose();
+    } else if (outcome.error !== undefined) {
+      setError(outcome.error);
+    }
   }
 
   return (

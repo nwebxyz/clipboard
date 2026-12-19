@@ -23,7 +23,9 @@ const MESSAGES: Partial<Record<EngineState['connection'], string>> = {
 export function ConnectionNotice() {
   const connection = useEngineState((s) => s.connection);
   const message = MESSAGES[connection];
-  if (message === undefined) return null;
+  if (message === undefined) {
+    return null;
+  }
   return (
     <div className="timer warn" role="status" style={{ margin: '0 0 24px' }}>
       <Icon name="clock" size={18} stroke="var(--warn)" />
@@ -39,7 +41,9 @@ export function ConnectionNotice() {
  */
 export function LoginRefusedNotice() {
   const refused = useEngineState((s) => s.loginRefused && s.user !== null);
-  if (!refused) return null;
+  if (!refused) {
+    return null;
+  }
   return (
     <div className="timer warn" role="alert" style={{ margin: '0 0 24px' }}>
       <Icon name="user" size={18} stroke="var(--warn)" />

@@ -114,7 +114,9 @@ async function scene() {
 
 function idOf(view: Clipboard): string {
   const m = view.members.at(-1);
-  if (!m) throw new Error('no entry in the view');
+  if (!m) {
+    throw new Error('no entry in the view');
+  }
   return m.id;
 }
 

@@ -27,7 +27,9 @@ import { newId } from '../clipboard/rules';
 let api: ServicesApi | undefined;
 const tabs: TestTab[] = [];
 afterEach(async () => {
-  for (const tab of tabs.splice(0)) await tab.close();
+  for (const tab of tabs.splice(0)) {
+    await tab.close();
+  }
   await api?.close();
   api = undefined;
 });
@@ -200,8 +202,9 @@ describe('changes', () => {
     await watcher.clipboard((c) => c.id === created.id);
     const args = { id: created.id, streamId: owner.id };
     let last;
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; i < 5; i++) {
       last = await owner.calls().extendClipboard(args);
+    }
     await watcher.clipboard(
       (c) =>
         c.idleExpiresAt?.seconds === last!.idleExpiresAt?.seconds &&

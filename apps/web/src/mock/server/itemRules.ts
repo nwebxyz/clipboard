@@ -59,7 +59,9 @@ export function itemError(
 /** A live item: unknown, or one that ended, is not_found. */
 export function itemOf(state: ServerState, id: string): ItemRecord {
   const rec = state.items.get(id);
-  if (rec === undefined) throw new ConnectError('Unknown item.', Code.NotFound);
+  if (rec === undefined) {
+    throw new ConnectError('Unknown item.', Code.NotFound);
+  }
   return rec;
 }
 
@@ -81,7 +83,9 @@ export function itemAt(
 ): At {
   const stream = callerStream(state, caller, streamId);
   const clipboardId = state.itemClipboards.get(itemId);
-  if (clipboardId !== undefined) assertOpen(entryOf(state, clipboardId));
+  if (clipboardId !== undefined) {
+    assertOpen(entryOf(state, clipboardId));
+  }
   const rec = itemOf(state, itemId);
   const entry = entryOf(state, rec.clipboardId);
   assertOpen(entry);
@@ -96,13 +100,17 @@ export function uploaderAt(
   streamId: string,
 ): At {
   const at = itemAt(state, caller, itemId, streamId);
-  if (at.rec.streamId !== at.stream.id) throw denied('Not the uploader.');
+  if (at.rec.streamId !== at.stream.id) {
+    throw denied('Not the uploader.');
+  }
   return at;
 }
 
 /** The caller's view as it was, in the state the item ended in. */
 export function ended(view: Item | undefined, rec: ItemRecord): Item {
-  if (view === undefined) throw denied('Not a side of this item.');
+  if (view === undefined) {
+    throw denied('Not a side of this item.');
+  }
   view.state = rec.state;
   view.endedAt = rec.endedAt;
   view.wrappedKey = undefined;
@@ -110,7 +118,9 @@ export function ended(view: Item | undefined, rec: ItemRecord): Item {
 }
 
 export function assertUploading(rec: ItemRecord): void {
-  if (rec.state !== Item_State.UPLOADING) throw outOfTurn('Not uploading.');
+  if (rec.state !== Item_State.UPLOADING) {
+    throw outOfTurn('Not uploading.');
+  }
 }
 
 /** Part `part`'s size: every part is part_size bytes except the last. */
@@ -266,6 +276,8 @@ export function readerOf(
       : rec.readers.find((r) => r.memberId === undefined);
   }
   const m = joinedEntryOf(entry, stream);
-  if (m === undefined || rec.memberId !== undefined) return undefined;
+  if (m === undefined || rec.memberId !== undefined) {
+    return undefined;
+  }
   return rec.readers.find((r) => r.memberId === m.id);
 }

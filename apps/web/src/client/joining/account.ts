@@ -90,7 +90,9 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
   async function start(id: string, c: Clipboard, how: How) {
     const attempt = await prepare(starting, id, c, how);
     // Changed meanwhile: decided again from what it shows now.
-    if (attempt === undefined) return void again.add(id);
+    if (attempt === undefined) {
+      return void again.add(id);
+    }
     view.refresh(id);
     // A failure shows on the card, and it stays so.
     await attempts.commit(id, attempt);
@@ -98,18 +100,28 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
 
   async function decide(id: string): Promise<void> {
     const s = view.find(id);
-    if (!eligible(s)) return show(id, undefined);
+    if (!eligible(s)) {
+      return show(id, undefined);
+    }
     const c = s.clipboard;
     const attempt = attempts.get(id);
-    if (attempt?.record) return;
-    if (attempt && !restarts(attempt)) return;
+    if (attempt?.record) {
+      return;
+    }
+    if (attempt && !restarts(attempt)) {
+      return;
+    }
     if (c.ownerState !== MemberState.ACTIVE) {
       return show(id, { phase: 'ended', error: 'owner-inactive' });
     }
     const { changed, key } = await ownerStanding(c);
-    if (changed) return show(id, { phase: 'ended', warning: 'key-changed' });
+    if (changed) {
+      return show(id, { phase: 'ended', warning: 'key-changed' });
+    }
     // Not listed yet: decided again when "My devices" comes.
-    if (key === undefined) return;
+    if (key === undefined) {
+      return;
+    }
     await start(id, c, { ownerKey: key });
   }
 
@@ -138,15 +150,21 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
   /** Its user's code join: a warning doesn't stop it, it stays shown. */
   async function asked(id: string): Promise<void> {
     const s = view.find(id);
-    if (!eligible(s) || attempts.get(id)?.record) return;
+    if (!eligible(s) || attempts.get(id)?.record) {
+      return;
+    }
     const c = s.clipboard;
     const { changed, key } = await ownerStanding(c);
-    if (key === undefined) throw new JoinError('owner-not-listed');
+    if (key === undefined) {
+      throw new JoinError('owner-not-listed');
+    }
     await start(id, c, { ownerKey: key, changed });
   }
 
   function reconsider() {
-    for (const id of seen) consider(id);
+    for (const id of seen) {
+      consider(id);
+    }
   }
 
   /** Runs a decision; one asked for meanwhile runs after it. */
@@ -154,15 +172,21 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
     const done: Promise<void> = run
       .catch(() => undefined)
       .finally(() => {
-        if (running.get(id) === done) running.delete(id);
-        if (again.delete(id)) consider(id);
+        if (running.get(id) === done) {
+          running.delete(id);
+        }
+        if (again.delete(id)) {
+          consider(id);
+        }
       });
     running.set(id, done);
     return run;
   }
 
   function consider(id: string) {
-    if (running.has(id)) return void again.add(id);
+    if (running.has(id)) {
+      return void again.add(id);
+    }
     void track(id, decide(id));
   }
 
@@ -171,7 +195,9 @@ export function createAccountJoins(deps: AccountJoinsDeps): AccountJoins {
 
     onSnapshot(s) {
       const id = s.clipboard.id;
-      if (!eligible(s) && !seen.has(id)) return;
+      if (!eligible(s) && !seen.has(id)) {
+        return;
+      }
       seen.add(id);
       consider(id);
     },

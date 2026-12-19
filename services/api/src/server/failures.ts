@@ -10,7 +10,9 @@ import { errorName, log } from '../log';
  */
 
 function failure(err: unknown): unknown {
-  if (err instanceof ConnectError) return err;
+  if (err instanceof ConnectError) {
+    return err;
+  }
   log.error('call failed', { error: errorName(err) });
   return unavailable();
 }

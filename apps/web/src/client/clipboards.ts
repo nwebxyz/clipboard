@@ -145,7 +145,9 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       localOnly: role === 'owner' && !c.onAccount && store.get().user !== null,
     };
     const idleTtlMs = idleTtls.get(c.id);
-    if (role === 'owner' && idleTtlMs !== undefined) s.idleTtlMs = idleTtlMs;
+    if (role === 'owner' && idleTtlMs !== undefined) {
+      s.idleTtlMs = idleTtlMs;
+    }
     return joining.decorate(s);
   }
 
@@ -154,9 +156,13 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
    * yet: its CreateClipboard response hasn't come, or never will.
    */
   function adopt(c: Clipboard): boolean {
-    if (!keyring.mayOwn(c.id)) return false;
+    if (!keyring.mayOwn(c.id)) {
+      return false;
+    }
     const keyPair = creates.adopt(c);
-    if (keyPair === undefined || !keyring.own(c.id, keyPair)) return false;
+    if (keyPair === undefined || !keyring.own(c.id, keyPair)) {
+      return false;
+    }
     // idle_expires_at - created_at is the idle TTL only until the first
     // extend. This is the first snapshot the tab sees, and nobody else could
     // have extended it before its owner knew it.
@@ -167,8 +173,12 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
   /** Takes a CreateClipboard response, unless a snapshot brought it first. */
   function own(res: Clipboard, keyPair: ClipboardKeyPair) {
     // A clipboard the tab has left stays left, whatever arrives late.
-    if (left.has(res.id) || find(res.id) !== undefined) return;
-    if (!keyring.own(res.id, keyPair)) return;
+    if (left.has(res.id) || find(res.id) !== undefined) {
+      return;
+    }
+    if (!keyring.own(res.id, keyPair)) {
+      return;
+    }
     // Valid here only: the response is the clipboard's first state.
     idleTtls.set(res.id, idleTtlOfNewClipboard(res));
     apply(res);
@@ -196,35 +206,53 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       deps.closed({ id, reason: c.closeReason });
     };
     const running = joining.downloadsDone(id);
-    if (running === undefined) return done();
+    if (running === undefined) {
+      return done();
+    }
     closing.add(id);
     void running.then(() => {
       // Dropped meanwhile (a logout): nothing left to do.
-      if (closing.has(id)) done();
+      if (closing.has(id)) {
+        done();
+      }
     });
   }
 
   function apply(c: Clipboard) {
     if (left.has(c.id)) {
-      if (!joining.reopens(c)) return;
+      if (!joining.reopens(c)) {
+        return;
+      }
       left.delete(c.id);
     }
     // Going already: nothing changes it now.
-    if (closing.has(c.id)) return;
+    if (closing.has(c.id)) {
+      return;
+    }
     // Closed is final: nothing brings a clipboard back.
-    if (keyring.isClosed(c.id) && c.state !== Clipboard_State.CLOSED) return;
+    if (keyring.isClosed(c.id) && c.state !== Clipboard_State.CLOSED) {
+      return;
+    }
     const existing = find(c.id);
     if (existing === undefined) {
       // Nothing to show for a closed clipboard this tab never had, and no
       // owner's view without the owner's keys.
-      if (c.state === Clipboard_State.CLOSED) return;
+      if (c.state === Clipboard_State.CLOSED) {
+        return;
+      }
       const ownerView = c.viewer === Clipboard_Viewer.OWNER;
-      if (ownerView && !keyring.ownerKeyPairOf(c.id) && !adopt(c)) return;
+      if (ownerView && !keyring.ownerKeyPairOf(c.id) && !adopt(c)) {
+        return;
+      }
     }
     // Owner only for a clipboard this tab owns, whatever the viewer says.
     const role = keyring.roleIn(c, existing);
-    if (role === undefined) return;
-    if (c.state === Clipboard_State.CLOSED) return close(c, role, existing);
+    if (role === undefined) {
+      return;
+    }
+    if (c.state === Clipboard_State.CLOSED) {
+      return close(c, role, existing);
+    }
     let log = [...(existing?.log ?? []), ...views.snapshot(c, role)];
     if (c.viewer === Clipboard_Viewer.MEMBER && role === 'none') {
       // Its entry ended (docs/joining.md, "Leaving and removing").
@@ -243,12 +271,16 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     onConnected(unnamed) {
       creates.onConnected();
       // Lost to this tab: the new stream didn't take them over.
-      for (const id of unnamed) forget(id);
+      for (const id of unnamed) {
+        forget(id);
+      }
       // The events that follow send again every one that's still open. One
       // closing goes once its downloads end, not now.
       const gone = (id: string) => !keyring.holds(id) && !closing.has(id);
       for (const c of cards.all()) {
-        if (gone(c.clipboard.id)) forget(c.clipboard.id);
+        if (gone(c.clipboard.id)) {
+          forget(c.clipboard.id);
+        }
       }
       cards.remove(gone);
     },
@@ -262,12 +294,16 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
     refresh(id) {
       const e = find(id);
-      if (e) put(stateOf(e.clipboard, e.role, e.log, e));
+      if (e) {
+        put(stateOf(e.clipboard, e.role, e.log, e));
+      }
     },
 
     show(c) {
       // Never over a clipboard this tab owns, nor one that closed.
-      if (!keyring.mayShow(c.id)) return false;
+      if (!keyring.mayShow(c.id)) {
+        return false;
+      }
       left.delete(c.id);
       // A new start for its log: what it logs comes from the stream.
       views.forget(c.id);
@@ -280,7 +316,9 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
     setItems(id, items, seen) {
       const e = find(id);
-      if (e === undefined) return;
+      if (e === undefined) {
+        return;
+      }
       const added = views.items(e, seen) ?? [];
       put({ ...e, items, log: [...e.log, ...added] });
     },
@@ -288,15 +326,21 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     appendLog(id, entries) {
       const e = find(id);
       // A closed clipboard's log is gone.
-      if (e === undefined || !views.has(id)) return;
+      if (e === undefined || !views.has(id)) {
+        return;
+      }
       put({ ...e, log: [...e.log, ...entries] });
     },
 
     dropClosed(id) {
       const e = find(id);
       // Gone, or going, already.
-      if (e === undefined || closing.has(id)) return;
-      if (e.clipboard.state === Clipboard_State.CLOSED) return;
+      if (e === undefined || closing.has(id)) {
+        return;
+      }
+      if (e.clipboard.state === Clipboard_State.CLOSED) {
+        return;
+      }
       // Its last snapshot, closed: why is unknown here.
       const c = clone(ClipboardSchema, e.clipboard);
       c.state = Clipboard_State.CLOSED;
@@ -326,7 +370,9 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
 
     dropAll() {
       for (const { clipboard } of cards.all()) {
-        if (keyring.holds(clipboard.id)) left.add(clipboard.id);
+        if (keyring.holds(clipboard.id)) {
+          left.add(clipboard.id);
+        }
         forget(clipboard.id);
       }
       closing.clear();

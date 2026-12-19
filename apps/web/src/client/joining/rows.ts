@@ -40,7 +40,9 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
       ? undefined
       : (record?.approvedKey ?? ctx.tracking?.approving.get(m.id));
     if (approved && bytesEqual(approved, m.publicKey)) {
-      if (own && code !== undefined) row.checkCode = code;
+      if (own && code !== undefined) {
+        row.checkCode = code;
+      }
       return row;
     }
     const refused = ctx.tracking?.refused.has(m.id) ?? false;
@@ -69,7 +71,9 @@ export function ownerRow(m: Member, ctx: RowContext): MemberView {
       : (result?.trust ?? ctx.standing(record?.deviceId ?? m.deviceId));
   if (m.status === Member_Status.PENDING && trust !== undefined) {
     row.newDevice = trust !== 'trusted';
-    if (trust === 'key-changed') row.warning = 'key-changed';
+    if (trust === 'key-changed') {
+      row.warning = 'key-changed';
+    }
   }
   if (m.status === Member_Status.PENDING && code !== undefined) {
     row.checkCode = code;

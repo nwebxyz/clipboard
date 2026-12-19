@@ -126,8 +126,12 @@ export function createSender(deps: SendDeps): Sender {
 
   /** It failed before the server had it, or the server refused it. */
   function fail(k: Known, failure: UploadFailure) {
-    if (k.upload) k.upload.failed = failure;
-    if (!k.bound) k.item = { ...k.item, state: Item_State.FAILED };
+    if (k.upload) {
+      k.upload.failed = failure;
+    }
+    if (!k.bound) {
+      k.item = { ...k.item, state: Item_State.FAILED };
+    }
     k.seal?.wipe();
     k.seal = undefined;
     changed(k.clipboardId);
@@ -138,7 +142,9 @@ export function createSender(deps: SendDeps): Sender {
    * to go again (it may not have got there); rejects when the API refused.
    */
   async function cancelRemote(k: Known): Promise<void> {
-    if (k.cancelSent || !k.bound || k.ended || isFinal(k.item.state)) return;
+    if (k.cancelSent || !k.bound || k.ended || isFinal(k.item.state)) {
+      return;
+    }
     k.cancelSent = true;
     k.cancelPending = false;
     k.life.abort(new Error('Cancelled.'));
@@ -148,13 +154,17 @@ export function createSender(deps: SendDeps): Sender {
     } catch (err) {
       k.cancelSent = false;
       const { code } = ConnectError.from(err);
-      if (!MAYBE_UNSENT.has(code)) throw err;
+      if (!MAYBE_UNSENT.has(code)) {
+        throw err;
+      }
       k.cancelPending = true;
     }
   }
 
   function cancelAgain(k: Known) {
-    if (k.cancelPending) void cancelRemote(k).catch(() => undefined);
+    if (k.cancelPending) {
+      void cancelRemote(k).catch(() => undefined);
+    }
   }
 
   /** The item may exist: it's looked for on the stream for a while. */
@@ -198,7 +208,9 @@ export function createSender(deps: SendDeps): Sender {
       return changed(k.clipboardId);
     }
     // An image's small preview goes in its header, which is sealed next.
-    if (await addPreview(o, deps.imagePreview)) changed(k.clipboardId);
+    if (await addPreview(o, deps.imagePreview)) {
+      changed(k.clipboardId);
+    }
     // A fresh key, for this item alone.
     const seal = createItemSeal(o.kind);
     k.seal = seal;
@@ -237,10 +249,16 @@ export function createSender(deps: SendDeps): Sender {
       o.text?.fill(0);
     }
     const item = res.item;
-    if (item === undefined) return fail(k, 'network');
+    if (item === undefined) {
+      return fail(k, 'network');
+    }
     // Over here meanwhile (its clipboard closed, the tab left): nothing to do.
-    if (k.ended) return;
-    if (!k.bound) registry.bind(k, item);
+    if (k.ended) {
+      return;
+    }
+    if (!k.bound) {
+      registry.bind(k, item);
+    }
     k.sealedHeader = undefined;
     take(item);
     if (k.cancelRequested) {
@@ -260,8 +278,12 @@ export function createSender(deps: SendDeps): Sender {
   }
 
   function onUploadFailed(k: Known, failure: UploadFailure) {
-    if (k.cancelRequested || k.ended || isFinal(k.item.state)) return;
-    if (k.upload) k.upload.failed = failure;
+    if (k.cancelRequested || k.ended || isFinal(k.item.state)) {
+      return;
+    }
+    if (k.upload) {
+      k.upload.failed = failure;
+    }
     changed(k.clipboardId);
     void cancelRemote(k).catch(() => undefined);
   }
@@ -272,7 +294,9 @@ export function createSender(deps: SendDeps): Sender {
       const list = items.map((n) =>
         outgoing(`local:${++seq}`, id, memberId, n, clock.now()),
       );
-      for (const o of list) registry.add(o.k);
+      for (const o of list) {
+        registry.add(o.k);
+      }
       changed(id);
       const done = list.map((o) => {
         creates = creates.then(() => start(o)).catch(() => undefined);
@@ -282,29 +306,41 @@ export function createSender(deps: SendDeps): Sender {
     },
 
     async cancel(k) {
-      if (!k.mine) throw new Error('Only its uploader cancels an upload.');
-      if (isFinal(k.item.state) || k.upload?.failed) return;
+      if (!k.mine) {
+        throw new Error('Only its uploader cancels an upload.');
+      }
+      if (isFinal(k.item.state) || k.upload?.failed) {
+        return;
+      }
       if (k.bound && k.item.state === Item_State.READY) {
         throw new Error('It is uploaded: delete it instead.');
       }
       k.cancelRequested = true;
       k.life.abort(new Error('Cancelled.'));
       // Not made yet: CreateItem cancels it when it answers, or never goes.
-      if (k.bound) await cancelRemote(k);
+      if (k.bound) {
+        await cancelRemote(k);
+      }
     },
 
     adopted(k) {
-      if (k.lost) void cancelRemote(k).catch(() => undefined);
+      if (k.lost) {
+        void cancelRemote(k).catch(() => undefined);
+      }
     },
 
     onConnected() {
-      for (const k of registry.all()) cancelAgain(k);
+      for (const k of registry.all()) {
+        cancelAgain(k);
+      }
     },
 
     onUploading: cancelAgain,
 
     stop() {
-      for (const t of timers) clock.clearTimeout(t);
+      for (const t of timers) {
+        clock.clearTimeout(t);
+      }
       timers.clear();
     },
   };

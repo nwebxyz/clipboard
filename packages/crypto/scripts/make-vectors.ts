@@ -99,7 +99,9 @@ function gcmSeal(
   additionalData?: Uint8Array,
 ): Buffer {
   const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
-  if (additionalData) cipher.setAAD(additionalData);
+  if (additionalData) {
+    cipher.setAAD(additionalData);
+  }
   const ciphertext = concat(cipher.update(plaintext), cipher.final());
   return concat(ciphertext, cipher.getAuthTag());
 }
@@ -131,7 +133,9 @@ function keyPairFromPrivate(
     type: 'pkcs8',
   });
   const x = createPublicKey(fromDer).export({ format: 'jwk' }).x;
-  if (x === undefined) throw new Error('No public key');
+  if (x === undefined) {
+    throw new Error('No public key');
+  }
   const privateKey = createPrivateKey({
     key: { kty: 'OKP', crv: curve, d: base64url(privateRaw), x },
     format: 'jwk',
@@ -150,7 +154,9 @@ const keyPair = (curve: 'X25519' | 'Ed25519', name: string): KeyPair =>
 /** Fails loudly if this generator disagrees with the published test vectors. */
 function selfCheck(): void {
   const expectHex = (what: string, actual: Uint8Array, expected: string) => {
-    if (hex(actual) !== expected) throw new Error(`Self-check failed: ${what}`);
+    if (hex(actual) !== expected) {
+      throw new Error(`Self-check failed: ${what}`);
+    }
   };
   // RFC 8032 section 7.1, test 1: Ed25519 over the empty message.
   const ed = keyPairFromPrivate(

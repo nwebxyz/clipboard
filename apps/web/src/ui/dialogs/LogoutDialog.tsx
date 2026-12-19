@@ -27,7 +27,9 @@ export function useLogout(): Logout {
   const running = useRef(false);
 
   function logOut() {
-    if (running.current) return;
+    if (running.current) {
+      return;
+    }
     running.current = true;
     setBusy(true);
     setError(null);
@@ -47,7 +49,9 @@ export function useLogout(): Logout {
   }
 
   function start() {
-    if (running.current) return;
+    if (running.current) {
+      return;
+    }
     if (clipboardsIn(engine.getState().clipboards).length === 0) {
       logOut();
       return;
@@ -57,7 +61,9 @@ export function useLogout(): Logout {
   }
 
   const cancel = () => {
-    if (!running.current) setOpen(false);
+    if (!running.current) {
+      setOpen(false);
+    }
   };
 
   return {

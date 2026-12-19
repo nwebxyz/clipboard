@@ -102,8 +102,11 @@ export async function startKiwi(cast: Cast): Promise<void> {
 
   async function fetchAndReply(c: ClipboardState, i: ItemState) {
     const { id, kind } = i.item;
-    if (kind === Item_Kind.SECRET) await kiwi.revealSecret(id);
-    else await kiwi.download(id, { kind: 'memory' });
+    if (kind === Item_Kind.SECRET) {
+      await kiwi.revealSecret(id);
+    } else {
+      await kiwi.download(id, { kind: 'memory' });
+    }
     if (firstTime(replied, entryOf(c))) {
       await kiwi.addItems(c.clipboard.id, kiwiReply());
     }
@@ -115,11 +118,15 @@ export async function startKiwi(cast: Cast): Promise<void> {
       if (c.join?.phase === 'revealed' && firstTime(accepting, entryOf(c))) {
         after(cast.clock, INVITE_ANSWER_MS, () => accept(id));
       }
-      if (c.join?.phase !== 'joined') continue;
+      if (c.join?.phase !== 'joined') {
+        continue;
+      }
       // Readable once the owner let it in.
       for (const i of c.items) {
         const ready = i.readable && i.item.state === Item_State.READY;
-        if (!ready || i.mine || !firstTime(fetched, i.item.id)) continue;
+        if (!ready || i.mine || !firstTime(fetched, i.item.id)) {
+          continue;
+        }
         after(cast.clock, 0, () => fetchAndReply(c, i));
       }
     }
@@ -154,8 +161,12 @@ export async function startPlum(cast: Cast): Promise<void> {
         continue;
       }
       const inviter = c.clipboard.owner?.deviceId;
-      if (!isInvite(c) || inviter === undefined) continue;
-      if (!firstTime(declining, entryOf(c))) continue;
+      if (!isInvite(c) || inviter === undefined) {
+        continue;
+      }
+      if (!firstTime(declining, entryOf(c))) {
+        continue;
+      }
       after(cast.clock, INVITE_ANSWER_MS, async () => {
         await plum.declineInvite(id);
         after(cast.clock, INVITE_BACK_MS, () => inviteBack(inviter));

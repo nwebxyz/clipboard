@@ -77,6 +77,8 @@ export function itemOf(
 export function lastMine(engine: Engine, id: string): ItemState {
   const mine = itemsOf(engine, id).filter((i) => i.mine);
   const last = mine.at(-1);
-  if (last === undefined) throw new Error('this tab has added no item');
+  if (last === undefined) {
+    throw new Error('this tab has added no item');
+  }
   return last;
 }

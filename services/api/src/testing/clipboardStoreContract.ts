@@ -153,7 +153,9 @@ export function describeClipboardStore(
         });
         return { record, idleMs };
       });
-      for (const { record } of ids) await store.create(record);
+      for (const { record } of ids) {
+        await store.create(record);
+      }
       const at = now + 10_000_000 + 3000;
       const all = await store.due(at, 10_000);
       const mine = all.filter((id) => ids.some((x) => x.record.id === id));

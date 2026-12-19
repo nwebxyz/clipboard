@@ -5,7 +5,9 @@ import type { ClipboardState, Engine } from '../types';
 
 export function clipboardOf(engine: Engine, id: string): ClipboardState {
   const c = engine.getState().clipboards.find((x) => x.clipboard.id === id);
-  if (!c) throw new Error('no such clipboard in the state');
+  if (!c) {
+    throw new Error('no such clipboard in the state');
+  }
   return c;
 }
 

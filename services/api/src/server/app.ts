@@ -47,7 +47,9 @@ export function createApiServer({
   });
   const origins = new Set(config.corsOrigins);
   const server = createServer((req, res) => {
-    if (handleCors(req, res, origins)) return;
+    if (handleCors(req, res, origins)) {
+      return;
+    }
     handler(req, res);
   });
   // A connection with nothing moving for PRESENCE_TTL is closed: a client

@@ -10,7 +10,9 @@ afterEach(() => {
 function place(html: string, id: string): HTMLElement {
   document.body.innerHTML = html;
   const el = document.getElementById(id);
-  if (el === null) throw new Error(`no #${id}`);
+  if (el === null) {
+    throw new Error(`no #${id}`);
+  }
   return el;
 }
 

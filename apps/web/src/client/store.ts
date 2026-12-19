@@ -21,10 +21,14 @@ export function createStore<S>(initial: S): Store<S> {
     get: () => state,
     update(fn) {
       const next = fn(state);
-      if (next === state) return;
+      if (next === state) {
+        return;
+      }
       state = next;
       // A copy, so a subscriber that unsubscribes does not skip the next one.
-      for (const s of [...subscribers]) s();
+      for (const s of [...subscribers]) {
+        s();
+      }
     },
     subscribe(fn) {
       subscribers.add(fn);

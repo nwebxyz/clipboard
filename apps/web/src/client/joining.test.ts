@@ -55,7 +55,9 @@ async function clipboardWith(...names: string[]) {
   const world = createTestWorld();
   const owner = await open(world, 'Mango');
   const joiners: Engine[] = [];
-  for (const name of names) joiners.push(await open(world, name));
+  for (const name of names) {
+    joiners.push(await open(world, name));
+  }
   const id = await owner.startClipboard([]);
   const code = clipboardOf(owner, id).clipboard.code;
   return { world, owner, joiners, id, code };
@@ -161,7 +163,9 @@ describe('refusals on the card', () => {
     const owner = await open(world, 'Mango');
     // The API's answer past CLIPBOARD_MAX_PENDING.
     const refuse: Interceptor = (next) => async (req) => {
-      if (req.method.name !== 'RequestJoin') return next(req);
+      if (req.method.name !== 'RequestJoin') {
+        return next(req);
+      }
       throw new ConnectError('Too many.', Code.ResourceExhausted, undefined, [
         {
           desc: ClipboardErrorSchema,

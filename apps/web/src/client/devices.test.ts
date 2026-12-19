@@ -184,9 +184,13 @@ describe('own devices', () => {
     let requests = 0;
     const device = await startDevice(world, macbook, {
       intercept: (next) => async (req) => {
-        if (req.method.name !== 'RequestJoin') return next(req);
+        if (req.method.name !== 'RequestJoin') {
+          return next(req);
+        }
         requests++;
-        if (requests > 1) return next(req);
+        if (requests > 1) {
+          return next(req);
+        }
         throw new ConnectError('The call dropped.', Code.Unavailable);
       },
     });
@@ -220,7 +224,9 @@ describe('own devices', () => {
       const owner = await startDevice(world, mango);
       const device = await startDevice(world, macbook, {
         intercept: (next) => async (req) => {
-          if (req.method.name !== 'RequestJoin') return next(req);
+          if (req.method.name !== 'RequestJoin') {
+            return next(req);
+          }
           if (error === 'failed') {
             throw new ConnectError('The call dropped.', Code.Unavailable);
           }
@@ -251,8 +257,11 @@ describe('own devices', () => {
 
       const code = formatCode(clipboardOf(owner, id).clipboard.code);
       const joined = device.joinByCode(code);
-      if (error === 'failed') await expect(joined).rejects.toThrow();
-      else expect(await joined).toBe(id);
+      if (error === 'failed') {
+        await expect(joined).rejects.toThrow();
+      } else {
+        expect(await joined).toBe(id);
+      }
       expect(clipboardOf(device, id).join).toEqual({
         phase: 'ended',
         error,

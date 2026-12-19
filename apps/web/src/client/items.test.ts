@@ -389,13 +389,17 @@ describe('sending and receiving items', () => {
     const released = new Promise<void>((resolve) => (release = resolve));
     async function* holdLimits(events: AsyncIterable<Event>) {
       for await (const e of events) {
-        if (e.event.case === 'limits') await released;
+        if (e.event.case === 'limits') {
+          await released;
+        }
         yield e;
       }
     }
     const intercept: Interceptor = (next) => async (req) => {
       const res = await next(req);
-      if (!res.stream) return res;
+      if (!res.stream) {
+        return res;
+      }
       return {
         ...res,
         message: holdLimits(res.message as AsyncIterable<Event>),

@@ -97,8 +97,12 @@ export function joinedCount(c: StoredClipboard): number {
  * clipboard limit: it owns it on the account, or holds an entry that counts.
  */
 export function inAccount(c: StoredClipboard, userId: string): boolean {
-  if (!isOpen(c)) return false;
-  if (c.record.ownerUserId === userId) return true;
+  if (!isOpen(c)) {
+    return false;
+  }
+  if (c.record.ownerUserId === userId) {
+    return true;
+  }
   return c.members.some((m) => m.userId === userId && countsTowardLimit(m));
 }
 
@@ -114,9 +118,13 @@ export function inDevice(c: StoredClipboard, deviceId: string): boolean {
  * the anonymous clipboard limit (PresenceRecord.clipboard_ids).
  */
 export function inStream(c: StoredClipboard, streamId: string): boolean {
-  if (!isOpen(c) || streamId === '') return false;
+  if (!isOpen(c) || streamId === '') {
+    return false;
+  }
   const r = c.record;
-  if (r.ownerStreamId === streamId && r.ownerLeftAt === undefined) return true;
+  if (r.ownerStreamId === streamId && r.ownerLeftAt === undefined) {
+    return true;
+  }
   return c.members.some((m) => m.streamId === streamId && countsTowardLimit(m));
 }
 
@@ -129,11 +137,17 @@ export function partiesOf(c: StoredClipboard): {
   const users = new Set<string>();
   const devices = new Set<string>();
   const streams = new Set<string>([c.record.ownerStreamId]);
-  if (c.record.ownerUserId !== undefined) users.add(c.record.ownerUserId);
+  if (c.record.ownerUserId !== undefined) {
+    users.add(c.record.ownerUserId);
+  }
   for (const m of c.members) {
-    if (m.userId !== undefined) users.add(m.userId);
+    if (m.userId !== undefined) {
+      users.add(m.userId);
+    }
     devices.add(m.deviceId);
-    if (m.streamId !== '') streams.add(m.streamId);
+    if (m.streamId !== '') {
+      streams.add(m.streamId);
+    }
   }
   return { users, devices, streams };
 }
@@ -147,11 +161,17 @@ export function moveMember(
   to: Member_Status,
   now: number,
 ): void {
-  if (!canMemberMove(m.status, to)) throw notInThisStep();
+  if (!canMemberMove(m.status, to)) {
+    throw notInThisStep();
+  }
   m.status = to;
   m.updatedAt = timestampFromMs(now);
-  if (to === Member_Status.JOINED) m.joinedAt = m.updatedAt;
-  if (ENDED.has(to)) m.endedAt = m.updatedAt;
+  if (to === Member_Status.JOINED) {
+    m.joinedAt = m.updatedAt;
+  }
+  if (ENDED.has(to)) {
+    m.endedAt = m.updatedAt;
+  }
 }
 
 /** A tab's live entries end as it leaves: JOINED becomes LEFT, the rest CANCELLED. */
@@ -171,7 +191,9 @@ export function endEntry(m: MemberRecord, now: number): void {
  */
 export function touch(c: StoredClipboard, now: number, idleTtl: number): void {
   const r = c.record;
-  if (r.maxExpiresAt === undefined) return;
+  if (r.maxExpiresAt === undefined) {
+    return;
+  }
   r.idleExpiresAt = timestampFromMs(
     nextIdleExpiryMs(now, idleTtl, timestampMs(r.maxExpiresAt)),
   );
@@ -183,7 +205,9 @@ export function close(
   reason: Clipboard_CloseReason,
   now: number,
 ): boolean {
-  if (!isOpen(c)) return false;
+  if (!isOpen(c)) {
+    return false;
+  }
   c.record.state = Clipboard_State.CLOSED;
   c.record.closeReason = reason;
   c.record.closedAt = timestampFromMs(now);
@@ -236,8 +260,12 @@ export function memberLeaves(
   const held = c.members.filter(
     (m) => m.streamId === streamId && m.deviceId === deviceId && isLive(m),
   );
-  for (const m of held) endEntry(m, now);
-  if (held.length > 0) closeIfAbandoned(c, now);
+  for (const m of held) {
+    endEntry(m, now);
+  }
+  if (held.length > 0) {
+    closeIfAbandoned(c, now);
+  }
   return held.length > 0;
 }
 

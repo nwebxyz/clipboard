@@ -16,7 +16,9 @@ function problemsOf(env: Record<string, string>): string[] {
   try {
     loadServerConfig(env);
   } catch (err) {
-    if (err instanceof ConfigError) return err.problems;
+    if (err instanceof ConfigError) {
+      return err.problems;
+    }
     throw err;
   }
   throw new Error('expected a ConfigError');
@@ -27,7 +29,9 @@ function readEnvFile(path: URL): Record<string, string> {
   const env: Record<string, string> = {};
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (match && !match[1]!.startsWith('VITE_')) env[match[1]!] = match[2]!;
+    if (match && !match[1]!.startsWith('VITE_')) {
+      env[match[1]!] = match[2]!;
+    }
   }
   return env;
 }

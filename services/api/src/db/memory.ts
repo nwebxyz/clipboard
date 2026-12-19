@@ -55,18 +55,26 @@ export function memoryDeviceStore(): DeviceStore {
     },
     async countByUser(userId) {
       let count = 0;
-      for (const d of devices.values()) if (d.userId === userId) count++;
+      for (const d of devices.values()) {
+        if (d.userId === userId) {
+          count++;
+        }
+      }
       return count;
     },
     async create(record) {
       const stored = devices.get(record.id);
-      if (stored !== undefined) return { created: false, record: copy(stored) };
+      if (stored !== undefined) {
+        return { created: false, record: copy(stored) };
+      }
       devices.set(record.id, copy(record));
       return { created: true, record: copy(record) };
     },
     async refreshInfo(id, info, at) {
       const stored = devices.get(id);
-      if (stored === undefined) return undefined;
+      if (stored === undefined) {
+        return undefined;
+      }
       const current = stored.info;
       if (
         current !== undefined &&
@@ -83,19 +91,27 @@ export function memoryDeviceStore(): DeviceStore {
     },
     async rename(userId, id, name, at) {
       const stored = devices.get(id);
-      if (stored === undefined || stored.userId !== userId) return undefined;
-      if (stored.info !== undefined) stored.info.name = name;
+      if (stored === undefined || stored.userId !== userId) {
+        return undefined;
+      }
+      if (stored.info !== undefined) {
+        stored.info.name = name;
+      }
       stored.updatedAt = timestampFromDate(at);
       return copy(stored);
     },
     async remove(userId, id) {
       const stored = devices.get(id);
-      if (stored === undefined || stored.userId !== userId) return false;
+      if (stored === undefined || stored.userId !== userId) {
+        return false;
+      }
       return devices.delete(id);
     },
     async touchLastSeen(id, at) {
       const stored = devices.get(id);
-      if (stored !== undefined) stored.lastSeenAt = timestampFromDate(at);
+      if (stored !== undefined) {
+        stored.lastSeenAt = timestampFromDate(at);
+      }
     },
   };
 }

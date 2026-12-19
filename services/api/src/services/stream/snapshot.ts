@@ -31,7 +31,9 @@ export async function buildNearby(
   while (cursor !== undefined && nearby.length < max) {
     const page = await presence.listIp(ipGroup, cursor, max * 2);
     for (const record of page.records) {
-      if (exclude.has(record.deviceId) || seen.has(record.deviceId)) continue;
+      if (exclude.has(record.deviceId) || seen.has(record.deviceId)) {
+        continue;
+      }
       seen.add(record.deviceId);
       nearby.push(
         create(NearbyDeviceSchema, {
@@ -39,7 +41,9 @@ export async function buildNearby(
           ...(record.info === undefined ? {} : { info: record.info }),
         }),
       );
-      if (nearby.length === max) break;
+      if (nearby.length === max) {
+        break;
+      }
     }
     cursor = page.next;
   }

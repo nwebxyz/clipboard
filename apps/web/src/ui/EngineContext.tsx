@@ -55,7 +55,9 @@ export function EngineProvider({
 
 function useEngineContext(): EngineContextValue {
   const value = useContext(EngineContext);
-  if (value === null) throw new Error('No EngineProvider above this component');
+  if (value === null) {
+    throw new Error('No EngineProvider above this component');
+  }
   return value;
 }
 
@@ -85,7 +87,9 @@ export function useEngineState<T>(select: (s: EngineState) => T): T {
     let last: { state: EngineState; value: T } | undefined;
     return () => {
       const state = engine.getState();
-      if (last?.state !== state) last = { state, value: select(state) };
+      if (last?.state !== state) {
+        last = { state, value: select(state) };
+      }
       return last.value;
     };
   }, [engine, select]);

@@ -28,11 +28,17 @@ export function checkRoom(
   left: ReadonlySet<string>,
 ): RoomCheck {
   const max = s.limits?.maxClipboards;
-  if (s.user !== null || max === undefined) return { kind: 'room' };
+  if (s.user !== null || max === undefined) {
+    return { kind: 'room' };
+  }
   const list = clipboardsIn(s.clipboards).filter(
     (c) => !left.has(c.clipboard.id),
   );
-  if (list.length >= max) return { kind: 'full', list };
-  if (list.length + onTheirWay >= max) return { kind: 'wait' };
+  if (list.length >= max) {
+    return { kind: 'full', list };
+  }
+  if (list.length + onTheirWay >= max) {
+    return { kind: 'wait' };
+  }
   return { kind: 'room' };
 }

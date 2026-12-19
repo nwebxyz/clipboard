@@ -38,9 +38,13 @@ const DURATION_UNITS: Readonly<Record<string, Milliseconds>> = {
 /** Bytes, or a whole number with KB, MB or GB: `123`, `8KB`, `10GB`. */
 export function parseSize(text: string): Bytes | undefined {
   const match = /^(\d+)(kb|mb|gb)?$/i.exec(text);
-  if (!match) return undefined;
+  if (!match) {
+    return undefined;
+  }
   const unit = SIZE_UNITS[(match[2] ?? '').toLowerCase()];
-  if (unit === undefined) return undefined;
+  if (unit === undefined) {
+    return undefined;
+  }
   const value = Number(match[1]) * unit;
   return Number.isSafeInteger(value) ? value : undefined;
 }
@@ -48,10 +52,14 @@ export function parseSize(text: string): Bytes | undefined {
 /** A whole, positive number with s, m, h or d: `30s`, `10m`, `7d`. */
 export function parseDuration(text: string): Milliseconds | undefined {
   const match = /^(\d+)([smhd])$/.exec(text);
-  if (!match) return undefined;
+  if (!match) {
+    return undefined;
+  }
   const amount = Number(match[1]);
   const unit = DURATION_UNITS[match[2]!];
-  if (amount === 0 || unit === undefined) return undefined;
+  if (amount === 0 || unit === undefined) {
+    return undefined;
+  }
   return amount * unit;
 }
 
@@ -64,7 +72,9 @@ export function parseRate(
   amount: 'count' | 'size',
 ): RateLimit | undefined {
   const slash = text.indexOf('/');
-  if (slash < 0) return undefined;
+  if (slash < 0) {
+    return undefined;
+  }
   const amountText = text.slice(0, slash);
   const value =
     amount === 'size'

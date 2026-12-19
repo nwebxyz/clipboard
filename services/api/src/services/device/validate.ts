@@ -63,7 +63,9 @@ export function checkSigningKey(
 
 /** A target device's ID, which a request must name. */
 export function checkedTargetId(id: string): string {
-  if (id === '') throw invalidArgument('A device ID is required.');
+  if (id === '') {
+    throw invalidArgument('A device ID is required.');
+  }
   return id;
 }
 

@@ -38,7 +38,9 @@ export function cardOf(id: string): HTMLElement {
   const card = document.querySelector<HTMLElement>(
     `details.clip[data-clipboard="${id}"]`,
   );
-  if (card === null) throw new Error(`no card for ${id}`);
+  if (card === null) {
+    throw new Error(`no card for ${id}`);
+  }
   return card;
 }
 
@@ -52,7 +54,9 @@ export function rowOf(text: string | RegExp): HTMLElement {
         : text.test(el.textContent ?? '')),
   );
   const row = name.closest<HTMLElement>('.member');
-  if (row === null) throw new Error('no member row');
+  if (row === null) {
+    throw new Error('no member row');
+  }
   return row;
 }
 

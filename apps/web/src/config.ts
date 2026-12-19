@@ -85,9 +85,13 @@ function readSameOriginPath(value: string, origin: string | undefined): string {
   } catch {
     throw new Error(BAD_API_URL);
   }
-  if (resolved.origin !== base.origin) throw new Error(BAD_API_URL);
+  if (resolved.origin !== base.origin) {
+    throw new Error(BAD_API_URL);
+  }
   const path = resolved.pathname.replace(/\/+$/, '');
-  if (origin === undefined) return path || '/';
+  if (origin === undefined) {
+    return path || '/';
+  }
   return `${resolved.origin}${path}`;
 }
 
@@ -109,12 +113,18 @@ function readApiTarget(
 ): ApiTarget {
   const value = readApiUrlEnv(raw);
   if (value === '') {
-    if (mode === 'build') throw new Error(BUILD_NEEDS_API_URL);
+    if (mode === 'build') {
+      throw new Error(BUILD_NEEDS_API_URL);
+    }
     return { kind: 'mock' };
   }
-  if (value === 'mock') return { kind: 'mock' };
+  if (value === 'mock') {
+    return { kind: 'mock' };
+  }
   // A base URL carries no query or fragment: method paths go after it.
-  if (value.includes('?') || value.includes('#')) throw new Error(BAD_API_URL);
+  if (value.includes('?') || value.includes('#')) {
+    throw new Error(BAD_API_URL);
+  }
   if (value.startsWith('/')) {
     return { kind: 'url', url: readSameOriginPath(value, origin) };
   }
@@ -148,11 +158,17 @@ function readLoginProviders(raw: string | undefined): LoginProvider[] {
     .split(',')
     .map((name) => name.trim())
     .filter((name) => name !== '');
-  if (names.length === 0) return [...DEFAULT_LOGIN_PROVIDERS];
+  if (names.length === 0) {
+    return [...DEFAULT_LOGIN_PROVIDERS];
+  }
   const providers: LoginProvider[] = [];
   for (const name of names) {
-    if (!isLoginProvider(name)) throw new Error(BAD_LOGIN_PROVIDERS);
-    if (!providers.includes(name)) providers.push(name);
+    if (!isLoginProvider(name)) {
+      throw new Error(BAD_LOGIN_PROVIDERS);
+    }
+    if (!providers.includes(name)) {
+      providers.push(name);
+    }
   }
   return providers;
 }
@@ -168,10 +184,15 @@ function readAuth(env: Record<string, string | undefined>): AuthConfig {
     string,
   ][]) {
     const value = env[name]?.trim();
-    if (value) firebase[key] = value;
-    else missing.push(name);
+    if (value) {
+      firebase[key] = value;
+    } else {
+      missing.push(name);
+    }
   }
-  if (missing.length > 0) return { provider: 'none', missing };
+  if (missing.length > 0) {
+    return { provider: 'none', missing };
+  }
   return {
     provider: 'firebase',
     firebase: firebase as FirebaseConfig,
@@ -184,7 +205,9 @@ function readAuth(env: Record<string, string | undefined>): AuthConfig {
  * env vars it lacked, never a value; undefined otherwise.
  */
 export function authWarning(auth: AuthConfig): string | undefined {
-  if (auth.provider !== 'none' || auth.missing === undefined) return undefined;
+  if (auth.provider !== 'none' || auth.missing === undefined) {
+    return undefined;
+  }
   return `VITE_AUTH_PROVIDER=firebase needs ${auth.missing.join(', ')}: login is off, and the web app runs anonymous-only.`;
 }
 

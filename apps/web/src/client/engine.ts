@@ -96,7 +96,9 @@ export function createEngine(deps: EngineDeps): Engine {
   // is reopened only after the next RECONNECT_BACKOFF step, so a call the tab
   // sends again on every new stream can't reopen streams in a loop.
   function recheck(streamId: string) {
-    if (ready.isOpen(streamId)) runner?.reopen(false, { paced: true });
+    if (ready.isOpen(streamId)) {
+      runner?.reopen(false, { paced: true });
+    }
   }
 
   function setConnection(connection: EngineState['connection']) {
@@ -150,7 +152,9 @@ export function createEngine(deps: EngineDeps): Engine {
     for (const { clipboard } of store.get().clipboards) {
       clipboards?.refresh(clipboard.id);
       const s = clipboards?.find(clipboard.id);
-      if (s) owner?.onSnapshot(s);
+      if (s) {
+        owner?.onSnapshot(s);
+      }
     }
     joiner?.reconsider();
   }
@@ -163,7 +167,9 @@ export function createEngine(deps: EngineDeps): Engine {
       info: deps.deviceInfo(identity.name),
     };
     store.update((s) => ({ ...s, self }));
-    if (stopped) return;
+    if (stopped) {
+      return;
+    }
 
     const gate = createAccessGate();
     // Every request/response call but CompleteItem gets CALL_WAIT for its
@@ -269,14 +275,18 @@ export function createEngine(deps: EngineDeps): Engine {
       clock: deps.clock,
       request: async (previousStreamId, refusedStreamId) => {
         // Creates on their way first, so the new stream names what they made.
-        if (previousStreamId !== undefined) await held.settleCreates();
+        if (previousStreamId !== undefined) {
+          await held.settleCreates();
+        }
         const info = store.get().self.info;
         unnamed = previousStreamId === undefined ? held.heldIds() : [];
         // A fresh stream after a refused reconnect: what it gives up is left.
         if (refusedStreamId !== undefined) {
           leaving.leaveGivenUp(refusedStreamId, unnamed);
         }
-        if (previousStreamId === undefined) return { info };
+        if (previousStreamId === undefined) {
+          return { info };
+        }
         return { info, previousStreamId, clipboardIds: held.heldIds() };
       },
       open: (req, signal) => streamClient.subscribe(req, { signal }),

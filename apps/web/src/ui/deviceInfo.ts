@@ -41,7 +41,9 @@ export function deviceName(info: DeviceInfo | undefined): string {
 
 /** Its OS and browser, what's known of them: `Windows · Edge`. */
 export function deviceKind(info: DeviceInfo | undefined): string {
-  if (info === undefined) return '';
+  if (info === undefined) {
+    return '';
+  }
   return [OS[info.os], CLIENT[info.client]]
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');

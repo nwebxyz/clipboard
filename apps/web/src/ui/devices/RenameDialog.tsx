@@ -65,8 +65,12 @@ export function RenameDialog({ deviceId, name, onClose }: RenameDialogProps) {
   const error = tooLong ? TOO_LONG : save.error;
 
   function submit() {
-    if (!valid || save.busy) return;
-    if (next === name) return onClose();
+    if (!valid || save.busy) {
+      return;
+    }
+    if (next === name) {
+      return onClose();
+    }
     save.run(async (engine) => {
       await engine.renameDevice(deviceId, next);
       onClose();
@@ -77,7 +81,9 @@ export function RenameDialog({ deviceId, name, onClose }: RenameDialogProps) {
     <Dialog
       open
       onClose={() => {
-        if (!save.busy) onClose();
+        if (!save.busy) {
+          onClose();
+        }
       }}
       aria-labelledby={titleId}
     >

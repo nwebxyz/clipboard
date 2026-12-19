@@ -198,7 +198,9 @@ export async function loadIdentity(
       await inTurn(() =>
         commit((c) => {
           // Another device, or a name given meanwhile: kept.
-          if (!bytesEqual(c.secret, sent) || c.name !== from) return c;
+          if (!bytesEqual(c.secret, sent) || c.name !== from) {
+            return c;
+          }
           renamed = true;
           return { ...c, name };
         }),
@@ -241,7 +243,9 @@ export async function loadIdentity(
         const signing = await generateSigningKeyPair();
         await commit((c) => {
           // Another tab's new device: kept, whatever this tab holds.
-          if (!bytesEqual(c.secret, sent)) return c;
+          if (!bytesEqual(c.secret, sent)) {
+            return c;
+          }
           made = true;
           return { secret, signing, name: name ?? c.name, trusted: [] };
         });

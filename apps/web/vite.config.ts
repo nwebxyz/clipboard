@@ -14,7 +14,9 @@ export default defineConfig(({ command, mode }) => {
   // Login asked for without every value it needs: said here, and again in
   // the page's console (src/bootstrap.ts).
   const warning = authWarning(config.auth);
-  if (warning !== undefined) console.warn(warning);
+  if (warning !== undefined) {
+    console.warn(warning);
+  }
   return {
     envDir,
     define: {

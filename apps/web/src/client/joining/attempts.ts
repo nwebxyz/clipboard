@@ -90,11 +90,15 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
 
   function setView(id: string, attempt: Attempt, next: JoinProgress) {
     attempt.view = next;
-    if (attempts.get(id) === attempt) view.refresh(id);
+    if (attempts.get(id) === attempt) {
+      view.refresh(id);
+    }
   }
 
   function end(id: string, attempt: Attempt) {
-    if (attempt.record === undefined) return;
+    if (attempt.record === undefined) {
+      return;
+    }
     records.endJoin(attempt.record);
     attempt.record = undefined;
     view.dropMemberKeyPair(id);
@@ -106,14 +110,18 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
   /** Joined: a code join's check code goes. */
   function joined(attempt: Attempt, v: JoinProgress): JoinProgress {
     const next: JoinProgress = { ...v, phase: 'joined' };
-    if (attempt.kind === 'code') delete next.checkCode;
+    if (attempt.kind === 'code') {
+      delete next.checkCode;
+    }
     return next;
   }
 
   /** Reveals the key once the answer is in, and works out the code. */
   function reveal(id: string, attempt: Attempt, record: JoinRecord, m: Member) {
     const nonce = record.nonce;
-    if (nonce === undefined) return;
+    if (nonce === undefined) {
+      return;
+    }
     attempt.reveal = 'sending';
     const { publicKey } = record.keyPair;
     const signingKeys = record.signingKeys;
@@ -175,12 +183,16 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
         record.nonce = new Uint8Array(m.ownerNonce);
       }
       const again = attempt.reveal === 'idle' || attempt.reveal === 'failed';
-      if (record.nonce !== undefined && again) reveal(id, attempt, record, m);
+      if (record.nonce !== undefined && again) {
+        reveal(id, attempt, record, m);
+      }
       return;
     }
     if (m.status === Member_Status.JOINED) {
       // A JOINED this tab couldn't have reached yet isn't believed.
-      if (!mayBeJoined(attempt, record)) return;
+      if (!mayBeJoined(attempt, record)) {
+        return;
+      }
       if (attempt.view.phase !== 'joined') {
         setView(id, attempt, joined(attempt, attempt.view));
       }
@@ -190,7 +202,9 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
     end(id, attempt);
     const next: JoinProgress = { ...attempt.view, phase: 'ended' };
     const error = ENDINGS[m.status];
-    if (error) next.error = error;
+    if (error) {
+      next.error = error;
+    }
     setView(id, attempt, next);
   }
 
@@ -227,7 +241,9 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
           error: error ?? 'failed',
           ...(warning && { warning }),
         });
-        if (error !== undefined) return false;
+        if (error !== undefined) {
+          return false;
+        }
         // The entry may exist anyway (a lost response): leaving cancels it.
         void ready
           .streamId()
@@ -247,12 +263,20 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
       const id = s.clipboard.id;
       const attempt = attempts.get(id);
       const record = attempt?.record;
-      if (attempt === undefined || record === undefined) return;
+      if (attempt === undefined || record === undefined) {
+        return;
+      }
       // Its keys went with it, and the clipboard goes from the state.
-      if (s.clipboard.state === Clipboard_State.CLOSED) return end(id, attempt);
-      if (s.clipboard.viewer !== Clipboard_Viewer.MEMBER) return;
+      if (s.clipboard.state === Clipboard_State.CLOSED) {
+        return end(id, attempt);
+      }
+      if (s.clipboard.viewer !== Clipboard_Viewer.MEMBER) {
+        return;
+      }
       const m = ownEntry(s.clipboard, attempt);
-      if (m) onEntry(id, attempt, record, m);
+      if (m) {
+        onEntry(id, attempt, record, m);
+      }
     },
   };
 }

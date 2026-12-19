@@ -67,8 +67,12 @@ interface Offer {
 
 /** This device's open invite in a snapshot, if it has one. */
 function openInvite(c: Clipboard): Member | undefined {
-  if (c.state !== Clipboard_State.OPEN) return undefined;
-  if (c.viewer !== Clipboard_Viewer.MEMBER) return undefined;
+  if (c.state !== Clipboard_State.OPEN) {
+    return undefined;
+  }
+  if (c.viewer !== Clipboard_Viewer.MEMBER) {
+    return undefined;
+  }
   return c.members.find(
     (m) => m.status === Member_Status.INVITED && m.via === Member_Via.INVITE,
   );
@@ -92,7 +96,9 @@ export function createInvites(deps: InvitesDeps) {
 
   function maybeStart(id: string) {
     const offer = offers.get(id);
-    if (!offer || offer.starting || !visible()) return;
+    if (!offer || offer.starting || !visible()) {
+      return;
+    }
     start(id, offer).catch(() => undefined);
   }
 
@@ -111,7 +117,9 @@ export function createInvites(deps: InvitesDeps) {
    */
   function stop(id: string, offer: Offer) {
     offer.starting = false;
-    if (offer.again && offers.get(id) === offer) offers.delete(id);
+    if (offer.again && offers.get(id) === offer) {
+      offers.delete(id);
+    }
     view.refresh(id);
   }
 
@@ -129,7 +137,9 @@ export function createInvites(deps: InvitesDeps) {
       throw err;
     }
     // Declined, ended or gone meanwhile: nothing starts.
-    if (offers.get(id) !== offer) return;
+    if (offers.get(id) !== offer) {
+      return;
+    }
     // Hidden meanwhile: it sends nothing while hidden. The key pair, never
     // sent, goes; a first start begins again once visible.
     if (!visible()) {
@@ -166,7 +176,9 @@ export function createInvites(deps: InvitesDeps) {
    */
   function startAgain(id: string, attempt: Attempt): Promise<void> {
     const running = accepts.get(attempt);
-    if (running) return running;
+    if (running) {
+      return running;
+    }
     const c = view.find(id)?.clipboard;
     const invite = c && openInvite(c);
     const ownerPublicKey = invite && started.get(invite.id);
@@ -195,11 +207,15 @@ export function createInvites(deps: InvitesDeps) {
   function onSnapshot(s: ClipboardState) {
     const id = s.clipboard.id;
     // A running attempt is attempts.ts's to move on.
-    if (attempts.get(id)?.record) return;
+    if (attempts.get(id)?.record) {
+      return;
+    }
     const invite = openInvite(s.clipboard);
     const offer = offers.get(id);
     if (invite === undefined) {
-      if (offer === undefined) return;
+      if (offer === undefined) {
+        return;
+      }
       offers.delete(id);
       // It ended before the tab started: the card says how.
       const entry = s.clipboard.members.find((m) => m.id === offer.memberId);
@@ -219,9 +235,13 @@ export function createInvites(deps: InvitesDeps) {
       return;
     }
     // One the tab committed to already: its start failed, and stays so.
-    if (started.has(invite.id)) return;
+    if (started.has(invite.id)) {
+      return;
+    }
     if (offer?.memberId !== invite.id) {
-      if (s.clipboard.ownerPublicKey.length !== KEY_BYTES) return;
+      if (s.clipboard.ownerPublicKey.length !== KEY_BYTES) {
+        return;
+      }
       offers.set(id, {
         memberId: invite.id,
         ownerPublicKey: new Uint8Array(s.clipboard.ownerPublicKey),
@@ -249,7 +269,9 @@ export function createInvites(deps: InvitesDeps) {
     },
 
     onVisible(isVisible: boolean) {
-      if (isVisible) reconsider();
+      if (isVisible) {
+        reconsider();
+      }
     },
 
     async acceptInvite(id: string): Promise<void> {
@@ -258,9 +280,13 @@ export function createInvites(deps: InvitesDeps) {
         throw new Error('No invite to accept here.');
       }
       // Its start didn't get through: Accept starts it again, if it may.
-      if (attempt.record === undefined) return startAgain(id, attempt);
+      if (attempt.record === undefined) {
+        return startAgain(id, attempt);
+      }
       const running = accepts.get(attempt);
-      if (running) return running;
+      if (running) {
+        return running;
+      }
       const c = view.find(id)?.clipboard;
       const m = c && attempts.ownEntry(c, attempt);
       if (m === undefined || attempt.view.phase !== 'revealed') {
@@ -285,7 +311,9 @@ export function createInvites(deps: InvitesDeps) {
           const error = joinErrorOf(err);
           if (error === 'closed') {
             // Over: its keys go, and the card shows it closed at once.
-            if (attempt.view.phase !== 'revealed') return;
+            if (attempt.view.phase !== 'revealed') {
+              return;
+            }
             attempts.end(id, attempt);
             attempts.setView(id, attempt, {
               ...attempt.view,
@@ -298,9 +326,13 @@ export function createInvites(deps: InvitesDeps) {
             error === 'full' ||
             error === 'owner-inactive' ||
             error === 'clipboard-limit';
-          if (!shown) throw err;
+          if (!shown) {
+            throw err;
+          }
           // Ended meanwhile: the card shows that instead.
-          if (attempt.view.phase !== 'revealed') return;
+          if (attempt.view.phase !== 'revealed') {
+            return;
+          }
           attempts.setView(id, attempt, { ...attempt.view, error });
         }
       })();
@@ -317,7 +349,9 @@ export function createInvites(deps: InvitesDeps) {
       const memberId = invite?.record
         ? invite.memberId
         : (offer?.memberId ?? invite?.memberId);
-      if (memberId === undefined) throw new Error('No invite to decline here.');
+      if (memberId === undefined) {
+        throw new Error('No invite to decline here.');
+      }
       offers.delete(id);
       declined.add(memberId);
       try {
@@ -328,7 +362,9 @@ export function createInvites(deps: InvitesDeps) {
         });
       } catch (err) {
         // Ended already: nothing left to decline.
-        if (ConnectError.from(err).code !== Code.FailedPrecondition) throw err;
+        if (ConnectError.from(err).code !== Code.FailedPrecondition) {
+          throw err;
+        }
       }
       view.dismiss(id);
     },

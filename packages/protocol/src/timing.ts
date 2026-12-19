@@ -9,7 +9,9 @@ import type { Clipboard } from '@clipboard/proto-gen';
 
 /** A timestamp as epoch milliseconds. A clipboard without it is malformed, so this throws rather than read it as the epoch. */
 function msOf(timestamp: Timestamp | undefined, field: string): number {
-  if (timestamp === undefined) throw new Error(`clipboard has no ${field}`);
+  if (timestamp === undefined) {
+    throw new Error(`clipboard has no ${field}`);
+  }
   return timestampMs(timestamp);
 }
 

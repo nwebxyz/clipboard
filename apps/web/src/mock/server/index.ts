@@ -135,7 +135,9 @@ const PATCHABLE = [
 /** Gives an open clipboard a code of the script's choosing. Its old code just goes. */
 function assignCode(state: ServerState, clipboardId: string, input: string) {
   const code = normalizeCode(input);
-  if (code === null) throw new Error('Not a clipboard code.');
+  if (code === null) {
+    throw new Error('Not a clipboard code.');
+  }
   const entry = state.clipboards.get(clipboardId);
   if (entry?.record.state !== Clipboard_State.OPEN) {
     throw new Error('No open clipboard with this ID.');
@@ -164,7 +166,9 @@ function patchMember(
     throw new Error('No such member entry.');
   }
   for (const key of PATCHABLE) {
-    if (key in patch) Object.assign(m, { [key]: patch[key] });
+    if (key in patch) {
+      Object.assign(m, { [key]: patch[key] });
+    }
   }
   publishClipboard(state, entry);
 }
@@ -219,7 +223,9 @@ export function createMockServer(
       calls: (method) => state.calls.get(method) ?? 0,
       dropStream(streamId) {
         const stream = state.streams.get(streamId);
-        if (stream === undefined) return;
+        if (stream === undefined) {
+          return;
+        }
         closeStream(
           state,
           stream,
@@ -227,15 +233,22 @@ export function createMockServer(
         );
       },
       setStreamsFull(ip, full) {
-        if (full) state.fullIps.add(ip);
-        else state.fullIps.delete(ip);
+        if (full) {
+          state.fullIps.add(ip);
+        } else {
+          state.fullIps.delete(ip);
+        }
       },
       pauseHeartbeats(paused) {
         state.heartbeatsPaused = paused;
       },
       holdEvents(held) {
         state.eventsHeld = held;
-        if (!held) for (const s of state.streams.values()) s.queue.notify();
+        if (!held) {
+          for (const s of state.streams.values()) {
+            s.queue.notify();
+          }
+        }
       },
       streams: (deviceId) =>
         [...state.streams.values()]
@@ -255,7 +268,9 @@ export function createMockServer(
           new Uint8Array(key),
         );
         const entry = state.clipboards.get(clipboardId);
-        if (entry !== undefined) publishClipboard(state, entry);
+        if (entry !== undefined) {
+          publishClipboard(state, entry);
+        }
       },
       patchDevice: (deviceId, patch) => patchDevice(state, deviceId, patch),
       failNextPartUploads: (n, part) =>
@@ -263,7 +278,9 @@ export function createMockServer(
       onUnknownCode(fn) {
         state.unknownCode = fn;
         return () => {
-          if (state.unknownCode === fn) state.unknownCode = undefined;
+          if (state.unknownCode === fn) {
+            state.unknownCode = undefined;
+          }
         };
       },
       assignCode: (clipboardId, code) => assignCode(state, clipboardId, code),

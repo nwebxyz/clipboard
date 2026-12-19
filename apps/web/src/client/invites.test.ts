@@ -444,7 +444,9 @@ describe('Accept refused by the API', () => {
     const world = createTestWorld();
     const owner = await open(world, 'Mango');
     const refuse: Interceptor = (next) => async (req) => {
-      if (req.method.name !== 'AcceptJoin') return next(req);
+      if (req.method.name !== 'AcceptJoin') {
+        return next(req);
+      }
       throw new ConnectError('Refused.', Code.FailedPrecondition, undefined, [
         { desc: ClipboardErrorSchema, value: { reason: r } },
       ]);
@@ -466,7 +468,9 @@ describe('Accept refused by the API', () => {
     const world = createTestWorld();
     const owner = await open(world, 'Mango');
     const refuse: Interceptor = (next) => async (req) => {
-      if (req.method.name !== 'AcceptJoin') return next(req);
+      if (req.method.name !== 'AcceptJoin') {
+        return next(req);
+      }
       throw new ConnectError('Closed.', Code.FailedPrecondition, undefined, [
         {
           desc: ClipboardErrorSchema,

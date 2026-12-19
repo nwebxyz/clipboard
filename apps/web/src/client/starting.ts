@@ -41,7 +41,9 @@ export function allTooLarge(
   limits: Event_Limits | null,
 ): boolean {
   const max = limits?.maxItemSize;
-  if (max === undefined || items.length === 0) return false;
+  if (max === undefined || items.length === 0) {
+    return false;
+  }
   return items.every((n) => BigInt(encryptedSizeOf(n)) > max);
 }
 
@@ -62,12 +64,16 @@ export async function startLimits(
   deps: StartLimitsDeps,
 ): Promise<Event_Limits | null> {
   const known = deps.store.get().limits;
-  if (known !== null) return known;
+  if (known !== null) {
+    return known;
+  }
   await deps.ready.streamId();
   return new Promise((resolve) => {
     const settle = () => {
       const s = deps.store.get();
-      if (s.limits === null && s.connection !== 'stopped') return;
+      if (s.limits === null && s.connection !== 'stopped') {
+        return;
+      }
       unsubscribe();
       deps.clock.clearTimeout(timer);
       resolve(s.limits);

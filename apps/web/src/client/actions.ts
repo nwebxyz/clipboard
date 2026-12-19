@@ -88,7 +88,9 @@ export function createClipboardActions(
       clipboards.dropClosed(id);
       return true;
     }
-    if (e.code === Code.NotFound) deps.recheck(streamId);
+    if (e.code === Code.NotFound) {
+      deps.recheck(streamId);
+    }
     return false;
   }
 
@@ -121,7 +123,9 @@ export function createClipboardActions(
         await client.closeClipboard({ id, streamId });
       } catch (err) {
         // Closed already, as asked.
-        if (!dropsOn(err, id, streamId)) throw err;
+        if (!dropsOn(err, id, streamId)) {
+          throw err;
+        }
       }
     },
 
@@ -142,7 +146,9 @@ export function createClipboardActions(
     leaveAllOnUnload() {
       const streamId = deps.streamId();
       const clipboardIds = clipboards.heldIds();
-      if (streamId === undefined || clipboardIds.length === 0) return;
+      if (streamId === undefined || clipboardIds.length === 0) {
+        return;
+      }
       // Best effort: the page is going away, so nobody waits for the answer.
       void deps.keepaliveClient
         .leaveClipboards({ streamId, clipboardIds })

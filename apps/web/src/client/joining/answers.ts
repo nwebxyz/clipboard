@@ -164,9 +164,13 @@ export function createAnswers(deps: AnswersDeps): Answers {
     const t = trackingOf(id);
     const m = view.find(id)?.clipboard.members.find((x) => x.id === memberId);
     const record = records.answered(id).get(memberId);
-    if (m === undefined || t.declines.has(memberId)) return;
+    if (m === undefined || t.declines.has(memberId)) {
+      return;
+    }
     const waiting = m.status === Member_Status.PENDING;
-    if (!waiting && !(record && awaitsLetIn(m, record))) return;
+    if (!waiting && !(record && awaitsLetIn(m, record))) {
+      return;
+    }
     t.declines.add(memberId);
     t.refused.add(memberId);
     void (async () => {
@@ -181,8 +185,9 @@ export function createAnswers(deps: AnswersDeps): Answers {
 
   /** What a check found, acted on: a turn-down, or a trusted device let in. */
   function act(id: string, memberId: string, c: Check) {
-    if (c.result === 'mismatch') turnDown(id, memberId);
-    else if (c.result?.trust === 'trusted' && c.result.signedBy) {
+    if (c.result === 'mismatch') {
+      turnDown(id, memberId);
+    } else if (c.result?.trust === 'trusted' && c.result.signedBy) {
       trust.autoAccept(id, memberId, c.key, c.result.signedBy, trackingOf(id));
     }
   }
@@ -201,14 +206,18 @@ export function createAnswers(deps: AnswersDeps): Answers {
     // Without its own key pair the tab can't check: nothing is kept, so a
     // later snapshot tries again.
     const own = view.ownerKeyPairOf(id);
-    if (own === undefined) return;
+    if (own === undefined) {
+      return;
+    }
     const c: Check = { key: new Uint8Array(m.publicKey), stamp };
     t.checks.set(record.memberId, c);
     void (async () => {
       const matches = await commitmentMatches(record.commitment, id, c.key);
-      if (!matches) c.result = 'mismatch';
-      else if (account) c.result = await trust.check(id, record, m, c.key, own);
-      else {
+      if (!matches) {
+        c.result = 'mismatch';
+      } else if (account) {
+        c.result = await trust.check(id, record, m, c.key, own);
+      } else {
         c.result = {
           code: await checkCode({
             clipboardId: id,
@@ -219,10 +228,14 @@ export function createAnswers(deps: AnswersDeps): Answers {
         };
       }
       view.refresh(id);
-      if (t.checks.get(record.memberId) === c) act(id, record.memberId, c);
+      if (t.checks.get(record.memberId) === c) {
+        act(id, record.memberId, c);
+      }
     })().catch(() => {
       // No code and no approval; a later snapshot works it out again.
-      if (t.checks.get(record.memberId) === c) t.checks.delete(record.memberId);
+      if (t.checks.get(record.memberId) === c) {
+        t.checks.delete(record.memberId);
+      }
     });
   }
 
@@ -239,7 +252,9 @@ export function createAnswers(deps: AnswersDeps): Answers {
           check(id, record, m);
           continue;
         }
-        if (!isWaiting(m)) continue;
+        if (!isWaiting(m)) {
+          continue;
+        }
         if (record === undefined) {
           answer(id, m).catch(() => undefined);
           continue;
@@ -248,7 +263,9 @@ export function createAnswers(deps: AnswersDeps): Answers {
         if (m.ownerNonce.length === 0 && sent === 'failed') {
           send(id, record).catch(() => undefined);
         }
-        if (m.publicKey.length > 0) check(id, record, m);
+        if (m.publicKey.length > 0) {
+          check(id, record, m);
+        }
       }
     },
   };

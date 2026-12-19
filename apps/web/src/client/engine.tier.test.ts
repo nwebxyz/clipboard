@@ -78,7 +78,9 @@ describe('a reconnect the API refuses for naming too many clipboards', () => {
     const b = await mango.startClipboard([]);
     const closed = new Map<string, Clipboard>();
     world.server.on('clipboard', (c) => {
-      if (c.state === Clipboard_State.CLOSED) closed.set(c.id, c);
+      if (c.state === Clipboard_State.CLOSED) {
+        closed.set(c.id, c);
+      }
     });
     tiers.anonymous.maxClipboards = 1;
     const [old] = world.server.debug.streams(deviceId);

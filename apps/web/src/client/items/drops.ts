@@ -33,7 +33,9 @@ export interface DropDeps {
  * TypeError; connect-web keeps it as the ConnectError's cause.
  */
 export function noAnswer(err: unknown): boolean {
-  if (timedOut(err)) return true;
+  if (timedOut(err)) {
+    return true;
+  }
   const cause = err instanceof ConnectError ? err.cause : err;
   return cause instanceof TypeError;
 }
@@ -44,10 +46,16 @@ function dropped(
   err: unknown,
   streamId: string | undefined,
 ): boolean {
-  if (ready.gone()) return false;
+  if (ready.gone()) {
+    return false;
+  }
   // The stream was away for longer than a call waits for it.
-  if (streamId === undefined) return true;
-  if (noAnswer(err)) return true;
+  if (streamId === undefined) {
+    return true;
+  }
+  if (noAnswer(err)) {
+    return true;
+  }
   // The stream it named dropped meanwhile: not_found was about the stream,
   // not the item, and unavailable about the connection.
   const { code } = ConnectError.from(err);
@@ -93,9 +101,13 @@ export async function rideOut<T>(
       });
     } catch (err) {
       signal.throwIfAborted();
-      if (!dropped(deps.ready, err, streamId)) throw err;
+      if (!dropped(deps.ready, err, streamId)) {
+        throw err;
+      }
     }
-    if (progressed) drops = 0;
+    if (progressed) {
+      drops = 0;
+    }
     await backoff(deps.clock, drops, signal);
     drops++;
   }

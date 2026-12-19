@@ -45,13 +45,17 @@ export class CloseSweep {
   /** Stops, once the pass running now (if any) has finished. */
   async stop(): Promise<void> {
     this.stopped = true;
-    if (this.timer !== undefined) clearTimeout(this.timer);
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+    }
     this.timer = undefined;
     await this.running;
   }
 
   private schedule(): void {
-    if (this.stopped) return;
+    if (this.stopped) {
+      return;
+    }
     this.timer = setTimeout(() => {
       this.running = this.pass()
         .then(
@@ -75,7 +79,9 @@ export class CloseSweep {
       const ids = await clipboards.due(Date.now(), BATCH);
       const results = await Promise.all(ids.map((id) => this.closeDue(id)));
       closed += results.filter(Boolean).length;
-      if (ids.length < BATCH) break;
+      if (ids.length < BATCH) {
+        break;
+      }
     }
     await this.expireInvites();
     return closed;
@@ -120,13 +126,17 @@ export class CloseSweep {
               x.status === Member_Status.INVITED &&
               x.streamId === '',
           );
-          if (m === undefined || !isOpen(c)) return false;
+          if (m === undefined || !isOpen(c)) {
+            return false;
+          }
           moveMember(m, Member_Status.CANCELLED, now);
           return true;
         },
       );
       // Cancelling it took it out of the index; anything else, this does.
-      if (!result) await this.domain.deps.invites.remove(invite);
+      if (!result) {
+        await this.domain.deps.invites.remove(invite);
+      }
       return result;
     } catch (err) {
       if (ConnectError.from(err).code === Code.NotFound) {
@@ -144,7 +154,9 @@ export class CloseSweep {
   private async closeDue(id: string): Promise<boolean> {
     try {
       const { result } = await this.domain.change(id, (c, now) => {
-        if (!isOpen(c) || closeTimeOf(c.record) > now) return false;
+        if (!isOpen(c) || closeTimeOf(c.record) > now) {
+          return false;
+        }
         return close(c, dueReason(c, now), now);
       });
       return result;

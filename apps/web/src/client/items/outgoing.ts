@@ -101,7 +101,9 @@ export async function addPreview(
   o: Outgoing,
   make: EngineDeps['imagePreview'],
 ): Promise<boolean> {
-  if (o.kind !== Item_Kind.IMAGE || o.file === undefined) return false;
+  if (o.kind !== Item_Kind.IMAGE || o.file === undefined) {
+    return false;
+  }
   let preview: Uint8Array | undefined;
   try {
     preview = await make(o.file, IMAGE_PREVIEW_MAX_BYTES);
@@ -116,7 +118,9 @@ export async function addPreview(
     fileName: o.file.name,
     imagePreview: preview,
   });
-  if (header.imagePreview === undefined) return false;
+  if (header.imagePreview === undefined) {
+    return false;
+  }
   o.header = header;
   o.k.header = header;
   return true;
