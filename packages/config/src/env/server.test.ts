@@ -355,6 +355,23 @@ describe('startup fails', () => {
     expect(problemsOf({ STORAGE_DRIVER: 'gcs' })[0]).toContain('GCS_BUCKET');
   });
 
+  test('only one of the two S3 keys is set', () => {
+    const s3 = { STORAGE_DRIVER: 's3', S3_BUCKET: 'b' };
+    expect(problemsOf({ ...s3, S3_ACCESS_KEY_ID: 'id' })).toEqual([
+      'S3_SECRET_ACCESS_KEY: needed with S3_ACCESS_KEY_ID',
+    ]);
+    expect(problemsOf({ ...s3, S3_SECRET_ACCESS_KEY: 'hush' })).toEqual([
+      'S3_ACCESS_KEY_ID: needed with S3_SECRET_ACCESS_KEY',
+    ]);
+  });
+
+  test('a signed URL lasts longer than storage services allow', () => {
+    for (const name of ['ITEM_UPLOAD_URL_TTL', 'ITEM_DOWNLOAD_URL_TTL']) {
+      expect(problemsOf({ [name]: '8d' })[0]).toContain(name);
+      loadServerConfig({ [name]: '7d' });
+    }
+  });
+
   test('API_PUBLIC_URL is more than an address', () => {
     for (const value of [
       'x.example',

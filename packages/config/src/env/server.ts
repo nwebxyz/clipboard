@@ -5,7 +5,7 @@ import {
   ITEM_PART_SIZE_MIN,
 } from '../items';
 import type { TierName } from '../tiers';
-import type { Bytes, Milliseconds } from '../units';
+import { type Bytes, HOUR, type Milliseconds } from '../units';
 import { parseDuration, parseRate, parseSize, type RateLimit } from './formats';
 
 /*
@@ -256,6 +256,12 @@ const duration: Field<Milliseconds> = textField(
   'a duration such as 30s, 10m, 24h or 7d',
 );
 
+/** S3 and Google Cloud Storage sign a URL for 7 days at most. */
+const urlDuration: Field<Milliseconds> = textField((text) => {
+  const value = parseDuration(text);
+  return value !== undefined && value <= 7 * 24 * HOUR ? value : undefined;
+}, 'a duration of at most 7d, such as 15m');
+
 const countRate: Field<RateLimit> = textField(
   (text) => parseRate(text, 'count'),
   'a count per period such as 600/1m',
@@ -421,8 +427,8 @@ const schema = z.object({
     ),
     '16MB',
   ),
-  ITEM_UPLOAD_URL_TTL: withDefault(duration, '15m'),
-  ITEM_DOWNLOAD_URL_TTL: withDefault(duration, '5m'),
+  ITEM_UPLOAD_URL_TTL: withDefault(urlDuration, '15m'),
+  ITEM_DOWNLOAD_URL_TTL: withDefault(urlDuration, '5m'),
 
   PRESENCE_TTL: withDefault(duration, '1m'),
   STREAM_MAX_PER_IP: withDefault(count, '1000'),
@@ -573,6 +579,17 @@ function storageConfig(e: Env, problems: string[]): StorageConfig | undefined {
     case 's3':
       if (e.S3_BUCKET === undefined) {
         problems.push('S3_BUCKET: needed with STORAGE_DRIVER=s3');
+        return undefined;
+      }
+      if (
+        (e.S3_ACCESS_KEY_ID === undefined) !==
+        (e.S3_SECRET_ACCESS_KEY === undefined)
+      ) {
+        problems.push(
+          e.S3_ACCESS_KEY_ID === undefined
+            ? 'S3_ACCESS_KEY_ID: needed with S3_SECRET_ACCESS_KEY'
+            : 'S3_SECRET_ACCESS_KEY: needed with S3_ACCESS_KEY_ID',
+        );
         return undefined;
       }
       return {

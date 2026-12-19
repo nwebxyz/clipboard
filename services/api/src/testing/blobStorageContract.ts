@@ -198,7 +198,9 @@ export function blobStorageContract(
       await t.storage.completeUpload(upload, parts!);
       expect(await t.storage.listParts(upload)).toBeUndefined();
       expect(await t.put(url, randomBytes(5))).toBe(404);
-      await expect(t.storage.completeUpload(upload, parts!)).rejects.toThrow();
+      // Storage services differ on completing it again; the blob stays.
+      await t.storage.completeUpload(upload, parts!).catch(() => {});
+      expect(await t.storage.objectSize(upload.key)).toBe(5);
     });
 
     test('remove ends a running upload and deletes an object; nothing there is fine', async () => {

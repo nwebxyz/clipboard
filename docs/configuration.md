@@ -132,7 +132,8 @@ Sizes, durations and `unlimited` as in [value formats](#value-formats).
 `LIMIT_<TIER>_MAX_DEVICES` caps the devices registered to one account: 10 per free account by default, unlimited for
 paid. Set it higher, or to `unlimited`, for more. `CLIPBOARD_MAX_ITEMS` and
 `CLIPBOARD_MAX_UPLOADED_ITEMS` count one uploader's items in a clipboard, at once and ever. `ITEM_PART_SIZE` is from
-5MB to 16MB. See [docs/items.md](items.md).
+5MB to 16MB, and `ITEM_UPLOAD_URL_TTL` and `ITEM_DOWNLOAD_URL_TTL` are at most 7d, the longest storage services sign a
+URL for. See [docs/items.md](items.md).
 
 A clipboard closes after `CLIPBOARD_IDLE_TTL` with no activity (a device joining or an item being added), or after
 `CLIPBOARD_MAX_LIFETIME` in total. The owner can extend an idle clipboard back to the full `CLIPBOARD_IDLE_TTL`.

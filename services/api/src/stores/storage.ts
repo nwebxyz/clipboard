@@ -20,6 +20,13 @@ export const blobPrefix = (clipboardId: string): string =>
 export const blobKey = (clipboardId: string, itemId: string): string =>
   `${blobPrefix(clipboardId)}${itemId}`;
 
+/** Throws unless it's one clipboard's: a shorter prefix would take more than was meant. */
+export function checkBlobPrefix(prefix: string): void {
+  if (!/^clipboards\/[a-z2-7]{26}\/$/.test(prefix)) {
+    throw new Error("Not a clipboard's blob prefix");
+  }
+}
+
 /** A multipart upload: every part is `partSize` bytes except the last. */
 export interface Upload {
   readonly key: string;
@@ -45,7 +52,10 @@ export interface BlobStorage {
   signPart(upload: Upload, part: number, expiresAt: number): Promise<string>;
   /** The parts stored so far, by number. Undefined when the upload was completed or removed. */
   listParts(upload: Upload): Promise<StoredPart[] | undefined>;
-  /** Joins the parts `listParts` gave into one object. Rejects when the upload is gone. */
+  /**
+   * Joins the parts `listParts` gave into one object. When the upload is gone
+   * this may reject or not, by service: list the parts first.
+   */
   completeUpload(upload: Upload, parts: readonly StoredPart[]): Promise<void>;
   /** The joined object's size, or undefined when there's none. */
   objectSize(key: string): Promise<number | undefined>;

@@ -17,6 +17,7 @@ import type { Clock } from '../stores/presence';
 import {
   BLOB_ROOT,
   type BlobStorage,
+  checkBlobPrefix,
   partSizeOf,
   type StoredPart,
   type Upload,
@@ -45,7 +46,6 @@ import {
 export const BLOB_ROUTE = '/blobs/';
 
 const KEY = /^clipboards\/[a-z2-7]{26}\/[a-z2-7]{26}$/;
-const PREFIX = /^clipboards\/[a-z2-7]{26}\/$/;
 const ID = /^[a-z2-7]{26}$/;
 
 /** What a signed URL allows. */
@@ -183,9 +183,7 @@ export class DiskStorage implements BlobStorage {
   }
 
   async removePrefix(prefix: string): Promise<void> {
-    if (!PREFIX.test(prefix)) {
-      throw new Error('Not a blob prefix');
-    }
+    checkBlobPrefix(prefix);
     const { path } = this.options;
     await rm(join(path, 'uploads', prefix), { recursive: true, force: true });
     await rm(join(path, 'objects', prefix), { recursive: true, force: true });

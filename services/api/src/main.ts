@@ -16,6 +16,7 @@ import { ClipboardDomain } from './services/clipboard/domain';
 import { CloseSweep } from './services/clipboard/sweep';
 import { deviceCheck } from './services/device/check';
 import { StreamRegistry } from './services/stream/registry';
+import { openStorage } from './storage/open';
 import { flexibleRateLimiter } from './stores/rateLimiter';
 
 /*
@@ -60,6 +61,7 @@ async function main(): Promise<void> {
   const loginOn = config.auth.provider !== 'none';
   const database = loginOn ? await openDatabase(config.database) : null;
   const devices = database?.devices ?? null;
+  const { blobRoutes } = await openStorage(config.storage);
   const streams = new StreamRegistry();
   const rateLimiter = flexibleRateLimiter(config.rateLimits, { redis });
   const services: ServiceDeps = {
@@ -86,6 +88,7 @@ async function main(): Promise<void> {
       users: database?.users ?? null,
       checks: devices === null ? [] : [deviceCheck(devices)],
     },
+    ...(blobRoutes === undefined ? {} : { blobRoutes }),
   });
   sweep.start();
   server.listen(config.port, () => {
