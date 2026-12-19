@@ -23,7 +23,10 @@ export interface AppInfo {
   demoLabel?: string;
   /** The source code link (`VITE_GITHUB_URL`). Undefined hides it. */
   githubUrl?: string;
-  /** The Contact link's address (`VITE_CONTACT_EMAIL`). Undefined hides it. */
+  /**
+   * The Contact page's address (`VITE_CONTACT_EMAIL`). Undefined: no Contact
+   * page, and no link to one.
+   */
   contactEmail?: string;
 }
 

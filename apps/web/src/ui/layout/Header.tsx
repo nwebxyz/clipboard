@@ -4,40 +4,42 @@ import { type MouseEvent, useId, useState } from 'react';
 import { useLogIn } from '../dialogs/LoginDialog';
 import { useAppInfo, useEngineState } from '../EngineContext';
 import { Icon, Logo } from '../icons';
+import { followLink, PAGE_PATHS, usePage } from '../page';
 import { UserMenu } from './UserMenu';
 
-/**
- * Home is this page, and reloading it would end this tab's clipboards: a
- * plain click goes back to the top instead. A click that opens a new tab or
- * window still does.
- */
-function goHome(e: MouseEvent<HTMLElement>) {
-  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
-    return;
-  }
-  e.preventDefault();
-  window.scrollTo({ top: 0 });
+const goHome = followLink('home');
+const goToContact = followLink('contact');
+
+/** What marks a nav link as the open page's. */
+function markOpen(open: boolean) {
+  return open ? ({ className: 'active', 'aria-current': 'page' } as const) : {};
 }
 
 /**
  * The page header. On desktop: Home, Contact, GitHub and Log in, or the
  * user's chip with Log out (UserMenu.tsx) once logged in. On mobile
  * (home.css hides the nav links and the demo label, and shows the menu
- * button): a menu with Home and Contact only. Contact and GitHub show only
- * when configured.
+ * button): a menu with Home and Contact only. Contact shows only with a
+ * contact email, GitHub only with its URL.
  */
 export function Header() {
   const logInAsAsked = useLogIn();
   const { demoLabel, githubUrl, contactEmail } = useAppInfo();
   const loginAvailable = useEngineState((s) => s.loginAvailable);
   const user = useEngineState((s) => s.user);
+  const page = usePage();
   const menuId = useId();
   const menuButtonId = useId();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const menuOpen = menuAnchor !== null;
   const closeMenu = () => setMenuAnchor(null);
-  const contactHref =
-    contactEmail === undefined ? undefined : `mailto:${contactEmail}`;
+  /** A menu item's click: to its page, and the menu closes. */
+  const follow =
+    (go: (e: MouseEvent<HTMLElement>) => void) =>
+    (e: MouseEvent<HTMLElement>) => {
+      go(e);
+      closeMenu();
+    };
 
   const logIn = () => {
     // In the click, so the browser allows the login window. One the person
@@ -58,7 +60,7 @@ export function Header() {
         >
           <a
             className="logo"
-            href="/"
+            href={PAGE_PATHS.home}
             style={{ flex: 'none' }}
             onClick={goHome}
           >
@@ -78,10 +80,22 @@ export function Header() {
           )}
         </div>
         <nav>
-          <a href="/" className="active" aria-current="page" onClick={goHome}>
+          <a
+            href={PAGE_PATHS.home}
+            onClick={goHome}
+            {...markOpen(page === 'home')}
+          >
             Home
           </a>
-          {contactHref !== undefined && <a href={contactHref}>Contact</a>}
+          {contactEmail !== undefined && (
+            <a
+              href={PAGE_PATHS.contact}
+              onClick={goToContact}
+              {...markOpen(page === 'contact')}
+            >
+              Contact
+            </a>
+          )}
           {githubUrl !== undefined && (
             <a
               href={githubUrl}
@@ -128,16 +142,17 @@ export function Header() {
           >
             <MenuItem
               component="a"
-              href="/"
-              onClick={(e: MouseEvent<HTMLElement>) => {
-                goHome(e);
-                closeMenu();
-              }}
+              href={PAGE_PATHS.home}
+              onClick={follow(goHome)}
             >
               Home
             </MenuItem>
-            {contactHref !== undefined && (
-              <MenuItem component="a" href={contactHref} onClick={closeMenu}>
+            {contactEmail !== undefined && (
+              <MenuItem
+                component="a"
+                href={PAGE_PATHS.contact}
+                onClick={follow(goToContact)}
+              >
                 Contact
               </MenuItem>
             )}

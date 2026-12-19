@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAppInfo } from '../EngineContext';
+import { followLink, PAGE_PATHS } from '../page';
 
 /** The repository's security policy (SECURITY.md), as GitHub shows it. */
 function securityUrl(githubUrl: string): string {
@@ -12,7 +13,11 @@ export function Footer() {
   const links: ReactNode[] = [];
   if (contactEmail !== undefined) {
     links.push(
-      <a key="contact" href={`mailto:${contactEmail}`}>
+      <a
+        key="contact"
+        href={PAGE_PATHS.contact}
+        onClick={followLink('contact')}
+      >
         Contact
       </a>,
     );

@@ -26,13 +26,16 @@ export function useJustUploaded(state: Item_State): boolean {
 
 /**
  * Hides a revealed secret again when anything folds it away: its member
- * row or its card. A folded `details` keeps its content in the page.
+ * row or its card. A folded `details` keeps its content in the page. So
+ * does the home page while another page is open (App.tsx): its effects end
+ * then, and that hides it too.
  */
 export function useHideWhenFolded(
   row: RefObject<HTMLElement | null>,
   revealed: string | null,
   hide: () => void,
 ) {
+  useEffect(() => hide, [hide]);
   useEffect(() => {
     if (revealed === null) {
       return undefined;
