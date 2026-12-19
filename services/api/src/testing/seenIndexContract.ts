@@ -33,6 +33,8 @@ export function describeSeenIndex<T>(
       expect(await index.due(999, 10)).toEqual([]);
       expect(await index.due(2000, 10)).toEqual([a, b]);
       expect(await index.due(3000, 1)).toEqual([a]);
+      expect(await index.due(3000, 1, 1)).toEqual([b]);
+      expect(await index.due(3000, 10, 1)).toEqual([b, c]);
       for (const x of [a, b, c]) {
         await index.remove(x);
       }

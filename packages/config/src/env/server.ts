@@ -445,7 +445,7 @@ const schema = z.object({
   ),
   ITEM_UPLOAD_URL_TTL: withDefault(urlDuration, '15m'),
   ITEM_DOWNLOAD_URL_TTL: withDefault(urlDuration, '5m'),
-  BLOB_SWEEP_INTERVAL: withDefault(duration, '1m'),
+  BLOB_SWEEP_INTERVAL: withDefault(timerDuration, '1m'),
   BLOB_LIST_INTERVAL: withDefault(duration, '1h'),
 
   PRESENCE_TTL: withDefault(timerDuration, '1m'),

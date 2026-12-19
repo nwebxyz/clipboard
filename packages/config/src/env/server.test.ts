@@ -379,6 +379,7 @@ describe('startup fails', () => {
       'STREAM_EVENT_INTERVAL',
       'STREAM_CLEANUP_WAIT',
       'CLIPBOARD_SWEEP_INTERVAL',
+      'BLOB_SWEEP_INTERVAL',
     ]) {
       expect(problemsOf({ [name]: '25d' })[0]).toContain(name);
       loadServerConfig({ [name]: '24d' });

@@ -398,6 +398,35 @@ test('confirms more uploads than one batch holds in a single pass', async () => 
   expect(await s.stores.uploads.due(Date.now() - 1, 500)).toEqual([]);
 });
 
+test('uploads whose tabs are gone don’t keep the others from being confirmed', async () => {
+  const s = setUp();
+  const ttl = s.domain.presenceTtl;
+  const gone = await seed(s, { idleMs: 60 * MINUTE, maxMs: 120 * MINUTE });
+  await s.stores.clipboards.update(gone.id, (c) => {
+    c.record.ownerStreamId = 'gone';
+  });
+  for (let i = 0; i < 250; i++) {
+    const record = itemRecord({ id: newId(), clipboardId: gone.id, now: T0 });
+    await s.stores.items.create(record, { live: 500, ever: 500 }, T0 * 2);
+    await s.stores.uploads.add({ clipboardId: gone.id, itemId: record.id }, T0);
+  }
+  vi.setSystemTime(T0 + 1);
+  const { clipboard, item } = await upload(s);
+  vi.setSystemTime(T0 + 1 + ttl / 2);
+  expect(await s.sweep.expireUploads()).toBe(0);
+  const due = await s.stores.uploads.due(Date.now() - 1, 500);
+  expect(due).toHaveLength(250);
+  expect(due.map((u) => u.itemId)).not.toContain(item.id);
+
+  // Its tab reconnects just as the others are due to fail.
+  await s.stores.presence.remove(clipboard.ownerStreamId);
+  vi.setSystemTime(T0 + 1.5 * ttl);
+  expect(await s.sweep.expireUploads()).toBe(250);
+  expect(await uploadState(s, clipboard.id, item.id)).toBe(
+    Item_State.UPLOADING,
+  );
+});
+
 test('an entry with no upload behind it just leaves the open-upload index', async () => {
   const s = setUp();
   const ttl = s.domain.presenceTtl;

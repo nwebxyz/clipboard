@@ -1,4 +1,5 @@
 import { errorName, log } from '../../log';
+import { blobOf } from '../../stores/blobExpiry';
 import { Repeat } from '../repeat';
 import type { ItemDeps } from './life';
 
@@ -10,7 +11,9 @@ import type { ItemDeps } from './life';
  * so instances don't need to agree on who does it.
  *
  * Every BLOB_LIST_INTERVAL one instance also lists storage itself, in case
- * Redis lost the index: anything older than a clipboard can last is made due.
+ * Redis lost the index: anything older than a clipboard can last is made due,
+ * unless the index has it. Then its own deadline holds: it may be later, when
+ * the operator made clipboards' lifetime shorter since.
  */
 
 /** Blobs taken from the index at once. */
@@ -49,13 +52,13 @@ export class BlobSweep {
     let deleted = 0;
     let failed = 0;
     for (let batch = 0; batch < MAX_BATCHES; batch++) {
-      const keys = await blobs.due(Date.now(), BATCH);
-      const results = await Promise.all(keys.map((key) => this.delete(key)));
+      const due = await blobs.due(Date.now(), BATCH);
+      const results = await Promise.all(due.map((e) => this.delete(e)));
       const gone = results.filter((r) => r === undefined).length;
       deleted += gone;
-      failed += keys.length - gone;
+      failed += due.length - gone;
       // With nothing deleted storage is down: the rest wait for the next pass.
-      if (keys.length < BATCH || gone === 0) {
+      if (due.length < BATCH || gone === 0) {
         break;
       }
     }
@@ -66,8 +69,8 @@ export class BlobSweep {
   }
 
   /**
-   * Makes every blob due that's older than any clipboard's, if it's this
-   * instance's turn. Returns how many it found.
+   * Makes every blob due that's older than any clipboard's and not in the
+   * index, if it's this instance's turn. Returns how many old ones it found.
    */
   async list(): Promise<number> {
     const { blobs, config, storage } = this.deps;
@@ -78,22 +81,22 @@ export class BlobSweep {
       Date.now() - config.clipboards.maxLifetime - config.items.storageGrace;
     let found = 0;
     for await (const keys of storage.listOlder(oldest)) {
-      await blobs.set(keys, Date.now());
+      await blobs.add(keys, Date.now());
       found += keys.length;
     }
     return found;
   }
 
   /** Undefined once storage confirmed it, or why not: it's tried again one interval later, behind the others. */
-  private async delete(key: string): Promise<string | undefined> {
+  private async delete(entry: string): Promise<string | undefined> {
     const { blobs, config, storage } = this.deps;
     const now = Date.now();
     try {
-      await storage.remove(key);
-      await blobs.remove([key], now);
+      await storage.remove(blobOf(entry));
+      await blobs.remove([entry], now);
       return undefined;
     } catch (err) {
-      await blobs.set([key], now + config.items.blobSweepInterval);
+      await blobs.set([entry], now + config.items.blobSweepInterval);
       return errorName(err);
     }
   }

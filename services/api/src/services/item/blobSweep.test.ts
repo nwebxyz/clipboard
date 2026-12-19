@@ -1,5 +1,6 @@
 import { loadServerConfig } from '@clipboard/config/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { againEntry } from '../../stores/blobExpiry';
 import { blobKey } from '../../stores/storage';
 import { memoryStores } from '../../testing/harness';
 import { newId } from '../clipboard/rules';
@@ -124,6 +125,30 @@ test('the listing finds blobs the index lost, once they’re older than any clip
   expect(await s.sweep.list()).toBe(1);
   expect(await s.sweep.pass()).toBe(1);
   expect(s.stores.storage.keys()).toEqual([younger]);
+});
+
+test('the listing leaves a blob to the deadline it has', async () => {
+  // Its clipboard opened before the operator made the lifetime shorter.
+  const s = setUp({ CLIPBOARD_MAX_LIFETIME: '1h', ITEM_STORAGE_GRACE: '20m' });
+  const key = await blob(s, T0 + 24 * HOUR);
+  vi.setSystemTime(T0 + 2 * HOUR);
+  await s.sweep.list();
+  expect(await s.sweep.pass()).toBe(0);
+  expect(s.stores.storage.keys()).toEqual([key]);
+});
+
+test('deletes a blob that was uploading once more, for a part that came late', async () => {
+  const s = setUp();
+  const key = await blob(s, T0);
+  await s.stores.blobs.set([againEntry(key)], T0 + 15 * MINUTE);
+  expect(await s.sweep.pass()).toBe(1);
+  expect(await indexed(s)).toEqual([againEntry(key)]);
+  const expiresAt = T0 + 24 * HOUR;
+  await s.stores.storage.startUpload(key, { size: 1, partSize: 1, expiresAt });
+  vi.setSystemTime(T0 + 15 * MINUTE);
+  expect(await s.sweep.pass()).toBe(1);
+  expect(s.stores.storage.keys()).toEqual([]);
+  expect(await indexed(s)).toEqual([]);
 });
 
 test('one instance lists per BLOB_LIST_INTERVAL', async () => {
