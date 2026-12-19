@@ -26,7 +26,6 @@ import {
   type TestApiOptions,
   testVerifier,
 } from './testing/harness';
-import { REQUEST_MAX_SIZE } from '@clipboard/config';
 import { loadServerConfig } from '@clipboard/config/server';
 
 /*
@@ -469,8 +468,8 @@ describe('request bodies', () => {
   });
 
   test('a body over REQUEST_MAX_SIZE once inflated is refused', async () => {
-    const a = await start();
-    expect(await gzipBomb(a, REQUEST_MAX_SIZE + 1, headers())).toBe(
+    const a = await start({ env: { REQUEST_MAX_SIZE: '64KB' } });
+    expect(await gzipBomb(a, 64 * 1024 + 1, headers())).toBe(
       'resource_exhausted',
     );
   });

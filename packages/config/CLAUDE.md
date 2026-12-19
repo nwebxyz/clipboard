@@ -104,18 +104,6 @@ here. Changing one changes the contract.
 
 Lengths the crypto algorithms fix (32-byte keys) aren't bounds a contract chooses, so they aren't here.
 
-## API values
-
-Not env vars: fixed values of the API itself (`src/api.ts`).
-
-| Value                      | Default | Meaning                                                                                                             |
-| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
-| `REQUEST_MAX_SIZE`         | 1 MiB   | The largest request body the API reads, after decompression                                                         |
-| `CORS_PREFLIGHT_MAX_AGE`   | 2 h     | How long a browser may cache the API's CORS preflight                                                               |
-| `STREAM_EVENT_INTERVAL`    | 1 s     | A stream sends at most one presence event, one event per clipboard and one per item this often                      |
-| `STREAM_CLEANUP_WAIT`      | 5 s     | At shutdown, how long the API waits for open streams to clean up                                                    |
-| `CLIPBOARD_SWEEP_INTERVAL` | 5 s     | How often each instance's close sweep closes the clipboards that are due and ends invites whose device went offline |
-
 ## Login
 
 - `AUTH_PROVIDER=firebase | none` (default `none`).

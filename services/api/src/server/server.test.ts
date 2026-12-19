@@ -47,6 +47,18 @@ describe('CORS', () => {
     expect(res.headers.get('access-control-max-age')).toBe('7200');
   });
 
+  test('a browser may cache a preflight for CORS_PREFLIGHT_MAX_AGE', async () => {
+    api = await startTestApi({ env: { CORS_PREFLIGHT_MAX_AGE: '10m' } });
+    const res = await fetch(`${api.url}${PATH}`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': 'POST',
+      },
+    });
+    expect(res.headers.get('access-control-max-age')).toBe('600');
+  });
+
   test('another origin gets no CORS headers', async () => {
     api = await startTestApi();
     const res = await fetch(`${api.url}${PATH}`, {

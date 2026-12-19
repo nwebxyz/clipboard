@@ -214,6 +214,22 @@ describe('changes', () => {
     expect(watcher.clipboards().length).toBeLessThanOrEqual(3);
   });
 
+  test('STREAM_EVENT_INTERVAL sets how long a change may wait', async () => {
+    api = await startServicesApi({ env: { STREAM_EVENT_INTERVAL: '3s' } });
+    const owner = await tab(undefined, { user: 'u1' });
+    const created = await createFrom(owner);
+    const watcher = await tab(undefined, { user: 'u1' });
+    await watcher.clipboard((c) => c.id === created.id);
+    const args = { id: created.id, streamId: owner.id };
+    await owner.calls().extendClipboard(args);
+    await sleep(1500);
+    // With the default, 1 s, the change would be here by now.
+    expect(watcher.clipboards()).toHaveLength(1);
+    await owner.calls().closeClipboard(args);
+    await watcher.clipboard((c) => c.state === Clipboard_State.CLOSED, 4000);
+    expect(watcher.clipboards()).toHaveLength(2);
+  });
+
   test('an owner whose stream ended shows inactive to the others, without any event', async () => {
     api = await startServicesApi({ env: { PRESENCE_TTL: '1s' } });
     const owner = await tab(undefined, { user: 'u1' });

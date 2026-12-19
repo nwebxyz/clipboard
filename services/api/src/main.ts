@@ -1,4 +1,3 @@
-import { STREAM_CLEANUP_WAIT } from '@clipboard/config';
 import { ConfigError, loadServerConfig } from '@clipboard/config/server';
 import { verifierFor } from './auth/verifiers';
 import { redisCodeStore } from './clipboards/codes';
@@ -111,7 +110,7 @@ async function main(): Promise<void> {
     // which needs Redis, so Redis closes only after they're done.
     server.closeAllConnections();
     await closed;
-    await streams.drain(STREAM_CLEANUP_WAIT);
+    await streams.drain(config.streams.cleanupWait);
     await sweep.stop();
     await Promise.allSettled([
       subscriber.close(),

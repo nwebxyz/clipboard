@@ -17,7 +17,6 @@ import {
   type HandlerContext,
   type ServiceImpl,
 } from '@connectrpc/connect';
-import { STREAM_EVENT_INTERVAL } from '@clipboard/config';
 import type { PublicCaller } from '../../auth/caller';
 import { PublicHandler } from '../../auth/handlers';
 import { invalidArgument, streamError } from '../../errors';
@@ -89,6 +88,7 @@ export class Public_Stream
     );
     const { presence, events, config } = this.deps;
     const tick = config.presence.ttl / 3;
+    const interval = config.streams.eventInterval;
     const wake = new Wakeup(ctx.signal);
     const feed = new ClipboardFeed(
       this.clipboards,
@@ -146,10 +146,7 @@ export class Public_Stream
       }
 
       while (!ctx.signal.aborted) {
-        const buildAt = Math.max(
-          lastBuildAt + STREAM_EVENT_INTERVAL,
-          Date.now(),
-        );
+        const buildAt = Math.max(lastBuildAt + interval, Date.now());
         await wake.until(
           Math.min(
             refreshAt,
@@ -179,7 +176,7 @@ export class Public_Stream
           feed.markAll();
         }
 
-        if (dirty && Date.now() >= lastBuildAt + STREAM_EVENT_INTERVAL) {
+        if (dirty && Date.now() >= lastBuildAt + interval) {
           dirty = false;
           if (staleMine) {
             staleMine = false;

@@ -1,4 +1,3 @@
-import { CLIPBOARD_SWEEP_INTERVAL } from '@clipboard/config';
 import { Member_Status } from '@clipboard/proto-gen';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { errorName, log } from '../../log';
@@ -31,10 +30,7 @@ export class CloseSweep {
   private running: Promise<void> | undefined;
   private stopped = false;
 
-  constructor(
-    private readonly domain: ClipboardDomain,
-    private readonly interval = CLIPBOARD_SWEEP_INTERVAL,
-  ) {}
+  constructor(private readonly domain: ClipboardDomain) {}
 
   /** Runs a pass every interval until `stop`. */
   start(): void {
@@ -67,7 +63,7 @@ export class CloseSweep {
           this.running = undefined;
           this.schedule();
         });
-    }, this.interval);
+    }, this.domain.deps.config.clipboards.sweepInterval);
     this.timer.unref?.();
   }
 

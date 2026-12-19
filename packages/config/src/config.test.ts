@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import {
-  CLIPBOARD_SWEEP_INTERVAL,
-  STREAM_CLEANUP_WAIT,
-  STREAM_EVENT_INTERVAL,
   CLIPBOARD_IDLE_TTL,
   CLIPBOARD_MAX_ITEMS,
   CLIPBOARD_MAX_LIFETIME,
@@ -178,16 +175,5 @@ describe("the browser's own values", () => {
     expect(CLOSING_SOON).toBe(2 * 60_000);
     expect(CLOSING_SOON).toBeLessThan(CLIPBOARD_IDLE_TTL);
     expect(UPLOADED_CHECK_SHOWN).toBe(2000);
-  });
-});
-
-describe("the API's own values (packages/config/CLAUDE.md)", () => {
-  test('a stream sends at most one presence event a second', () => {
-    expect(STREAM_EVENT_INTERVAL).toBe(1000);
-  });
-
-  test('shutdown waits 5s for streams to clean up', () => {
-    expect(STREAM_CLEANUP_WAIT).toBe(5000);
-    expect(CLIPBOARD_SWEEP_INTERVAL).toBe(5000);
   });
 });

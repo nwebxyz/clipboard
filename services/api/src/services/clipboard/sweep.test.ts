@@ -32,10 +32,10 @@ afterEach(() => {
 });
 
 function setUp() {
-  const { config } = loadServerConfig({});
+  const { config } = loadServerConfig({ CLIPBOARD_SWEEP_INTERVAL: '1s' });
   const stores = memoryStores({ presenceTtl: config.presence.ttl });
   const domain = new ClipboardDomain({ ...stores, config });
-  return { stores, domain, sweep: new CloseSweep(domain, 10) };
+  return { stores, domain, sweep: new CloseSweep(domain) };
 }
 
 /** A clipboard as CreateClipboard would leave it, on u1's account. */
@@ -123,10 +123,13 @@ test('started, it sweeps every interval until stopped', async () => {
   const record = await seed(s, { idleMs: 10 * MINUTE, maxMs: 60 * MINUTE });
   vi.setSystemTime(T0 + 10 * MINUTE);
   s.sweep.start();
-  await vi.waitFor(async () =>
-    expect((await s.stores.clipboards.get(record.id))?.record.state).toBe(
-      Clipboard_State.CLOSED,
-    ),
+  // The interval is 1 s here, as long as waitFor waits by default.
+  await vi.waitFor(
+    async () =>
+      expect((await s.stores.clipboards.get(record.id))?.record.state).toBe(
+        Clipboard_State.CLOSED,
+      ),
+    { timeout: 3000 },
   );
   await s.sweep.stop();
 });

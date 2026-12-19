@@ -1,5 +1,4 @@
 import { equals } from '@bufbuild/protobuf';
-import { STREAM_EVENT_INTERVAL } from '@clipboard/config';
 import {
   type Clipboard,
   Clipboard_State,
@@ -42,6 +41,11 @@ export class ClipboardFeed {
     private readonly tab: Tab,
     private readonly caller: PublicCaller,
   ) {}
+
+  /** STREAM_EVENT_INTERVAL. */
+  private get interval(): number {
+    return this.domain.deps.config.streams.eventInterval;
+  }
 
   /** The clipboard topics this stream listens to: its device's, and its account's. */
   get topics(): string[] {
@@ -86,7 +90,7 @@ export class ClipboardFeed {
     let at = Infinity;
     for (const known of this.known.values()) {
       if (known.dirty) {
-        at = Math.min(at, known.builtAt + STREAM_EVENT_INTERVAL);
+        at = Math.min(at, known.builtAt + this.interval);
       }
     }
     return at;
@@ -190,7 +194,7 @@ export class ClipboardFeed {
     }
     const now = Date.now();
     const due = [...this.known.entries()]
-      .filter(([, k]) => k.dirty && now >= k.builtAt + STREAM_EVENT_INTERVAL)
+      .filter(([, k]) => k.dirty && now >= k.builtAt + this.interval)
       .map(([id]) => id);
     if (due.length === 0) {
       return [];
