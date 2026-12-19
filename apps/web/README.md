@@ -1,6 +1,6 @@
 # @clipboard/web
 
-> Status: built. Until `services/api` is built, it runs on the in-tab demo.
+> Status: built. It runs against `services/api`, or on its own on the in-tab demo.
 
 The clipboard.now web app (React + Vite). Deployed to Cloudflare Pages for the hosted version, or served from the `web` Docker target when self-hosting.
 

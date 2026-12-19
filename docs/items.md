@@ -1,8 +1,7 @@
 # Items
 
-> **Status:** the contracts exist (`clipboard.item.v1`, in [packages/proto](../packages/proto/CLAUDE.md)), and in the
-> API the storage drivers and `PublicItemService`. Not built yet: items on the stream, the sweeps that delete blobs by
-> their deadline and fail uploads whose tab is gone, and the clients. The product rules are in
+> **Status:** the contracts exist (`clipboard.item.v1`, in [packages/proto](../packages/proto/CLAUDE.md)). The web client
+> and its in-tab mock implement this, and so does the API. The product rules are in
 > [transfer-protocol.md](transfer-protocol.md#sending-items); this document is how the API and clients carry them
 > out.
 
@@ -113,6 +112,8 @@ stateDiagram-v2
   `Clipboard` event already tells every tab.
 - **After a reconnect,** the tab drops every item it had and rebuilds the list from what the stream sends again, so
   an item that ended while it was away doesn't linger. Its log misses that ending, since it wasn't there.
+- **If an item is gone without a final state to send** (the stream missed its events for longer than `PRESENCE_TTL`,
+  say while Redis was away), the API ends the stream. The tab reconnects and rebuilds its list.
 
 ## Who sees what
 
