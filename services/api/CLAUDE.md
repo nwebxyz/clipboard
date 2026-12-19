@@ -72,6 +72,7 @@ API doesn't connect to one at all.
 | `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                           |
 | `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                |
 | `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                           |
+| `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index               |
 | `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                          |
 | `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, `Event.Limits`, and the registry shutdown waits for                              |
 | `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                |
