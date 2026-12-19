@@ -11,7 +11,9 @@ import { startPage } from './startPage';
  */
 
 const rootElement = document.getElementById('root');
-if (!rootElement) throw new Error('Missing #root element');
+if (!rootElement) {
+  throw new Error('Missing #root element');
+}
 
 void startPage(createRoot(rootElement), async () => ({
   config: readConfig(

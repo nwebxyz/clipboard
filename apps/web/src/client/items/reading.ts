@@ -44,18 +44,26 @@ export function createReading(deps: ReadingDeps): Reading {
 
   async function open(k: Known) {
     const wrapped = k.item.wrappedKey;
-    if (k.mine || k.ended || k.contentKey || !wrapped?.length) return;
-    if (k.triedWrapped && bytesEqual(k.triedWrapped, wrapped)) return;
+    if (k.mine || k.ended || k.contentKey || !wrapped?.length) {
+      return;
+    }
+    if (k.triedWrapped && bytesEqual(k.triedWrapped, wrapped)) {
+      return;
+    }
     k.triedWrapped = new Uint8Array(wrapped);
     const key = await keys.unwrap(k);
-    if (key === undefined) return;
+    if (key === undefined) {
+      return;
+    }
     try {
       const header = await decryptHeader(
         key,
         k.item.kind,
         k.item.encryptedHeader,
       );
-      if (k.ended) throw new Error('over');
+      if (k.ended) {
+        throw new Error('over');
+      }
       k.contentKey = key;
       k.header = header;
     } catch {
@@ -73,9 +81,13 @@ export function createReading(deps: ReadingDeps): Reading {
     changed: (k) => changed(k.clipboardId),
     started(k) {
       const s = view.find(k.clipboardId);
-      if (s?.role !== 'member' || downloaded.has(k.item.id)) return;
+      if (s?.role !== 'member' || downloaded.has(k.item.id)) {
+        return;
+      }
       const viewer = logViewer('member', s.clipboard);
-      if (viewer?.role !== 'member') return;
+      if (viewer?.role !== 'member') {
+        return;
+      }
       downloaded.add(k.item.id);
       view.appendLog(k.clipboardId, [
         {

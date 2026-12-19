@@ -54,12 +54,19 @@ function createStreamQueue(state: ServerState): StreamQueue {
   let beat: number | undefined;
 
   function arm() {
-    if (beat !== undefined) clock.clearTimeout(beat);
+    if (beat !== undefined) {
+      clock.clearTimeout(beat);
+    }
     beat = clock.setTimeout(() => {
       beat = undefined;
-      if (closed) return;
-      if (state.heartbeatsPaused) arm();
-      else push(heartbeat());
+      if (closed) {
+        return;
+      }
+      if (state.heartbeatsPaused) {
+        arm();
+      } else {
+        push(heartbeat());
+      }
     }, heartbeatMs);
   }
 
@@ -70,7 +77,9 @@ function createStreamQueue(state: ServerState): StreamQueue {
   }
 
   function push(e: Event) {
-    if (closed) return;
+    if (closed) {
+      return;
+    }
     buffer.push(e);
     arm();
     notify();
@@ -81,12 +90,16 @@ function createStreamQueue(state: ServerState): StreamQueue {
     push,
     notify,
     close(err) {
-      if (closed) return;
+      if (closed) {
+        return;
+      }
       closed = true;
       closeError = err;
       // A drop loses whatever was still on its way.
       buffer.length = 0;
-      if (beat !== undefined) clock.clearTimeout(beat);
+      if (beat !== undefined) {
+        clock.clearTimeout(beat);
+      }
       notify();
     },
     async *events(signal) {
@@ -94,10 +107,14 @@ function createStreamQueue(state: ServerState): StreamQueue {
       try {
         for (;;) {
           if (closed) {
-            if (closeError !== undefined) throw closeError;
+            if (closeError !== undefined) {
+              throw closeError;
+            }
             return;
           }
-          if (signal.aborted) return;
+          if (signal.aborted) {
+            return;
+          }
           const next = state.eventsHeld ? undefined : buffer.shift();
           if (next !== undefined) {
             yield next;
@@ -122,25 +139,37 @@ export function closeStream(
   err?: unknown,
   announce = true,
 ): void {
-  if (state.streams.get(stream.id) !== stream) return;
+  if (state.streams.get(stream.id) !== stream) {
+    return;
+  }
   state.streams.delete(stream.id);
   stream.queue.close(err);
   // Its uploads fail unless a reconnect takes them over in time.
   expireUploads(state, stream.id);
   // Its clipboards' owner or member now looks inactive.
   for (const entry of state.clipboards.values()) {
-    if (entry.record.state !== Clipboard_State.OPEN) continue;
+    if (entry.record.state !== Clipboard_State.OPEN) {
+      continue;
+    }
     const holds =
       entry.record.ownerStreamId === stream.id ||
       entry.members.some((m) => m.streamId === stream.id);
-    if (holds) publishClipboard(state, entry);
+    if (holds) {
+      publishClipboard(state, entry);
+    }
   }
   const online = [...state.streams.values()].some(
     (s) => s.deviceId === stream.deviceId,
   );
-  if (!online) deviceSeen(state, stream.deviceId);
-  if (announce) publishPresence(state, stream);
-  if (!online) deviceOffline(state, stream.deviceId);
+  if (!online) {
+    deviceSeen(state, stream.deviceId);
+  }
+  if (announce) {
+    publishPresence(state, stream);
+  }
+  if (!online) {
+    deviceOffline(state, stream.deviceId);
+  }
 }
 
 /**
@@ -158,7 +187,9 @@ function takeOver(
   const moved: ClipboardEntry[] = [];
   for (const id of ids) {
     const entry = state.clipboards.get(id);
-    if (entry === undefined) continue;
+    if (entry === undefined) {
+      continue;
+    }
     const r = entry.record;
     let changed = false;
     let counts = false;
@@ -178,8 +209,12 @@ function takeOver(
       changed = true;
       counts ||= countsTowardLimit(m);
     }
-    if (!changed) continue;
-    if (counts && r.state === Clipboard_State.OPEN) stream.clipboardIds.add(id);
+    if (!changed) {
+      continue;
+    }
+    if (counts && r.state === Clipboard_State.OPEN) {
+      stream.clipboardIds.add(id);
+    }
     moved.push(entry);
   }
   moveUploads(
@@ -214,15 +249,23 @@ function firstEvents(
   for (const entry of state.clipboards.values()) {
     // A closed one only when the tab asked about it.
     const open = entry.record.state === Clipboard_State.OPEN;
-    if (!open && !listed.includes(entry.record.id)) continue;
+    if (!open && !listed.includes(entry.record.id)) {
+      continue;
+    }
     const view = viewFor(state, entry, stream);
-    if (view === undefined) continue;
+    if (view === undefined) {
+      continue;
+    }
     send(view);
     // Each clipboard is followed by its items.
-    for (const e of itemEventsFor(state, entry, stream)) queue.push(e);
+    for (const e of itemEventsFor(state, entry, stream)) {
+      queue.push(e);
+    }
   }
   for (const id of listed) {
-    if (!state.clipboards.has(id)) send(closedStub(id));
+    if (!state.clipboards.has(id)) {
+      send(closedStub(id));
+    }
   }
 }
 
@@ -282,14 +325,18 @@ export function streamService(
       deviceSeen(state, stream.deviceId, info);
       firstEvents(state, caller, stream, req.clipboardIds);
       // Others see the owner or member active again, and the device online.
-      for (const entry of moved) publishClipboard(state, entry, stream.id);
+      for (const entry of moved) {
+        publishClipboard(state, entry, stream.id);
+      }
       publishPresence(state, stream);
       // The router parks a handler at `yield` until the client reads again,
       // so a client that goes away may never let it reach `finally`: its
       // call's signal is what tells the server.
       const onAbort = () => closeStream(state, stream);
       ctx.signal.addEventListener('abort', onAbort);
-      if (ctx.signal.aborted) onAbort();
+      if (ctx.signal.aborted) {
+        onAbort();
+      }
       try {
         yield* stream.queue.events(ctx.signal);
       } finally {

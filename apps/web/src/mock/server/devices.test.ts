@@ -133,8 +133,9 @@ describe('AuthDeviceService', () => {
 
   test('an account has at most LIMIT_FREE_MAX_DEVICES devices', async () => {
     const { registered } = world();
-    for (let i = 0; i < SUGGESTED_HOSTED_MAX_DEVICES.free; i++)
+    for (let i = 0; i < SUGGESTED_HOSTED_MAX_DEVICES.free; i++) {
       await registered();
+    }
     const err = await rejection(registered());
     expect(err.code).toBe(Code.ResourceExhausted);
     expect(err.findDetails(DeviceErrorSchema)[0]?.reason).toBe(

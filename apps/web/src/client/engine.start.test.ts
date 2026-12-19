@@ -32,7 +32,9 @@ function deferred() {
 /** Lets CreateClipboard reach the server, then loses its response. */
 const loseCreateResponse: Interceptor = (next) => async (req) => {
   const res = await next(req);
-  if (!isCreate(req.method)) return res;
+  if (!isCreate(req.method)) {
+    return res;
+  }
   throw new ConnectError('The response was lost.', Code.Unavailable);
 };
 
@@ -45,7 +47,9 @@ function holdCreateResponse() {
   const release = deferred();
   const intercept: Interceptor = (next) => async (req) => {
     const res = await next(req);
-    if (!isCreate(req.method)) return res;
+    if (!isCreate(req.method)) {
+      return res;
+    }
     created.resolve();
     await new Promise<void>((resolve, reject) => {
       void release.promise.then(resolve);
@@ -81,7 +85,9 @@ async function openDevice(o: DeviceOptions, world = createTestWorld()) {
   const deviceId = engine.getState().self.deviceId;
   const stream = () => {
     const [s, ...more] = world.server.debug.streams(deviceId);
-    if (!s || more.length > 0) throw new Error('expected one open stream');
+    if (!s || more.length > 0) {
+      throw new Error('expected one open stream');
+    }
     return s;
   };
   return { world, engine, stream };
@@ -140,7 +146,9 @@ describe('a CreateClipboard whose response is lost', () => {
     // Each lost request, as it would reach the server late.
     const late: (() => Promise<unknown>)[] = [];
     const loseCreateRequest: Interceptor = (next) => (req) => {
-      if (!isCreate(req.method)) return next(req);
+      if (!isCreate(req.method)) {
+        return next(req);
+      }
       late.push(() => next({ ...req, signal: new AbortController().signal }));
       return Promise.reject(
         new ConnectError('The request was lost.', Code.Unavailable),
@@ -188,7 +196,9 @@ describe('a lost CreateClipboard with the presence TTL from Limits', () => {
   test('a key pair stays for a 3-minute presence TTL, not 60 seconds', async () => {
     const late: (() => Promise<unknown>)[] = [];
     const loseCreateRequest: Interceptor = (next) => (req) => {
-      if (!isCreate(req.method)) return next(req);
+      if (!isCreate(req.method)) {
+        return next(req);
+      }
       late.push(() => next({ ...req, signal: new AbortController().signal }));
       return Promise.reject(
         new ConnectError('The request was lost.', Code.Unavailable),
@@ -202,7 +212,9 @@ describe('a lost CreateClipboard with the presence TTL from Limits', () => {
       },
       createTestWorld({ presenceTtlMs: 3 * MINUTE }),
     );
-    for (let i = 0; i < 2; i++) await rejection(engine.startClipboard([]));
+    for (let i = 0; i < 2; i++) {
+      await rejection(engine.startClipboard([]));
+    }
 
     // Two minutes on, the first key pair still adopts its clipboard.
     await world.clock.advance(2 * MINUTE);

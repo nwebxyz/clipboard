@@ -86,7 +86,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
 
   function ownerOf(id: string): ClipboardState {
     const s = view.find(id);
-    if (s?.role !== 'owner' || !owns(id)) throw new ApproveError('not-owner');
+    if (s?.role !== 'owner' || !owns(id)) {
+      throw new ApproveError('not-owner');
+    }
     return s;
   }
 
@@ -99,7 +101,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       records.forgetAnswers(id);
       return;
     }
-    if (s.role !== 'owner' || !owns(id)) return;
+    if (s.role !== 'owner' || !owns(id)) {
+      return;
+    }
     keepNames(id, s.clipboard.members);
     revokeEnded(id, s.clipboard.members);
     answers.onSnapshot(id, s.clipboard);
@@ -115,7 +119,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       const record = answered.get(m.id);
       const key = record?.approvedKey;
       const name = m.info?.name;
-      if (key === undefined || !name || !bytesEqual(key, m.publicKey)) continue;
+      if (key === undefined || !name || !bytesEqual(key, m.publicKey)) {
+        continue;
+      }
       record!.name = name;
     }
   }
@@ -140,7 +146,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
     const answered = records.answered(id);
     for (const m of members) {
       const record = answered.get(m.id);
-      if (record && ENDED.has(m.status)) record.revoked = true;
+      if (record && ENDED.has(m.status)) {
+        record.revoked = true;
+      }
     }
   }
 
@@ -148,7 +156,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
   function decided(id: string) {
     view.refresh(id);
     const s = view.find(id);
-    if (s) onSnapshot(s);
+    if (s) {
+      onSnapshot(s);
+    }
   }
 
   /** The user's decision, kept even when the API later shows it otherwise. */
@@ -164,7 +174,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
   return {
     decorate(s) {
       const id = s.clipboard.id;
-      if (s.role !== 'owner' || !owns(id)) return s;
+      if (s.role !== 'owner' || !owns(id)) {
+        return s;
+      }
       const ctx = {
         answered: records.answered(id),
         tracking: answers.peek(id),
@@ -187,7 +199,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
     async approve(id, memberId) {
       const s = ownerOf(id);
       const record = records.answered(id).get(memberId);
-      if (record === undefined) throw new ApproveError('not-answered');
+      if (record === undefined) {
+        throw new ApproveError('not-answered');
+      }
       const m = s.clipboard.members.find((x) => x.id === memberId);
       if (m === undefined || m.publicKey.length === 0) {
         throw new ApproveError('not-revealed');
@@ -210,7 +224,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       }
       // Turned down by its user or the tab: never approved, whatever it shows.
       const t = answers.trackingOf(id);
-      if (t.refused.has(memberId)) throw new ApproveError('rejected');
+      if (t.refused.has(memberId)) {
+        throw new ApproveError('rejected');
+      }
       // Shown as approved while AcceptJoin is on its way, approved once it
       // went through.
       t.approving.set(memberId, key);
@@ -244,7 +260,9 @@ export function createOwnerJoining(deps: OwnerJoiningDeps): OwnerJoining {
       // Revoked at once, whatever the API does with the call: no key goes to
       // it from now on, not even one wrapped before this (items/keys.ts).
       const record = records.answered(id).get(memberId);
-      if (record) record.revoked = true;
+      if (record) {
+        record.revoked = true;
+      }
       refuse(id, memberId);
       await client.removeMember(await streamCall(id, memberId));
     },

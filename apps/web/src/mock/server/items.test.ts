@@ -353,7 +353,9 @@ describe('the mock item service and storage', () => {
     );
 
     const bodies = partSizes(SIZE, 256 * KiB).map((n, i) => bytes(n, i + 1));
-    for (const u of res.uploadUrls) await put(u.url, bodies[u.part - 1]!);
+    for (const u of res.uploadUrls) {
+      await put(u.url, bodies[u.part - 1]!);
+    }
     await owner.items.completeItem(asOwner);
 
     expect((await rejection(owner.items.cancelItem(asOwner))).code).toBe(

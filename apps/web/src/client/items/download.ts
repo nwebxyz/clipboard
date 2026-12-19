@@ -92,7 +92,9 @@ async function fetchBody(
 function counter(deps: DownloadDeps, k: Known, progressed: () => void) {
   return new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
-      if (chunk.length > 0) progressed();
+      if (chunk.length > 0) {
+        progressed();
+      }
       if (k.download) {
         k.download.received += chunk.length;
         deps.changed(k);
@@ -151,12 +153,16 @@ async function collect(stream: ReadableStream<Uint8Array>) {
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return chunks;
+      if (done) {
+        return chunks;
+      }
       chunks.push(new Uint8Array(value));
     }
   } catch (err) {
     // Authentic or not, none of it is used.
-    for (const c of chunks) c.fill(0);
+    for (const c of chunks) {
+      c.fill(0);
+    }
     throw err;
   }
 }
@@ -165,10 +171,15 @@ async function collect(stream: ReadableStream<Uint8Array>) {
 function either(...signals: (AbortSignal | undefined)[]) {
   const all = new AbortController();
   const offs = signals.map((s) => {
-    if (s === undefined) return () => undefined;
+    if (s === undefined) {
+      return () => undefined;
+    }
     const abort = () => all.abort(s.reason);
-    if (s.aborted) abort();
-    else s.addEventListener('abort', abort, { once: true });
+    if (s.aborted) {
+      abort();
+    } else {
+      s.addEventListener('abort', abort, { once: true });
+    }
     return () => s.removeEventListener('abort', abort);
   });
   return { signal: all.signal, done: () => offs.forEach((off) => off()) };
@@ -234,9 +245,15 @@ export async function revealSecret(
   deps: DownloadDeps,
   k: Known,
 ): Promise<string> {
-  if (k.secret !== undefined) return k.secret;
-  if (k.revealing) return k.revealing;
-  if (k.item.kind !== Item_Kind.SECRET) throw new Error('Not a secret.');
+  if (k.secret !== undefined) {
+    return k.secret;
+  }
+  if (k.revealing) {
+    return k.revealing;
+  }
+  if (k.item.kind !== Item_Kind.SECRET) {
+    throw new Error('Not a secret.');
+  }
   const key = readable(k);
   const reveal = (async () => {
     const streamId = await deps.ready.streamId();
@@ -259,6 +276,8 @@ export async function revealSecret(
   try {
     return await reveal;
   } finally {
-    if (k.revealing === reveal) k.revealing = undefined;
+    if (k.revealing === reveal) {
+      k.revealing = undefined;
+    }
   }
 }

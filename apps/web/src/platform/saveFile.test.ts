@@ -43,7 +43,9 @@ describe('chooseSink', () => {
     const sink = await pending;
     expect(sink.kind).toBe('writable');
     expect(createWritable).not.toHaveBeenCalled();
-    if (sink.kind !== 'writable') throw new Error('not writable');
+    if (sink.kind !== 'writable') {
+      throw new Error('not writable');
+    }
     await expect(sink.open()).resolves.toBe(writable);
     // A dropped download starts over: the file is opened again, empty.
     await sink.open();

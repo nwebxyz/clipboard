@@ -37,13 +37,23 @@ export function partsFit(
   partSize: bigint,
   partCount: number,
 ): boolean {
-  if (!Number.isSafeInteger(size) || size <= 0) return false;
-  if (!Number.isInteger(partCount) || partCount < 1) return false;
-  if (partCount > ITEM_MAX_PARTS) return false;
-  if (partSize < 1n) return false;
+  if (!Number.isSafeInteger(size) || size <= 0) {
+    return false;
+  }
+  if (!Number.isInteger(partCount) || partCount < 1) {
+    return false;
+  }
+  if (partCount > ITEM_MAX_PARTS) {
+    return false;
+  }
+  if (partSize < 1n) {
+    return false;
+  }
   const total = BigInt(size);
   const largest = partCount === 1 ? total : partSize;
-  if (largest > BigInt(PART_SIZE_ACCEPTED_MAX)) return false;
+  if (largest > BigInt(PART_SIZE_ACCEPTED_MAX)) {
+    return false;
+  }
   const count = BigInt(partCount);
   return count * partSize >= total && (count - 1n) * partSize < total;
 }
@@ -93,7 +103,9 @@ export async function uploadParts(
         break;
       } catch (err) {
         // Another part gave up: no point in going on.
-        if (attempt >= opts.retries || failure) throw err;
+        if (attempt >= opts.retries || failure) {
+          throw err;
+        }
       }
     }
     sent += body.length;
@@ -135,7 +147,9 @@ export async function uploadParts(
 
   /** The part read so far: started, or read past when `only` leaves it out. */
   function next() {
-    if (only === undefined || only.has(parts + 1)) return start(cut());
+    if (only === undefined || only.has(parts + 1)) {
+      return start(cut());
+    }
     parts++;
     pieces = [];
     filled = 0;
@@ -147,31 +161,50 @@ export async function uploadParts(
     reading: for (;;) {
       // Reading toward a part starts only once it may go.
       await room();
-      if (failure) break;
+      if (failure) {
+        break;
+      }
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       let offset = 0;
       while (offset < value.length) {
         const n = Math.min(partSize - filled, value.length - offset);
         pieces.push(value.subarray(offset, offset + n));
         filled += n;
         offset += n;
-        if (filled < partSize) continue;
+        if (filled < partSize) {
+          continue;
+        }
         next();
         enough = parts >= lastWanted;
-        if (enough) break reading;
+        if (enough) {
+          break reading;
+        }
         await room();
-        if (failure) break reading;
+        if (failure) {
+          break reading;
+        }
       }
     }
-    if (!failure && !enough && filled > 0) next();
+    if (!failure && !enough && filled > 0) {
+      next();
+    }
   } catch (err) {
     failure ??= { err };
   }
-  while (inFlight.size > 0) await Promise.race(inFlight);
-  if (failure || enough) await reader.cancel().catch(() => undefined);
-  else reader.releaseLock();
-  if (failure) throw failure.err;
+  while (inFlight.size > 0) {
+    await Promise.race(inFlight);
+  }
+  if (failure || enough) {
+    await reader.cancel().catch(() => undefined);
+  } else {
+    reader.releaseLock();
+  }
+  if (failure) {
+    throw failure.err;
+  }
   return parts;
 }
 
@@ -229,7 +262,9 @@ export function createPartUrls(o: {
     async get(part, streamId) {
       for (;;) {
         const url = valid(part);
-        if (url !== undefined) return url;
+        if (url !== undefined) {
+          return url;
+        }
         if (signing) {
           await signing.catch(() => undefined);
           continue;
@@ -237,8 +272,9 @@ export function createPartUrls(o: {
         signing = sign(part, streamId).finally(() => (signing = undefined));
         await signing;
         const signed = valid(part);
-        if (signed === undefined)
+        if (signed === undefined) {
           throw new Error('No upload URL for this part.');
+        }
         return signed;
       }
     },
@@ -273,16 +309,25 @@ export function createProgressPacer(
   const ended = new AbortController();
 
   function schedule() {
-    if (stopped || reporting || timer !== undefined) return;
-    if (latest === reported) return;
+    if (stopped || reporting || timer !== undefined) {
+      return;
+    }
+    if (latest === reported) {
+      return;
+    }
     const wait = lastAt + PROGRESS_INTERVAL - clock.now();
-    if (wait <= 0) fire();
-    else timer = clock.setTimeout(fire, wait);
+    if (wait <= 0) {
+      fire();
+    } else {
+      timer = clock.setTimeout(fire, wait);
+    }
   }
 
   function fire() {
     timer = undefined;
-    if (stopped || latest === reported) return;
+    if (stopped || latest === reported) {
+      return;
+    }
     lastAt = clock.now();
     reported = latest;
     reporting = true;
@@ -302,7 +347,9 @@ export function createProgressPacer(
     },
     stop() {
       stopped = true;
-      if (timer !== undefined) clock.clearTimeout(timer);
+      if (timer !== undefined) {
+        clock.clearTimeout(timer);
+      }
       timer = undefined;
       ended.abort(new Error('The upload ended.'));
     },

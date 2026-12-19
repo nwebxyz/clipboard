@@ -63,7 +63,9 @@ function hold(method: string) {
   let release: () => void = () => undefined;
   const released = new Promise<void>((resolve) => (release = resolve));
   const intercept: Interceptor = (next) => async (req) => {
-    if (req.method.name === method) await released;
+    if (req.method.name === method) {
+      await released;
+    }
     return next(req);
   };
   return { intercept, release: () => release() };
@@ -123,7 +125,9 @@ describe('the joiner', () => {
         return firstLookup as Awaited<ReturnType<typeof next>>;
       }
       const res = await next(req);
-      if (req.method.name === 'LookupClipboard') firstLookup = res;
+      if (req.method.name === 'LookupClipboard') {
+        firstLookup = res;
+      }
       return res;
     };
     const s = await scene(undefined, replay);
@@ -263,7 +267,9 @@ describe("the owner tab's own rejection", () => {
 function recordSnapshots(seen: Clipboard[]): Interceptor {
   return (next) => async (req) => {
     const res = await next(req);
-    if (!res.stream || req.method.name !== 'Subscribe') return res;
+    if (!res.stream || req.method.name !== 'Subscribe') {
+      return res;
+    }
     const source = res.message as AsyncIterable<Event>;
     async function* recorded() {
       for await (const e of source) {

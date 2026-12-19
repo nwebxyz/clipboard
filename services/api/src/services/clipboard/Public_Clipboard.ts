@@ -142,7 +142,9 @@ export class Public_Clipboard
           : { ownerKeySignature: request.ownerKeySignature }),
       });
       // A random 128-bit ID is never taken.
-      if (!(await clipboards.create(record))) throw unavailable();
+      if (!(await clipboards.create(record))) {
+        throw unavailable();
+      }
       const clipboard: StoredClipboard = { record, members: [] };
       await this.domain.publish(clipboard);
       return await this.ownView(clipboard, stream);
@@ -246,13 +248,17 @@ export class Public_Clipboard
     // The stream may be gone already: an inactive tab can leave too. Only
     // the device is checked; what a tab owns or holds is named by its stream.
     const streamId = request.streamId;
-    if (!isStreamId(streamId)) return create(LeaveClipboardsResponseSchema);
+    if (!isStreamId(streamId)) {
+      return create(LeaveClipboardsResponseSchema);
+    }
     const deviceId = caller.device.id;
     await Promise.all(
       [...new Set(request.clipboardIds)].filter(isId).map(async (id) => {
         try {
           await this.domain.change(id, (c, now) => {
-            if (c.record.state !== Clipboard_State.OPEN) return;
+            if (c.record.state !== Clipboard_State.OPEN) {
+              return;
+            }
             const r = c.record;
             if (
               r.ownerStreamId === streamId &&
@@ -266,7 +272,9 @@ export class Public_Clipboard
           });
         } catch (err) {
           // One it no longer knows has nothing to leave.
-          if (ConnectError.from(err).code !== Code.NotFound) throw err;
+          if (ConnectError.from(err).code !== Code.NotFound) {
+            throw err;
+          }
         }
       }),
     );

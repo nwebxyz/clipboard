@@ -43,7 +43,9 @@ export function redisEventBus(
 
   // The subscriber was connected before this bus: any `ready` is a reconnect.
   subscriber.on('ready', () => {
-    for (const topic of channels.keys()) dispatch(topic, '');
+    for (const topic of channels.keys()) {
+      dispatch(topic, '');
+    }
   });
 
   return {
@@ -64,7 +66,9 @@ export function redisEventBus(
             )
             .catch((err: unknown) => {
               // Refused: the next subscriber asks Redis again.
-              if (channels.get(topic)?.ready === ready) channels.delete(topic);
+              if (channels.get(topic)?.ready === ready) {
+                channels.delete(topic);
+              }
               throw err;
             });
           channel = { listeners: new Set(), ready };
@@ -86,7 +90,9 @@ export function redisEventBus(
             leaving.push(channelName(topic));
           }
         }
-        if (leaving.length > 0) await subscriber.unsubscribe(leaving);
+        if (leaving.length > 0) {
+          await subscriber.unsubscribe(leaving);
+        }
       };
       try {
         await Promise.all(pending);

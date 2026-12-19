@@ -52,7 +52,9 @@ export function memoryOpenInviteStore(): OpenInviteStore {
     },
     async seen(invite, seenAt) {
       const key = inviteKey(invite);
-      if (invites.has(key)) invites.set(key, seenAt);
+      if (invites.has(key)) {
+        invites.set(key, seenAt);
+      }
     },
     async remove(invite) {
       invites.delete(inviteKey(invite));

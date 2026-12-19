@@ -58,9 +58,13 @@ export function accountDevices(state: ServerState, userId: string): Device[] {
 export function presenceFor(state: ServerState, stream: OpenStream): Event {
   const nearby = new Map<string, NearbyDevice>();
   for (const s of state.streams.values()) {
-    if (s.ip !== stream.ip || s.deviceId === stream.deviceId) continue;
+    if (s.ip !== stream.ip || s.deviceId === stream.deviceId) {
+      continue;
+    }
     // The account's own devices are under "My devices" instead.
-    if (stream.user !== null && s.user?.id === stream.user.id) continue;
+    if (stream.user !== null && s.user?.id === stream.user.id) {
+      continue;
+    }
     nearby.set(
       s.deviceId,
       create(NearbyDeviceSchema, { id: s.deviceId, info: infoOf(state, s) }),
@@ -87,17 +91,23 @@ export function publishPresence(state: ServerState, changed: OpenStream): void {
   for (const s of state.streams.values()) {
     const sameAccount = accountId !== undefined && s.user?.id === accountId;
     if (s.deviceId === changed.deviceId) {
-      if (sameAccount) s.queue.push(presenceFor(state, s));
+      if (sameAccount) {
+        s.queue.push(presenceFor(state, s));
+      }
       continue;
     }
-    if (s.ip === changed.ip || sameAccount) s.queue.push(presenceFor(state, s));
+    if (s.ip === changed.ip || sameAccount) {
+      s.queue.push(presenceFor(state, s));
+    }
   }
 }
 
 /** Sends a fresh snapshot to every stream of `userId`: its devices changed. */
 export function publishAccount(state: ServerState, userId: string): void {
   for (const s of state.streams.values()) {
-    if (s.user?.id === userId) s.queue.push(presenceFor(state, s));
+    if (s.user?.id === userId) {
+      s.queue.push(presenceFor(state, s));
+    }
   }
 }
 
@@ -111,7 +121,9 @@ export function deviceSeen(
   info?: DeviceInfo,
 ): void {
   const r = state.devices.get(deviceId);
-  if (r === undefined) return;
+  if (r === undefined) {
+    return;
+  }
   r.lastSeenAt = now(state);
   if (info !== undefined) {
     const name = r.info?.name ?? '';
@@ -129,11 +141,15 @@ export function deviceService(
       const info = checkedInfo(req.info);
       let changed: OpenStream | undefined;
       for (const s of state.streams.values()) {
-        if (s.deviceId !== caller.deviceId) continue;
+        if (s.deviceId !== caller.deviceId) {
+          continue;
+        }
         s.info = info;
         changed = s;
       }
-      if (changed !== undefined) publishPresence(state, changed);
+      if (changed !== undefined) {
+        publishPresence(state, changed);
+      }
       return {};
     },
   };

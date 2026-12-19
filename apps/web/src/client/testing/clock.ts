@@ -32,7 +32,9 @@ export function createTestClock(startMs = 0): TestClock {
   function nextDue(end: number): Timer | undefined {
     let first: Timer | undefined;
     for (const timer of timers.values()) {
-      if (timer.due > end) continue;
+      if (timer.due > end) {
+        continue;
+      }
       if (
         first === undefined ||
         timer.due < first.due ||
@@ -56,7 +58,9 @@ export function createTestClock(startMs = 0): TestClock {
       timers.delete(id);
     },
     async advance(ms) {
-      if (!(ms >= 0)) throw new RangeError('Cannot advance time backwards');
+      if (!(ms >= 0)) {
+        throw new RangeError('Cannot advance time backwards');
+      }
       const end = time + ms;
       // Looked up again after every timer: one may clear or add others.
       for (let timer = nextDue(end); timer; timer = nextDue(end)) {

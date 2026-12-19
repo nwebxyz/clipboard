@@ -55,13 +55,17 @@ function hideMembersItems() {
   async function* filter(events: AsyncIterable<Event>) {
     for await (const e of events) {
       const item = e.event.case === 'item' ? e.event.value : undefined;
-      if (hide.on && item?.memberId !== undefined) continue;
+      if (hide.on && item?.memberId !== undefined) {
+        continue;
+      }
       yield e;
     }
   }
   hide.intercept = (next) => async (req) => {
     const res = await next(req);
-    if (!res.stream) return res;
+    if (!res.stream) {
+      return res;
+    }
     return { ...res, message: filter(res.message as AsyncIterable<Event>) };
   };
   return hide;

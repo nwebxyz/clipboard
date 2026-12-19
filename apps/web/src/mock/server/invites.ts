@@ -59,12 +59,18 @@ export function deviceOffline(state: ServerState, deviceId: string): void {
   state.offlineSince.set(deviceId, since);
   state.opts.clock.setTimeout(() => {
     // Back online since, or offline again later: that later timer decides.
-    if (state.offlineSince.get(deviceId) !== since) return;
+    if (state.offlineSince.get(deviceId) !== since) {
+      return;
+    }
     state.offlineSince.delete(deviceId);
     for (const entry of state.clipboards.values()) {
-      if (entry.record.state !== Clipboard_State.OPEN) continue;
+      if (entry.record.state !== Clipboard_State.OPEN) {
+        continue;
+      }
       const invite = openInviteOf(entry.members, deviceId);
-      if (invite === undefined) continue;
+      if (invite === undefined) {
+        continue;
+      }
       moveMember(state, entry, invite, Member_Status.CANCELLED);
       publishClipboard(state, entry);
     }

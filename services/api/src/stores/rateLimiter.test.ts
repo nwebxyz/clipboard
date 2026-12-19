@@ -41,7 +41,9 @@ describe('flexibleRateLimiter (memory)', () => {
 
   test('subjects and limits count apart', async () => {
     const limiter = flexibleRateLimiter(limits, 'memory');
-    for (let i = 0; i < 3; i++) await limiter.consume('publicPerIp', 'a');
+    for (let i = 0; i < 3; i++) {
+      await limiter.consume('publicPerIp', 'a');
+    }
     expect(await limiter.consume('publicPerIp', 'a')).toBe(false);
     expect(await limiter.consume('publicPerIp', 'b')).toBe(true);
     expect(await limiter.consume('authPerUser', 'a')).toBe(true);

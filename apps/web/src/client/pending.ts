@@ -92,7 +92,9 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
   const waits = new Set<{ timer: number; wake(): void }>();
 
   function drop(entry: Entry) {
-    if (entry.expiry !== undefined) clock.clearTimeout(entry.expiry);
+    if (entry.expiry !== undefined) {
+      clock.clearTimeout(entry.expiry);
+    }
     pending.delete(entry);
   }
 
@@ -100,7 +102,9 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
     entry.expiry = clock.setTimeout(() => drop(entry), deps.presenceTtlMs());
     const failures = [...pending].filter((e) => e.expiry !== undefined);
     const over = failures.length - deps.max();
-    for (const old of failures.slice(0, Math.max(0, over))) drop(old);
+    for (const old of failures.slice(0, Math.max(0, over))) {
+      drop(old);
+    }
   }
 
   return {
@@ -122,16 +126,23 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
       flights.add(flight);
       try {
         const res = await call(abort.signal);
-        if (givenUp && entry.adoptedId === undefined) throw lost();
+        if (givenUp && entry.adoptedId === undefined) {
+          throw lost();
+        }
         drop(entry);
         own(res);
         return res.id;
       } catch (err) {
-        if (entry.adoptedId !== undefined) return entry.adoptedId;
+        if (entry.adoptedId !== undefined) {
+          return entry.adoptedId;
+        }
         if (pending.has(entry)) {
           const maybeMade = MAYBE_MADE.has(ConnectError.from(err).code);
-          if (maybeMade) failed(entry);
-          else drop(entry);
+          if (maybeMade) {
+            failed(entry);
+          } else {
+            drop(entry);
+          }
         }
         throw givenUp ? lost() : err;
       } finally {
@@ -142,7 +153,9 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
 
     adopt(c) {
       for (const entry of pending) {
-        if (!bytesEqual(entry.keyPair.publicKey, c.ownerPublicKey)) continue;
+        if (!bytesEqual(entry.keyPair.publicKey, c.ownerPublicKey)) {
+          continue;
+        }
         drop(entry);
         entry.adoptedId = c.id;
         return entry.keyPair;
@@ -155,7 +168,9 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
       const waiting = [...flights].filter(
         (f) => f.entry.adoptedId === undefined,
       );
-      if (waiting.length === 0) return;
+      if (waiting.length === 0) {
+        return;
+      }
       const wait = { timer: 0, wake: () => {} };
       const timeUp = new Promise<void>((resolve) => {
         wait.wake = resolve;
@@ -166,19 +181,27 @@ export function createPendingCreates(deps: PendingCreatesDeps): PendingCreates {
       waits.delete(wait);
       clock.clearTimeout(wait.timer);
       for (const f of waiting) {
-        if (flights.has(f) && f.entry.adoptedId === undefined) f.giveUp();
+        if (flights.has(f) && f.entry.adoptedId === undefined) {
+          f.giveUp();
+        }
       }
     },
 
     onConnected() {
       for (const entry of [...pending]) {
-        if (entry.expiry !== undefined) drop(entry);
+        if (entry.expiry !== undefined) {
+          drop(entry);
+        }
       }
     },
 
     stop() {
-      for (const f of [...flights]) f.giveUp();
-      for (const entry of [...pending]) drop(entry);
+      for (const f of [...flights]) {
+        f.giveUp();
+      }
+      for (const entry of [...pending]) {
+        drop(entry);
+      }
       for (const wait of [...waits]) {
         waits.delete(wait);
         clock.clearTimeout(wait.timer);

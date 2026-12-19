@@ -67,10 +67,16 @@ export const TEST_IP_HEADER = 'x-test-ip';
 export const testVerifier: IdentityVerifier = {
   async verify(headers) {
     const authorization = headers.get('authorization');
-    if (authorization === null) return null;
-    if (authorization === 'Bearer down') throw new Error('login service down');
+    if (authorization === null) {
+      return null;
+    }
+    if (authorization === 'Bearer down') {
+      throw new Error('login service down');
+    }
     const userId = /^Bearer user:(.+)$/.exec(authorization)?.[1];
-    if (userId === undefined) throw new InvalidCredentialsError();
+    if (userId === undefined) {
+      throw new InvalidCredentialsError();
+    }
     return { userId } satisfies Identity;
   },
 };

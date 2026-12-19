@@ -57,7 +57,9 @@ export function guard(state: ServerState): Interceptor {
 }
 
 function decodeSecret(value: string | null): Uint8Array | undefined {
-  if (value === null) return undefined;
+  if (value === null) {
+    return undefined;
+  }
   try {
     const bytes = fromBase64Url(value);
     return bytes.length === SECRET_BYTES ? bytes : undefined;
@@ -96,7 +98,9 @@ function userOf(
   state: ServerState,
   authorization: string | null,
 ): LoginUser | null {
-  if (authorization === null) return null;
+  if (authorization === null) {
+    return null;
+  }
   const match = /^Bearer (.+)$/.exec(authorization);
   const user = match?.[1] === undefined ? undefined : state.users.get(match[1]);
   if (user === undefined) {

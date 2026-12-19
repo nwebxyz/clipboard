@@ -29,7 +29,9 @@ const noRelativeImportExtension = {
         return;
       }
       const match = relativeScriptExtension.exec(source.value);
-      if (!match) return;
+      if (!match) {
+        return;
+      }
       const fixed = match[1];
       context.report({
         node: source,
@@ -287,6 +289,9 @@ export default [
   {
     plugins: { import: pluginImport },
     rules: {
+      // Braces on every if, else and loop body. Keep it after
+      // prettierRecommended, which turns `curly` off.
+      curly: ['error', 'all'],
       'import/no-duplicates': 'error',
       '@typescript-eslint/no-unused-vars': [
         'error',

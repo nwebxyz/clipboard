@@ -15,7 +15,9 @@ export function useJustUploaded(state: Item_State): boolean {
     }
   }
   useEffect(() => {
-    if (!shown) return undefined;
+    if (!shown) {
+      return undefined;
+    }
     const timer = setTimeout(() => setShown(false), UPLOADED_CHECK_SHOWN);
     return () => clearTimeout(timer);
   }, [shown]);
@@ -32,7 +34,9 @@ export function useHideWhenFolded(
   hide: () => void,
 ) {
   useEffect(() => {
-    if (revealed === null) return undefined;
+    if (revealed === null) {
+      return undefined;
+    }
     const folds: HTMLDetailsElement[] = [];
     let fold = row.current?.parentElement?.closest('details');
     while (fold) {
@@ -40,11 +44,17 @@ export function useHideWhenFolded(
       fold = fold.parentElement?.closest('details');
     }
     const onToggle = (e: Event) => {
-      if (!(e.currentTarget as HTMLDetailsElement).open) hide();
+      if (!(e.currentTarget as HTMLDetailsElement).open) {
+        hide();
+      }
     };
-    for (const f of folds) f.addEventListener('toggle', onToggle);
+    for (const f of folds) {
+      f.addEventListener('toggle', onToggle);
+    }
     return () => {
-      for (const f of folds) f.removeEventListener('toggle', onToggle);
+      for (const f of folds) {
+        f.removeEventListener('toggle', onToggle);
+      }
     };
   }, [row, revealed, hide]);
 }

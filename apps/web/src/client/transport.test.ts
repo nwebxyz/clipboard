@@ -77,7 +77,9 @@ function setup(
         updatePresence(_req, ctx) {
           requestHeaders.push(ctx.requestHeader);
           const failure = opts.failWith?.();
-          if (failure !== undefined) throw failure;
+          if (failure !== undefined) {
+            throw failure;
+          }
           return {};
         },
       });
@@ -96,7 +98,9 @@ function setup(
               await untilAborted(ctx.signal);
             }
             const failure = opts.streamFailWith?.();
-            if (failure !== undefined) throw failure;
+            if (failure !== undefined) {
+              throw failure;
+            }
           } finally {
             server.streamClosed = true;
           }
@@ -131,8 +135,11 @@ function deviceError(code: Code, reason: DeviceError_Reason): ConnectError {
 // cancel without ever ending the stream by itself.
 function untilAborted(signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    if (signal.aborted) resolve();
-    else signal.addEventListener('abort', () => resolve(), { once: true });
+    if (signal.aborted) {
+      resolve();
+    } else {
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    }
   });
 }
 
@@ -147,7 +154,9 @@ async function failureOf(call: Promise<unknown>): Promise<ConnectError> {
 
 async function drain(source: AsyncIterable<unknown>): Promise<unknown[]> {
   const seen: unknown[] = [];
-  for await (const item of source) seen.push(item);
+  for await (const item of source) {
+    seen.push(item);
+  }
   return seen;
 }
 
@@ -452,7 +461,9 @@ describe('clientInterceptors server streaming', () => {
     const seen: unknown[] = [];
     const err = await failureOf(
       (async () => {
-        for await (const event of t.stream.subscribe({})) seen.push(event);
+        for await (const event of t.stream.subscribe({})) {
+          seen.push(event);
+        }
       })(),
     );
     expect(seen).toHaveLength(1);

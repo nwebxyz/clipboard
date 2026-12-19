@@ -39,9 +39,15 @@ export function clipboardsIn(
   clipboards: readonly ClipboardState[],
 ): ClipboardState[] {
   return clipboards.filter((c) => {
-    if (c.clipboard.state !== Clipboard_State.OPEN) return false;
-    if (c.role === 'owner') return true;
-    if (c.role === 'member') return c.members.some((v) => counts(v.member));
+    if (c.clipboard.state !== Clipboard_State.OPEN) {
+      return false;
+    }
+    if (c.role === 'owner') {
+      return true;
+    }
+    if (c.role === 'member') {
+      return c.members.some((v) => counts(v.member));
+    }
     const join = c.join;
     return (
       c.role === 'none' &&

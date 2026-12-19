@@ -10,9 +10,13 @@ import { BlockList, isIPv4, isIPv6 } from 'node:net';
 /** An IP in one canonical form, or undefined if `text` isn't one. */
 export function normalizeIp(text: string): string | undefined {
   const value = text.trim();
-  if (isIPv4(value)) return value;
+  if (isIPv4(value)) {
+    return value;
+  }
   const withoutZone = value.split('%')[0]!;
-  if (!isIPv6(withoutZone)) return undefined;
+  if (!isIPv6(withoutZone)) {
+    return undefined;
+  }
   const parts = hextets(withoutZone);
   if (parts.slice(0, 5).every((p) => p === 0) && parts[5] === 0xffff) {
     const [hi, lo] = [parts[6]!, parts[7]!];
@@ -23,7 +27,9 @@ export function normalizeIp(text: string): string | undefined {
 
 /** The key a per-IP limit counts under: an IPv4 address, or an IPv6 /64. */
 export function ipGroup(ip: string): string {
-  if (isIPv4(ip)) return ip;
+  if (isIPv4(ip)) {
+    return ip;
+  }
   const parts = hextets(ip);
   return `${parts
     .slice(0, 4)
@@ -55,7 +61,9 @@ export const lastEntryIpResolver: ClientIpResolver = {
         : headerValue;
       const last = joined.split(',').at(-1);
       const ip = last === undefined ? undefined : normalizeIp(last);
-      if (ip !== undefined) return ip;
+      if (ip !== undefined) {
+        return ip;
+      }
     }
     return socketAddress === undefined ? undefined : normalizeIp(socketAddress);
   },
@@ -84,16 +92,22 @@ export function createIpBlocklist(entries: readonly string[]): IpBlocklist {
 
 function addEntry(list: BlockList, entry: string): boolean {
   const [address, prefixText, ...rest] = entry.trim().split('/');
-  if (rest.length > 0 || address === undefined) return false;
+  if (rest.length > 0 || address === undefined) {
+    return false;
+  }
   const ip = normalizeIp(address);
-  if (ip === undefined) return false;
+  if (ip === undefined) {
+    return false;
+  }
   const family = isIPv4(ip) ? 'ipv4' : 'ipv6';
   if (prefixText === undefined) {
     list.addAddress(ip, family);
     return true;
   }
   const max = family === 'ipv4' ? 32 : 128;
-  if (!/^\d+$/.test(prefixText) || Number(prefixText) > max) return false;
+  if (!/^\d+$/.test(prefixText) || Number(prefixText) > max) {
+    return false;
+  }
   list.addSubnet(ip, Number(prefixText), family);
   return true;
 }
@@ -130,12 +144,18 @@ function compress(parts: readonly number[]): string {
       continue;
     }
     let j = i;
-    while (j < parts.length && parts[j] === 0) j++;
-    if (j - i > best.length) best = { start: i, length: j - i };
+    while (j < parts.length && parts[j] === 0) {
+      j++;
+    }
+    if (j - i > best.length) {
+      best = { start: i, length: j - i };
+    }
     i = j;
   }
   const hex = parts.map((p) => p.toString(16));
-  if (best.length < 2) return hex.join(':');
+  if (best.length < 2) {
+    return hex.join(':');
+  }
   const left = hex.slice(0, best.start).join(':');
   const right = hex.slice(best.start + best.length).join(':');
   return `${left}::${right}`;

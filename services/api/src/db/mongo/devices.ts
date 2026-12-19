@@ -50,8 +50,9 @@ export async function mongoDeviceStore(db: Db): Promise<DeviceStore> {
           throw err;
         }
         const stored = await get(record.id);
-        if (stored === undefined)
+        if (stored === undefined) {
           throw new Error('Device missing after insert');
+        }
         return { created: false, record: stored };
       }
     },

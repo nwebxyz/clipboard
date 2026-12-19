@@ -74,7 +74,9 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
   return {
     async joinByCode(input: string): Promise<string> {
       const code = parseCodeInput(input);
-      if (code === null) throw new Error('This is not a clipboard code.');
+      if (code === null) {
+        throw new Error('This is not a clipboard code.');
+      }
       let found: Clipboard;
       try {
         found = await client.lookupClipboard({
@@ -83,12 +85,18 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
         });
       } catch (err) {
         const error = joinErrorOf(err);
-        if (error !== 'not-found' && error !== 'closed') throw err;
+        if (error !== 'not-found' && error !== 'closed') {
+          throw err;
+        }
         return showFailure(code, error);
       }
       const id = found.id;
-      if (view.find(failedCardId(code))) view.dismiss(failedCardId(code));
-      if (isIn(id)) return id;
+      if (view.find(failedCardId(code))) {
+        view.dismiss(failedCardId(code));
+      }
+      if (isIn(id)) {
+        return id;
+      }
       if (accounts.handles(id)) {
         await accounts.ask(id);
         return id;
@@ -100,7 +108,9 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
       const keyPair = await generateClipboardKeyPair();
       const commitment = await keyCommitment(id, keyPair.publicKey);
       // Joining already, or in it since: nothing to start.
-      if (attempts.get(id)?.record || isIn(id)) return id;
+      if (attempts.get(id)?.record || isIn(id)) {
+        return id;
+      }
       // The card shows who it asks until the stream sends this tab's view.
       // It refuses a clipboard that closed on this tab: closing is final.
       if (!view.show(found)) {

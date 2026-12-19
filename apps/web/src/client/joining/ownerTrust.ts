@@ -136,7 +136,9 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
       view.refresh(id);
     }
     // Removed or turned down meanwhile: no key goes to it.
-    if (record.revoked || t.refused.has(memberId)) return;
+    if (record.revoked || t.refused.has(memberId)) {
+      return;
+    }
     record.approvedKey = key;
     view.refresh(id);
     deps.onApproved?.(id, memberId);
@@ -150,7 +152,9 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
     t: Tracking,
   ) {
     const record = records.answered(id).get(memberId);
-    if (record === undefined) return;
+    if (record === undefined) {
+      return;
+    }
     /** Whether the tab may accept it now. Checked again right before the call. */
     const may = () => {
       const m = memberOf(id, memberId);
@@ -167,11 +171,15 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
         trustedWith(record.deviceId, signedBy)
       );
     };
-    if (!may()) return;
+    if (!may()) {
+      return;
+    }
     const streamId = await ready.streamId();
     // No wait between this check and the call: removed or untrusted
     // meanwhile, it isn't accepted.
-    if (!may()) return;
+    if (!may()) {
+      return;
+    }
     await approve(id, record, key, t, streamId);
   }
 
@@ -186,7 +194,9 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
 
     async trustAndAccept(id, memberId, t) {
       const record = records.answered(id).get(memberId);
-      if (record === undefined) throw new ApproveError('not-answered');
+      if (record === undefined) {
+        throw new ApproveError('not-answered');
+      }
       if (record.via !== Member_Via.ACCOUNT) {
         throw new ApproveError('not-new-device');
       }
@@ -205,7 +215,9 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
       if (m.status !== Member_Status.PENDING || t.approving.has(memberId)) {
         throw new ApproveError('not-waiting');
       }
-      if (t.refused.has(memberId)) throw new ApproveError('rejected');
+      if (t.refused.has(memberId)) {
+        throw new ApproveError('rejected');
+      }
       // Only a device that isn't trusted (new, or trusted again the way a
       // new one is) and had its code shown, with the keys it was made with.
       const c = t.checks.get(memberId);
@@ -233,7 +245,9 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
 
     async check(id, record, m, key, own) {
       // Another device than the one it was answered for: never this one's.
-      if (m.deviceId !== record.deviceId) return { trust: 'key-changed' };
+      if (m.deviceId !== record.deviceId) {
+        return { trust: 'key-changed' };
+      }
       const standing = standingOf(account, record.deviceId);
       let trust = standing.state;
       let signedBy: Uint8Array | undefined;
@@ -250,8 +264,11 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
           record.deviceId,
           key,
         );
-        if (signed) signedBy = standing.key;
-        else trust = 'key-changed';
+        if (signed) {
+          signedBy = standing.key;
+        } else {
+          trust = 'key-changed';
+        }
       }
       if (record.signingKeys === undefined && standing.key !== undefined) {
         record.signingKeys = {
@@ -260,7 +277,9 @@ export function createOwnerTrust(deps: OwnerTrustDeps): OwnerTrust {
         };
       }
       const signingKeys = record.signingKeys;
-      if (signingKeys === undefined) return { trust };
+      if (signingKeys === undefined) {
+        return { trust };
+      }
       const code = await checkCode({
         clipboardId: id,
         ownerPublicKey: own.publicKey,

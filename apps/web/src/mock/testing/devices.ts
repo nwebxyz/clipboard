@@ -69,7 +69,9 @@ export async function prepareDevice(
     trusted: { deviceId, signingPublicKey: signing.publicKey, name },
     async stored() {
       const d = await store.load();
-      if (d === null) throw new Error('nothing stored');
+      if (d === null) {
+        throw new Error('nothing stored');
+      }
       return d;
     },
   };
@@ -101,7 +103,9 @@ export async function registerTrusted(
   registered.set(world, done);
   for (const t of (await store.load())?.trusted ?? []) {
     const d = prepared.get(t.deviceId);
-    if (d === undefined || done.has(d.deviceId)) continue;
+    if (d === undefined || done.has(d.deviceId)) {
+      continue;
+    }
     done.add(d.deviceId);
     await register(world, d);
   }
@@ -136,7 +140,9 @@ export async function ownDevices(
 ) {
   const mango = await prepareDevice('Mango');
   const macbook = await prepareDevice('Work MacBook');
-  if (o.trusted) await trustEachOther(mango, macbook);
+  if (o.trusted) {
+    await trustEachOther(mango, macbook);
+  }
   const owner = await startDevice(world, mango, o.owner);
   const device = await startDevice(world, macbook);
   return { mango, macbook, owner, device };

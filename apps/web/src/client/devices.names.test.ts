@@ -42,7 +42,9 @@ const listedName = (e: Engine, deviceId: string) =>
 function rateLimitOnce(method: string) {
   const armed = { on: true };
   const intercept: Interceptor = (next) => (req) => {
-    if (!armed.on || req.method.name !== method) return next(req);
+    if (!armed.on || req.method.name !== method) {
+      return next(req);
+    }
     armed.on = false;
     return Promise.reject(
       new ConnectError('Too many calls.', Code.ResourceExhausted),
@@ -96,7 +98,9 @@ describe('a first run', () => {
     await vi.waitFor(() => expect(page.getState().self.name).not.toBe('Kiwi'));
     const [fruit, number] = page.getState().self.name.split(' ');
     expect(FRUIT_NAMES).toContain(fruit);
-    if (number !== undefined) expect(number).toMatch(/^\d{1,3}$/);
+    if (number !== undefined) {
+      expect(number).toMatch(/^\d{1,3}$/);
+    }
   });
 
   test('logged in: a name in My devices is taken, this device’s own entry is not, and the new name goes through UpdateDevice', async () => {
@@ -144,7 +148,9 @@ describe('a first run', () => {
     let open!: () => void;
     const renamed = new Promise<void>((resolve) => (open = resolve));
     const intercept: Interceptor = (next) => async (req) => {
-      if (req.method.name === 'Subscribe') await renamed;
+      if (req.method.name === 'Subscribe') {
+        await renamed;
+      }
       return next(req);
     };
     const { uniqueName } = plumWhenTaken();
@@ -175,7 +181,9 @@ describe('a first run', () => {
     let open!: () => void;
     const renamed = new Promise<void>((resolve) => (open = resolve));
     const intercept: Interceptor = (next) => async (req) => {
-      if (req.method.name === 'Subscribe') await renamed;
+      if (req.method.name === 'Subscribe') {
+        await renamed;
+      }
       return next(req);
     };
     const { uniqueName } = plumWhenTaken();
@@ -281,7 +289,9 @@ describe('a first run', () => {
     const phone = await startDevice(world, await prepareDevice('Kiwi'));
     let tries = 0;
     const intercept: Interceptor = (next) => (req) => {
-      if (req.method.name !== 'UpdateDevice') return next(req);
+      if (req.method.name !== 'UpdateDevice') {
+        return next(req);
+      }
       tries++;
       return Promise.reject(
         new ConnectError('Too many calls.', Code.ResourceExhausted),
@@ -339,7 +349,9 @@ describe('the new device a logout makes', () => {
       wrapLogin: (login) => ({
         ...login,
         logout() {
-          if (!failNext) return login.logout();
+          if (!failNext) {
+            return login.logout();
+          }
           failNext = false;
           return Promise.reject(new Error('The login provider is offline.'));
         },

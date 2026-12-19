@@ -89,7 +89,9 @@ function nameOf(user: User): string {
  * keeps it, and the stream's Limits carry what it allows.
  */
 function userOf(user: User | null): LoginUser | null {
-  if (user === null) return null;
+  if (user === null) {
+    return null;
+  }
   return { id: user.uid, name: nameOf(user), tier: Tier.UNKNOWN };
 }
 
@@ -116,10 +118,14 @@ export async function createFirebaseLogin(
 
   /** Shows `next`: listeners hear of it only when it changed. */
   function show(next: LoginUser | null) {
-    if (sameUser(user, next)) return;
+    if (sameUser(user, next)) {
+      return;
+    }
     user = next;
     // A copy, so a listener that unsubscribes does not skip the next one.
-    for (const fn of [...listeners]) fn();
+    for (const fn of [...listeners]) {
+      fn();
+    }
   }
 
   // Firebase tells of every change, in this tab or another, and once at once.
@@ -131,7 +137,9 @@ export async function createFirebaseLogin(
     current: () => user,
 
     login(provider = providers[0]) {
-      if (user !== null) return Promise.resolve();
+      if (user !== null) {
+        return Promise.resolve();
+      }
       if (provider === undefined || !providers.includes(provider)) {
         return Promise.reject(new LoginError('failed'));
       }

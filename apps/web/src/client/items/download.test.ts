@@ -36,7 +36,9 @@ async function scene(
   const contentKey = generateContentKey();
   const body = await encryptBytes(contentKey, PLAIN);
   // The last byte is in the last chunk's tag.
-  if (tamper) body[body.length - 1]! ^= 1;
+  if (tamper) {
+    body[body.length - 1]! ^= 1;
+  }
   const k = newKnown(
     'item-1',
     'clip-1',
@@ -81,8 +83,11 @@ async function scene(
             init?.signal?.addEventListener('abort', () =>
               controller.error(init.signal?.reason),
             );
-            if (hold) hold(end);
-            else end();
+            if (hold) {
+              hold(end);
+            } else {
+              end();
+            }
           },
         }),
       ),
@@ -119,8 +124,11 @@ function droppingBody(body: Uint8Array, after: number) {
   return new Response(
     new ReadableStream<Uint8Array>({
       pull(controller) {
-        if (pulls++ === 0) controller.enqueue(body.slice(0, after));
-        else controller.error(new TypeError('network error'));
+        if (pulls++ === 0) {
+          controller.enqueue(body.slice(0, after));
+        } else {
+          controller.error(new TypeError('network error'));
+        }
       },
     }),
   );
@@ -143,8 +151,11 @@ describe('downloadItem and its sink', () => {
           new ReadableStream<Uint8Array>({
             async pull(controller) {
               const { done, value } = await reader.read();
-              if (done) controller.close();
-              else controller.enqueue(value);
+              if (done) {
+                controller.close();
+              } else {
+                controller.enqueue(value);
+              }
             },
             cancel() {
               cancelled = true;
@@ -156,7 +167,9 @@ describe('downloadItem and its sink', () => {
       const sink = {
         kind: 'writable' as const,
         open: async () => {
-          if (where === 'open') throw failure;
+          if (where === 'open') {
+            throw failure;
+          }
           return new WritableStream<Uint8Array>({
             write() {
               throw failure;
@@ -169,7 +182,9 @@ describe('downloadItem and its sink', () => {
       expect(k.download).toBe(undefined);
       // A sink that never opened leaves no body open. (One that failed
       // writing is cancelled by the pipe, unless storage sent it all.)
-      if (where === 'open') expect(cancelled).toBe(true);
+      if (where === 'open') {
+        expect(cancelled).toBe(true);
+      }
     },
   );
 
@@ -180,7 +195,9 @@ describe('downloadItem and its sink', () => {
     let gets = 0;
     const seen: number[] = [];
     deps.changed = () => {
-      if (k.download) seen.push(k.download.received);
+      if (k.download) {
+        seen.push(k.download.received);
+      }
     };
     deps.fetch = async () => {
       gets++;

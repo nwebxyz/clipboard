@@ -146,7 +146,9 @@ export function callerGate(
       verifier === null ? null : await verify(verifier, ctx.requestHeader);
 
     // 6. Authenticated RPC: a login is required.
-    if (kind === 'auth' && identity === null) throw unauthenticated();
+    if (kind === 'auth' && identity === null) {
+      throw unauthenticated();
+    }
 
     // 7. Authenticated RPC: per-user limit.
     if (kind === 'auth' && rateLimits.enabled) {
@@ -187,7 +189,9 @@ async function consume(
   const allowed = await guard('rate limiter', () =>
     limiter.consume(limit, subject),
   );
-  if (!allowed) throw rateLimited();
+  if (!allowed) {
+    throw rateLimited();
+  }
 }
 
 async function verify(
@@ -197,7 +201,9 @@ async function verify(
   try {
     return await verifier.verify(headers);
   } catch (err) {
-    if (err instanceof InvalidCredentialsError) throw unauthenticated();
+    if (err instanceof InvalidCredentialsError) {
+      throw unauthenticated();
+    }
     log.error('login check failed', { error: errorName(err) });
     throw unavailable();
   }
@@ -208,7 +214,9 @@ async function guard<T>(what: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err) {
-    if (err instanceof ConnectError) throw err;
+    if (err instanceof ConnectError) {
+      throw err;
+    }
     log.error(`${what} failed`, { error: errorName(err) });
     throw unavailable();
   }

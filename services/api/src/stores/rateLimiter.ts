@@ -63,13 +63,19 @@ export function flexibleRateLimiter(
   return {
     async consume(limit, subject, amount = 1) {
       const limiter = limiters.get(limit);
-      if (limiter === undefined) throw new Error(`Unknown rate limit ${limit}`);
+      if (limiter === undefined) {
+        throw new Error(`Unknown rate limit ${limit}`);
+      }
       try {
         await limiter.consume(subject, amount);
         return true;
       } catch (err) {
-        if (!(err instanceof RateLimiterRes)) throw err;
-        if (amount > 1) await limiter.reward(subject, amount);
+        if (!(err instanceof RateLimiterRes)) {
+          throw err;
+        }
+        if (amount > 1) {
+          await limiter.reward(subject, amount);
+        }
         return false;
       }
     },

@@ -47,7 +47,9 @@ export function mongoUserStore(db: Db): UserStore {
         }
         doc = await users.findOne({ _id: userId });
       }
-      if (doc === null) throw new Error('User missing after upsert');
+      if (doc === null) {
+        throw new Error('User missing after upsert');
+      }
       const { _id, ...fields } = doc;
       return fromRecord(UserSchema, { ...fields, id: _id });
     },

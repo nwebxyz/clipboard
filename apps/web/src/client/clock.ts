@@ -32,7 +32,9 @@ function createRealClock(): Clock {
     },
     clearTimeout(id) {
       const handle = handles.get(id);
-      if (handle === undefined) return;
+      if (handle === undefined) {
+        return;
+      }
       handles.delete(id);
       globalThis.clearTimeout(handle);
     },

@@ -40,7 +40,9 @@ const ownsOpen = (c: ClipboardState) =>
   c.role === 'owner' && c.clipboard.state === Clipboard_State.OPEN;
 
 function clipboardReasonOf(err: unknown): ClipboardError_Reason | undefined {
-  if (!(err instanceof ConnectError)) return undefined;
+  if (!(err instanceof ConnectError)) {
+    return undefined;
+  }
   return err.findDetails(ClipboardErrorSchema)[0]?.reason;
 }
 
@@ -124,8 +126,11 @@ export function InviteButton({
           'aria-controls': open ? menuId : undefined,
         })}
         onClick={(e) => {
-          if (withMenu) setAnchor(e.currentTarget);
-          else inviteHere();
+          if (withMenu) {
+            setAnchor(e.currentTarget);
+          } else {
+            inviteHere();
+          }
         }}
       >
         Invite

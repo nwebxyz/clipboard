@@ -46,7 +46,9 @@ export function ManageDevicesDialog({
   const [ranFor, setRanFor] = useState(0);
   const device = devices.find((d) => d.id === asking?.id);
   // Gone from the account meanwhile: the question goes, for good.
-  if (asking !== null && device === undefined) setAsking(null);
+  if (asking !== null && device === undefined) {
+    setAsking(null);
+  }
   const error = asking?.n === ranFor ? remove.error : null;
   const ask = (id: string) => setAsking({ id, n: ++asked.current });
 
@@ -55,7 +57,9 @@ export function ManageDevicesDialog({
   const view = device?.id ?? null;
   const shown = useRef(view);
   useEffect(() => {
-    if (shown.current === view) return;
+    if (shown.current === view) {
+      return;
+    }
     shown.current = view;
     heading.current?.focus();
   }, [view]);
@@ -64,7 +68,9 @@ export function ManageDevicesDialog({
     <Dialog
       open
       onClose={() => {
-        if (!remove.busy) onClose();
+        if (!remove.busy) {
+          onClose();
+        }
       }}
       aria-labelledby={titleId}
       aria-describedby={textId}
@@ -131,7 +137,9 @@ export function ManageDevicesDialog({
               className="btn btn-danger"
               disabled={remove.busy}
               onClick={() => {
-                if (remove.busy) return;
+                if (remove.busy) {
+                  return;
+                }
                 setRanFor(asking?.n ?? 0);
                 remove.run(async (engine) => {
                   await engine.removeDevice(device.id);

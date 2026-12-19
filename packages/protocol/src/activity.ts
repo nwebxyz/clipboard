@@ -89,8 +89,12 @@ function entry(
   itemId?: string,
 ): ActivityEntry {
   const e: ActivityEntry = { atMs, kind };
-  if (memberId !== undefined) e.memberId = memberId;
-  if (itemId !== undefined) e.itemId = itemId;
+  if (memberId !== undefined) {
+    e.memberId = memberId;
+  }
+  if (itemId !== undefined) {
+    e.itemId = itemId;
+  }
   return e;
 }
 
@@ -156,9 +160,15 @@ function itemEntries(
       .map((r) => r.memberId),
   );
   for (const reader of next.readers) {
-    if (reader.downloadedAt === undefined) continue;
-    if (downloadedBefore.has(reader.memberId)) continue;
-    if (!seesMember(reader.memberId)) continue;
+    if (reader.downloadedAt === undefined) {
+      continue;
+    }
+    if (downloadedBefore.has(reader.memberId)) {
+      continue;
+    }
+    if (!seesMember(reader.memberId)) {
+      continue;
+    }
     out.push(
       entry(
         timestampMs(reader.downloadedAt),
@@ -198,7 +208,9 @@ export function activityEntries(
   viewer: ActivityViewer,
   nowMs: number = Date.now(),
 ): ActivityEntry[] {
-  if (prev === undefined) return [];
+  if (prev === undefined) {
+    return [];
+  }
 
   const seesMember = (memberId: string): boolean =>
     viewer.role === 'owner' || memberId === viewer.memberId;
@@ -209,15 +221,23 @@ export function activityEntries(
 
   const prevMembers = new Map(prev.clipboard.members.map((m) => [m.id, m]));
   for (const m of next.clipboard.members) {
-    if (!seesMember(m.id)) continue;
-    if (prevMembers.get(m.id)?.status === m.status) continue;
+    if (!seesMember(m.id)) {
+      continue;
+    }
+    if (prevMembers.get(m.id)?.status === m.status) {
+      continue;
+    }
     const e = memberEntry(m, nowMs);
-    if (e) entries.push(e);
+    if (e) {
+      entries.push(e);
+    }
   }
 
   const prevItems = new Map(prev.items.map((i) => [i.id, i]));
   for (const i of next.items) {
-    if (!seesItem(i)) continue;
+    if (!seesItem(i)) {
+      continue;
+    }
     entries.push(...itemEntries(prevItems.get(i.id), i, seesMember, nowMs));
   }
 

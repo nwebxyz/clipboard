@@ -261,7 +261,9 @@ describe('a cancel that never reached the API', () => {
     async function* unforgotten(events: AsyncIterable<Event>) {
       for await (const e of events) {
         const item = e.event.case === 'item' ? e.event.value : undefined;
-        if (item?.id !== forgotten.itemId) yield e;
+        if (item?.id !== forgotten.itemId) {
+          yield e;
+        }
       }
     }
     const { world, owner, id } = await joined(
@@ -272,7 +274,9 @@ describe('a cancel that never reached the API', () => {
             throw new ConnectError('Unknown item.', Code.NotFound);
           }
           const res = await next(req);
-          if (!res.stream) return res;
+          if (!res.stream) {
+            return res;
+          }
           return {
             ...res,
             message: unforgotten(res.message as AsyncIterable<Event>),
@@ -300,7 +304,9 @@ describe('a cancel that never reached the API', () => {
     while (world.clock.now() < end) {
       await world.clock.advance(STEP);
       const now = world.server.debug.calls('Subscribe');
-      if (now !== count) opened.push(world.clock.now());
+      if (now !== count) {
+        opened.push(world.clock.now());
+      }
       count = now;
     }
     const gaps = opened.slice(1).map((t, i) => t - opened[i]!);
@@ -433,7 +439,9 @@ describe('a part storage confirmed but lost', () => {
       let answered = 0;
       // The API's answer to every CompleteItem: incomplete, with this list.
       const intercept: Interceptor = (next) => async (req) => {
-        if (req.method.name !== 'CompleteItem') return next(req);
+        if (req.method.name !== 'CompleteItem') {
+          return next(req);
+        }
         answered++;
         throw new ConnectError(
           'A part is missing.',
@@ -479,7 +487,9 @@ describe('a dropped connection fails nothing', () => {
       async (input, init) => {
         const url = new URL(String(input));
         if (init?.method === 'PUT' && url.pathname.endsWith('/2')) {
-          if (++puts <= drops) throw new TypeError('Failed to fetch');
+          if (++puts <= drops) {
+            throw new TypeError('Failed to fetch');
+          }
         }
         return storage(input, init);
       };

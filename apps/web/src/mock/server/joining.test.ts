@@ -92,7 +92,9 @@ async function scene() {
 
 function idOf(view: Clipboard): string {
   const [m] = view.members;
-  if (!m) throw new Error('no entry in the view');
+  if (!m) {
+    throw new Error('no entry in the view');
+  }
   return m.id;
 }
 
@@ -357,7 +359,9 @@ describe('RequestJoin', () => {
 
   test('a joined entry of a dead tab frees its place for the same device', async () => {
     const s = await scene();
-    for (let i = 0; i < 2; i++) await s.accept((await s.revealed()).memberId);
+    for (let i = 0; i < 2; i++) {
+      await s.accept((await s.revealed()).memberId);
+    }
     const m = await s.revealed();
     await s.accept(m.memberId);
     m.tab.abort.abort();
@@ -391,7 +395,9 @@ describe('RequestJoin', () => {
 
   test('past CLIPBOARD_MAX_PENDING waiting entries: TOO_MANY_REQUESTS', async () => {
     const { joiner } = await scene();
-    for (let i = 0; i < 20; i++) await (await joiner()).request();
+    for (let i = 0; i < 20; i++) {
+      await (await joiner()).request();
+    }
     const err = await rejection((await joiner()).request());
     expect(err.code).toBe(Code.ResourceExhausted);
     expect(reason(err)).toBe(ClipboardError_Reason.TOO_MANY_REQUESTS);

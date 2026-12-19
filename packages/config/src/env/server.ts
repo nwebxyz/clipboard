@@ -219,7 +219,9 @@ const size = sizeBetween(
 
 /** An item size: up to the largest item, which "unlimited" also means. */
 const itemSize: Field<Bytes> = textField((text) => {
-  if (text.toLowerCase() === 'unlimited') return ITEM_MAX_SIZE;
+  if (text.toLowerCase() === 'unlimited') {
+    return ITEM_MAX_SIZE;
+  }
   const value = parseSize(text);
   return value !== undefined && value >= 1 && value <= ITEM_MAX_SIZE
     ? value
@@ -410,7 +412,9 @@ export function loadServerConfig(
   }
   const storage = storageConfig(e, problems);
   const auth = authConfig(e, warnings);
-  if (problems.length > 0) throw new ConfigError(problems);
+  if (problems.length > 0) {
+    throw new ConfigError(problems);
+  }
 
   const config: ServerConfig = {
     port: e.PORT,
@@ -511,7 +515,9 @@ function storageConfig(e: Env, problems: string[]): StorageConfig | undefined {
 }
 
 function authConfig(e: Env, warnings: string[]): AuthConfig {
-  if (e.AUTH_PROVIDER === 'none') return { provider: 'none' };
+  if (e.AUTH_PROVIDER === 'none') {
+    return { provider: 'none' };
+  }
   if (e.AUTH_VERIFIER === 'gateway') {
     return {
       provider: 'firebase',

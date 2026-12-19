@@ -25,7 +25,9 @@ export function createMockLogin(
   let pending: Promise<void> | undefined;
   const listeners = new Set<() => void>();
   const changed = () => {
-    for (const fn of [...listeners]) fn();
+    for (const fn of [...listeners]) {
+      fn();
+    }
   };
 
   return {
@@ -34,7 +36,9 @@ export function createMockLogin(
     providers: [],
     current: () => user,
     login() {
-      if (user !== null) return Promise.resolve();
+      if (user !== null) {
+        return Promise.resolve();
+      }
       pending ??= new Promise<void>((resolve) => {
         clock.setTimeout(() => {
           pending = undefined;

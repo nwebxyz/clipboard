@@ -19,8 +19,12 @@ export interface Services {
 }
 
 export function serviceKind(service: DescService): 'public' | 'auth' {
-  if (/^Public[A-Za-z0-9]*Service$/.test(service.name)) return 'public';
-  if (/^Auth[A-Za-z0-9]*Service$/.test(service.name)) return 'auth';
+  if (/^Public[A-Za-z0-9]*Service$/.test(service.name)) {
+    return 'public';
+  }
+  if (/^Auth[A-Za-z0-9]*Service$/.test(service.name)) {
+    return 'auth';
+  }
   throw new Error(
     `${service.typeName} is neither a Public*Service nor an Auth*Service`,
   );
@@ -44,7 +48,9 @@ export function registerServices(
   for (const { service, impl } of services.public) {
     router.service(service, impl as never);
   }
-  if (!loginOn) return;
+  if (!loginOn) {
+    return;
+  }
   for (const { service, impl } of services.auth) {
     router.service(service, impl as never);
   }

@@ -25,8 +25,12 @@ const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Leaves `c` the way its role allows: an owner closes it. */
 function leave(engine: Engine, c: ClipboardState): Promise<void> {
   const id = c.clipboard.id;
-  if (c.role === 'owner') return engine.close(id);
-  if (c.role === 'member') return engine.leave(id);
+  if (c.role === 'owner') {
+    return engine.close(id);
+  }
+  if (c.role === 'member') {
+    return engine.leave(id);
+  }
   return engine.cancelJoin(id);
 }
 
@@ -56,7 +60,9 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
       (x) => idOf(x) === idOf(c),
     );
     try {
-      if (now !== undefined) await leave(engine, now);
+      if (now !== undefined) {
+        await leave(engine, now);
+      }
     } catch (err) {
       setBusy(false);
       setError(
@@ -99,7 +105,9 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
     <Dialog
       open={open}
       onClose={() => {
-        if (!busy) onDone('cancel');
+        if (!busy) {
+          onDone('cancel');
+        }
       }}
       aria-labelledby={titleId}
       aria-describedby={textId}

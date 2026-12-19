@@ -33,7 +33,9 @@ export function toRecord<Desc extends DescMessage>(
   const source = message as unknown as Record<string, unknown>;
   for (const field of schema.fields) {
     const value = readField(source, field);
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     record[field.name] = encode(field, value);
   }
   return record;
@@ -47,9 +49,13 @@ export function fromRecord<Desc extends DescMessage>(
   const init: Record<string, unknown> = {};
   for (const field of schema.fields) {
     const value = record[field.name];
-    if (value === undefined || value === null) continue;
+    if (value === undefined || value === null) {
+      continue;
+    }
     const decoded = decode(field, value);
-    if (decoded === undefined) continue;
+    if (decoded === undefined) {
+      continue;
+    }
     if (field.oneof) {
       init[field.oneof.localName] = { case: field.localName, value: decoded };
     } else {
@@ -64,13 +70,19 @@ export function tierName(
   tier: Tier,
   defaultTier: 'free' | 'paid',
 ): 'free' | 'paid' {
-  if (tier === Tier.FREE) return 'free';
-  if (tier === Tier.PAID) return 'paid';
+  if (tier === Tier.FREE) {
+    return 'free';
+  }
+  if (tier === Tier.PAID) {
+    return 'paid';
+  }
   return defaultTier;
 }
 
 function readField(source: Record<string, unknown>, field: DescField): unknown {
-  if (!field.oneof) return source[field.localName];
+  if (!field.oneof) {
+    return source[field.localName];
+  }
   const oneof = source[field.oneof.localName] as
     { case?: string; value?: unknown } | undefined;
   return oneof?.case === field.localName ? oneof.value : undefined;
@@ -163,7 +175,9 @@ function decodeScalar(type: ScalarType, value: unknown): unknown {
   switch (type) {
     case ScalarType.BYTES:
       // MongoDB returns a Binary, whose bytes are in `buffer`.
-      if (value instanceof Uint8Array) return new Uint8Array(value);
+      if (value instanceof Uint8Array) {
+        return new Uint8Array(value);
+      }
       if (
         typeof value === 'object' &&
         value !== null &&
@@ -199,6 +213,8 @@ function enumNumber(
   values: readonly { name: string; number: number }[],
   stored: unknown,
 ): number {
-  if (typeof stored === 'number') return stored;
+  if (typeof stored === 'number') {
+    return stored;
+  }
   return values.find((v) => v.name === stored)?.number ?? 0;
 }

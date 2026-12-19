@@ -50,9 +50,13 @@ function startFailure(err: unknown, s: EngineState): string {
   if (accessReasonOf(err) === AccessError_Reason.LOGIN_REQUIRED) {
     return CREATE_DISABLED_MESSAGE;
   }
-  if (isClipboardLimit(err)) return clipboardLimitMessage(s);
+  if (isClipboardLimit(err)) {
+    return clipboardLimitMessage(s);
+  }
   // Nothing in it could be sent: no clipboard was made.
-  if (err instanceof StartError) return tooLargeMessage(s);
+  if (err instanceof StartError) {
+    return tooLargeMessage(s);
+  }
   return failureMessage(err, "Couldn't start a clipboard. Try again.");
 }
 
@@ -75,7 +79,9 @@ export function StartArea() {
 
   /** Runs `work` unless a start is running; `undefined` when one was. */
   const once = useCallback(async <T,>(work: () => Promise<T>) => {
-    if (running.current) return undefined;
+    if (running.current) {
+      return undefined;
+    }
     running.current = true;
     setStarting(true);
     try {
@@ -90,7 +96,9 @@ export function StartArea() {
   const start = useCallback(
     async (items: NewItem[]): Promise<SendOutcome> => {
       const s = engine.getState();
-      if (s.blocked) return { sent: false };
+      if (s.blocked) {
+        return { sent: false };
+      }
       if (s.createDisabled) {
         return { sent: false, error: CREATE_DISABLED_MESSAGE };
       }
@@ -113,7 +121,9 @@ export function StartArea() {
     async (items: NewItem[]) => {
       setError(null);
       const outcome = await start(items);
-      if (!outcome.sent && outcome.error !== undefined) setError(outcome.error);
+      if (!outcome.sent && outcome.error !== undefined) {
+        setError(outcome.error);
+      }
     },
     [start],
   );
@@ -121,10 +131,14 @@ export function StartArea() {
   const addTo = useAddToClipboard();
   const over = usePasteAndDrop((to, items) => {
     const s = engine.getState();
-    if (s.blocked) return;
+    if (s.blocked) {
+      return;
+    }
     if (to === 'new') {
       // Creation disabled, the drop zone gives way to its message.
-      if (!s.createDisabled) void once(() => startHere(items));
+      if (!s.createDisabled) {
+        void once(() => startHere(items));
+      }
     } else {
       // A card takes items only while it may (data-drop-clipboard). A
       // refusal shows on the card, what fails later on each item.
@@ -139,7 +153,9 @@ export function StartArea() {
     once(() => start([item])).then((outcome) => outcome ?? { sent: false });
 
   async function pasteSystemClipboard() {
-    if (reading.current) return;
+    if (reading.current) {
+      return;
+    }
     setError(null);
     let items: NewItem[];
     reading.current = true;

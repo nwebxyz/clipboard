@@ -66,10 +66,18 @@ export function ownEntry(c: Clipboard): Member | undefined {
  */
 export function joinHow(s: ClipboardState): JoinHow {
   const via = ownEntry(s.clipboard)?.via;
-  if (via === Member_Via.INVITE) return 'invite';
-  if (via === Member_Via.ACCOUNT) return 'account';
-  if (via === Member_Via.CODE) return 'code';
-  if (s.join !== undefined) return s.join.how;
+  if (via === Member_Via.INVITE) {
+    return 'invite';
+  }
+  if (via === Member_Via.ACCOUNT) {
+    return 'account';
+  }
+  if (via === Member_Via.CODE) {
+    return 'code';
+  }
+  if (s.join !== undefined) {
+    return s.join.how;
+  }
   return s.clipboard.onAccount ? 'account' : 'code';
 }
 
@@ -99,28 +107,40 @@ function inviteOver(entry: Member | undefined, join: JoinView): boolean {
 }
 
 export function cardKind(s: ClipboardState): CardKind {
-  if (s.role === 'owner') return 'owner';
-  if (s.role === 'other-tab') return 'other-tab';
+  if (s.role === 'owner') {
+    return 'owner';
+  }
+  if (s.role === 'other-tab') {
+    return 'other-tab';
+  }
   const join = s.join;
   const how = joinHow(s);
   const over = how === 'account' ? 'own-device' : 'ended';
   if (s.role === 'member') {
     const entry = ownEntry(s.clipboard);
     if (how === 'invite') {
-      if (join?.phase === 'joined') return 'member';
+      if (join?.phase === 'joined') {
+        return 'member';
+      }
       return join?.phase === 'ended' && inviteOver(entry, join)
         ? 'ended'
         : 'invite';
     }
-    if (join?.phase === 'ended') return over;
+    if (join?.phase === 'ended') {
+      return over;
+    }
     const joined = join === undefined || join.phase === 'joined';
     return entry?.status === Member_Status.JOINED && joined
       ? 'member'
       : 'waiting';
   }
   // Not in it (yet): its join runs, hasn't started, or ended.
-  if (join !== undefined && RUNNING.has(join.phase)) return 'waiting';
+  if (join !== undefined && RUNNING.has(join.phase)) {
+    return 'waiting';
+  }
   // A lookup's card, or an account clipboard nothing started in yet.
-  if (join === undefined && s.clipboard.members.length === 0) return 'waiting';
+  if (join === undefined && s.clipboard.members.length === 0) {
+    return 'waiting';
+  }
   return over;
 }

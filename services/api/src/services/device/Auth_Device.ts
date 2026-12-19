@@ -63,7 +63,9 @@ export class Auth_Device
     checkSigningKey(request.signingAlgorithm, request.signingPublicKey);
 
     const existing = registeredDevice(ctx);
-    if (existing !== undefined) return this.again(existing, request, info);
+    if (existing !== undefined) {
+      return this.again(existing, request, info);
+    }
 
     // Not atomic, on purpose: a burst of parallel calls can go over the limit.
     const limit = this.deps.config.maxDevices[caller.tier];
@@ -123,7 +125,9 @@ export class Auth_Device
     const id = checkedTargetId(request.id);
     if (request.name === undefined) {
       const record = await this.devices.get(id);
-      if (record?.userId !== caller.user.id) throw notFound();
+      if (record?.userId !== caller.user.id) {
+        throw notFound();
+      }
       return this.view(record);
     }
     const name = checkedName(request.name);
@@ -133,15 +137,21 @@ export class Auth_Device
       name,
       new Date(),
     );
-    if (record === undefined) throw notFound();
+    if (record === undefined) {
+      throw notFound();
+    }
 
     // Every open tab of the device shows the new name.
     const groups = new Set<string>();
     for (const stream of await this.deps.presence.listDevice(id)) {
       const updated = await this.deps.presence.update(stream.streamId, (r) => {
-        if (r.info !== undefined) r.info.name = name;
+        if (r.info !== undefined) {
+          r.info.name = name;
+        }
       });
-      if (updated !== undefined) groups.add(updated.publicIp);
+      if (updated !== undefined) {
+        groups.add(updated.publicIp);
+      }
     }
     await Promise.all([
       this.deps.events.publish(topics.user(caller.user.id)),
@@ -153,7 +163,9 @@ export class Auth_Device
   async deleteDevice(request: DeleteDeviceRequest, ctx: HandlerContext) {
     const caller = this.caller(ctx);
     const id = checkedTargetId(request.id);
-    if (!(await this.devices.remove(caller.user.id, id))) throw notFound();
+    if (!(await this.devices.remove(caller.user.id, id))) {
+      throw notFound();
+    }
     // The device's open streams stay open: it's simply unregistered now.
     await this.deps.events.publish(topics.user(caller.user.id));
     return create(DeleteDeviceResponseSchema);

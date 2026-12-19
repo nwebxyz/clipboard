@@ -47,7 +47,9 @@ const notFound = () => new ConnectError('Unknown.', Code.NotFound);
 function answerOnce(method: string, err: () => ConnectError) {
   const armed = { on: false };
   const intercept: Interceptor = (next) => (req) => {
-    if (!armed.on || req.method.name !== method) return next(req);
+    if (!armed.on || req.method.name !== method) {
+      return next(req);
+    }
     armed.on = false;
     return Promise.reject(err());
   };
@@ -62,13 +64,17 @@ function hideClosed() {
       const closed =
         e.event.case === 'clipboard' &&
         e.event.value.state === Clipboard_State.CLOSED;
-      if (hide.on && closed) continue;
+      if (hide.on && closed) {
+        continue;
+      }
       yield e;
     }
   }
   const intercept: Interceptor = (next) => async (req) => {
     const res = await next(req);
-    if (!res.stream) return res;
+    if (!res.stream) {
+      return res;
+    }
     return { ...res, message: filter(res.message as AsyncIterable<Event>) };
   };
   return { hide, intercept };
@@ -86,7 +92,9 @@ function closedOf(engine: Engine): ClosedClipboard[] {
 /** The device's open stream. */
 function streamOf(world: TestWorld, engine: Engine) {
   const [stream] = world.server.debug.streams(engine.getState().self.deviceId);
-  if (stream === undefined) throw new Error('no open stream');
+  if (stream === undefined) {
+    throw new Error('no open stream');
+  }
   return stream;
 }
 
@@ -249,7 +257,9 @@ describe('the owner calls on a clipboard the API says is gone', () => {
     const world = createTestWorld();
     const opened: number[] = [];
     const owner = await open(world, 'Mango', (next) => (req) => {
-      if (req.method.name === 'Subscribe') opened.push(world.clock.now());
+      if (req.method.name === 'Subscribe') {
+        opened.push(world.clock.now());
+      }
       return req.method.name === 'ExtendClipboard'
         ? Promise.reject(notFound())
         : next(req);
@@ -302,7 +312,9 @@ describe('the owner calls on a clipboard the API says is gone', () => {
     const world = createTestWorld();
     const tab: { engine?: Engine; drop: () => void } = { drop: () => {} };
     const owner = await open(world, 'Mango', (next) => async (req) => {
-      if (req.method.name !== 'ExtendClipboard') return next(req);
+      if (req.method.name !== 'ExtendClipboard') {
+        return next(req);
+      }
       // The stream drops while the call is on its way; the tab sees it go
       // before the answer comes, and the new one isn't open yet.
       world.server.debug.holdEvents(true);

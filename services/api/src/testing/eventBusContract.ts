@@ -15,7 +15,9 @@ export async function eventually(
       await check();
       return;
     } catch (err) {
-      if (i >= 100) throw err;
+      if (i >= 100) {
+        throw err;
+      }
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }

@@ -46,7 +46,9 @@ export function redisCodeStore(
     code: string,
   ): Promise<{ bytes: Buffer; record: ClipboardCodeRecord } | undefined> {
     const bytes = (await binary.get(key(code))) as Buffer | null;
-    if (bytes === null) return undefined;
+    if (bytes === null) {
+      return undefined;
+    }
     return { bytes, record: fromBinary(ClipboardCodeRecordSchema, bytes) };
   }
 
@@ -59,7 +61,9 @@ export function redisCodeStore(
   ): Promise<void> {
     for (let i = 0; i < SWAP_TRIES; i++) {
       const current = await read(code);
-      if (current?.record.clipboardId !== clipboardId) return;
+      if (current?.record.clipboardId !== clipboardId) {
+        return;
+      }
       const replacement = next(current.record);
       const swapped = await redis.eval(SWAP, {
         keys: [key(code)],
@@ -69,7 +73,9 @@ export function redisCodeStore(
           String(Math.max(1, Math.ceil(px))),
         ],
       });
-      if (swapped === 1) return;
+      if (swapped === 1) {
+        return;
+      }
     }
     throw new Error('Clipboard code kept changing');
   }

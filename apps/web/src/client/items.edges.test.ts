@@ -57,13 +57,17 @@ function hideItems() {
   const hidden = new Set<string>();
   async function* filter(events: AsyncIterable<Event>) {
     for await (const e of events) {
-      if (e.event.case === 'item' && hidden.has(e.event.value.id)) continue;
+      if (e.event.case === 'item' && hidden.has(e.event.value.id)) {
+        continue;
+      }
       yield e;
     }
   }
   const intercept: Interceptor = (next) => async (req) => {
     const res = await next(req);
-    if (!res.stream) return res;
+    if (!res.stream) {
+      return res;
+    }
     return { ...res, message: filter(res.message as AsyncIterable<Event>) };
   };
   return { hidden, intercept };

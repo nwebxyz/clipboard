@@ -87,7 +87,9 @@ export function openInviteOf(
 
 function memberIn(c: StoredClipboard, id: string): MemberRecord {
   const m = c.members.find((x) => x.id === id);
-  if (m === undefined) throw unknownMember();
+  if (m === undefined) {
+    throw unknownMember();
+  }
   return m;
 }
 
@@ -113,8 +115,12 @@ function assertRoomToJoin(
   live: ReadonlySet<string>,
   leaving: readonly MemberRecord[] = [],
 ): void {
-  if (ownerStateOf(c, live) !== MemberState.ACTIVE) throw ownerInactive();
-  if (isFull(c, leaving)) throw full();
+  if (ownerStateOf(c, live) !== MemberState.ACTIVE) {
+    throw ownerInactive();
+  }
+  if (isFull(c, leaving)) {
+    throw full();
+  }
 }
 
 /**
@@ -134,7 +140,9 @@ function assertPendingPlace(
   const held = c.members.filter(
     (m) => m.status !== Member_Status.JOINED,
   ).length;
-  if (held + ending >= maxPending) throw tooManyRequests();
+  if (held + ending >= maxPending) {
+    throw tooManyRequests();
+  }
 }
 
 /** What RequestJoin found on a clipboard: the checks, in the order the contract gives, but the clipboard limit. */
@@ -175,15 +183,23 @@ export class Joining {
     request: LookupClipboardRequest,
   ): Promise<Clipboard> {
     const code = normalizeCode(request.code);
-    if (code === null) throw invalidArgument("That can't be a clipboard code.");
+    if (code === null) {
+      throw invalidArgument("That can't be a clipboard code.");
+    }
     await this.domain.stream(caller, request.streamId);
     await this.count('lookupsPerIp', caller.ipGroup);
     const record = await this.deps.codes.get(code);
-    if (record === undefined) throw unknownCode();
+    if (record === undefined) {
+      throw unknownCode();
+    }
     // Cooling down, or its clipboard closed or moved to a new code.
-    if (record.clipboardId === undefined) throw closed();
+    if (record.clipboardId === undefined) {
+      throw closed();
+    }
     const c = await this.deps.clipboards.get(record.clipboardId);
-    if (c === undefined || !isOpen(c) || c.record.code !== code) throw closed();
+    if (c === undefined || !isOpen(c) || c.record.code !== code) {
+      throw closed();
+    }
     const live = await this.deps.presence.liveStreams([c.record.ownerStreamId]);
     return lookupView(c, live);
   }
@@ -211,7 +227,9 @@ export class Joining {
       request.clipboardId,
       async (c, live) => {
         const found = plan(c, live);
-        if (found.kind === 'repeat') return undefined;
+        if (found.kind === 'repeat') {
+          return undefined;
+        }
         const max = maxExpiryOf(c);
         // A new entry counts toward the tab's clipboard limit (last, as the
         // contract orders it); a clipboard the user is in already, once.
@@ -226,15 +244,21 @@ export class Joining {
       },
       (c, now, live) => {
         const found = plan(c, live);
-        if (found.kind === 'repeat') return;
-        for (const m of found.dead) endEntry(m, now);
+        if (found.kind === 'repeat') {
+          return;
+        }
+        for (const m of found.dead) {
+          endEntry(m, now);
+        }
         const at = timestampFromMs(now);
         if (found.kind === 'invite') {
           // This tab holds it now; its IP is the one that sent the commitment.
           const m = found.invite;
           moveMember(m, Member_Status.PENDING, now);
           m.streamId = stream.streamId;
-          if (stream.info !== undefined) m.info = stream.info;
+          if (stream.info !== undefined) {
+            m.info = stream.info;
+          }
           m.keyAlgorithm = request.keyAlgorithm;
           m.keyCommitment = new Uint8Array(request.keyCommitment);
           m.publicIp = caller.clientIp;
@@ -287,16 +311,22 @@ export class Joining {
     );
     const held = own.find((m) => m.streamId === stream.streamId);
     if (held !== undefined) {
-      if (bytesEqual(held.keyCommitment, request.keyCommitment))
+      if (bytesEqual(held.keyCommitment, request.keyCommitment)) {
         return { kind: 'repeat' };
+      }
       throw notInThisStep();
     }
     // 3. Another tab of the device holds an entry: refused while that tab is
     // open; one that died without leaving ends.
     const dead: MemberRecord[] = [];
     for (const m of own) {
-      if (m.streamId === '') continue; // An invite nobody holds yet.
-      if (live.has(m.streamId)) throw joinedOnAnotherTab();
+      // An invite nobody holds yet.
+      if (m.streamId === '') {
+        continue;
+      }
+      if (live.has(m.streamId)) {
+        throw joinedOnAnotherTab();
+      }
       dead.push(m);
     }
     // 4. The way in: an open invite, a clipboard on the caller's own account,
@@ -316,7 +346,9 @@ export class Joining {
     }
     // 5. The owner is active and there's room.
     assertRoomToJoin(c, live, dead);
-    if (invite !== undefined) return { kind: 'invite', invite, dead };
+    if (invite !== undefined) {
+      return { kind: 'invite', invite, dead };
+    }
     // 6. A new entry takes a waiting place (and the tab's clipboard limit,
     // checked by the caller).
     assertPendingPlace(c, this.deps.config.clipboards.maxPending, dead);
@@ -349,7 +381,9 @@ export class Joining {
         }
         // Set once: the same value again is a lost response.
         if (m.ownerNonce.length > 0) {
-          if (bytesEqual(m.ownerNonce, request.ownerNonce)) return;
+          if (bytesEqual(m.ownerNonce, request.ownerNonce)) {
+            return;
+          }
           throw notInThisStep();
         }
         m.ownerNonce = new Uint8Array(request.ownerNonce);
@@ -399,9 +433,13 @@ export class Joining {
       (c, now) => {
         const m = check(c);
         // The commitment is set once; the key checked is the one it binds.
-        if (!bytesEqual(m.keyCommitment, commitment)) throw notInThisStep();
+        if (!bytesEqual(m.keyCommitment, commitment)) {
+          throw notInThisStep();
+        }
         // A repeat with the same key changes nothing.
-        if (m.publicKey.length > 0) return;
+        if (m.publicKey.length > 0) {
+          return;
+        }
         m.publicKey = new Uint8Array(request.publicKey);
         if (request.keySignature !== undefined) {
           m.keySignature = new Uint8Array(request.keySignature);
@@ -434,7 +472,9 @@ export class Joining {
     const target = (await this.deps.presence.listDevice(request.deviceId))
       .filter((r) => r.publicIp === stream.publicIp)
       .sort((a, b) => timestampMs(b.createdAt!) - timestampMs(a.createdAt!))[0];
-    if (target === undefined) throw notOnNetwork();
+    if (target === undefined) {
+      throw notOnNetwork();
+    }
 
     const { config, indexes, invites } = this.deps;
     const open = {
@@ -491,7 +531,9 @@ export class Joining {
     );
     // Nothing made (the device was in it already): its index entry goes. If
     // that fails, the sweep drops it, as it finds no invite.
-    if (!made) await invites.remove(open);
+    if (!made) {
+      await invites.remove(open);
+    }
     return this.viewFor(clipboard, stream);
   }
 
@@ -508,7 +550,9 @@ export class Joining {
       const approving = invite
         ? m.streamId === stream.streamId && m.deviceId === caller.device.id
         : c.record.ownerStreamId === stream.streamId;
-      if (!approving) throw notASide();
+      if (!approving) {
+        throw notASide();
+      }
       if (m.status !== Member_Status.PENDING || m.publicKey.length === 0) {
         throw notInThisStep();
       }
@@ -556,7 +600,9 @@ export class Joining {
           m.deviceId === caller.device.id &&
           (m.streamId === stream.streamId ||
             m.status === Member_Status.INVITED);
-        if (!byOwner && !bySide) throw notASide();
+        if (!byOwner && !bySide) {
+          throw notASide();
+        }
         if (
           m.status !== Member_Status.INVITED &&
           m.status !== Member_Status.PENDING
@@ -588,7 +634,9 @@ export class Joining {
         assertOwnerTab(c, stream);
         assertOpen(c);
         const m = memberIn(c, request.memberId);
-        if (m.status !== Member_Status.JOINED) throw notInThisStep();
+        if (m.status !== Member_Status.JOINED) {
+          throw notInThisStep();
+        }
         moveMember(m, Member_Status.REMOVED, now);
         closeIfAbandoned(c, now);
       },

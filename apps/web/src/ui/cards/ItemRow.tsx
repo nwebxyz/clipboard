@@ -62,7 +62,9 @@ const KIND_NAMES: Record<Item_Kind, string> = {
 
 /** Its name: the file name, the text's preview in quotes, or what it is. */
 export function itemName({ item, header }: ItemState): string {
-  if (item.kind === Item_Kind.SECRET) return 'Secret';
+  if (item.kind === Item_Kind.SECRET) {
+    return 'Secret';
+  }
   if (item.kind === Item_Kind.TEXT && header?.textPreview !== undefined) {
     const cut = [...header.textPreview].length < (header.textLength ?? 0);
     return `"${header.textPreview}${cut ? '…' : ''}"`;
@@ -75,7 +77,9 @@ const percent = (done: number, total: number) =>
 
 function base64(bytes: Uint8Array): string {
   let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
+  for (const b of bytes) {
+    binary += String.fromCharCode(b);
+  }
   return btoa(binary);
 }
 
@@ -116,7 +120,9 @@ function infoOf(i: ItemState, showTime: boolean, uploader?: string): string {
     what = formatSize(header?.contentSize ?? item.size);
   }
   const progress = progressOf(i);
-  if (i.upload?.failed !== undefined) return what;
+  if (i.upload?.failed !== undefined) {
+    return what;
+  }
   if (progress !== undefined) {
     return uploader === undefined || i.mine
       ? `${what} · uploading ${progress}%`
@@ -141,7 +147,9 @@ function progressOf(i: ItemState): number | undefined {
   if (i.item.state !== Item_State.UPLOADING || i.upload?.failed) {
     return undefined;
   }
-  if (i.upload !== undefined) return percent(i.upload.sent, i.upload.total);
+  if (i.upload !== undefined) {
+    return percent(i.upload.sent, i.upload.total);
+  }
   return percent(Number(i.item.uploadedSize), Number(i.item.size));
 }
 

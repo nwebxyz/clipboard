@@ -70,7 +70,9 @@ export async function createApp(
     makeName: () => randomFruitName(),
     uniqueName: (drawn, taken) => uniqueFruitName(drawn, taken),
   };
-  if (config.api.kind === 'mock') return createDemo(page, device);
+  if (config.api.kind === 'mock') {
+    return createDemo(page, device);
+  }
 
   const login = await createLogin(config.auth);
   const { url } = config.api;
@@ -95,7 +97,9 @@ export async function createApp(
 async function createLogin(auth: AuthConfig): Promise<Login> {
   if (auth.provider === 'none') {
     const warning = authWarning(auth);
-    if (warning !== undefined) console.warn(warning);
+    if (warning !== undefined) {
+      console.warn(warning);
+    }
     return createAnonymousLogin();
   }
   // Settled by Vite when it builds: the build defines BUILT_WITH_LOGIN as
@@ -151,8 +155,12 @@ export function followPage(engine: Engine, win: Window = window): () => void {
   // the state still lists them: nothing is left to warn about.
   let left = false;
   const onBeforeUnload = (event: BeforeUnloadEvent) => {
-    if (left) return;
-    if (clipboardsIn(engine.getState().clipboards).length === 0) return;
+    if (left) {
+      return;
+    }
+    if (clipboardsIn(engine.getState().clipboards).length === 0) {
+      return;
+    }
     event.preventDefault();
     // Browsers that predate preventDefault() here.
     event.returnValue = true;
@@ -162,7 +170,9 @@ export function followPage(engine: Engine, win: Window = window): () => void {
     engine.leaveAllOnUnload();
   };
   const onPageShow = (event: PageTransitionEvent) => {
-    if (event.persisted) win.location.reload();
+    if (event.persisted) {
+      win.location.reload();
+    }
   };
 
   onVisibility();

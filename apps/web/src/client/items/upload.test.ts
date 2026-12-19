@@ -119,7 +119,9 @@ describe('uploadParts', () => {
     expect(src.reads.count).toBeLessThanOrEqual(5);
     for (;;) {
       await expect.poll(() => settled || releases.length > 0).toBe(true);
-      if (settled) break;
+      if (settled) {
+        break;
+      }
       releases.shift()?.();
     }
     await done;
@@ -137,7 +139,9 @@ describe('uploadParts', () => {
         const list = attempts.get(part) ?? [];
         list.push(new Uint8Array(body));
         attempts.set(part, list);
-        if (part === 3 && list.length <= 2) throw new Error('dropped');
+        if (part === 3 && list.length <= 2) {
+          throw new Error('dropped');
+        }
       },
       opts(),
     );
@@ -159,7 +163,9 @@ describe('uploadParts', () => {
       256,
       async (part) => {
         calls++;
-        if (part === 1) throw new Error('storage refused');
+        if (part === 1) {
+          throw new Error('storage refused');
+        }
       },
       { concurrency: 1, retries: 3, onProgress: () => {} },
     ).catch((e: unknown) => e);

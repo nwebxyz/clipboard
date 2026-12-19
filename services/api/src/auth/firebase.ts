@@ -30,14 +30,20 @@ export function firebaseVerifier(
   return {
     async verify(headers) {
       const authorization = headers.get('authorization');
-      if (authorization === null) return null;
+      if (authorization === null) {
+        return null;
+      }
       const token = /^Bearer (\S+)$/.exec(authorization)?.[1];
-      if (token === undefined) throw new InvalidCredentialsError();
+      if (token === undefined) {
+        throw new InvalidCredentialsError();
+      }
       let decoded: DecodedToken;
       try {
         decoded = await verifyIdToken(token);
       } catch (err) {
-        if (isRefusal(err)) throw new InvalidCredentialsError();
+        if (isRefusal(err)) {
+          throw new InvalidCredentialsError();
+        }
         throw err;
       }
       return identity(decoded);

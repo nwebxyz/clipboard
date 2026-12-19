@@ -30,7 +30,9 @@ const KIND_WORDS: Record<Item_Kind, string> = {
 
 /** An item in a line: its file name, else what it is ("text", "a secret"). */
 function itemWords(item: ItemState | undefined): string {
-  if (item === undefined) return 'an item';
+  if (item === undefined) {
+    return 'an item';
+  }
   const kind = item.item.kind;
   if (kind === Item_Kind.FILE || kind === Item_Kind.IMAGE) {
     return item.header?.fileName ?? KIND_WORDS[kind];

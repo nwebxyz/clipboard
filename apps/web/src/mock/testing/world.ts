@@ -147,7 +147,9 @@ export function createTestWorld(
       makeName: o.makeName ?? (() => o.name),
       uniqueName: o.uniqueName ?? uniqueFruitName,
     });
-    if (o.start !== false) await engine.start();
+    if (o.start !== false) {
+      await engine.start();
+    }
     return engine;
   }
 

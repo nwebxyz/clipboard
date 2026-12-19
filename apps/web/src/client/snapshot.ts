@@ -31,7 +31,9 @@ export function roleOf(
   c: Clipboard,
   existing: ClipboardState | undefined,
 ): ClipboardState['role'] {
-  if (c.viewer === Clipboard_Viewer.UNKNOWN && existing) return existing.role;
+  if (c.viewer === Clipboard_Viewer.UNKNOWN && existing) {
+    return existing.role;
+  }
   if (c.viewer === Clipboard_Viewer.MEMBER) {
     return c.members.some((m) => LIVE.has(m.status)) ? 'member' : 'none';
   }
@@ -48,8 +50,12 @@ export function logViewer(
   role: ClipboardState['role'],
   c: Clipboard,
 ): ActivityViewer | undefined {
-  if (role === 'owner') return { role: 'owner' };
-  if (role !== 'member') return undefined;
+  if (role === 'owner') {
+    return { role: 'owner' };
+  }
+  if (role !== 'member') {
+    return undefined;
+  }
   // A member tab sees only its own device's entries: the live one, else the last.
   const own = c.members.find((m) => LIVE.has(m.status)) ?? c.members.at(-1);
   return own && { role: 'member', memberId: own.id };

@@ -130,8 +130,9 @@ export function itemService(
       if (req.firstPart < 1 || req.firstPart > rec.partCount) {
         throw invalid('No such part.');
       }
-      if (req.count < 1 || req.count > UPLOAD_URLS_PER_CALL_MAX)
+      if (req.count < 1 || req.count > UPLOAD_URLS_PER_CALL_MAX) {
         throw invalid('Too many parts.');
+      }
       return { uploadUrls: uploadUrls(state, rec, req.firstPart, req.count) };
     },
 
@@ -144,7 +145,9 @@ export function itemService(
         req.streamId,
       );
       assertUploading(rec);
-      if (req.uploadedSize > rec.size) throw invalid('More than the size.');
+      if (req.uploadedSize > rec.size) {
+        throw invalid('More than the size.');
+      }
       rec.uploadedSize = req.uploadedSize;
       rec.updatedAt = now(state);
       // An upload in progress counts as activity.
@@ -165,14 +168,18 @@ export function itemService(
       if (rec.state === Item_State.UPLOADING) {
         const stored = state.storage.storedParts(rec.id);
         let total = 0;
-        for (const n of stored.values()) total += n;
+        for (const n of stored.values()) {
+          total += n;
+        }
         if (total > Number(rec.size)) {
           endItem(state, entry, rec, Item_State.FAILED);
           throw outOfTurn('The parts add up to more than the size.');
         }
         const missing: number[] = [];
         for (let part = 1; part <= rec.partCount; part++) {
-          if (stored.get(part) !== partBytes(rec, part)) missing.push(part);
+          if (stored.get(part) !== partBytes(rec, part)) {
+            missing.push(part);
+          }
         }
         if (missing.length > 0) {
           throw itemError(
@@ -191,7 +198,9 @@ export function itemService(
         publishItem(state, entry, rec);
       }
       const view = itemViewFor(entry, rec, stream);
-      if (view === undefined) throw denied('Not the uploader.');
+      if (view === undefined) {
+        throw denied('Not the uploader.');
+      }
       return view;
     },
 
@@ -203,7 +212,9 @@ export function itemService(
         req.itemId,
         req.streamId,
       );
-      if (rec.state === Item_State.READY) throw outOfTurn('Delete it instead.');
+      if (rec.state === Item_State.READY) {
+        throw outOfTurn('Delete it instead.');
+      }
       const view = itemViewFor(entry, rec, stream);
       endItem(state, entry, rec, Item_State.CANCELLED);
       return ended(view, rec);
@@ -243,8 +254,9 @@ export function itemService(
       if (m.status !== Member_Status.JOINED) {
         throw invalid('Not a joined member.');
       }
-      if (req.keys.length > CLIPBOARD_MAX_ITEMS)
+      if (req.keys.length > CLIPBOARD_MAX_ITEMS) {
         throw invalid('Too many keys.');
+      }
       const recs = req.keys.map((k) => {
         const rec = itemOf(state, k.itemId);
         if (rec.clipboardId !== entry.record.id || rec.memberId !== undefined) {
@@ -280,8 +292,12 @@ export function itemService(
         req.streamId,
       );
       const reader = readerOf(entry, stream, rec);
-      if (reader === undefined) throw denied('No key for this item.');
-      if (rec.state !== Item_State.READY) throw outOfTurn('Not ready yet.');
+      if (reader === undefined) {
+        throw denied('No key for this item.');
+      }
+      if (rec.state !== Item_State.READY) {
+        throw outOfTurn('Not ready yet.');
+      }
       if (reader.downloadedAt === undefined) {
         reader.downloadedAt = now(state);
         publishItem(state, entry, rec);

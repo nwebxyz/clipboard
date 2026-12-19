@@ -32,7 +32,9 @@ function untouchable(calls: string[]): Database {
     new Proxy(store, {
       get(target, prop, receiver) {
         const value: unknown = Reflect.get(target, prop, receiver);
-        if (typeof value !== 'function') return value;
+        if (typeof value !== 'function') {
+          return value;
+        }
         return () => {
           calls.push(`${name}.${String(prop)}`);
           throw new Error('an anonymous call touched the database');
@@ -59,7 +61,9 @@ test('anonymous Subscribe and UpdatePresence never touch the database', async ()
     .client(PublicStreamService, callHeaders(device))
     .subscribe({ info }, { signal: abort.signal })
     [Symbol.asyncIterator]();
-  for (let i = 0; i < 3; i++) await stream.next();
+  for (let i = 0; i < 3; i++) {
+    await stream.next();
+  }
   await api
     .client(PublicDeviceService, callHeaders(device))
     .updatePresence({ info: create(DeviceInfoSchema, { name: 'Kiwi' }) });

@@ -39,8 +39,9 @@ const LoginContext = createContext<LogIn | null>(null);
 
 export function useLogIn(): LogIn {
   const logIn = useContext(LoginContext);
-  if (logIn === null)
+  if (logIn === null) {
     throw new Error('No LoginDialogProvider above this component');
+  }
   return logIn;
 }
 
@@ -70,11 +71,16 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
 
   /** Ends `request` with `err`, or logged in: nothing if a newer one took over. */
   const settle = useCallback((request: Request | null, err?: unknown) => {
-    if (request === null || pending.current !== request) return;
+    if (request === null || pending.current !== request) {
+      return;
+    }
     pending.current = null;
     setShown(CLOSED);
-    if (err === undefined) request.resolve();
-    else request.reject(err);
+    if (err === undefined) {
+      request.resolve();
+    } else {
+      request.reject(err);
+    }
   }, []);
 
   /** Logs in with `provider`: its window opens in this turn. */
@@ -86,7 +92,9 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
       engine.login(provider).then(
         () => settle(request),
         (err: unknown) => {
-          if (pending.current !== request) return;
+          if (pending.current !== request) {
+            return;
+          }
           const error = loginFailureMessage(err);
           const listed = engine.getState().loginProviders.length > 1;
           // Closed by the person, with nothing else to choose: given up.
@@ -118,14 +126,18 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
   );
 
   const cancel = () => {
-    if (!shown.busy) settle(pending.current, cancelled());
+    if (!shown.busy) {
+      settle(pending.current, cancelled());
+    }
   };
 
   // Logged in meanwhile (in another tab, say), with no login of this tab's
   // on its way: the list has nothing left to do. A login of this tab's
   // settles when the engine is done with it (registered), not before.
   useEffect(() => {
-    if (loggedIn && !shown.busy) settle(pending.current);
+    if (loggedIn && !shown.busy) {
+      settle(pending.current);
+    }
   }, [loggedIn, shown.busy, settle]);
 
   return (

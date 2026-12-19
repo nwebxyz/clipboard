@@ -30,7 +30,9 @@ describe('logging out', () => {
       load: () => mango.store.load(),
       save: (d) => mango.store.save(d),
       update(fn) {
-        if (!failNext) return mango.store.update(fn);
+        if (!failNext) {
+          return mango.store.update(fn);
+        }
         failNext = false;
         return Promise.reject(new Error('The disk is full.'));
       },
@@ -67,7 +69,9 @@ describe('logging out', () => {
       wrapLogin: (login) => ({
         ...login,
         logout() {
-          if (!failNext) return login.logout();
+          if (!failNext) {
+            return login.logout();
+          }
           failNext = false;
           return Promise.reject(new Error('The login provider is offline.'));
         },

@@ -84,7 +84,9 @@ export function closedError(): ConnectError {
 }
 
 export function assertOpen(entry: ClipboardEntry): void {
-  if (entry.record.state === Clipboard_State.CLOSED) throw closedError();
+  if (entry.record.state === Clipboard_State.CLOSED) {
+    throw closedError();
+  }
 }
 
 export function clipboardEvent(c: Clipboard): Event {
@@ -101,13 +103,19 @@ export function publishClipboard(
   exceptStreamId?: string,
 ): void {
   for (const stream of state.streams.values()) {
-    if (stream.id === exceptStreamId) continue;
+    if (stream.id === exceptStreamId) {
+      continue;
+    }
     const view = viewFor(state, entry, stream);
-    if (view === undefined) continue;
+    if (view === undefined) {
+      continue;
+    }
     stream.queue.push(clipboardEvent(view));
   }
   const owner = ownerView(state, entry);
-  for (const fn of state.listeners.clipboard) fn(owner);
+  for (const fn of state.listeners.clipboard) {
+    fn(owner);
+  }
 }
 
 /** Closes it once, whatever the reason (docs/clipboards.md, "When a clipboard closes"). */
@@ -117,18 +125,24 @@ export function closeEntry(
   reason: Clipboard_CloseReason,
 ): void {
   const r = entry.record;
-  if (r.state === Clipboard_State.CLOSED) return;
+  if (r.state === Clipboard_State.CLOSED) {
+    return;
+  }
   r.state = Clipboard_State.CLOSED;
   r.closeReason = reason;
   r.closedAt = now(state);
   r.updatedAt = r.closedAt;
-  if (state.codes.get(r.code) === r.id) state.codes.delete(r.code);
+  if (state.codes.get(r.code) === r.id) {
+    state.codes.delete(r.code);
+  }
   state.retiredCodes.add(r.code);
   if (entry.closeTimer !== undefined) {
     state.opts.clock.clearTimeout(entry.closeTimer);
     entry.closeTimer = undefined;
   }
-  for (const stream of state.streams.values()) stream.clipboardIds.delete(r.id);
+  for (const stream of state.streams.values()) {
+    stream.clipboardIds.delete(r.id);
+  }
   // Every item and blob goes with it; the closed event covers them.
   dropItems(state, r.id);
   publishClipboard(state, entry);
@@ -138,8 +152,12 @@ export function closeEntry(
 export function scheduleClose(state: ServerState, entry: ClipboardEntry): void {
   const { clock } = state.opts;
   const r = entry.record;
-  if (entry.closeTimer !== undefined) clock.clearTimeout(entry.closeTimer);
-  if (r.idleExpiresAt === undefined || r.maxExpiresAt === undefined) return;
+  if (entry.closeTimer !== undefined) {
+    clock.clearTimeout(entry.closeTimer);
+  }
+  if (r.idleExpiresAt === undefined || r.maxExpiresAt === undefined) {
+    return;
+  }
   const maxMs = timestampMs(r.maxExpiresAt);
   const closeAtMs = Math.min(timestampMs(r.idleExpiresAt), maxMs);
   entry.closeTimer = clock.setTimeout(() => {
@@ -163,7 +181,9 @@ export function touchClipboard(
   entry: ClipboardEntry,
 ): void {
   const r = entry.record;
-  if (r.maxExpiresAt === undefined) return;
+  if (r.maxExpiresAt === undefined) {
+    return;
+  }
   r.idleExpiresAt = timestampFromMs(
     nextIdleExpiryMs(
       nowMs(state),

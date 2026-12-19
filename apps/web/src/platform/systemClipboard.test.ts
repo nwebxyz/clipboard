@@ -15,7 +15,9 @@ function entry(blobs: Record<string, Blob>) {
     types: Object.keys(blobs),
     getType: async (type: string) => {
       const blob = blobs[type];
-      if (blob === undefined) throw new Error(`no ${type}`);
+      if (blob === undefined) {
+        throw new Error(`no ${type}`);
+      }
       return blob;
     },
   };
@@ -49,7 +51,9 @@ describe('readSystemClipboard', () => {
     const items = await readSystemClipboard();
     expect(items).toHaveLength(1);
     const [item] = items;
-    if (item?.kind !== 'image') throw new Error('not an image item');
+    if (item?.kind !== 'image') {
+      throw new Error('not an image item');
+    }
     expect(item.file.name).toBe('image.png');
     expect(item.file.type).toBe('image/png');
     expect(await item.file.text()).toBe('png bytes');
@@ -67,7 +71,9 @@ describe('readSystemClipboard', () => {
     const items = await readSystemClipboard();
     expect(items.map((i) => i.kind)).toEqual(['image']);
     const [item] = items;
-    if (item?.kind !== 'image') throw new Error('not an image item');
+    if (item?.kind !== 'image') {
+      throw new Error('not an image item');
+    }
     expect(item.file.name).toBe('image.svg');
   });
 

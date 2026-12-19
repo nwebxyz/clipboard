@@ -45,10 +45,15 @@ export function DropZonesProvider({ children }: { children?: ReactNode }) {
   const [refused, setAll] = useState<ReadonlyMap<string, string>>(new Map());
   const setRefused = useCallback((id: string, why: string | null) => {
     setAll((prev) => {
-      if (why === null && !prev.has(id)) return prev;
+      if (why === null && !prev.has(id)) {
+        return prev;
+      }
       const next = new Map(prev);
-      if (why === null) next.delete(id);
-      else next.set(id, why);
+      if (why === null) {
+        next.delete(id);
+      } else {
+        next.set(id, why);
+      }
       return next;
     });
   }, []);

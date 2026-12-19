@@ -124,7 +124,9 @@ export function createItems(deps: ItemsDeps): Items {
   /** A download ended: a clipboard waiting for its downloads may go now. */
   function settle(id: string) {
     const done = waiting.get(id);
-    if (done === undefined || downloadingIn(id)) return;
+    if (done === undefined || downloadingIn(id)) {
+      return;
+    }
     waiting.delete(id);
     done();
   }
@@ -137,7 +139,9 @@ export function createItems(deps: ItemsDeps): Items {
 
   /** Whether this tab takes an item it doesn't know. */
   function accepts(id: string, item: Item): boolean {
-    if (keys.owner(id)) return item.memberId !== undefined;
+    if (keys.owner(id)) {
+      return item.memberId !== undefined;
+    }
     return keys.joined(id) !== undefined && item.memberId === undefined;
   }
 
@@ -152,7 +156,9 @@ export function createItems(deps: ItemsDeps): Items {
           x.sealedHeader !== undefined &&
           bytesEqual(x.sealedHeader, item.encryptedHeader),
       );
-    if (k === undefined) return undefined;
+    if (k === undefined) {
+      return undefined;
+    }
     registry.bind(k, item);
     k.sealedHeader = undefined;
     sender.adopted(k);
@@ -161,13 +167,19 @@ export function createItems(deps: ItemsDeps): Items {
 
   function take(item: Item) {
     const id = item.clipboardId;
-    if (view.find(id)?.clipboard.state !== Clipboard_State.OPEN) return;
+    if (view.find(id)?.clipboard.state !== Clipboard_State.OPEN) {
+      return;
+    }
     let k = registry.get(item.id);
     // A final state is final: nothing after it counts.
-    if (k && (k.clipboardId !== id || isFinal(k.item.state))) return;
+    if (k && (k.clipboardId !== id || isFinal(k.item.state))) {
+      return;
+    }
     k ??= adopt(item);
     if (k === undefined) {
-      if (isFinal(item.state) || !accepts(id, item)) return;
+      if (isFinal(item.state) || !accepts(id, item)) {
+        return;
+      }
       k = newKnown(item.id, id, false, item);
       registry.add(k);
     }
@@ -209,7 +221,9 @@ export function createItems(deps: ItemsDeps): Items {
 
   function find(itemId: string): Known {
     const k = registry.get(itemId);
-    if (k === undefined) throw new Error('Unknown item.');
+    if (k === undefined) {
+      throw new Error('Unknown item.');
+    }
     return k;
   }
 
@@ -217,13 +231,17 @@ export function createItems(deps: ItemsDeps): Items {
     rebuild = undefined;
     const ids = new Set<string>();
     for (const k of registry.all()) {
-      if (!k.stale) continue;
+      if (!k.stale) {
+        continue;
+      }
       // It ended while the stream was away: a download under way may finish.
       retire(k);
       registry.remove(k);
       ids.add(k.clipboardId);
     }
-    for (const id of ids) publish(id);
+    for (const id of ids) {
+      publish(id);
+    }
   }
 
   return {
@@ -237,22 +255,30 @@ export function createItems(deps: ItemsDeps): Items {
         // still downloading, which keeps its key until the download ends.
         for (const k of known) {
           retire(k);
-          if (k.downloads > 0) continue;
+          if (k.downloads > 0) {
+            continue;
+          }
           registry.remove(k);
           reading.forget(k.item.id);
         }
         keys.forget(id);
-        if (known.length > 0) publish(id);
+        if (known.length > 0) {
+          publish(id);
+        }
         return;
       }
       if (s.role !== 'owner' && s.role !== 'member') {
         // Its entry ended, or it's another tab's: it holds nothing here.
-        if (known.length === 0) return;
+        if (known.length === 0) {
+          return;
+        }
         drop(id);
         return publish(id);
       }
       keys.fill(id, known);
-      for (const k of known) void open(k);
+      for (const k of known) {
+        void open(k);
+      }
     },
 
     onConnected() {
@@ -261,12 +287,18 @@ export function createItems(deps: ItemsDeps): Items {
         // Its own upload still running goes on, shown: a reconnect keeps the
         // tab's uploads (docs/items.md), and is never swept, which would
         // leave the server's item uploading with nobody to finish it.
-        if (!k.bound || uploadRunning(k)) continue;
+        if (!k.bound || uploadRunning(k)) {
+          continue;
+        }
         k.stale = true;
         ids.add(k.clipboardId);
       }
-      for (const id of ids) publish(id);
-      if (rebuild !== undefined) clock.clearTimeout(rebuild);
+      for (const id of ids) {
+        publish(id);
+      }
+      if (rebuild !== undefined) {
+        clock.clearTimeout(rebuild);
+      }
       // Items the stream hasn't sent again by then are gone.
       rebuild = clock.setTimeout(sweep, ITEM_REBUILD_WAIT);
       sender.onConnected();
@@ -274,7 +306,9 @@ export function createItems(deps: ItemsDeps): Items {
 
     onApproved(id, memberId) {
       for (const k of registry.in(id)) {
-        if (k.mine || k.item.memberId !== memberId || k.contentKey) continue;
+        if (k.mine || k.item.memberId !== memberId || k.contentKey) {
+          continue;
+        }
         // Its key can be unwrapped now, with the key just approved.
         k.triedWrapped = undefined;
         void open(k);
@@ -285,7 +319,9 @@ export function createItems(deps: ItemsDeps): Items {
     forget: drop,
 
     downloadsDone(id) {
-      if (!downloadingIn(id)) return undefined;
+      if (!downloadingIn(id)) {
+        return undefined;
+      }
       return new Promise<void>((resolve) => {
         const before = waiting.get(id);
         waiting.set(id, () => {
@@ -347,7 +383,9 @@ export function createItems(deps: ItemsDeps): Items {
         const k =
           call.itemId === undefined ? undefined : registry.get(call.itemId);
         const id = call.clipboardId ?? k?.clipboardId;
-        if (id !== undefined) view.dropClosed(id);
+        if (id !== undefined) {
+          view.dropClosed(id);
+        }
         return;
       }
       // Once the stream it named is gone, not_found was about the stream:
@@ -358,10 +396,14 @@ export function createItems(deps: ItemsDeps): Items {
     },
 
     stop() {
-      if (rebuild !== undefined) clock.clearTimeout(rebuild);
+      if (rebuild !== undefined) {
+        clock.clearTimeout(rebuild);
+      }
       rebuild = undefined;
       sender.stop();
-      for (const k of registry.all()) wipe(k);
+      for (const k of registry.all()) {
+        wipe(k);
+      }
     },
   };
 }

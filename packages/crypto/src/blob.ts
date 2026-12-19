@@ -137,7 +137,9 @@ function createOpener(contentKey: Uint8Array) {
       sealed,
     );
     index++;
-    if (plaintext.byteLength > 0) emit(new Uint8Array(plaintext));
+    if (plaintext.byteLength > 0) {
+      emit(new Uint8Array(plaintext));
+    }
   }
 
   return {
@@ -145,7 +147,9 @@ function createOpener(contentKey: Uint8Array) {
       try {
         let offset = 0;
         if (!sawVersion && piece.length > 0) {
-          if (piece[0] !== VERSION) throw new DecryptError();
+          if (piece[0] !== VERSION) {
+            throw new DecryptError();
+          }
           sawVersion = true;
           offset = 1;
         }
@@ -168,7 +172,9 @@ function createOpener(contentKey: Uint8Array) {
     async finish(emit: Emit): Promise<void> {
       try {
         // No version byte, or a final chunk too short to hold a tag.
-        if (!sawVersion || filled < TAG_BYTES) throw new DecryptError();
+        if (!sawVersion || filled < TAG_BYTES) {
+          throw new DecryptError();
+        }
         await open(held.subarray(0, filled), true, emit);
         filled = 0;
       } catch {
@@ -286,7 +292,9 @@ export async function decryptBytes(
   // Copies, so the input can be any view and can't change during the awaits.
   const bytes = new Uint8Array(sealed);
   // The version byte and a tag are the least a body can be.
-  if (bytes.length < 1 + TAG_BYTES) throw new DecryptError();
+  if (bytes.length < 1 + TAG_BYTES) {
+    throw new DecryptError();
+  }
   const chunks = Math.ceil((bytes.length - 1) / SEALED_CHUNK_SIZE);
   const out = new Uint8Array(bytes.length - 1 - TAG_BYTES * chunks);
   let offset = 0;

@@ -37,7 +37,9 @@ export interface Script {
 function pageName(): string {
   for (;;) {
     const name = randomFruitName();
-    if (!CAST_NAMES.includes(name)) return name;
+    if (!CAST_NAMES.includes(name)) {
+      return name;
+    }
   }
 }
 
@@ -65,9 +67,14 @@ export async function createScript(
         for (const c of s.clipboards) {
           const id = c.clipboard.id;
           const open = c.clipboard.state === Clipboard_State.OPEN;
-          if (c.role !== 'owner' || !open || !firstTime(started, id)) continue;
-          if (s.user === null) lychee(id);
-          else sam.homePcComesOnline();
+          if (c.role !== 'owner' || !open || !firstTime(started, id)) {
+            continue;
+          }
+          if (s.user === null) {
+            lychee(id);
+          } else {
+            sam.homePcComesOnline();
+          }
         }
       });
     },

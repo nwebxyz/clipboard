@@ -28,7 +28,9 @@ const rateLimited = () =>
 function limiting(method: string) {
   const armed = { on: false, tries: 0 };
   const intercept: Interceptor = (next) => (req) => {
-    if (!armed.on || req.method.name !== method) return next(req);
+    if (!armed.on || req.method.name !== method) {
+      return next(req);
+    }
     armed.tries++;
     return Promise.reject(rateLimited());
   };

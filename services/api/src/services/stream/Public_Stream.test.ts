@@ -48,7 +48,9 @@ function subscribe(
   return {
     next: async (): Promise<Event> => {
       const { value, done } = await events.next();
-      if (done) throw new Error('the stream ended');
+      if (done) {
+        throw new Error('the stream ended');
+      }
       return value;
     },
     /** Connected, Limits and the first presence event. */
@@ -266,11 +268,15 @@ describe('Subscribe', () => {
       subscribe(unregistered, { user: 'u1' }),
       subscribe(me, { user: 'u1' }),
     ];
-    for (const s of others) await s.opened();
+    for (const s of others) {
+      await s.opened();
+    }
     const stream = subscribe(me, { user: 'u1' });
     const presence = presenceOf((await stream.opened()).presence);
     expect(presence?.nearby.map((d) => d.id)).toEqual([unregistered.id]);
-    for (const s of [...others, stream]) await s.close();
+    for (const s of [...others, stream]) {
+      await s.close();
+    }
   });
 
   test('a reconnect from another network tells the old one, but listens to the new one only', async () => {
@@ -335,7 +341,9 @@ describe('Subscribe', () => {
     );
     const { records } = await api.stores.presence.listIp(IP, 0, 10);
     expect(records.map((r) => r.deviceId)).toEqual([b.id, a.id]);
-    for (const s of [first, other, again]) await s.close();
+    for (const s of [first, other, again]) {
+      await s.close();
+    }
   });
 
   test('PRESENCE_MAX_NEARBY caps "On this network" at the newest devices', async () => {
@@ -354,6 +362,8 @@ describe('Subscribe', () => {
       devices[2]!.id,
       devices[1]!.id,
     ]);
-    for (const s of [...streams, viewer]) await s.close();
+    for (const s of [...streams, viewer]) {
+      await s.close();
+    }
   });
 });

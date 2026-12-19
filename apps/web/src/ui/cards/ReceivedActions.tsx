@@ -33,8 +33,12 @@ export interface ReceivedActionsProps {
 const COPY_FAILED = "Couldn't copy this. Try again.";
 
 function explainDownload(err: unknown): string | null {
-  if (isCancelled(err)) return null;
-  if (err instanceof TooBigToDownloadError) return err.message;
+  if (isCancelled(err)) {
+    return null;
+  }
+  if (err instanceof TooBigToDownloadError) {
+    return err.message;
+  }
   return failureMessage(err, "Couldn't download this. Try again.");
 }
 
@@ -46,7 +50,9 @@ export function ReceivedActions({
   setRevealed,
   deleteButton,
 }: ReceivedActionsProps) {
-  if (i.item.state !== Item_State.READY) return null;
+  if (i.item.state !== Item_State.READY) {
+    return null;
+  }
   const id = i.item.id;
   const waiting = action.busy || !i.readable;
 
@@ -56,13 +62,17 @@ export function ReceivedActions({
       // First: the picker needs the click.
       const sink = await chooseSink(i.header?.contentSize ?? i.item.size, name);
       const blob = await engine.download(id, sink);
-      if (blob) saveBlob(blob, name);
+      if (blob) {
+        saveBlob(blob, name);
+      }
     }, explainDownload);
 
   const copyText = () =>
     action.run(async (engine) => {
       const blob = await engine.download(id, { kind: 'memory' });
-      if (blob) await writeSystemClipboard(await blob.text());
+      if (blob) {
+        await writeSystemClipboard(await blob.text());
+      }
     }, COPY_FAILED);
 
   const copySecret = () =>

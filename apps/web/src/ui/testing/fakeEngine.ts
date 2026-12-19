@@ -78,10 +78,14 @@ export function createFakeEngine(state: Partial<EngineState> = {}): FakeEngine {
     },
     set(patch) {
       current = { ...current, ...patch };
-      for (const fn of [...subscribers]) fn();
+      for (const fn of [...subscribers]) {
+        fn();
+      }
     },
     emitClosed(closed) {
-      for (const fn of [...closedListeners]) fn(closed);
+      for (const fn of [...closedListeners]) {
+        fn(closed);
+      }
     },
 
     start: vi.fn<Engine['start']>(done),

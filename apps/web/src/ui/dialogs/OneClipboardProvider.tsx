@@ -86,10 +86,14 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
       let holding = true;
       return {
         release() {
-          if (!holding) return;
+          if (!holding) {
+            return;
+          }
           holding = false;
           held.current--;
-          for (const wake of waiting.current.splice(0)) wake();
+          for (const wake of waiting.current.splice(0)) {
+            wake();
+          }
         },
       };
     }
@@ -113,24 +117,34 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
       for (;;) {
         if (needed !== undefined) {
           await settled();
-          if (!needed()) return NO_ROOM;
+          if (!needed()) {
+            return NO_ROOM;
+          }
         }
         const s = engine.getState();
         const inNow = new Set(
           clipboardsIn(s.clipboards).map((c) => c.clipboard.id),
         );
         for (const id of left.current) {
-          if (!inNow.has(id)) left.current.delete(id);
+          if (!inNow.has(id)) {
+            left.current.delete(id);
+          }
         }
         const check = checkRoom(s, held.current, left.current);
-        if (check.kind === 'room') return hold();
+        if (check.kind === 'room') {
+          return hold();
+        }
         if (check.kind === 'wait') {
           await new Promise<void>((wake) => waiting.current.push(wake));
           continue;
         }
         const choice = await ask(check.list);
-        if (choice === 'cancel') return null;
-        if (choice === 'login') return hold();
+        if (choice === 'cancel') {
+          return null;
+        }
+        if (choice === 'login') {
+          return hold();
+        }
         // Something else may have come in meanwhile: checked again.
         left.current.add(choice.left);
       }
@@ -145,7 +159,9 @@ export function OneClipboardProvider({ children }: { children?: ReactNode }) {
 
     return async (fn, opts) => {
       const room = await ensureRoom(opts?.needed);
-      if (room === null) return false;
+      if (room === null) {
+        return false;
+      }
       try {
         await fn();
       } finally {

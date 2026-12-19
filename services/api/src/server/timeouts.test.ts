@@ -29,7 +29,9 @@ afterEach(async () => {
 async function until(check: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (check()) return true;
+    if (check()) {
+      return true;
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   return check();
@@ -64,8 +66,12 @@ test('a healthy stream outlives several PRESENCE_TTLs', async () => {
   const started = Date.now();
   let heartbeats = 0;
   for await (const event of events) {
-    if (event.event.case === 'heartbeat') heartbeats++;
-    if (Date.now() - started > 3500) break;
+    if (event.event.case === 'heartbeat') {
+      heartbeats++;
+    }
+    if (Date.now() - started > 3500) {
+      break;
+    }
   }
   expect(heartbeats).toBeGreaterThanOrEqual(6);
   abort.abort();

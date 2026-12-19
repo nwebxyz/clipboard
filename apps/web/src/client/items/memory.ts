@@ -121,13 +121,17 @@ export function retire(k: Known): void {
   k.sealedHeader = undefined;
   k.ended = true;
   k.life.abort(new Error('This item is over here.'));
-  if (k.downloads === 0) dropContentKey(k);
+  if (k.downloads === 0) {
+    dropContentKey(k);
+  }
 }
 
 /** One of its downloads ended: an ended item's content key goes with the last. */
 export function downloadEnded(k: Known): void {
   k.downloads--;
-  if (k.ended && k.downloads === 0) dropContentKey(k);
+  if (k.ended && k.downloads === 0) {
+    dropContentKey(k);
+  }
 }
 
 /** Drops its keys and secret, and stops everything it has running, downloads too. */
@@ -162,15 +166,21 @@ export function stateOf(k: Known): ItemState {
       k.header !== undefined &&
       k.contentKey !== undefined,
   };
-  if (k.header) s.header = k.header;
+  if (k.header) {
+    s.header = k.header;
+  }
   const uploading = item.state === Item_State.UPLOADING && !k.ended;
   if (k.mine && k.upload && (uploading || k.upload.failed)) {
     s.upload = { ...k.upload };
   } else if (!k.mine && uploading) {
     s.upload = { sent: Number(item.uploadedSize), total: Number(item.size) };
   }
-  if (k.download) s.download = { ...k.download };
-  if (k.secret !== undefined) s.secret = k.secret;
+  if (k.download) {
+    s.download = { ...k.download };
+  }
+  if (k.secret !== undefined) {
+    s.secret = k.secret;
+  }
   return s;
 }
 
@@ -197,7 +207,9 @@ export function createRegistry(): Registry {
     get: (id) => byServerId.get(id) ?? byKey.get(id),
     add(k) {
       byKey.set(k.key, k);
-      if (k.bound) byServerId.set(k.item.id, k);
+      if (k.bound) {
+        byServerId.set(k.item.id, k);
+      }
     },
     bind(k, item) {
       k.item = item;
@@ -206,7 +218,9 @@ export function createRegistry(): Registry {
     },
     remove(k) {
       byKey.delete(k.key);
-      if (byServerId.get(k.item.id) === k) byServerId.delete(k.item.id);
+      if (byServerId.get(k.item.id) === k) {
+        byServerId.delete(k.item.id);
+      }
     },
   };
 }

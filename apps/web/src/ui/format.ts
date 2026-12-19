@@ -19,13 +19,17 @@ const SIZE_UNITS = [
 export function formatSize(bytes: number | bigint): string {
   const n = Number(bytes);
   for (const { unit, name } of SIZE_UNITS) {
-    if (n >= unit) return `${round(n / unit)} ${name}`;
+    if (n >= unit) {
+      return `${round(n / unit)} ${name}`;
+    }
   }
   return `${n} B`;
 }
 
 function round(value: number): string {
-  if (value >= 10) return String(Math.round(value));
+  if (value >= 10) {
+    return String(Math.round(value));
+  }
   const tenths = Math.round(value * 10) / 10;
   return String(tenths);
 }
@@ -48,8 +52,12 @@ export const plural = (n: number, word: string) =>
 
 /** A length of time in words: `24 hours`, `1 hour`, `90 minutes`. */
 export function formatDuration(ms: number): string {
-  if (ms >= HOUR && ms % HOUR === 0) return plural(ms / HOUR, 'hour');
-  if (ms >= MINUTE) return plural(Math.round(ms / MINUTE), 'minute');
+  if (ms >= HOUR && ms % HOUR === 0) {
+    return plural(ms / HOUR, 'hour');
+  }
+  if (ms >= MINUTE) {
+    return plural(Math.round(ms / MINUTE), 'minute');
+  }
   return plural(Math.round(ms / SECOND), 'second');
 }
 
@@ -72,8 +80,14 @@ const DAY = 24 * HOUR;
  * `2 h ago`, `3 days ago`; whole units, rounded down.
  */
 export function formatAgo(ms: number): string {
-  if (ms < MINUTE) return 'just now';
-  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min ago`;
-  if (ms < DAY) return `${Math.floor(ms / HOUR)} h ago`;
+  if (ms < MINUTE) {
+    return 'just now';
+  }
+  if (ms < HOUR) {
+    return `${Math.floor(ms / MINUTE)} min ago`;
+  }
+  if (ms < DAY) {
+    return `${Math.floor(ms / HOUR)} h ago`;
+  }
   return `${plural(Math.floor(ms / DAY), 'day')} ago`;
 }

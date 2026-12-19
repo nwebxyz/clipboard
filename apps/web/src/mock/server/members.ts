@@ -42,7 +42,9 @@ const ENDED = new Set([
 
 export function memberIn(entry: ClipboardEntry, id: string): MemberRecord {
   const m = entry.members.find((x) => x.id === id);
-  if (m === undefined) throw new ConnectError('Unknown member.', Code.NotFound);
+  if (m === undefined) {
+    throw new ConnectError('Unknown member.', Code.NotFound);
+  }
   return m;
 }
 
@@ -119,9 +121,13 @@ function scheduleExpiry(
 ): void {
   state.opts.clock.setTimeout(() => {
     // Every entry goes with a closed clipboard; nobody sees them any more.
-    if (entry.record.state !== Clipboard_State.OPEN) return;
+    if (entry.record.state !== Clipboard_State.OPEN) {
+      return;
+    }
     const i = entry.members.indexOf(m);
-    if (i < 0) return;
+    if (i < 0) {
+      return;
+    }
     entry.members.splice(i, 1);
     publishClipboard(state, entry);
   }, state.opts.presenceTtlMs);
@@ -154,11 +160,17 @@ export function moveMember(
   const wasJoined = m.status === Member_Status.JOINED;
   m.status = to;
   m.updatedAt = now(state);
-  if (to === Member_Status.JOINED) m.joinedAt = m.updatedAt;
-  if (!ENDED.has(to)) return;
+  if (to === Member_Status.JOINED) {
+    m.joinedAt = m.updatedAt;
+  }
+  if (!ENDED.has(to)) {
+    return;
+  }
   m.endedAt = m.updatedAt;
   // Its uploads fail and its keys go (docs/items.md, "Cancelling and deleting").
-  if (wasJoined) memberGone(state, entry, m);
+  if (wasJoined) {
+    memberGone(state, entry, m);
+  }
   // It no longer counts toward its tab's clipboard limit.
   state.streams.get(m.streamId)?.clipboardIds.delete(entry.record.id);
   scheduleExpiry(state, entry, m);
@@ -178,7 +190,9 @@ export function memberLeaves(
   const held = entry.members.filter(
     (m) => m.streamId === streamId && m.deviceId === deviceId && isLive(m),
   );
-  if (held.length === 0) return;
+  if (held.length === 0) {
+    return;
+  }
   for (const m of held) {
     if (m.status === Member_Status.JOINED) {
       moveMember(state, entry, m, Member_Status.LEFT);
@@ -186,7 +200,9 @@ export function memberLeaves(
       moveMember(state, entry, m, Member_Status.CANCELLED);
     }
   }
-  if (closeIfAbandoned(state, entry)) return;
+  if (closeIfAbandoned(state, entry)) {
+    return;
+  }
   publishClipboard(state, entry);
 }
 
@@ -241,7 +257,10 @@ export function checkRequester(
   }
   const dead: MemberRecord[] = [];
   for (const m of live) {
-    if (m.streamId === '') continue; // An invite nobody holds yet.
+    // An invite nobody holds yet.
+    if (m.streamId === '') {
+      continue;
+    }
     if (state.streams.has(m.streamId)) {
       throw clipboardError(
         Code.AlreadyExists,

@@ -44,9 +44,13 @@ export function createClipboardLog(clock: Clock): ClipboardLog {
     items(s, seen) {
       const id = s.clipboard.id;
       const prev = views.get(id);
-      if (prev === undefined) return undefined;
+      if (prev === undefined) {
+        return undefined;
+      }
       const merged = new Map(prev.items.map((i) => [i.id, i]));
-      for (const i of seen) merged.set(i.id, i);
+      for (const i of seen) {
+        merged.set(i.id, i);
+      }
       const next = { clipboard: prev.clipboard, items: [...merged.values()] };
       views.set(id, next);
       const viewer = logViewer(s.role, s.clipboard);

@@ -71,7 +71,9 @@ function AccountNote() {
     text =
       "This device isn't in My devices: your account has as many devices as it can have.";
   }
-  if (text === null) return null;
+  if (text === null) {
+    return null;
+  }
   return (
     <div className="note" role="status" style={NOTE}>
       {text}
@@ -89,7 +91,9 @@ export function MyDevices() {
     [myDevices, selfId],
   );
   const [managing, setManaging] = useState(false);
-  if (!loginAvailable) return null;
+  if (!loginAvailable) {
+    return null;
+  }
   const signedIn = user !== null;
 
   return (

@@ -85,7 +85,9 @@ const uploaded = () =>
 /** The row of the item whose name is `name`. */
 function itemRow(name: string | RegExp): HTMLElement {
   const row = screen.getByText(name, { selector: '.name' }).closest('li');
-  if (row === null) throw new Error('no item row');
+  if (row === null) {
+    throw new Error('no item row');
+  }
   return row;
 }
 

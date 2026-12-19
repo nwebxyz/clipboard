@@ -70,7 +70,9 @@ describe("the owner's own trusted list", () => {
     const shown: MemberView[] = [];
     const stop = owner.subscribe(() => {
       const r = now();
-      if (r?.member.deviceId === desk.deviceId) shown.push(r);
+      if (r?.member.deviceId === desk.deviceId) {
+        shown.push(r);
+      }
     });
     // The server says the entry is Desk's, a device Mango trusts.
     world.server.debug.patchMember(id, row.member.id, {
@@ -146,7 +148,9 @@ describe('removing a device', () => {
         throw new ConnectError('Offline.', Code.Unavailable);
       }
       const res = await next(req);
-      if (!res.stream) return res;
+      if (!res.stream) {
+        return res;
+      }
       return { ...res, message: cut(res.message as AsyncIterable<Event>) };
     };
     const owner = await startDevice(world, mango, { intercept });

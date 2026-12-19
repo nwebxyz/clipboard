@@ -12,13 +12,17 @@ const DEVICE_SECRET_BYTES = 32;
 export async function deviceIdFromHeader(
   value: string | null,
 ): Promise<string | undefined> {
-  if (value === null) return undefined;
+  if (value === null) {
+    return undefined;
+  }
   let secret: Uint8Array;
   try {
     secret = fromBase64Url(value);
   } catch {
     return undefined;
   }
-  if (secret.length !== DEVICE_SECRET_BYTES) return undefined;
+  if (secret.length !== DEVICE_SECRET_BYTES) {
+    return undefined;
+  }
   return deviceIdFromSecret(secret);
 }

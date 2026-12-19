@@ -100,8 +100,12 @@ async function putPart(
     const url = await urls.get(part, streamId);
     const res = await deps.fetch(url, { method: 'PUT', body, signal });
     // Expired or refused: the next attempt signs a new one.
-    if (res.status === 403) urls.drop(part);
-    if (!res.ok) throw new Error(`Storage refused part ${part}.`);
+    if (res.status === 403) {
+      urls.drop(part);
+    }
+    if (!res.ok) {
+      throw new Error(`Storage refused part ${part}.`);
+    }
   });
 }
 
@@ -137,7 +141,9 @@ async function complete(
         missing === 'bad' ||
         (missing === undefined &&
           ConnectError.from(err).code === Code.Unavailable);
-      if (!counted || ++errors > COMPLETE_ITEM_RETRIES) throw err;
+      if (!counted || ++errors > COMPLETE_ITEM_RETRIES) {
+        throw err;
+      }
     }
   }
 }
@@ -150,7 +156,9 @@ export async function runUpload(
   res: CreateItemResponse,
   body: UploadBody,
 ): Promise<void> {
-  if (k.ended || k.cancelRequested || isFinal(k.item.state)) return;
+  if (k.ended || k.cancelRequested || isFinal(k.item.state)) {
+    return;
+  }
   // Parts that don't fit the declared size fail the item: no byte goes.
   if (!partsFit(size, res.partSize, res.partCount)) {
     return deps.failed(k, 'network');
@@ -181,12 +189,17 @@ export async function runUpload(
       retries: PART_RETRIES,
       prepare: prints.keep,
       onProgress(sent) {
-        if (k.upload) k.upload.sent = sent;
+        if (k.upload) {
+          k.upload.sent = sent;
+        }
         deps.changed(k.clipboardId);
         // Storage has every part: CompleteItem comes next, and no report
         // after the last part (a short item takes three calls).
-        if (sent >= size) pacer.stop();
-        else pacer.update(sent);
+        if (sent >= size) {
+          pacer.stop();
+        } else {
+          pacer.update(sent);
+        }
       },
     });
     pacer.stop();
@@ -223,5 +236,7 @@ async function sendAgain(
     // Storage had them all once: the bar stays full.
     onProgress: () => undefined,
   });
-  if (read < Math.max(...parts)) throw new ContentChanged();
+  if (read < Math.max(...parts)) {
+    throw new ContentChanged();
+  }
 }

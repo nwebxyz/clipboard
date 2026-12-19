@@ -37,7 +37,9 @@ const dropZone = () => {
   const zone = screen
     .getByRole('heading', { name: 'Drop anything' })
     .closest('.drop');
-  if (zone === null) throw new Error('no drop zone');
+  if (zone === null) {
+    throw new Error('no drop zone');
+  }
   return zone;
 };
 
@@ -50,10 +52,14 @@ describe('one start at a time', () => {
     pasteText('two');
     fireEvent.drop(document.body, { dataTransfer: transferOf([pdf]) });
     await waitFor(() => expect(engine.startClipboard).toHaveBeenCalledTimes(1));
-    for (const name of START_BUTTONS) expect(button(name)).toBeDisabled();
+    for (const name of START_BUTTONS) {
+      expect(button(name)).toBeDisabled();
+    }
 
     await act(async () => started.resolve('clipboard-new'));
-    for (const name of START_BUTTONS) expect(button(name)).toBeEnabled();
+    for (const name of START_BUTTONS) {
+      expect(button(name)).toBeEnabled();
+    }
     expect(engine.startClipboard).toHaveBeenCalledTimes(1);
     expect(engine.startClipboard).toHaveBeenCalledWith([
       { kind: 'text', text: 'one' },

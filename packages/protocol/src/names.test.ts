@@ -119,7 +119,9 @@ describe('randomFruitName', () => {
   test('gives up on a source that never returns an accepted value', () => {
     const count = FRUIT_NAMES.length;
     // With a list length that divides 65536 every value is accepted, so there is nothing to give up on.
-    if (65536 % count === 0) return;
+    if (65536 % count === 0) {
+      return;
+    }
     expect(() => randomFruitName(() => twoBytes(65535))).toThrow(
       'random source never returned a usable value',
     );
@@ -139,7 +141,9 @@ describe('uniqueFruitName', () => {
     const random = (n: number) => {
       const value = values[sizes.length];
       sizes.push(n);
-      if (value === undefined) throw new Error('drew too often');
+      if (value === undefined) {
+        throw new Error('drew too often');
+      }
       return twoBytes(value);
     };
     return { random, sizes };
@@ -227,7 +231,9 @@ describe('uniqueFruitName', () => {
     // Every fruit, and every fruit with 0 to 997: only 998 and 999 are left.
     const taken = [...FRUIT_NAMES];
     for (const fruit of FRUIT_NAMES) {
-      for (let n = 0; n < 998; n++) taken.push(`${fruit} ${n}`);
+      for (let n = 0; n < 998; n++) {
+        taken.push(`${fruit} ${n}`);
+      }
     }
     for (let i = 0; i < 20; i++) {
       const [fruit, number] = uniqueFruitName('Mango', taken).split(' ');

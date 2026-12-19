@@ -85,7 +85,9 @@ function setup(
         previousStreamId: req.previousStreamId,
         refusedStreamId: refused.at(-1),
       });
-      if (attempt === 'fail') throw new ConnectError('down', Code.Unavailable);
+      if (attempt === 'fail') {
+        throw new ConnectError('down', Code.Unavailable);
+      }
       if (attempt === 'busy') {
         throw new ConnectError('busy', Code.ResourceExhausted, undefined, [
           {
@@ -98,7 +100,9 @@ function setup(
         throw new ConnectError('too many', Code.InvalidArgument);
       }
       yield connected(`s${n}`);
-      if (attempt === 'connect-then-end') return;
+      if (attempt === 'connect-then-end') {
+        return;
+      }
       if (attempt?.startsWith('connect-stay-')) {
         // Open for one heartbeat interval, then it ends.
         await new Promise<void>((resolve) => {
@@ -108,11 +112,17 @@ function setup(
             resolve();
           });
         });
-        if (signal.aborted) throw new ConnectError('cancelled', Code.Canceled);
-        if (attempt === 'connect-stay-then-end') return;
+        if (signal.aborted) {
+          throw new ConnectError('cancelled', Code.Canceled);
+        }
+        if (attempt === 'connect-stay-then-end') {
+          return;
+        }
         throw new ConnectError('dropped', Code.Unavailable);
       }
-      if (attempt === 'connect-limits-then-hang') yield slowLimits();
+      if (attempt === 'connect-limits-then-hang') {
+        yield slowLimits();
+      }
       if (attempt === 'connect-then-drop') {
         throw new ConnectError('dropped', Code.Unavailable);
       }
@@ -122,7 +132,9 @@ function setup(
       throw new ConnectError('cancelled', Code.Canceled);
     },
     onEvent: (e) => {
-      if (e.event.case === 'limits') limits = e.event.value;
+      if (e.event.case === 'limits') {
+        limits = e.event.value;
+      }
     },
     onConnection: (c) => connections.push(c),
     blocked,

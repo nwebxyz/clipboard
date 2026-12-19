@@ -69,7 +69,9 @@ export function standingOf(account: Account, deviceId: string): Standing {
   const trusted = account.trusted();
   const known = trusted.find((t) => t.deviceId === deviceId);
   const listed = listedKey(account, deviceId);
-  if (known === undefined) return { state: 'new', key: listed };
+  if (known === undefined) {
+    return { state: 'new', key: listed };
+  }
   // Compared with the listed key, or, unlisted, with every trusted entry.
   const shown = {
     id: deviceId,

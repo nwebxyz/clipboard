@@ -53,7 +53,9 @@ const LOGIN_FAILURES: Record<LoginErrorReason, string | null> = {
  * its window themselves.
  */
 export function loginFailureMessage(err: unknown): string | null {
-  if (err instanceof LoginError) return LOGIN_FAILURES[err.reason];
+  if (err instanceof LoginError) {
+    return LOGIN_FAILURES[err.reason];
+  }
   return LOGIN_FAILURES.failed;
 }
 
@@ -79,7 +81,9 @@ export function tooLargeMessage(
   s: Pick<EngineState, 'limits' | 'user' | 'loginAvailable'>,
 ): string {
   const max = s.limits?.maxItemSize;
-  if (max === undefined) return 'This file is too big to send.';
+  if (max === undefined) {
+    return 'This file is too big to send.';
+  }
   const size = formatSize(max);
   return s.user === null && s.loginAvailable
     ? `Files over ${size} need an account`
@@ -93,7 +97,9 @@ export function tooLargeMessage(
 export function clipboardLimitMessage(
   s: Pick<EngineState, 'user' | 'limits'>,
 ): string {
-  if (s.user === null) return "You're already in a clipboard.";
+  if (s.user === null) {
+    return "You're already in a clipboard.";
+  }
   const max = s.limits?.maxClipboards;
   if (max === undefined) {
     return "You're in as many clipboards as you can be. Leave or close one first.";

@@ -35,7 +35,9 @@ export function describeOpenInviteStore(
       expect(await invites.due(999, 10)).toEqual([]);
       expect(await invites.due(2000, 10)).toEqual([a, b]);
       expect(await invites.due(3000, 1)).toEqual([a]);
-      for (const x of [a, b, c]) await invites.remove(x);
+      for (const x of [a, b, c]) {
+        await invites.remove(x);
+      }
     });
 
     test('seen moves an invite later, and only one still in the index', async () => {

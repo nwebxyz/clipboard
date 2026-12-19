@@ -18,7 +18,9 @@ export function CodeLink(): null {
     function open() {
       const { hash, pathname, search } = window.location;
       const code = codeFromLink(hash);
-      if (code === null) return;
+      if (code === null) {
+        return;
+      }
       window.history.replaceState(window.history.state, '', pathname + search);
       joinWithCode(code);
     }

@@ -43,7 +43,9 @@ function previewMaker(size = PREVIEW.length) {
 
 function image(name: string, decodable: boolean) {
   const body = sample(20 * KB);
-  if (decodable) body.set(DECODES);
+  if (decodable) {
+    body.set(DECODES);
+  }
   return {
     kind: 'image' as const,
     file: new File([body], name, { type: 'image/jpeg' }),

@@ -60,7 +60,9 @@ describe('member entry', () => {
       for (const to of states) {
         const expected = allowed.has(`${from}>${to}`);
         expect(canMemberMove(from, to), `${from} -> ${to}`).toBe(expected);
-        if (expected) seen++;
+        if (expected) {
+          seen++;
+        }
       }
     }
     expect(seen).toBe(MEMBER_ARROWS.length);
@@ -116,7 +118,9 @@ describe('item', () => {
       for (const to of states) {
         const expected = allowed.has(`${from}>${to}`);
         expect(canItemMove(from, to), `${from} -> ${to}`).toBe(expected);
-        if (expected) seen++;
+        if (expected) {
+          seen++;
+        }
       }
     }
     expect(seen).toBe(ITEM_ARROWS.length);

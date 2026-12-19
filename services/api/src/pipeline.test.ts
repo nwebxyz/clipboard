@@ -113,7 +113,9 @@ function countingUsers() {
 }
 
 const subscribeOnce = async (a: TestApi, h: Record<string, string>) => {
-  for await (const _ of a.client(PublicStreamService, h).subscribe({})) break;
+  for await (const _ of a.client(PublicStreamService, h).subscribe({})) {
+    break;
+  }
 };
 
 describe('blocked IPs', () => {
@@ -217,7 +219,9 @@ describe('per-IP limit on public calls', () => {
   test('the 4th call over 3/1m is a bare resource_exhausted', async () => {
     const a = await start({ env: { RATE_LIMIT_PUBLIC_PER_IP: '3/1m' } });
     const client = a.client(PublicDeviceService, headers());
-    for (let i = 0; i < 3; i++) await client.updatePresence({});
+    for (let i = 0; i < 3; i++) {
+      await client.updatePresence({});
+    }
     const err = await refusal(client.updatePresence({}));
     expect(err.code).toBe(Code.ResourceExhausted);
     expect(err.details).toEqual([]);
@@ -242,7 +246,9 @@ describe('per-IP limit on public calls', () => {
       env: { RATE_LIMIT_PUBLIC_PER_IP: '1/1m', RATE_LIMIT_ENABLED: 'false' },
     });
     const client = a.client(PublicDeviceService, headers());
-    for (let i = 0; i < 3; i++) await client.updatePresence({});
+    for (let i = 0; i < 3; i++) {
+      await client.updatePresence({});
+    }
     expect(a.callers).toHaveLength(3);
   });
 

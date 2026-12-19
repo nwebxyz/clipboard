@@ -40,11 +40,15 @@ export class Public_Device
     for (const stream of await this.deps.presence.listDevice(
       caller.device.id,
     )) {
-      if (stream.userId !== caller.user?.id) continue;
+      if (stream.userId !== caller.user?.id) {
+        continue;
+      }
       const updated = await this.deps.presence.update(stream.streamId, (r) => {
         r.info = info;
       });
-      if (updated !== undefined) groups.add(updated.publicIp);
+      if (updated !== undefined) {
+        groups.add(updated.publicIp);
+      }
     }
     await Promise.all(
       [...groups].map((g) => this.deps.events.publish(topics.ip(g))),

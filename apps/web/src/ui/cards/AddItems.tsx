@@ -90,8 +90,11 @@ export function AddItems({ clipboardId, title, hint, icon }: AddItemsProps) {
     } finally {
       setReading(false);
     }
-    if (items.length === 0) setRefused(clipboardId, 'Your clipboard is empty.');
-    else add(items);
+    if (items.length === 0) {
+      setRefused(clipboardId, 'Your clipboard is empty.');
+    } else {
+      add(items);
+    }
   }
 
   return (
@@ -154,7 +157,9 @@ export function AddItems({ clipboardId, title, hint, icon }: AddItemsProps) {
             const chosen = Array.from(e.target.files ?? []);
             // So choosing the same files again is a change too.
             e.target.value = '';
-            if (chosen.length > 0) add(chosen.map(newItemOf));
+            if (chosen.length > 0) {
+              add(chosen.map(newItemOf));
+            }
           }}
         />
       </div>

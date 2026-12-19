@@ -20,11 +20,15 @@ export const IMAGE_PREVIEW_MAX_BYTES = 4096;
  * copied into an array first.
  */
 export function cutCodePoints(s: string, max: number): string {
-  if (!(max > 0)) return '';
+  if (!(max > 0)) {
+    return '';
+  }
   let end = 0;
   let count = 0;
   for (const codePoint of s) {
-    if (count === max) break;
+    if (count === max) {
+      break;
+    }
     end += codePoint.length;
     count++;
   }
@@ -34,7 +38,9 @@ export function cutCodePoints(s: string, max: number): string {
 /** How many code points `s` has (not UTF-16 units: an emoji is one). */
 function countCodePoints(s: string): number {
   let count = 0;
-  for (const _ of s) count++;
+  for (const _ of s) {
+    count++;
+  }
   return count;
 }
 

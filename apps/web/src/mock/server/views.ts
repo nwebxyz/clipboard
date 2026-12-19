@@ -54,15 +54,21 @@ export function ownerStateOf(
   state: ServerState,
   entry: ClipboardEntry,
 ): MemberState {
-  if (entry.record.ownerLeftAt !== undefined) return MemberState.GONE;
+  if (entry.record.ownerLeftAt !== undefined) {
+    return MemberState.GONE;
+  }
   return state.streams.has(entry.record.ownerStreamId)
     ? MemberState.ACTIVE
     : MemberState.INACTIVE;
 }
 
 function memberStateOf(state: ServerState, m: MemberRecord): MemberState {
-  if (m.status === Member_Status.INVITED) return MemberState.UNKNOWN;
-  if (!isLive(m)) return MemberState.GONE;
+  if (m.status === Member_Status.INVITED) {
+    return MemberState.UNKNOWN;
+  }
+  if (!isLive(m)) {
+    return MemberState.GONE;
+  }
   return state.streams.has(m.streamId)
     ? MemberState.ACTIVE
     : MemberState.INACTIVE;
@@ -78,7 +84,9 @@ export function viewerOf(
   stream: OpenStream,
 ): Clipboard_Viewer | undefined {
   const { record, members } = entry;
-  if (record.ownerStreamId === stream.id) return Clipboard_Viewer.OWNER;
+  if (record.ownerStreamId === stream.id) {
+    return Clipboard_Viewer.OWNER;
+  }
   const own = members.filter((m) => m.deviceId === stream.deviceId);
   const invited = own.some((m) => m.via === Member_Via.INVITE);
   // The device's one live entry that a tab holds: other tabs only see that
@@ -95,8 +103,12 @@ export function viewerOf(
   const onAccount = record.onAccount && isOwnersUser(record, stream);
   const inAnotherTab =
     record.owner?.deviceId === stream.deviceId || own.some(isLive);
-  if (inAnotherTab && (invited || onAccount)) return Clipboard_Viewer.OTHER_TAB;
-  if (onAccount) return Clipboard_Viewer.NONE;
+  if (inAnotherTab && (invited || onAccount)) {
+    return Clipboard_Viewer.OTHER_TAB;
+  }
+  if (onAccount) {
+    return Clipboard_Viewer.NONE;
+  }
   return undefined;
 }
 

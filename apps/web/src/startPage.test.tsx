@@ -75,7 +75,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const page of pages) void page.then((stop) => stop());
+  for (const page of pages) {
+    void page.then((stop) => stop());
+  }
   act(() => root.unmount());
   rootElement.remove();
   window.history.replaceState(null, '', '/');
@@ -97,14 +99,18 @@ describe('a start that fails', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(START_FAILED);
     expect(screen.queryByText('Drop anything')).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
-    for (const log of logs) expect(log).not.toHaveBeenCalled();
+    for (const log of logs) {
+      expect(log).not.toHaveBeenCalled();
+    }
   });
 
   test("the browser's parts can't be read: the same", async () => {
     const logs = watchConsole();
     await start(() => Promise.reject(new Error('No user agent.')));
     expect(await screen.findByRole('alert')).toHaveTextContent(START_FAILED);
-    for (const log of logs) expect(log).not.toHaveBeenCalled();
+    for (const log of logs) {
+      expect(log).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -120,7 +126,9 @@ describe('a /#CODE link opened as the page loads', () => {
     const slow: DeviceStore = {
       ...memory,
       async load() {
-        if (++loads > 1) await opened;
+        if (++loads > 1) {
+          await opened;
+        }
         return memory.load();
       },
     };

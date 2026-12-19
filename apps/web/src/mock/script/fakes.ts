@@ -183,7 +183,9 @@ export function watch(
     react(engine.getState());
   };
   const off = engine.subscribe(() => {
-    if (queued) return;
+    if (queued) {
+      return;
+    }
     queued = true;
     queueMicrotask(run);
   });
@@ -197,9 +199,13 @@ export function until(
   ready: (s: EngineState) => boolean,
 ): Promise<void> {
   return new Promise((resolve) => {
-    if (ready(engine.getState())) return resolve();
+    if (ready(engine.getState())) {
+      return resolve();
+    }
     const off = engine.subscribe(() => {
-      if (!ready(engine.getState())) return;
+      if (!ready(engine.getState())) {
+        return;
+      }
       off();
       resolve();
     });
@@ -208,7 +214,9 @@ export function until(
 
 /** True the first time for each key: a fake device acts once on each thing. */
 export function firstTime(seen: Set<string>, key: string): boolean {
-  if (seen.has(key)) return false;
+  if (seen.has(key)) {
+    return false;
+  }
   seen.add(key);
   return true;
 }
@@ -223,6 +231,9 @@ export function after(
   task: () => Promise<unknown>,
 ): void {
   const run = () => void task().catch(() => undefined);
-  if (ms === 0) run();
-  else clock.setTimeout(run, ms);
+  if (ms === 0) {
+    run();
+  } else {
+    clock.setTimeout(run, ms);
+  }
 }

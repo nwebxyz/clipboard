@@ -32,7 +32,9 @@ const FAILED = "Couldn't ask to join. Try again.";
 /** Why a join didn't go out, in words. */
 function joinFailure(err: unknown): string {
   // The engine's own words: one of the account's clipboards, not ready yet.
-  if (err instanceof JoinError) return err.message;
+  if (err instanceof JoinError) {
+    return err.message;
+  }
   return failureMessage(err, FAILED);
 }
 
@@ -50,8 +52,9 @@ const ReceiveContext = createContext<ReceiveState | null>(null);
 
 function useReceive(): ReceiveState {
   const state = useContext(ReceiveContext);
-  if (state === null)
+  if (state === null) {
     throw new Error('No ReceiveProvider above this component');
+  }
   return state;
 }
 
@@ -102,8 +105,11 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
           (c) => c.clipboard.code === code,
         );
         const ask = () => engine.joinByCode(input);
-        if (inIt) await ask();
-        else if (!(await withRoom(ask))) return;
+        if (inIt) {
+          await ask();
+        } else if (!(await withRoom(ask))) {
+          return;
+        }
         setValue((now) => (now === input ? '' : now));
       } catch (err) {
         setError(joinFailure(err));
@@ -112,7 +118,9 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
         setJoining(false);
         const later = next.current;
         next.current = null;
-        if (later !== null) void join(later);
+        if (later !== null) {
+          void join(later);
+        }
       }
     },
     [engine, withRoom],

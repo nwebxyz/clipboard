@@ -148,7 +148,9 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
 
   const waiting =
     m.status === Member_Status.PENDING || m.status === Member_Status.INVITED;
-  if (!waiting) return null;
+  if (!waiting) {
+    return null;
+  }
 
   if (m.via === Member_Via.INVITE) {
     return plain({

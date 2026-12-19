@@ -63,12 +63,16 @@ export function createItemSeal(kind: Item_Kind): ItemSeal {
   let wiped = false;
 
   function keyNow(): Uint8Array<ArrayBuffer> {
-    if (wiped) throw new Error('This content key is gone.');
+    if (wiped) {
+      throw new Error('This content key is gone.');
+    }
     return contentKey;
   }
 
   function claimBody() {
-    if (bodySealed) throw new Error(ONCE);
+    if (bodySealed) {
+      throw new Error(ONCE);
+    }
     bodySealed = true;
   }
 
@@ -77,7 +81,9 @@ export function createItemSeal(kind: Item_Kind): ItemSeal {
 
     // Async, so every refusal is a rejection; the checks still run at once.
     async sealHeader(header) {
-      if (headerSealed) throw new Error(ONCE);
+      if (headerSealed) {
+        throw new Error(ONCE);
+      }
       headerSealed = true;
       return encryptHeader(keyNow(), kind, header);
     },
@@ -89,7 +95,9 @@ export function createItemSeal(kind: Item_Kind): ItemSeal {
     },
 
     resealStream(source) {
-      if (!streamed || resealed) throw new Error(ONCE);
+      if (!streamed || resealed) {
+        throw new Error(ONCE);
+      }
       resealed = true;
       return source.pipeThrough(createEncryptStream(keyNow()));
     },

@@ -26,7 +26,9 @@ const MINUTE = 60 * SECOND;
 const MiB = 1024n * 1024n;
 
 function idleExpiryMs(c: Clipboard): number {
-  if (!c.idleExpiresAt) throw new Error('no idle_expires_at');
+  if (!c.idleExpiresAt) {
+    throw new Error('no idle_expires_at');
+  }
   return timestampMs(c.idleExpiresAt);
 }
 
@@ -235,7 +237,9 @@ describe('reconnecting', () => {
     await vi.waitFor(() => expect(clipboardOf(mango, id).log).toHaveLength(1));
     const before = clipboardOf(mango, id);
     const [old] = world.server.debug.streams(deviceId);
-    if (!old) throw new Error('no stream');
+    if (!old) {
+      throw new Error('no stream');
+    }
     await streamLasts(world, mango);
 
     // It stayed open a heartbeat interval, so no time passes: "The tab
@@ -265,9 +269,13 @@ describe('reconnecting', () => {
     const mango = await world.device({
       name: 'Mango',
       intercept: (next) => (req) => {
-        if (req.method.name !== 'Subscribe') return next(req);
+        if (req.method.name !== 'Subscribe') {
+          return next(req);
+        }
         net.attempts++;
-        if (!net.offline) return next(req);
+        if (!net.offline) {
+          return next(req);
+        }
         return Promise.reject(new ConnectError('Offline.', Code.Unavailable));
       },
     });

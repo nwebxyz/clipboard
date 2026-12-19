@@ -67,7 +67,9 @@ function letsIn(cast: Cast, owner: Engine, id: string, ms: number) {
   watch(owner, (s) => {
     const c = s.clipboards.find((x) => x.clipboard.id === id);
     for (const { member: m, checkCode } of c?.members ?? []) {
-      if (m.status !== Member_Status.PENDING) continue;
+      if (m.status !== Member_Status.PENDING) {
+        continue;
+      }
       if (checkCode && firstTime(approved, m.id)) {
         after(cast.clock, ms, () => owner.approve(id, m.id));
       }
@@ -78,7 +80,9 @@ function letsIn(cast: Cast, owner: Engine, id: string, ms: number) {
 /** Waits `ms` on `clock`; an abort ends the wait with its reason. */
 function sleep(clock: Clock, ms: number, signal?: AbortSignal | null) {
   return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
+    if (signal?.aborted) {
+      return reject(signal.reason);
+    }
     const timer = clock.setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve();
@@ -107,11 +111,17 @@ function crawlingAfter(
     const req = input instanceof Request ? input : undefined;
     const method = init?.method ?? req?.method ?? 'GET';
     const url = new URL(req?.url ?? String(input));
-    if (method !== 'PUT') return base(input, init);
+    if (method !== 'PUT') {
+      return base(input, init);
+    }
     // The upload URL is …/<item>/<part>.
     const item = url.pathname.split('/')[1] ?? '';
-    if (!items.includes(item)) items.push(item);
-    if (items.indexOf(item) < fast) return base(input, init);
+    if (!items.includes(item)) {
+      items.push(item);
+    }
+    if (items.indexOf(item) < fast) {
+      return base(input, init);
+    }
     const turn = line.then(() => sleep(clock, ms, init?.signal));
     line = turn.catch(() => undefined);
     return turn.then(() => base(input, init));

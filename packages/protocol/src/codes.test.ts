@@ -17,7 +17,9 @@ afterEach(() => {
 /** Four bytes that carry `indices` (six 5-bit symbol indices) in their first 30 bits. */
 function bytesFor(indices: readonly number[]): Uint8Array {
   let value = 0n;
-  for (const index of indices) value = (value << 5n) | BigInt(index);
+  for (const index of indices) {
+    value = (value << 5n) | BigInt(index);
+  }
   value <<= 2n;
   return Uint8Array.of(
     Number((value >> 24n) & 0xffn),

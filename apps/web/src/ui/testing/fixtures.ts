@@ -231,7 +231,9 @@ export function itemState(o: ItemStateOverrides = {}): ItemState {
       ...item,
     }),
   };
-  if (header === null) return state;
+  if (header === null) {
+    return state;
+  }
   return {
     ...state,
     header: create(ItemHeaderSchema, {

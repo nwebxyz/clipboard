@@ -12,6 +12,8 @@ import { Code, ConnectError } from '@connectrpc/connect';
 
 /** Whether `err` is a bare resource_exhausted: the API is rate limiting. */
 export function isRateLimited(err: unknown): boolean {
-  if (!(err instanceof ConnectError)) return false;
+  if (!(err instanceof ConnectError)) {
+    return false;
+  }
   return err.code === Code.ResourceExhausted && err.details.length === 0;
 }

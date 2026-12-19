@@ -27,7 +27,9 @@ vi.mock('@clipboard/crypto', async (importOriginal) => {
     ...real,
     async keyCommitment(...args: Parameters<typeof real.keyCommitment>) {
       gate.entered?.();
-      if (gate.hold) await gate.hold;
+      if (gate.hold) {
+        await gate.hold;
+      }
       const commitment = await real.keyCommitment(...args);
       gate.done?.();
       return commitment;
@@ -51,7 +53,9 @@ async function open(
 function hang(method: string) {
   const seen = { calls: 0 };
   const intercept: Interceptor = (next) => (req) => {
-    if (req.method.name !== method) return next(req);
+    if (req.method.name !== method) {
+      return next(req);
+    }
     seen.calls++;
     return new Promise(() => undefined);
   };
@@ -112,7 +116,9 @@ describe("the owner tab's row for an invite it never let in", () => {
       const row = clipboardOf(owner, id).members.find(
         (m) => m.member.deviceId === deviceIdOf(kiwi),
       );
-      if (row) rows.push(row);
+      if (row) {
+        rows.push(row);
+      }
     });
     const other = await generateClipboardKeyPair();
     world.server.debug.patchMember(id, memberId, {

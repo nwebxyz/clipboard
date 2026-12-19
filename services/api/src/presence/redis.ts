@@ -114,13 +114,17 @@ export function redisPresenceStore(
     streamId: string,
   ): Promise<{ bytes: Buffer; record: PresenceRecord } | undefined> {
     const bytes = (await binary.get(streamKey(streamId))) as Buffer | null;
-    if (bytes === null) return undefined;
+    if (bytes === null) {
+      return undefined;
+    }
     const record = decode(bytes);
     return live(record) ? { bytes, record } : undefined;
   }
 
   async function readMany(ids: readonly string[]): Promise<PresenceRecord[]> {
-    if (ids.length === 0) return [];
+    if (ids.length === 0) {
+      return [];
+    }
     const values = (await binary.mGet(ids.map(streamKey))) as (Buffer | null)[];
     const now = clock();
     return values
@@ -136,7 +140,9 @@ export function redisPresenceStore(
   ): Promise<PresenceRecord | undefined> {
     for (let i = 0; i < SWAP_TRIES; i++) {
       const current = await read(streamId);
-      if (current === undefined) return undefined;
+      if (current === undefined) {
+        return undefined;
+      }
       const now = clock();
       const next = decode(current.bytes);
       change(next, now);
@@ -148,8 +154,12 @@ export function redisPresenceStore(
         keys: keysOf(current.record),
         arguments: args,
       });
-      if (result === 1) return next;
-      if (result === -1) return undefined;
+      if (result === 1) {
+        return next;
+      }
+      if (result === -1) {
+        return undefined;
+      }
     }
     throw new Error('Presence record kept changing');
   }
@@ -190,7 +200,9 @@ export function redisPresenceStore(
 
     async remove(streamId) {
       const bytes = (await binary.get(streamKey(streamId))) as Buffer | null;
-      if (bytes === null) return undefined;
+      if (bytes === null) {
+        return undefined;
+      }
       const record = decode(bytes);
       await redis.eval(REMOVE, {
         keys: keysOf(record),
@@ -229,7 +241,9 @@ export function redisPresenceStore(
     },
 
     async onlineDevices(deviceIds) {
-      if (deviceIds.length === 0) return new Set();
+      if (deviceIds.length === 0) {
+        return new Set();
+      }
       const min = `(${clock()}`;
       const pipeline = redis.multi();
       for (const id of deviceIds) {

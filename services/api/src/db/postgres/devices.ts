@@ -53,10 +53,13 @@ export function postgresDeviceStore(pool: pg.Pool): DeviceStore {
           r['updated_at'],
         ],
       );
-      if (rows[0] !== undefined)
+      if (rows[0] !== undefined) {
         return { created: true, record: read(rows[0]) };
+      }
       const stored = await get(record.id);
-      if (stored === undefined) throw new Error('Device missing after insert');
+      if (stored === undefined) {
+        throw new Error('Device missing after insert');
+      }
       return { created: false, record: stored };
     },
 

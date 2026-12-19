@@ -77,14 +77,18 @@ describe('signatures are checked against the trusted list', () => {
     async function* swap(events: AsyncIterable<Event>) {
       for await (const e of events) {
         const c = e.event.case === 'clipboard' ? e.event.value : undefined;
-        if (c?.owner?.deviceId === mango.deviceId) c.ownerPublicKey = fake;
+        if (c?.owner?.deviceId === mango.deviceId) {
+          c.ownerPublicKey = fake;
+        }
         yield e;
       }
     }
     const device = await startDevice(world, macbook, {
       intercept: (next) => async (req) => {
         const res = await next(req);
-        if (!res.stream) return res;
+        if (!res.stream) {
+          return res;
+        }
         return { ...res, message: swap(res.message as AsyncIterable<Event>) };
       },
     });
@@ -259,13 +263,17 @@ describe('an owner device not listed yet', () => {
         const lists =
           e.event.case === 'presence' &&
           e.event.value.myDevices.some((d) => d.id === mango.deviceId);
-        if (!lists) yield e;
+        if (!lists) {
+          yield e;
+        }
       }
     }
     const device = await startDevice(world, macbook, {
       intercept: (next) => async (req) => {
         const res = await next(req);
-        if (!res.stream) return res;
+        if (!res.stream) {
+          return res;
+        }
         const events = res.message as AsyncIterable<Event>;
         return { ...res, message: unlisted(events) };
       },

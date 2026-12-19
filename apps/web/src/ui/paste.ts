@@ -20,9 +20,13 @@ const TEXT_FIELD =
 const POP_UP = '[role="dialog"], .MuiModal-root';
 
 function elementOf(target: EventTarget | null): Element | null {
-  if (target instanceof Element) return target;
+  if (target instanceof Element) {
+    return target;
+  }
   // A text node (some browsers aim drag events at one): its element.
-  if (target instanceof Node) return target.parentElement;
+  if (target instanceof Node) {
+    return target.parentElement;
+  }
   return null;
 }
 
@@ -33,12 +37,16 @@ function elementOf(target: EventTarget | null): Element | null {
  */
 export function pasteTarget(target: EventTarget | null): PasteTarget {
   const el = elementOf(target);
-  if (el === null) return 'new';
+  if (el === null) {
+    return 'new';
+  }
   if (el.closest(TEXT_FIELD) !== null || el.closest(POP_UP) !== null) {
     return 'ignore';
   }
   const zone = el.closest<HTMLElement>('[data-drop-clipboard], [data-no-drop]');
-  if (zone === null) return 'new';
+  if (zone === null) {
+    return 'new';
+  }
   const id = zone.getAttribute('data-drop-clipboard');
   return id ? { clipboardId: id } : 'ignore';
 }
@@ -55,9 +63,13 @@ export function newItemOf(file: File): NewItem {
  * text item (kept exactly as it is), else nothing.
  */
 export function itemsFromTransfer(data: DataTransfer | null): NewItem[] {
-  if (data === null) return [];
+  if (data === null) {
+    return [];
+  }
   const files = Array.from(data.files ?? []);
-  if (files.length > 0) return files.map(newItemOf);
+  if (files.length > 0) {
+    return files.map(newItemOf);
+  }
   const text = data.getData('text/plain');
   return text === '' ? [] : [{ kind: 'text', text }];
 }
@@ -74,7 +86,9 @@ const carriesItems = (data: DataTransfer | null) =>
 const isFromOutside = hasFiles;
 
 function sameDestination(a: Destination | null, b: Destination | null) {
-  if (a === null || b === null || a === 'new' || b === 'new') return a === b;
+  if (a === null || b === null || a === 'new' || b === 'new') {
+    return a === b;
+  }
   return a.clipboardId === b.clipboardId;
 }
 
@@ -106,17 +120,25 @@ export function usePasteAndDrop(
 
     function onPaste(e: ClipboardEvent) {
       const to = pasteTarget(e.target);
-      if (to === 'ignore') return;
+      if (to === 'ignore') {
+        return;
+      }
       const items = itemsFromTransfer(e.clipboardData);
-      if (items.length === 0) return;
+      if (items.length === 0) {
+        return;
+      }
       e.preventDefault();
       latest.current(to, items);
     }
 
     function onDragOver(e: DragEvent) {
       const data = e.dataTransfer;
-      if (isFromOutside(data)) fromPage = false;
-      if (fromPage || !carriesItems(data)) return;
+      if (isFromOutside(data)) {
+        fromPage = false;
+      }
+      if (fromPage || !carriesItems(data)) {
+        return;
+      }
       const to = pasteTarget(e.target);
       if (to === 'ignore') {
         show(null);
@@ -127,14 +149,18 @@ export function usePasteAndDrop(
         return;
       }
       e.preventDefault();
-      if (data !== null) data.dropEffect = 'copy';
+      if (data !== null) {
+        data.dropEffect = 'copy';
+      }
       show(to);
     }
 
     function onDragLeave(e: DragEvent) {
       // Only when the drag leaves the page (nothing it enters): between two
       // of its elements, the next dragover says where it is.
-      if (!e.relatedTarget) show(null);
+      if (!e.relatedTarget) {
+        show(null);
+      }
     }
 
     function onDrop(e: DragEvent) {
@@ -143,20 +169,28 @@ export function usePasteAndDrop(
       // A drag from the page ends here (a text field takes it as typed).
       const ownDrag = fromPage && !isFromOutside(data);
       fromPage = false;
-      if (ownDrag || !carriesItems(data)) return;
+      if (ownDrag || !carriesItems(data)) {
+        return;
+      }
       const to = pasteTarget(e.target);
       if (to === 'ignore') {
-        if (hasFiles(data)) e.preventDefault();
+        if (hasFiles(data)) {
+          e.preventDefault();
+        }
         return;
       }
       e.preventDefault();
       const items = itemsFromTransfer(data);
-      if (items.length > 0) latest.current(to, items);
+      if (items.length > 0) {
+        latest.current(to, items);
+      }
     }
 
     // A drag its own handler cancelled never starts, nor ends.
     const onDragStart = (e: DragEvent) => {
-      if (!e.defaultPrevented) fromPage = true;
+      if (!e.defaultPrevented) {
+        fromPage = true;
+      }
     };
     const onDragEnd = () => {
       fromPage = false;

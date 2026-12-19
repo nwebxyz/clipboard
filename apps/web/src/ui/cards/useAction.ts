@@ -43,7 +43,9 @@ export function useAction(): Action {
 
   const run = useCallback(
     (work: (engine: Engine) => Promise<unknown>, explain: Explain) => {
-      if (running.current) return;
+      if (running.current) {
+        return;
+      }
       running.current = true;
       setBusy(true);
       setError(null);

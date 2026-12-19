@@ -50,12 +50,18 @@ export function memoryClipboardIndexStore(
   const liveSet = (key: string) => {
     const set = sets.get(key) ?? new Map<string, number>();
     const now = clock();
-    for (const [id, until] of set) if (until <= now) set.delete(id);
+    for (const [id, until] of set) {
+      if (until <= now) {
+        set.delete(id);
+      }
+    }
     return set;
   };
   const add = (key: string, id: string, until: number, max: number | null) => {
     const set = liveSet(key);
-    if (!set.has(id) && max !== null && set.size >= max) return false;
+    if (!set.has(id) && max !== null && set.size >= max) {
+      return false;
+    }
     set.set(id, Math.max(until, set.get(id) ?? 0));
     sets.set(key, set);
     return true;

@@ -59,10 +59,14 @@ export function engineActions(
     fn: (part: NonNullable<EngineParts[K]>) => Promise<R>,
   ): Promise<R> {
     const now = parts()[key];
-    if (now !== undefined) return fn(now);
+    if (now !== undefined) {
+      return fn(now);
+    }
     return made().then(() => {
       const later = parts()[key];
-      if (later === undefined) throw new Error('The engine has not started.');
+      if (later === undefined) {
+        throw new Error('The engine has not started.');
+      }
       return fn(later);
     });
   }
@@ -77,7 +81,9 @@ export function engineActions(
         }
         return c.start();
       });
-      if (list.length > 0) await using('items', (i) => i.add(id, list));
+      if (list.length > 0) {
+        await using('items', (i) => i.add(id, list));
+      }
       return id;
     },
     addItems: async (id, list) => using('items', (i) => i.add(id, list)),
