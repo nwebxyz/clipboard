@@ -1,8 +1,9 @@
 # Clipboards and the live stream
 
 > **Status:** the contracts exist (`clipboard.clipboard.v1` and `clipboard.stream.v1` in
-> [packages/proto](../packages/proto/CLAUDE.md)). The API's live stream carries presence
-> ([devices.md](devices.md)); clipboards, their events and the clients aren't built yet. Joining is in
+> [packages/proto](../packages/proto/CLAUDE.md)). The API builds what this document describes: the live stream
+> carries presence ([devices.md](devices.md)) and clipboards, which tabs start, extend, renew, close and leave, and
+> the close sweep closes on time. The clients aren't built yet. Joining is in
 > [joining.md](joining.md) and items in [items.md](items.md). The product rules are in [transfer-protocol.md](transfer-protocol.md);
 > this document is how the API and clients carry them out.
 
@@ -47,12 +48,19 @@ flowchart LR
 | --------------------------- | ------------------------------------------------------- | ------------- | ----------------------------------------------- |
 | Tab memory                  | Clipboard key pairs, the tab's `stream_id`              | The client    | Until the tab closes or reloads                 |
 | Redis `PresenceRecord`      | One per open stream (from [devices.md](devices.md))     | The API       | `PRESENCE_TTL` after the last heartbeat         |
-| Redis `ClipboardRecord`     | Code, owner device and stream, owner public key, timers | The API       | Until it closes (idle or maximum lifetime)      |
+| Redis `ClipboardRecord`     | Code, owner device and stream, owner public key, timers | The API       | Until it closes, then `PRESENCE_TTL`            |
 | Redis `ClipboardCodeRecord` | Code → clipboard, or a tombstone                        | The API       | While in use, then `CLIPBOARD_CODE_COOLDOWN`    |
 | Redis close-time index      | Clipboard IDs by the time they're due to close          | The API       | Entries are removed when their clipboard closes |
-| Redis account index         | IDs of the open clipboards a signed-in user is in       | The API       | Entries are removed when their clipboard closes |
+| Redis account index         | IDs of the open clipboards a signed-in user is in       | The API       | Until the clipboard closes or the user leaves   |
 
 The API never stores a private key, a content key, or anything about a clipboard in the database.
+
+- **The account index** holds a clipboard while the user owns it on the account, or one of its devices holds a
+  waiting (code or own-device) or joined entry in it, signed in. It's a sorted set of clipboard IDs per user, by the
+  clipboard's maximum close time, so the key expires with its last clipboard. An entry goes when its clipboard
+  closes or the user's last such entry in it ends, so leaving frees a place under the clipboard limit.
+- Joining adds two indexes of its own (the clipboards each device has an entry in, and the open invites): see
+  [joining.md](joining.md#what-each-store-holds).
 
 ## One stream per tab
 
@@ -143,7 +151,11 @@ sequenceDiagram
   the tab still deletes its keys and log.
 - If a request to start a clipboard is still on its way, the reconnect first waits for it, up to `CREATE_WAIT`
   (10 seconds), so it can name that clipboard too.
-- A tab back within `PRESENCE_TTL` never looked inactive to anyone.
+- A tab back within `PRESENCE_TTL`, after a drop the API didn't notice, never looked inactive to anyone. When the API
+  does see a stream end (a host that ends streams after an hour, a proxy cutting the connection), it deletes the
+  stream's `PresenceRecord` at once, as in [devices.md](devices.md), so the owner is inactive until the tab is back,
+  usually within a second. A stream that ends sends no clipboard event: other tabs notice at their next check (see
+  [the owner](#the-owner-active-inactive-gone)), and a join tried in that moment gets `REASON_OWNER_INACTIVE`.
 
 ## Starting a clipboard
 
@@ -173,6 +185,8 @@ sequenceDiagram
   (`LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES`), shown as "2 of 10 devices".
 - **The code** is 6 random characters from the 32-character alphabet, retried until it's neither in use nor
   cooling down (see [the clipboard code](transfer-protocol.md#the-clipboard-code)).
+- **The code limit counts after the clipboard limit**, as the diagram shows: a call refused at the clipboard limit
+  uses no code. _New code_ counts after the owner-tab check.
 - **A lost response.** If `CreateClipboard` succeeded but its response never arrived, the clipboard still comes on
   the stream. The tab recognises it by its `owner_public_key` instead of creating another (which the anonymous
   limit of one would refuse anyway).
@@ -201,7 +215,8 @@ stateDiagram-v2
   closes on time.
 - With members, the owner leaving makes it gone instead of closing it; see [joining.md](joining.md).
 - How others notice an inactive owner without any message: each stream holding a clipboard checks the owner's
-  `PresenceRecord` at least once per `PRESENCE_TTL`, the same way presence lists drop expired devices.
+  `PresenceRecord` at least once per `PRESENCE_TTL`, the same way presence lists drop expired devices. It rebuilds
+  every clipboard it sees each `PRESENCE_TTL / 3`, when it refreshes its own record, and sends the ones that changed.
 
 ## Extending, a new code, closing
 
@@ -251,13 +266,15 @@ sequenceDiagram
   R-->>S: Clipboard event: closed, with the reason
   Note over S: Tabs delete its keys and log,<br/>then drop it
   Note over W: Items: blobs are deleted (item contracts)
-  W->>R: Delete the ClipboardRecord shortly after
+  W->>R: Delete the ClipboardRecord PRESENCE_TTL later
 ```
 
 - **On time.** The `ClipboardRecord` keeps its idle and maximum close times. A **close sweep** on each API
-  instance takes the clipboards that are due from the close-time index every few seconds and closes them, so a
-  clipboard closes on time even when no stream is watching it. Each record also has a Redis TTL a little past
-  its close time, as a safety net.
+  instance takes the clipboards that are due from the close-time index every `CLIPBOARD_SWEEP_INTERVAL` (5 s, a
+  fixed API value in `@clipboard/config`) and closes them, so a clipboard closes on time even when no stream is
+  watching it. Each record also has a Redis TTL of its close time + `PRESENCE_TTL`, as a safety net.
+- **A closed record stays `PRESENCE_TTL`**, with its member hash, so a tab that reconnects within that time gets it
+  closed, with the reason. After that a reconnect gets only its ID, closed, reason unknown.
 - **Activity** (a device joining, an item added, an upload in progress) moves the idle close time to now +
   `CLIPBOARD_IDLE_TTL`, never past the maximum lifetime. **Downloads don't count**, and there's no grace period
   after the owner is gone: members download until the clipboard closes by the usual rules.
@@ -356,9 +373,11 @@ packages/proto/clipboard/
   `Device` and `DeviceRecord`.
 - `ClipboardCodeRecord` (Redis): `code`, `optional string clipboard_id` (absent: cooling down), `created_at`,
   `expires_at`.
-- `stream_id` in every clipboard call names one of the caller's own tabs, not the caller: the API checks it's a
-  stream of the caller's device, and owner calls check it's the clipboard's owner stream. `LeaveClipboards` also
-  lists the tab's clipboards, because its stream may already be gone.
+- `stream_id` in every clipboard call names one of the caller's own tabs, not the caller: the API checks it's an
+  open stream of the caller's device, opened under the same login as the call (logged out, or as the same user),
+  and owner calls check it's the clipboard's owner stream. Anything else is `not_found`, and the tab reopens its
+  stream. `LeaveClipboards` also lists the tab's clipboards, because its stream may already be gone: it checks only
+  that the stream was one of the caller's device's.
 - `Event.heartbeat` keeps the stream alive through proxies; `Event.connected` resets the tab's list;
   `Event.limits` tells the tab its limits, so it checks before starting and words its messages with real numbers,
   and the presence TTL its silence check uses.

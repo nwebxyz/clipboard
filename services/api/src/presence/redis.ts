@@ -238,5 +238,10 @@ export function redisPresenceStore(
       const counts = (await pipeline.execAsPipeline()) as unknown as number[];
       return new Set(deviceIds.filter((_, i) => (counts[i] ?? 0) > 0));
     },
+
+    async liveStreams(streamIds) {
+      const ids = [...new Set(streamIds)].filter((id) => id !== '');
+      return new Set((await readMany(ids)).map((r) => r.streamId));
+    },
   };
 }

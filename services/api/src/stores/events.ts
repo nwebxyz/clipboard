@@ -1,38 +1,52 @@
 /*
- * Events between API instances (docs/devices.md, "Presence"): an empty
- * "something under this topic changed" message. Each stream that hears one
- * builds its own fresh snapshot, because no two viewers see the same one.
+ * Events between API instances: "something under this topic changed". A
+ * presence event (docs/devices.md, "Presence") has an empty message; a
+ * clipboard event (docs/clipboards.md) carries the clipboard's ID. Each
+ * stream that hears one builds its own fresh snapshot, because no two
+ * viewers see the same one.
  */
 
 export interface EventBus {
-  publish(topic: string): Promise<void>;
+  /** Sends `message` (default empty) to every subscriber of `topic`. */
+  publish(topic: string, message?: string): Promise<void>;
   /**
-   * Calls `onEvent(topic)` for each message on any of `topics`, from any
-   * instance. Resolves once subscribed, with the function that unsubscribes.
+   * Calls `onEvent(topic, message)` for each message on any of `topics`, from
+   * any instance. Resolves once subscribed, with the function that
+   * unsubscribes. A bus that may have lost messages (a reconnect) calls it
+   * with an empty message: something under the topic may have changed.
    */
   subscribe(
     topics: readonly string[],
-    onEvent: (topic: string) => void,
+    onEvent: (topic: string, message: string) => void,
   ): Promise<() => Promise<void>>;
 }
 
-/** The presence topics: one per IP group, one per signed-in user. */
 export const topics = {
+  /** Presence on an IP group. */
   ip: (ipGroup: string) => `presence:ip:${ipGroup}`,
+  /** The account's devices: a stream that hears it reads them again. */
   user: (userId: string) => `presence:user:${userId}`,
+  /** A clipboard the device's tabs may see changed; the message is its ID. */
+  clipboardDevice: (deviceId: string) => `clipboard:device:${deviceId}`,
+  /** A clipboard on the user's account changed; the message is its ID. */
+  clipboardUser: (userId: string) => `clipboard:user:${userId}`,
 };
 
 /** An in-process EventBus for unit tests. Never used by a running API. */
 export function memoryEventBus(): EventBus {
-  const listeners = new Map<string, Set<(topic: string) => void>>();
+  const listeners = new Map<
+    string,
+    Set<(topic: string, message: string) => void>
+  >();
   return {
-    async publish(topic) {
+    async publish(topic, message = '') {
       for (const listener of [...(listeners.get(topic) ?? [])]) {
-        queueMicrotask(() => listener(topic));
+        queueMicrotask(() => listener(topic, message));
       }
     },
     async subscribe(wanted, onEvent) {
-      const listener = (topic: string) => onEvent(topic);
+      const listener = (topic: string, message: string) =>
+        onEvent(topic, message);
       for (const topic of wanted) {
         let set = listeners.get(topic);
         if (set === undefined) listeners.set(topic, (set = new Set()));

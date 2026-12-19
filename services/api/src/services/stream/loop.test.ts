@@ -15,6 +15,7 @@ import { memoryDatabase } from '../../db/memory';
 import { memoryEventBus, topics } from '../../stores/events';
 import { memoryPresenceStore } from '../../stores/presence';
 import { handlerContext } from '../../testing/context';
+import { memoryStores } from '../../testing/harness';
 import { deviceRecord } from '../../testing/deviceStoreContract';
 import { presenceRecord } from '../../testing/presenceStoreContract';
 import { Public_Stream } from './Public_Stream';
@@ -51,6 +52,7 @@ function setUp() {
   const database = memoryDatabase();
   const streams = new StreamRegistry();
   const handler = new Public_Stream({
+    ...memoryStores(),
     config,
     presence,
     events,

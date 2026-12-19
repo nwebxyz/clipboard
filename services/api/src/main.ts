@@ -1,6 +1,10 @@
 import { STREAM_CLEANUP_WAIT } from '@clipboard/config';
 import { ConfigError, loadServerConfig } from '@clipboard/config/server';
 import { verifierFor } from './auth/verifiers';
+import { redisCodeStore } from './clipboards/codes';
+import { redisClipboardIndexStore } from './clipboards/indexes';
+import { redisOpenInviteStore } from './clipboards/invites';
+import { redisClipboardStore } from './clipboards/redis';
 import { openDatabase } from './db/open';
 import { redisEventBus } from './events/redis';
 import { log } from './log';
@@ -8,17 +12,19 @@ import { createIpBlocklist } from './net/ip';
 import { redisPresenceStore } from './presence/redis';
 import { connectRedis } from './redis';
 import { createApiServer } from './server/app';
-import { createServices } from './services';
+import { createServices, type ServiceDeps } from './services';
+import { ClipboardDomain } from './services/clipboard/domain';
+import { CloseSweep } from './services/clipboard/sweep';
 import { deviceCheck } from './services/device/check';
 import { StreamRegistry } from './services/stream/registry';
 import { flexibleRateLimiter } from './stores/rateLimiter';
 
 /*
  * Startup: config, blocklist, Redis (and a second connection for pub/sub), the
- * database only when login is on, then the server. SIGTERM or SIGINT: stop
- * accepting, drop open connections (tabs reconnect to another instance), wait
- * up to STREAM_CLEANUP_WAIT for the streams to clean up, then close Redis and
- * the database.
+ * database only when login is on, then the server and the close sweep.
+ * SIGTERM or SIGINT: stop accepting, drop open connections (tabs reconnect to
+ * another instance), wait up to STREAM_CLEANUP_WAIT for the streams to clean
+ * up, stop the sweep, then close Redis and the database.
  */
 
 function loadConfig() {
@@ -54,24 +60,33 @@ async function main(): Promise<void> {
   const database = loginOn ? await openDatabase(config.database) : null;
   const devices = database?.devices ?? null;
   const streams = new StreamRegistry();
+  const rateLimiter = flexibleRateLimiter(config.rateLimits, { redis });
+  const services: ServiceDeps = {
+    config,
+    presence: redisPresenceStore(redis),
+    events: redisEventBus(redis, subscriber),
+    clipboards: redisClipboardStore(redis, { graceMs: config.presence.ttl }),
+    codes: redisCodeStore(redis),
+    indexes: redisClipboardIndexStore(redis),
+    invites: redisOpenInviteStore(redis),
+    rateLimiter,
+    devices,
+    streams,
+  };
+  const sweep = new CloseSweep(new ClipboardDomain(services));
 
   const server = createApiServer({
     config,
-    services: createServices({
-      config,
-      presence: redisPresenceStore(redis),
-      events: redisEventBus(redis, subscriber),
-      devices,
-      streams,
-    }),
+    services: createServices(services),
     deps: {
       blocklist,
       verifier: verifierFor(config.auth),
-      rateLimiter: flexibleRateLimiter(config.rateLimits, { redis }),
+      rateLimiter,
       users: database?.users ?? null,
       checks: devices === null ? [] : [deviceCheck(devices)],
     },
   });
+  sweep.start();
   server.listen(config.port, () => {
     log.info('API listening', {
       port: config.port,
@@ -93,6 +108,7 @@ async function main(): Promise<void> {
     server.closeAllConnections();
     await closed;
     await streams.drain(STREAM_CLEANUP_WAIT);
+    await sweep.stop();
     await Promise.allSettled([
       subscriber.close(),
       redis.close(),

@@ -46,6 +46,8 @@ export interface PresenceStore {
   listDevice(deviceId: string): Promise<PresenceRecord[]>;
   /** Which of `deviceIds` have at least one live record. */
   onlineDevices(deviceIds: readonly string[]): Promise<Set<string>>;
+  /** Which of `streamIds` have a live record: an owner or member tab that's active. */
+  liveStreams(streamIds: readonly string[]): Promise<Set<string>>;
 }
 
 /** An in-memory PresenceStore for unit tests. Never used by a running API. */
@@ -121,6 +123,9 @@ export function memoryPresenceStore(clock: Clock = Date.now): PresenceStore {
           .map((r) => r.deviceId)
           .filter((id) => wanted.has(id)),
       );
+    },
+    async liveStreams(streamIds) {
+      return new Set(streamIds.filter((id) => liveRecord(id) !== undefined));
     },
   };
 }

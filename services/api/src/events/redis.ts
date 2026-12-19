@@ -11,11 +11,12 @@ import type { EventBus } from '../stores/events';
  *
  * When the subscriber reconnects, node-redis subscribes again, but messages
  * sent while it was away are lost. So every local listener is called once
- * for each of its topics: a stream then rebuilds its snapshot.
+ * for each of its topics, with an empty message: a stream then rebuilds
+ * everything it shows.
  */
 
 interface Channel {
-  readonly listeners: Set<(topic: string) => void>;
+  readonly listeners: Set<(topic: string, message: string) => void>;
   /** Settles once Redis confirms the subscription. */
   readonly ready: Promise<void>;
 }
@@ -28,10 +29,10 @@ export function redisEventBus(
   const channels = new Map<string, Channel>();
   const channelName = (topic: string) => `${prefix}:${topic}`;
 
-  const dispatch = (topic: string) => {
+  const dispatch = (topic: string, message: string) => {
     for (const listener of [...(channels.get(topic)?.listeners ?? [])]) {
       try {
-        listener(topic);
+        listener(topic, message);
       } catch (err) {
         log.error('event listener failed', {
           error: err instanceof Error ? err.message : String(err),
@@ -42,22 +43,25 @@ export function redisEventBus(
 
   // The subscriber was connected before this bus: any `ready` is a reconnect.
   subscriber.on('ready', () => {
-    for (const topic of channels.keys()) dispatch(topic);
+    for (const topic of channels.keys()) dispatch(topic, '');
   });
 
   return {
-    async publish(topic) {
-      await publisher.publish(channelName(topic), '');
+    async publish(topic, message = '') {
+      await publisher.publish(channelName(topic), message);
     },
 
     async subscribe(wanted, onEvent) {
-      const listener = (topic: string) => onEvent(topic);
+      const listener = (topic: string, message: string) =>
+        onEvent(topic, message);
       const pending: Promise<void>[] = [];
       for (const topic of wanted) {
         let channel = channels.get(topic);
         if (channel === undefined) {
           const ready = subscriber
-            .subscribe(channelName(topic), () => dispatch(topic))
+            .subscribe(channelName(topic), (message: string) =>
+              dispatch(topic, message),
+            )
             .catch((err: unknown) => {
               // Refused: the next subscriber asks Redis again.
               if (channels.get(topic)?.ready === ready) channels.delete(topic);

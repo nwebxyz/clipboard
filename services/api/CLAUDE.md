@@ -4,7 +4,10 @@
 > `PublicHandler` / `AuthHandler`, error helpers, and the user and rate-limit stores on Redis, PostgreSQL and
 > MongoDB); devices (`AuthDeviceService`, `PublicDeviceService.UpdatePresence`, the per-call device check, the
 > device store on PostgreSQL and MongoDB); the live stream with presence (`PublicStreamService.Subscribe`, the
-> presence store and the event bus on Redis). Not yet: clipboards and items, and their events on the stream.
+> presence store and the event bus on Redis); clipboards (`PublicClipboardService` Create, Extend, New code, Close and
+> Leave, the clipboard stores on Redis, the close sweep, clipboard events on the stream and the takeover on a
+> reconnect); joining (Lookup, invites, the three steps, Accept, Decline and Remove, and the sweep ending the invites
+> of offline devices). Not yet: items, and item events on the stream.
 
 ## Purpose
 
@@ -22,7 +25,8 @@ target) only when there's a concrete reason, such as scaling clipboard events on
 - **Clipboards**: create clipboards and assign them a random, public code that is neither in use nor cooling
   down; keep a tombstone of every closed or replaced code for `CLIPBOARD_CODE_COOLDOWN` and answer "closed" for
   it; give a joining device the owner's public key before taking its own; relay invites, join requests, approvals,
-  public keys and signatures; rate-limit join requests per IP and per code; enforce the owner's `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included) and
+  public keys and signatures; rate-limit lookups and join requests per IP, and hold at most `CLIPBOARD_MAX_PENDING`
+  waiting entries per clipboard; enforce the owner's `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included) and
   each user's `LIMIT_<TIER>_MAX_CLIPBOARDS`. Track whether each owner is active. List a signed-in account's open
   clipboards (those owned by its devices) and let any of its devices close one. Keep each clipboard alive while
   it's used: reset its idle TTL when a device joins, an item is added or the owner extends it; close it at
@@ -38,14 +42,15 @@ target) only when there's a concrete reason, such as scaling clipboard events on
 
 ## Data
 
-| Store          | Holds                                                                                                                                                                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, the blob expiry index (outlives clipboards), event pub/sub, rate limits |
-| Database       | Durable, signed-in users only: users (with `tier`), devices and their long-term public keys. `DATABASE_DRIVER=postgres` (default) or `mongodb`. Not connected with login off                                                                                  |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=disk` (default), `s3` (any S3-compatible service; RustFS in docker-compose) or `gcs`                                                                                                                                    |
+| Store          | Holds                                                                                                                                                                                                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, the account and device indexes, the open-invite index, the blob expiry index (outlives clipboards), event pub/sub, rate limits |
+| Database       | Durable, signed-in users only: users (with `tier`), devices and their long-term public keys. `DATABASE_DRIVER=postgres` (default) or `mongodb`. Not connected with login off                                                                                                                                         |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=disk` (default), `s3` (any S3-compatible service; RustFS in docker-compose) or `gcs`                                                                                                                                                                                           |
 
 Every database record and Redis value is a Protobuf message from `@clipboard/proto`, except plain counters and
-indexes of IDs (rate limits, stream counts, the blob expiry index), which stay plain Redis numbers and sets
+indexes of IDs (rate limits, stream counts, the close-time, account, device and open-invite indexes, the blob
+expiry index), which stay plain Redis numbers and sets
 ([proto rule 8](../../packages/proto/CLAUDE.md), which also says how a message is stored).
 
 ### Stores behind interfaces
@@ -61,23 +66,25 @@ API doesn't connect to one at all.
 
 ## Code layout
 
-| Path                           | What it is                                                                                                                              |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server; at shutdown it waits for streams to clean up  |
-| `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`) |
-| `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                       |
-| `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                    |
-| `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                           |
-| `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                |
-| `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                           |
-| `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                          |
-| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, `Event.Limits`, and the registry shutdown waits for                              |
-| `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                |
-| `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                   |
-| `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                             |
-| `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                      |
-| `src/errors.ts`, `src/log.ts`  | Typed error helpers; one JSON line per log event                                                                                        |
-| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores                                       |
+| Path                           | What it is                                                                                                                                |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server; at shutdown it waits for streams to clean up    |
+| `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`)   |
+| `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                         |
+| `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                      |
+| `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                             |
+| `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                  |
+| `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                             |
+| `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index                 |
+| `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                            |
+| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, the clipboards on a stream, `Event.Limits`, and the registry shutdown waits for    |
+| `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), joining, member rules, each tab's view, the close sweep |
+| `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                  |
+| `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                     |
+| `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                               |
+| `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                        |
+| `src/errors.ts`, `src/log.ts`  | Typed error helpers; one JSON line per log event                                                                                          |
+| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores                                         |
 
 Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
 Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations are plain SQL files in
@@ -193,18 +200,22 @@ when a token is sent. Clients don't change: they always send the Firebase ID tok
 Browsers support only unary and server-streaming ConnectRPC calls. Each tab opens **one** `Subscribe` stream
 (`clipboard.stream.v1`) that carries everything live: presence, clipboard state with its members (each tab gets its
 own view: the owner every entry, a member only its own), and later item events and wrapped keys. Everything else is a unary call. Events fan out across instances through Redis
-pub/sub. The stream is the tab's presence: while it's open the device is online and the tab's clipboards have an
+pub/sub. A presence event is an empty "this changed" on a topic per IP group or account; a clipboard event carries the
+clipboard's ID, on a topic per device (the owner's device and each device with an entry) and, for a clipboard on the
+account, per owner user, so each stream that hears it rebuilds only that clipboard, in its own view. The stream is the tab's presence: while it's open the device is online and the tab's clipboards have an
 active owner. A connection with nothing moving for `PRESENCE_TTL` is closed (a client that stops reading), so a
 stream never outlives its presence record. A close sweep on every instance closes clipboards that are due (idle or maximum lifetime), from a
-Redis sorted set by close time, so they close on time even with no stream watching. See
+Redis sorted set by close time, every `CLIPBOARD_SWEEP_INTERVAL`, so they close on time even with no stream watching;
+it also ends the invites whose device has been offline for `PRESENCE_TTL`. See
 [docs/clipboards.md](../../docs/clipboards.md). Members are a hash per clipboard in Redis, at most one live entry per
 device; an invite goes to every open tab of the target device; ended entries are deleted `PRESENCE_TTL` after they
 end. See [docs/joining.md](../../docs/joining.md).
 
 ## May depend on
 
-`@clipboard/proto-gen`, `@clipboard/protocol`, `@clipboard/config`, and `@clipboard/crypto` for the device ID
-(`deviceIdFromSecret`, `fromBase64Url`). Redis, PostgreSQL, MongoDB, S3, GCS and Firebase Admin client libraries,
+`@clipboard/proto-gen`, `@clipboard/protocol` (the member transitions, codes and clipboard timing), `@clipboard/config`,
+and `@clipboard/crypto` for the device ID (`deviceIdFromSecret`, `fromBase64Url`), random IDs and the key commitment
+check (`commitmentMatches`). Redis, PostgreSQL, MongoDB, S3, GCS and Firebase Admin client libraries,
 `rate-limiter-flexible`, and `node-pg-migrate` for PostgreSQL migrations.
 
 ## Commands

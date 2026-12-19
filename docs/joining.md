@@ -1,7 +1,8 @@
 # Joining a clipboard
 
 > **Status:** the contracts exist (`clipboard.clipboard.v1`, in [packages/proto](../packages/proto/CLAUDE.md)).
-> The web client and its in-tab mock implement this; the API doesn't yet. The product rules are in
+> The web client and its in-tab mock implement this, and so does the API: the lookup, invites, the three steps,
+> accepting, declining and removing, and the close sweep ending invites whose device went offline. The product rules are in
 > [transfer-protocol.md](transfer-protocol.md#joining); this document is how the API and clients carry them out.
 
 How a device gets into a clipboard: an invite on this network, the code (or link, or QR), or one of the account's
@@ -55,15 +56,28 @@ flowchart LR
   SK -. "signs the clipboard key" .-> M
 ```
 
-| Where                   | What                                                            | Who writes it | How long                                                                                                   |
-| ----------------------- | --------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
-| Tab memory              | The member's clipboard key pair                                 | The client    | Until the tab leaves or the clipboard closes                                                               |
-| Device storage          | The trusted devices list (from [transfer-protocol.md][trusted]) | The client    | Until the user removes an entry, the account's device list no longer has that device, or the user logs out |
-| Redis `MemberRecord`    | Device, tab, public key, signature, how it came in, status, IP  | The API       | With its clipboard; an ended entry for `PRESENCE_TTL`                                                      |
-| Redis `ClipboardRecord` | Gains the owner's signature on its clipboard key (account only) | The API       | Unchanged                                                                                                  |
+| Where                   | What                                                                            | Who writes it | How long                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
+| Tab memory              | The member's clipboard key pair                                                 | The client    | Until the tab leaves or the clipboard closes                                                               |
+| Device storage          | The trusted devices list (from [transfer-protocol.md][trusted])                 | The client    | Until the user removes an entry, the account's device list no longer has that device, or the user logs out |
+| Redis `MemberRecord`    | Device, tab, public key, signature, how it came in, status, IP                  | The API       | With its clipboard; an ended entry for `PRESENCE_TTL`                                                      |
+| Redis `ClipboardRecord` | Gains the owner's signature on its clipboard key (account only)                 | The API       | Unchanged                                                                                                  |
+| Redis device index      | IDs of the open clipboards a device has an entry in                             | The API       | Until the clipboard closes or the device's entries are deleted                                             |
+| Redis open-invite index | Invites still waiting for a tab, by when their device was last confirmed online | The API       | Until the invite is taken, ends or its clipboard closes                                                    |
 
 The API never stores a private key or a content key, never decides whether a device is trusted, and writes
 nothing about joining to the database.
+
+- **The device index** is a sorted set of clipboard IDs per device, by each clipboard's maximum close time, so the
+  key expires with its last clipboard. `InviteDevice` adds the invited device and `RequestJoin` the joining one. A
+  tab that opens its stream reads it to get its device's invites and the clipboards another of its tabs is in
+  ("Open in another tab"). Plain IDs, like the other indexes ([proto rule 8](../packages/proto/CLAUDE.md)).
+- **The open-invite index** is one sorted set of the invites no tab holds yet, scored by when the invited device was
+  last confirmed online. The close sweep checks the entries last confirmed more than `PRESENCE_TTL / 2` ago: a
+  device that's online gets its score moved to now, and an invite whose device was last confirmed online more than
+  `1.5 × PRESENCE_TTL` ago is cancelled. An online device is confirmed at least every `PRESENCE_TTL / 2`, so an
+  invite ends between `PRESENCE_TTL` and `1.5 × PRESENCE_TTL` after its device went offline, and a reload never ends
+  one. An entry goes when its invite is taken (`RequestJoin`), ends, or its clipboard closes.
 
 [trusted]: transfer-protocol.md#my-devices-trusted-devices-join-automatically
 
@@ -102,8 +116,10 @@ stateDiagram-v2
 - **The API works out `Via`**, the client never states it: an open invite for the caller's device makes it
   `INVITE`; a clipboard on the caller's own account makes it `ACCOUNT`; anything else is `CODE`.
 - **Ended entries stay for `PRESENCE_TTL`**, so every tab that should see it gets at least one snapshot with
-  "declined" or "left" and can write it in its log. Then the API deletes the entry. The log is built on each device
-  from these snapshots and its own actions; nothing else is sent for it.
+  "declined" or "left" and can write it in its log. Then the API deletes the entry: snapshots leave it out from
+  then on, and the clipboard's next write deletes it, with no timer. The owner tab sees it go at its next check (each
+  `PRESENCE_TTL / 3`, see [clipboards.md](clipboards.md#the-owner-active-inactive-gone)). The log is built on each
+  device from these snapshots and its own actions; nothing else is sent for it.
 - **Only joined members count** toward "2 of 10 devices" and the tier limit. `AcceptJoin` on a full clipboard is
   refused with `REASON_FULL`, and so are `InviteDevice` and `RequestJoin` while it's full (an automatic join is a
   `RequestJoin`).
@@ -174,10 +190,11 @@ sequenceDiagram
   one to send its commitment holds it, and the others switch to "Open in another tab". A tab sends its commitment when
   the invite is first on screen in it, not while hidden in the background.
 - **A tab that opens later still gets the invite:** every stream of the invited device gets the clipboards with an
-  invited entry for it, including streams opened or reconnected after `InviteDevice`. An invite ends (cancelled)
-  when the invited device has had no open stream for `PRESENCE_TTL`, so it doesn't hold a waiting slot forever.
+  invited entry for it, including streams opened or reconnected after `InviteDevice` (from the device index). An
+  invite ends (cancelled) when the invited device has had no open stream for `PRESENCE_TTL`, so it doesn't hold a
+  waiting slot forever (from the open-invite index, by the close sweep).
 - `InviteDevice` counts toward `RATE_LIMIT_JOINS_PER_IP` of the owner tab's IP, so a device that declined can't be
-  invited again and again.
+  invited again and again. It counts once the call is known to come from the owner tab, refused or not.
 - `InviteDevice` checks the target is online from the owner tab's public IP (the same `/64` for IPv6), using the
   presence records. It never accepts a device the owner couldn't see under "On this network".
 - **The owner lets an accepted device in.** Only the invited device calls `AcceptJoin`, so the API alone decides that
@@ -215,7 +232,9 @@ sequenceDiagram
   A-->>M: Clipboard (joined)
 ```
 
-- `LookupClipboard` takes the code as typed; the API uppercases it and drops the dash. It returns the same
+- `LookupClipboard` takes the code as typed and reads it as [the wire format](transfer-protocol.md#the-clipboard-code-and-link)
+  says (case, whitespace and dashes don't matter, `O` is `0`, `I` and `L` are `1`); input that can't be a code is
+  `invalid_argument`. It returns the same
   `Clipboard` message with only what a stranger may see: ID, code, owner device, owner public key, the owner's
   state, the state and the device limit (`max_devices`), not how many devices are in it. It doesn't add the tab to
   anything.
@@ -375,14 +394,14 @@ sequenceDiagram
 Following the rule in [CLAUDE.md](../CLAUDE.md): everything an anonymous tab can make the API store here is capped
 per stream or per public IP, and expires.
 
-| Action                             | What it stores                  | Bounded by                                                                                  |
-| ---------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------- |
-| `LookupClipboard`                  | Nothing                         | `RATE_LIMIT_LOOKUPS_PER_IP`; needs an open stream                                           |
-| `RequestJoin`                      | One `MemberRecord` (~600 bytes) | `RATE_LIMIT_JOINS_PER_IP`; `CLIPBOARD_MAX_PENDING` per clipboard; the tab's clipboard limit |
-| Requesting and giving up in a loop | Ended entries                   | They count toward `CLIPBOARD_MAX_PENDING` until deleted after `PRESENCE_TTL`                |
-| `AnswerJoin`, `RevealJoin`         | Fields on an existing entry     | The entry's own bounds; each is set once                                                    |
-| `InviteDevice`                     | One `MemberRecord`              | Owner tab only, a device on the same network; `CLIPBOARD_MAX_PENDING`                       |
-| Anything in the database           | **Nothing.** Never              |                                                                                             |
+| Action                             | What it stores                                                       | Bounded by                                                                                       |
+| ---------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `LookupClipboard`                  | Nothing                                                              | `RATE_LIMIT_LOOKUPS_PER_IP`; needs an open stream                                                |
+| `RequestJoin`                      | One `MemberRecord` (~600 bytes), a device index entry                | `RATE_LIMIT_JOINS_PER_IP`; `CLIPBOARD_MAX_PENDING` per clipboard; the tab's clipboard limit      |
+| Requesting and giving up in a loop | Ended entries                                                        | They count toward `CLIPBOARD_MAX_PENDING` until deleted after `PRESENCE_TTL`                     |
+| `AnswerJoin`, `RevealJoin`         | Fields on an existing entry                                          | The entry's own bounds; each is set once                                                         |
+| `InviteDevice`                     | One `MemberRecord`, a device index entry, an open-invite index entry | Owner tab only, a device on the same network; `RATE_LIMIT_JOINS_PER_IP`; `CLIPBOARD_MAX_PENDING` |
+| Anything in the database           | **Nothing.** Never                                                   |                                                                                                  |
 
 - **A waiting join counts as a clipboard for the joining tab.** An anonymous tab is in at most
   `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` clipboards, owned, joined or waiting ("You're already in a clipboard"), so it can
@@ -395,6 +414,8 @@ per stream or per public IP, and expires.
   `CLIPBOARD_MAX_PENDING` waiting or recently ended, and it goes with the clipboard. Where the device limit is
   `unlimited` (the open-source default), joined entries are bounded by `RATE_LIMIT_JOINS_PER_IP` over the
   clipboard's lifetime, and by the owner approving each one.
+- **When a call counts.** A lookup or a join request counts toward its per-IP limit once its fields check out and
+  its stream is one of the caller's open streams, whatever happens next: a refused request counts too.
 - **Guessing codes.** About a billion codes; a lookup per IP is limited by `RATE_LIMIT_LOOKUPS_PER_IP`, and a hit
   only lets the guesser ask, which the owner sees and can reject.
 - **Spamming an owner** with requests from many IPs fills `CLIPBOARD_MAX_PENDING` and no more; further requests get
@@ -415,6 +436,7 @@ per stream or per public IP, and expires.
 | -------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Too many lookups or requests                                                     | `resource_exhausted`  | none                                            | The person retries a code join; an invite's or own device's request ends as a failed one (below); the tab's own answer and reveal steps are sent again on the next snapshot |
 | The code is unknown                                                              | `not_found`           | none                                            | "No clipboard with this code"                                                                                                                                               |
+| The input can't be a code                                                        | `invalid_argument`    | none                                            | "No clipboard with this code" (the tab checks the input first, so this only follows a client bug)                                                                           |
 | The code or clipboard has closed                                                 | `failed_precondition` | `ClipboardError` `REASON_CLOSED`                | "This clipboard has closed. Ask for a new code."                                                                                                                            |
 | The clipboard is full                                                            | `resource_exhausted`  | `ClipboardError` `REASON_FULL`                  | "This clipboard is full"                                                                                                                                                    |
 | The owner is inactive (or gone)                                                  | `failed_precondition` | `ClipboardError` `REASON_OWNER_INACTIVE`        | "Open clipboard.now on <owner device> so this device can join"                                                                                                              |

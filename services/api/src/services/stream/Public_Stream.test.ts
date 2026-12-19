@@ -228,6 +228,8 @@ describe('Subscribe', () => {
     expect(unsubscribed).toHaveBeenCalledWith([
       topics.ip(IP),
       topics.user('u1'),
+      topics.clipboardDevice(device.id),
+      topics.clipboardUser('u1'),
     ]);
     expect(api.streams.size).toBe(0);
   });
@@ -280,7 +282,9 @@ describe('Subscribe', () => {
     const publish = vi.spyOn(api.stores.events, 'publish');
     const after = subscribe(device, { request: { previousStreamId } });
     await after.opened();
-    expect(listen.mock.calls.map(([t]) => t)).toEqual([[topics.ip(IP)]]);
+    expect(listen.mock.calls.map(([t]) => t)).toEqual([
+      [topics.ip(IP), topics.clipboardDevice(device.id)],
+    ]);
     expect(publish.mock.calls.map(([t]) => t).sort()).toEqual(
       [topics.ip(IP), topics.ip('198.51.100.1')].sort(),
     );

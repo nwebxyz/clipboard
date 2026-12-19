@@ -43,7 +43,7 @@ export function describeEventBus(
       const onEvent = vi.fn();
       const unsubscribe = await bus.subscribe([a, b], onEvent);
       await bus.publish(b);
-      await eventually(() => expect(onEvent).toHaveBeenCalledWith(b));
+      await eventually(() => expect(onEvent).toHaveBeenCalledWith(b, ''));
       await unsubscribe();
     });
 
@@ -54,7 +54,18 @@ export function describeEventBus(
       await bus.publish(other);
       await bus.publish(mine);
       await eventually(() => expect(onEvent).toHaveBeenCalledTimes(1));
-      expect(onEvent).toHaveBeenCalledWith(mine);
+      expect(onEvent).toHaveBeenCalledWith(mine, '');
+      await unsubscribe();
+    });
+
+    test('a message comes with its topic', async () => {
+      const t = topic();
+      const onEvent = vi.fn();
+      const unsubscribe = await bus.subscribe([t], onEvent);
+      await bus.publish(t, 'clipboard-1');
+      await eventually(() =>
+        expect(onEvent).toHaveBeenCalledWith(t, 'clipboard-1'),
+      );
       await unsubscribe();
     });
 
@@ -65,7 +76,7 @@ export function describeEventBus(
       const unsubscribeSecond = await bus.subscribe([t], second);
       await unsubscribeFirst();
       await bus.publish(t);
-      await eventually(() => expect(second).toHaveBeenCalledWith(t));
+      await eventually(() => expect(second).toHaveBeenCalledWith(t, ''));
       expect(first).not.toHaveBeenCalled();
       await unsubscribeSecond();
     });
