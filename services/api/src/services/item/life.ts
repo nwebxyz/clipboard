@@ -1,7 +1,7 @@
 import type { ServerConfig } from '@clipboard/config/server';
 import { Item_State, type ItemRecord } from '@clipboard/proto-gen';
 import { errorName, log } from '../../log';
-import type { BlobExpiryStore } from '../../stores/blobExpiry';
+import { againEntry, type BlobExpiryStore } from '../../stores/blobExpiry';
 import type { StoredClipboard } from '../../stores/clipboards';
 import { type EventBus, itemMessage, topics } from '../../stores/events';
 import type { ItemStore } from '../../stores/items';
@@ -18,7 +18,9 @@ import { joinedIds } from './rules';
  * A blob is made due in the blob expiry index before anything else is done
  * about it, and leaves the index only once storage confirmed the delete. So
  * the delete itself runs in the background: nobody waits for storage, and the
- * blob sweep finishes what storage or this instance didn't.
+ * blob sweep finishes what storage or this instance didn't. A blob that was
+ * uploading is made due a second time, when its last upload URL has expired: a
+ * part, or a join, that was on its way may still land until then.
  */
 
 /** What items are built on: config and store interfaces only. */
@@ -118,12 +120,11 @@ export class ItemLife {
   async discard(record: ItemRecord, uploading: boolean): Promise<void> {
     const { blobs, storage } = this.deps;
     const now = Date.now();
-    await blobs.set([record.storageKey], now);
+    const key = record.storageKey;
+    await this.makeDue([key], uploading ? [key] : [], now);
     this.inBackground(async () => {
-      await storage.remove(record.storageKey);
-      await (uploading
-        ? this.deleted([record], [], now)
-        : this.deleted([], [record], now));
+      await storage.remove(key);
+      await blobs.remove([key], now);
     });
   }
 
@@ -135,10 +136,11 @@ export class ItemLife {
     const { blobs, items, storage } = this.deps;
     const records = await items.list(clipboardId);
     const uploading = records.filter((r) => r.state === Item_State.UPLOADING);
-    const ready = records.filter((r) => r.state !== Item_State.UPLOADING);
+    const keys = records.map((r) => r.storageKey);
     const now = Date.now();
-    await blobs.set(
-      records.map((r) => r.storageKey),
+    await this.makeDue(
+      keys,
+      uploading.map((r) => r.storageKey),
       now,
     );
     await settleAll(
@@ -148,7 +150,7 @@ export class ItemLife {
     await items.drop(clipboardId);
     this.inBackground(async () => {
       await storage.removePrefix(blobPrefix(clipboardId));
-      await this.deleted(uploading, ready, now);
+      await blobs.remove(keys, now);
     });
   }
 
@@ -232,25 +234,15 @@ export class ItemLife {
     ];
   }
 
-  /**
-   * Storage deleted these blobs. One that was uploading stays in the index
-   * until its last upload URL has expired: a part, or a join, that was on its
-   * way may still land, and is deleted then.
-   */
-  private async deleted(
-    uploading: readonly ItemRecord[],
-    ready: readonly ItemRecord[],
+  /** Makes blobs due now, and those that were `uploading` once more later. */
+  private async makeDue(
+    keys: readonly string[],
+    uploading: readonly string[],
     now: number,
   ): Promise<void> {
     const { blobs, config } = this.deps;
-    await blobs.set(
-      uploading.map((r) => r.storageKey),
-      now + config.items.uploadUrlTtl,
-    );
-    await blobs.remove(
-      ready.map((r) => r.storageKey),
-      now,
-    );
+    await blobs.set(uploading.map(againEntry), now + config.items.uploadUrlTtl);
+    await blobs.set(keys, now);
   }
 
   private inBackground(work: () => Promise<void>): void {

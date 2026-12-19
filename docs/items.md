@@ -351,6 +351,7 @@ itself, and storage is a last resort:
    instance that closed it couldn't.
 2. **On cancel, fail or delete:** the API aborts the upload or deletes the object at once. An item that was still
    uploading is deleted again `ITEM_UPLOAD_URL_TTL` later: until then, a part or a join already on its way could land.
+   That second delete has its own entry in the index below, so it comes even when the first one failed.
 3. **The sweep:** every blob's deadline (`blob_expires_at`) is also kept in a **blob expiry index**, a Redis
    sorted set of storage keys that doesn't expire with the clipboard. The API's sweep deletes every blob past its
    deadline and removes the entry only once storage confirms the delete, so a missed close, a failed delete or an

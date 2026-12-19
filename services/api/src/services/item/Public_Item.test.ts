@@ -11,6 +11,7 @@ import {
 } from '@clipboard/proto-gen';
 import { Code } from '@connectrpc/connect';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { blobOf } from '../../stores/blobExpiry';
 import { topics } from '../../stores/events';
 import { newDevice, type TestDevice } from '../../testing/callers';
 import {
@@ -652,6 +653,45 @@ describe('CompleteItem', () => {
     expect(item.state).toBe(READY);
   });
 
+  test('a join longer than its lock keeps it', async () => {
+    const { owner, id } = await setUp({ PRESENCE_TTL: '2s' });
+    const { items } = api.stores;
+    const created = await addItem(owner, id);
+    const itemId = created.item!.id;
+    putParts(api, created, created.uploadUrls);
+    const { joins, release } = slowJoin();
+    const kept = vi.spyOn(items, 'keepJoin');
+    // The connection may end first, with nothing moving on it for that long.
+    const done = owner
+      .items()
+      .completeItem(call(owner, itemId))
+      .catch(() => undefined);
+    await vi.waitFor(() => expect(kept).toHaveBeenCalledTimes(3), {
+      timeout: 5000,
+    });
+    expect(await items.takeJoin(itemId, 1)).toBeUndefined();
+    release();
+    await done;
+    await vi.waitFor(async () =>
+      expect((await items.get(id, itemId))?.state).toBe(READY),
+    );
+    expect(joins).toHaveBeenCalledTimes(1);
+  });
+
+  test('a ready item is told to everyone, whatever fails after it', async () => {
+    const { owner, member, memberId, id } = await setUp();
+    const created = await addItem(owner, id, forMember(memberId));
+    const itemId = created.item!.id;
+    putParts(api, created, created.uploadUrls);
+    const heard = await listen(owner, member);
+    const down = () => Promise.reject(new Error('redis down'));
+    vi.spyOn(api.stores.uploads, 'remove').mockImplementationOnce(down);
+    vi.spyOn(api.stores.items, 'endJoin').mockImplementationOnce(down);
+    const item = await owner.items().completeItem(call(owner, itemId));
+    expect(item.state).toBe(READY);
+    await vi.waitFor(() => expect(heard).toHaveLength(2));
+  });
+
   test.each([
     [
       'cancelled',
@@ -725,7 +765,38 @@ describe('CancelItem and DeleteItem', () => {
     await vi.waitFor(async () =>
       expect(await blobs.due(Date.now(), 10)).toEqual([]),
     );
-    expect(await blobs.due(Date.now() + 61 * MINUTE, 10)).toHaveLength(1);
+    expect(await blobs.due(Date.now() + 14 * MINUTE, 10)).toEqual([]);
+    expect(await blobs.due(Date.now() + 16 * MINUTE, 10)).toHaveLength(1);
+  });
+
+  test("the second delete doesn't wait for the first", async () => {
+    const { owner, id } = await setUp();
+    const cancelled = (await addItem(owner, id)).item!.id;
+    const closed = (await addItem(owner, id)).item!.id;
+    const { blobs, storage } = api.stores;
+    storage.down(true);
+    await owner.items().cancelItem(call(owner, cancelled));
+    await owner.calls().closeClipboard({ id, streamId: owner.id });
+    const keys = [cancelled, closed].map((i) => `clipboards/${id}/${i}`);
+    const due = async (at: number) => (await blobs.due(at, 10)).map(blobOf);
+    expect((await due(Date.now())).sort()).toEqual([...keys].sort());
+    expect((await due(Date.now() + 16 * MINUTE)).sort()).toEqual(
+      [...keys, ...keys].sort(),
+    );
+  });
+
+  test("someone who isn't in the clipboard can't tell whether an item ended", async () => {
+    const { owner, member, memberId, id } = await setUp();
+    const live = await addReady(api, owner, id, forMember(memberId));
+    const ended = await addReady(api, owner, id, forMember(memberId));
+    await owner.items().deleteItem(call(owner, ended));
+    await owner
+      .calls()
+      .removeMember({ clipboardId: id, memberId, streamId: owner.id });
+    const ask = (itemId: string) =>
+      refusal(member.items().getDownloadUrl(call(member, itemId)));
+    expect(await ask(live)).toMatchObject({ code: Code.PermissionDenied });
+    expect(await ask(ended)).toEqual(await ask(live));
   });
 
   test('deleting ends a ready item, by its uploader or the owner', async () => {

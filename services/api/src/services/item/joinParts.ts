@@ -4,6 +4,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { errorName, log } from '../../log';
 import type { StoredClipboard } from '../../stores/clipboards';
+import { settleAll } from '../settle';
 import { uploadFailed, uploadIncomplete } from './errors';
 import type { ItemDeps, ItemLife } from './life';
 import { missingParts, uploadOf } from './rules';
@@ -50,7 +51,8 @@ export async function joinParts(
         return await join(deps, life, c, record);
       } finally {
         clearInterval(renew);
-        await items.endJoin(itemId, token);
+        // Not given up, the lock ends by itself: no reason to fail the call.
+        await settleAll('items', [['end join', items.endJoin(itemId, token)]]);
       }
     }
     try {
@@ -101,6 +103,9 @@ async function join(
     await life.discard(record, true);
     return undefined;
   }
-  await uploads.remove({ clipboardId: c.record.id, itemId: record.id });
+  // It's ready, and everyone must hear: an entry left behind goes with the
+  // next close sweep.
+  const entry = { clipboardId: c.record.id, itemId: record.id };
+  await settleAll('items', [['leave upload index', uploads.remove(entry)]]);
   return done.record;
 }

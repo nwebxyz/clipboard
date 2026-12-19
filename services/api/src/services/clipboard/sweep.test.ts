@@ -8,6 +8,7 @@ import {
 } from '@clipboard/proto-gen';
 import { generateCode } from '@clipboard/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { againEntry } from '../../stores/blobExpiry';
 import { topics } from '../../stores/events';
 import { clipboardRecord, memberRecord } from '../../testing/clipboardFixtures';
 import { memoryStores } from '../../testing/harness';
@@ -150,7 +151,9 @@ async function expectCleanedUp(
     expect(storage.keys()).toEqual([]);
     expect(await blobs.due(Date.now(), 10)).toEqual([]);
   });
-  expect(await blobs.due(Date.now() + 1000 * MINUTE, 10)).toEqual([storageKey]);
+  expect(await blobs.due(Date.now() + 1000 * MINUTE, 10)).toEqual([
+    againEntry(storageKey),
+  ]);
 }
 
 test('closing a clipboard deletes its items and their blobs', async () => {

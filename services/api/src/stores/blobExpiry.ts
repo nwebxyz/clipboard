@@ -7,6 +7,19 @@ import type { Clock } from './presence';
  * blob is still found when everything else about it is gone.
  */
 
+/**
+ * A blob whose upload ended has two entries: one to delete it now, and this one
+ * to delete it again when no part or join on its way can land any more. Each
+ * goes only once its own delete is confirmed, so the second one comes whatever
+ * happened to the first.
+ */
+export const againEntry = (key: string): string => `${key}${AGAIN}`;
+const AGAIN = '#again';
+
+/** The storage key of an entry. */
+export const blobOf = (entry: string): string =>
+  entry.endsWith(AGAIN) ? entry.slice(0, -AGAIN.length) : entry;
+
 export interface BlobExpiryStore {
   /** Sets when the blobs are to be deleted, whatever it was before. */
   set(keys: readonly string[], dueAt: number): Promise<void>;

@@ -457,12 +457,14 @@ export class Public_Item
       items.get(clipboardId, itemId),
     ]);
     assertOpen(clipboard);
-    if (record === undefined) {
-      throw unknownItem();
-    }
+    // Before the item: a tab that isn't in the clipboard doesn't learn whether
+    // the item is still there.
     const role = roleOf(clipboard, stream);
     if (role === undefined) {
       throw notInClipboard();
+    }
+    if (record === undefined) {
+      throw unknownItem();
     }
     return { caller, clipboard, record, role };
   }
