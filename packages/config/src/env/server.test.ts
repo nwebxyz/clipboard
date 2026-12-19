@@ -320,6 +320,18 @@ describe('startup fails', () => {
     expect(problems[0]).toContain('ITEM_HEADER_MAX_SIZE');
   });
 
+  test('a wait is longer than a timer holds', () => {
+    for (const name of [
+      'PRESENCE_TTL',
+      'STREAM_EVENT_INTERVAL',
+      'STREAM_CLEANUP_WAIT',
+      'CLIPBOARD_SWEEP_INTERVAL',
+    ]) {
+      expect(problemsOf({ [name]: '25d' })[0]).toContain(name);
+      loadServerConfig({ [name]: '24d' });
+    }
+  });
+
   test('the selected storage driver misses its bucket', () => {
     expect(problemsOf({ STORAGE_DRIVER: 's3' })[0]).toContain('S3_BUCKET');
     expect(problemsOf({ STORAGE_DRIVER: 'gcs' })[0]).toContain('GCS_BUCKET');
