@@ -4,7 +4,9 @@
 > `PublicHandler` / `AuthHandler`, error helpers, and the user and rate-limit stores on Redis, PostgreSQL and
 > MongoDB); devices (`AuthDeviceService`, `PublicDeviceService.UpdatePresence`, the per-call device check, the
 > device store on PostgreSQL and MongoDB); the live stream with presence (`PublicStreamService.Subscribe`, the
-> presence store and the event bus on Redis). Not yet: clipboards and items, and their events on the stream.
+> presence store and the event bus on Redis); clipboards (`PublicClipboardService` Create, Extend, New code, Close and
+> Leave, the clipboard stores on Redis, the close sweep, clipboard events on the stream and the takeover on a
+> reconnect). Not yet: joining and items, and item events on the stream.
 
 ## Purpose
 
@@ -74,7 +76,8 @@ API doesn't connect to one at all.
 | `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                           |
 | `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index               |
 | `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                          |
-| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, `Event.Limits`, and the registry shutdown waits for                              |
+| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, the clipboards on a stream, `Event.Limits`, and the registry shutdown waits for  |
+| `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), member rules, each tab's view, the close sweep        |
 | `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                |
 | `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                   |
 | `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                             |

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  CLIPBOARD_SWEEP_INTERVAL,
   STREAM_CLEANUP_WAIT,
   STREAM_EVENT_INTERVAL,
   CLIPBOARD_IDLE_TTL,
@@ -187,5 +188,6 @@ describe("the API's own values (packages/config/CLAUDE.md)", () => {
 
   test('shutdown waits 5s for streams to clean up', () => {
     expect(STREAM_CLEANUP_WAIT).toBe(5000);
+    expect(CLIPBOARD_SWEEP_INTERVAL).toBe(5000);
   });
 });

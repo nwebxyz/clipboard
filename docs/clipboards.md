@@ -1,8 +1,9 @@
 # Clipboards and the live stream
 
 > **Status:** the contracts exist (`clipboard.clipboard.v1` and `clipboard.stream.v1` in
-> [packages/proto](../packages/proto/CLAUDE.md)). The API's live stream carries presence
-> ([devices.md](devices.md)); clipboards, their events and the clients aren't built yet. Joining is in
+> [packages/proto](../packages/proto/CLAUDE.md)). The API builds what this document describes: the live stream
+> carries presence ([devices.md](devices.md)) and clipboards, which tabs start, extend, renew, close and leave, and
+> the close sweep closes on time. The clients aren't built yet. Joining is in
 > [joining.md](joining.md) and items in [items.md](items.md). The product rules are in [transfer-protocol.md](transfer-protocol.md);
 > this document is how the API and clients carry them out.
 

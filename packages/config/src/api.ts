@@ -23,3 +23,10 @@ export const STREAM_EVENT_INTERVAL: Milliseconds = SECOND;
 
 /** At shutdown, how long the API waits for open streams to clean up. */
 export const STREAM_CLEANUP_WAIT: Milliseconds = 5 * SECOND;
+
+/**
+ * How often each API instance's close sweep closes the clipboards that are
+ * due (docs/clipboards.md, "When a clipboard closes"), and ends the invites
+ * whose device went offline.
+ */
+export const CLIPBOARD_SWEEP_INTERVAL: Milliseconds = 5 * SECOND;
