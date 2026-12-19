@@ -117,7 +117,7 @@ describe('demo label', () => {
 });
 
 describe('header links', () => {
-  test('Home, and Contact as mailto: the contact email', () => {
+  test('Home and Contact', () => {
     renderApp();
     const nav = within(header()).getByRole('navigation');
     expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute(
@@ -126,7 +126,7 @@ describe('header links', () => {
     );
     expect(within(nav).getByRole('link', { name: 'Contact' })).toHaveAttribute(
       'href',
-      `mailto:${EMAIL}`,
+      '/contact',
     );
   });
 
@@ -189,7 +189,7 @@ describe('header links', () => {
     ).toEqual(['Home', 'Contact']);
     expect(
       within(menu).getByRole('menuitem', { name: 'Contact' }),
-    ).toHaveAttribute('href', `mailto:${EMAIL}`);
+    ).toHaveAttribute('href', '/contact');
   });
 
   test('without a contact email, the menu has Home only', async () => {
@@ -211,7 +211,7 @@ describe('footer links', () => {
     const f = within(footer());
     expect(f.getByRole('link', { name: 'Contact' })).toHaveAttribute(
       'href',
-      `mailto:${EMAIL}`,
+      '/contact',
     );
     expect(f.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',

@@ -114,8 +114,8 @@ describe('readConfig', () => {
     ).toBe('https://git.example.test/clip');
   });
 
-  test('Contact link: mailto: VITE_CONTACT_EMAIL, hidden when it is unset or empty', () => {
-    expect(readConfig({}, 'dev').contactEmail).toBeUndefined();
+  test('Contact email: default, or no Contact page when empty', () => {
+    expect(readConfig({}, 'dev').contactEmail).toBe('hello@clipboard.now');
     for (const blank of ['', '  ']) {
       expect(
         readConfig({ VITE_CONTACT_EMAIL: blank }, 'dev').contactEmail,
