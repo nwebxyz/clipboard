@@ -84,7 +84,11 @@ export type AuthConfig =
 
 export interface ServerConfig {
   readonly port: number;
+  /** The largest request body the API reads, after decompression. */
+  readonly requestMaxSize: Bytes;
   readonly corsOrigins: readonly string[];
+  /** How long a browser may cache the answer to a CORS preflight. */
+  readonly corsPreflightMaxAge: Milliseconds;
   readonly redisUrl: string;
   readonly database: DatabaseConfig;
   readonly storage: StorageConfig;
@@ -104,6 +108,17 @@ export interface ServerConfig {
     readonly maxLifetime: Milliseconds;
     readonly codeCooldown: Milliseconds;
     readonly maxPending: number;
+    /** How often each instance's close sweep runs. */
+    readonly sweepInterval: Milliseconds;
+  };
+  readonly streams: {
+    /**
+     * A stream sends at most one presence event, one event per clipboard and
+     * one per item in this time, merging what changed in between.
+     */
+    readonly eventInterval: Milliseconds;
+    /** At shutdown, how long the API waits for open streams to clean up. */
+    readonly cleanupWait: Milliseconds;
   };
   readonly items: {
     readonly storageGrace: Milliseconds;
@@ -284,10 +299,12 @@ const text: Field<string> = z.string().transform((value) => value.trim());
 
 const schema = z.object({
   PORT: withDefault(port, '8080'),
+  REQUEST_MAX_SIZE: withDefault(size, '1MB'),
   CORS_ORIGINS: withDefault(
     list(isOrigin, 'comma-separated origins such as https://app.example.com'),
     'http://localhost:5173',
   ),
+  CORS_PREFLIGHT_MAX_AGE: withDefault(duration, '2h'),
   REDIS_URL: withDefault(
     url(['redis:', 'rediss:'], 'a redis:// or rediss:// URL'),
     'redis://localhost:6379',
@@ -347,6 +364,7 @@ const schema = z.object({
   CLIPBOARD_MAX_LIFETIME: withDefault(duration, '24h'),
   CLIPBOARD_CODE_COOLDOWN: withDefault(duration, '7d'),
   CLIPBOARD_MAX_PENDING: withDefault(count, '20'),
+  CLIPBOARD_SWEEP_INTERVAL: withDefault(duration, '5s'),
 
   ITEM_STORAGE_GRACE: withDefault(duration, '20m'),
   CLIPBOARD_MAX_ITEMS: withDefault(count, '100'),
@@ -366,6 +384,8 @@ const schema = z.object({
   PRESENCE_TTL: withDefault(duration, '1m'),
   STREAM_MAX_PER_IP: withDefault(count, '1000'),
   PRESENCE_MAX_NEARBY: withDefault(count, '50'),
+  STREAM_EVENT_INTERVAL: withDefault(duration, '1s'),
+  STREAM_CLEANUP_WAIT: withDefault(duration, '5s'),
 
   RATE_LIMIT_ENABLED: withDefault(bool, 'true'),
   RATE_LIMIT_PUBLIC_PER_IP: withDefault(countRate, '600/1m'),
@@ -410,6 +430,9 @@ export function loadServerConfig(
       'CLIPBOARD_MAX_LIFETIME: must be at least CLIPBOARD_IDLE_TTL',
     );
   }
+  if (e.REQUEST_MAX_SIZE <= e.ITEM_HEADER_MAX_SIZE) {
+    problems.push('REQUEST_MAX_SIZE: must be more than ITEM_HEADER_MAX_SIZE');
+  }
   const storage = storageConfig(e, problems);
   const auth = authConfig(e, warnings);
   if (problems.length > 0) {
@@ -418,7 +441,9 @@ export function loadServerConfig(
 
   const config: ServerConfig = {
     port: e.PORT,
+    requestMaxSize: e.REQUEST_MAX_SIZE,
     corsOrigins: e.CORS_ORIGINS,
+    corsPreflightMaxAge: e.CORS_PREFLIGHT_MAX_AGE,
     redisUrl: e.REDIS_URL,
     database:
       e.DATABASE_DRIVER === 'postgres'
@@ -456,6 +481,11 @@ export function loadServerConfig(
       maxLifetime: e.CLIPBOARD_MAX_LIFETIME,
       codeCooldown: e.CLIPBOARD_CODE_COOLDOWN,
       maxPending: e.CLIPBOARD_MAX_PENDING,
+      sweepInterval: e.CLIPBOARD_SWEEP_INTERVAL,
+    },
+    streams: {
+      eventInterval: e.STREAM_EVENT_INTERVAL,
+      cleanupWait: e.STREAM_CLEANUP_WAIT,
     },
     items: {
       storageGrace: e.ITEM_STORAGE_GRACE,
