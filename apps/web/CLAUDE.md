@@ -16,8 +16,9 @@ nearby and registered devices, and sends files, text, images or secrets to them.
 ## Stack
 
 Vite + React + TypeScript. MUI for the pop-ups and menus, themed with the mockup's design tokens
-(`src/ui/theme.ts`); everything else is the mockup's own markup and CSS (`src/ui/styles/home.css`). No router yet:
-it's one page, and a `/#CODE` link is read from the fragment. Vitest + Testing Library (jsdom for the UI tests).
+(`src/ui/theme.ts`); everything else is the mockup's own markup and CSS (`src/ui/styles/home.css`). No router
+library: `src/ui/page.ts` goes between the two pages, Home (`/`) and Contact (`/contact`), and a `/#CODE` link is
+read from the fragment. Vitest + Testing Library (jsdom for the UI tests).
 ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
 
 ## Code layout
@@ -148,9 +149,9 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   one, such as a lost phone, takes it off the account, and the other devices stop trusting it (see
   [logging in and out](../../docs/devices.md#logging-in-and-out)). A removal that fails says "No longer trusted on
   this device. Still on your account." (the busy message when it's rate limited).
-- **About and Q&A** below, then the footer. The header menu is Home, Contact (`mailto:` `VITE_CONTACT_EMAIL`; hidden
-  when empty) and a GitHub link (`VITE_GITHUB_URL`; hidden when empty, and on mobile, where the menu is Home and
-  Contact only).
+- **About and Q&A** below, then the footer. The header menu is Home, Contact (the
+  [Contact page](#contact-page); hidden without `VITE_CONTACT_EMAIL`) and a GitHub link (`VITE_GITHUB_URL`; hidden
+  when empty, and on mobile, where the menu is Home and Contact only).
 - **Anonymous users are in one clipboard at a time.** Dropping, pasting, entering a code or accepting an invite
   while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
 - **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard
@@ -174,7 +175,7 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   "<owner> has left. You can still download what they shared until it closes." with _Send something back_
   hidden. Two tabs are two separate owners.
 - Only existing design tokens, styles and icons from the mockup, apart from the login list's provider logos
-  (`src/ui/providerLogos.tsx`). Text buttons show a border on hover.
+  (`src/ui/providerLogos.tsx`) and the Contact page's mail icon. Text buttons show a border on hover.
 - Code that touches the OS clipboard is named `systemClipboard`, never `clipboard`.
 - Each device shows its name, type and OS. Browsers can't read the hostname, so a browser device gets a random
   fruit name from `@clipboard/protocol`, kept in device storage (IndexedDB on the web). A name just drawn (the first
@@ -182,6 +183,19 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   "My devices", and drawn again when it's taken (`devices.ts`; see
   [a new device's name](../../docs/devices.md#a-new-devices-name)). The demo makes its page's device itself, as an
   earlier visit would have, with a name no fake device has, so there it shows at logout.
+
+## Contact page
+
+`/contact` (`src/ui/contact/ContactPage.tsx`): how to reach us. A card with the contact email (`VITE_CONTACT_EMAIL`)
+and one with the source code's GitHub page (`VITE_GITHUB_URL`; hidden when empty). Without a contact email there's no
+such page: its links are hidden and `/contact` shows the home page.
+
+- **Going between pages never loads one**: a page load would end the tab's clipboards. Link to a page with
+  `followLink` and `PAGE_PATHS` (`src/ui/page.ts`), never a bare `href`.
+- **The home page stays, hidden**, while Contact is open (React's `Activity`), so its cards are as they were on the
+  way back. Its effects are off meanwhile: a paste or drop on Contact starts nothing, and a revealed secret hides. A
+  file dropped on Contact is refused, or the browser would open it in place of the app.
+- The web server must answer `/contact` with `index.html`. Vite and Cloudflare Pages do.
 
 ## Owns
 
@@ -217,7 +231,7 @@ yarn workspace @clipboard/web typecheck
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `VITE_API_URL`              | No default. The URL of `services/api`, a path on the page's own origin (`/`, resolved there, so one build works behind any hostname), or `mock` for the in-tab demo. Unset: the demo in `vite` dev; a build fails |
 | `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it                                                                                                                  |
-| `VITE_CONTACT_EMAIL`        | The _Contact_ link in the header and footer is `mailto:` this address; empty (the default) hides it                                                                                                               |
+| `VITE_CONTACT_EMAIL`        | The address on the Contact page; default `hello@clipboard.now`. Empty: no Contact page, and no link to it in the header and footer                                                                                |
 | `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`. `firebase` turns login on only with all four `VITE_FIREBASE_*` values; without one, the app runs anonymous-only and logs one warning naming it   |
 | `VITE_LOGIN_PROVIDERS`      | The ways to log in, comma-separated, in order: `google`, `github`, `microsoft`, `apple`, `facebook`, `twitter`. Default `google`. Another name fails the build. Read only when login is on                        |
 | `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |

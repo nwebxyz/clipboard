@@ -1,8 +1,9 @@
 import './styles/home.css';
 import { ThemeProvider } from '@mui/material/styles';
-import type { ReactNode } from 'react';
+import { Activity, type ReactNode } from 'react';
 import { Clipboards } from './cards/Clipboards';
 import { ConnectionNotice, LoginRefusedNotice } from './ConnectionNotice';
+import { ContactPage } from './contact/ContactPage';
 import { LoginDialogProvider } from './dialogs/LoginDialog';
 import { OneClipboardProvider } from './dialogs/OneClipboardProvider';
 import { Devices } from './devices/Devices';
@@ -12,6 +13,7 @@ import { Faq } from './layout/Faq';
 import { Footer } from './layout/Footer';
 import { Header } from './layout/Header';
 import { Hero } from './layout/Hero';
+import { usePage } from './page';
 import { CodeLink } from './start/CodeLink';
 import { ReceiveProvider } from './start/Receive';
 import { StartArea } from './start/StartArea';
@@ -38,31 +40,48 @@ export function AppProviders({ children }: { children?: ReactNode }) {
   );
 }
 
+/** The home page. A `/#CODE` link joins its code (`CodeLink`). */
+function HomePage() {
+  return (
+    <>
+      <main id="home">
+        <div className="wrap">
+          <Hero />
+          <StartArea />
+          <ConnectionNotice />
+          <LoginRefusedNotice />
+          <Clipboards />
+          <Devices />
+        </div>
+        <About />
+        <Faq />
+      </main>
+      <CodeLink />
+    </>
+  );
+}
+
 /**
- * The home page, the app's only page. It renders inside an EngineProvider.
- * `.viewport` is the container its narrow (mobile) layout queries. A
- * `/#CODE` link joins its code (`CodeLink`).
+ * The app, inside an EngineProvider: the page at this tab's address
+ * (`usePage`), between the header and the footer. `.viewport` is the
+ * container its narrow (mobile) layout queries.
+ *
+ * The home page stays, hidden, while another is open: its cards are as they
+ * were on the way back. Hidden, its effects are off, so it takes no paste
+ * or drop.
  */
 export function App() {
+  const page = usePage();
   return (
     <AppProviders>
       <div className="viewport">
         <Header />
-        <main id="home">
-          <div className="wrap">
-            <Hero />
-            <StartArea />
-            <ConnectionNotice />
-            <LoginRefusedNotice />
-            <Clipboards />
-            <Devices />
-          </div>
-          <About />
-          <Faq />
-        </main>
+        <Activity mode={page === 'home' ? 'visible' : 'hidden'}>
+          <HomePage />
+        </Activity>
+        {page === 'contact' && <ContactPage />}
         <Footer />
       </div>
-      <CodeLink />
     </AppProviders>
   );
 }
