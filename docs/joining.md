@@ -1,7 +1,8 @@
 # Joining a clipboard
 
 > **Status:** the contracts exist (`clipboard.clipboard.v1`, in [packages/proto](../packages/proto/CLAUDE.md)).
-> The web client and its in-tab mock implement this; the API doesn't yet. The product rules are in
+> The web client and its in-tab mock implement this, and so does the API: the lookup, invites, the three steps,
+> accepting, declining and removing, and the close sweep ending invites whose device went offline. The product rules are in
 > [transfer-protocol.md](transfer-protocol.md#joining); this document is how the API and clients carry them out.
 
 How a device gets into a clipboard: an invite on this network, the code (or link, or QR), or one of the account's

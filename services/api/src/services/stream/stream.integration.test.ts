@@ -1,11 +1,14 @@
 import { create } from '@bufbuild/protobuf';
 import { PRESENCE_TTL } from '@clipboard/config';
+import { generateOwnerNonce, keyCommitment } from '@clipboard/crypto';
 import {
   Clipboard_CloseReason,
+  Clipboard_KeyAlgorithm,
   Clipboard_State,
   Clipboard_Viewer,
   DeviceInfoSchema,
   type Event,
+  Member_Status,
   MemberState,
   PublicStreamService,
 } from '@clipboard/proto-gen';
@@ -128,5 +131,54 @@ test('a clipboard started on one instance reaches the account’s tabs on the ot
   } finally {
     await owner.close();
     await watcher.close();
+  }
+}, 10_000);
+
+test('a device joins through a code on the other instance: each side sees its own view', async () => {
+  const [one, two] = [await instance(), await instance()];
+  const owner = await openTab(one, await newDevice());
+  const member = await openTab(two, await newDevice());
+  try {
+    const created = await createFrom(owner);
+    const key = new Uint8Array(32).fill(5);
+    const found = await member
+      .calls()
+      .lookupClipboard({ code: created.code, streamId: member.id });
+    expect(found.ownerState).toBe(MemberState.ACTIVE);
+    const asked = await member.calls().requestJoin({
+      clipboardId: created.id,
+      streamId: member.id,
+      keyCommitment: await keyCommitment(created.id, key),
+      keyAlgorithm: Clipboard_KeyAlgorithm.X25519,
+      code: created.code,
+    });
+    const memberId = asked.members[0]!.id;
+    const ids = { clipboardId: created.id, memberId };
+    await owner.clipboard((c) => c.members.length === 1);
+    await owner.calls().answerJoin({
+      ...ids,
+      streamId: owner.id,
+      ownerNonce: generateOwnerNonce(),
+    });
+    await member.clipboard((c) => c.members[0]?.ownerNonce.length === 32);
+    await member
+      .calls()
+      .revealJoin({ ...ids, streamId: member.id, publicKey: key });
+    await owner.clipboard((c) => c.members[0]?.publicKey.length === 32);
+    await owner.calls().acceptJoin({ ...ids, streamId: owner.id });
+
+    const joined = await member.clipboard(
+      (c) => c.members[0]?.status === Member_Status.JOINED,
+    );
+    expect(joined.viewer).toBe(Clipboard_Viewer.MEMBER);
+    expect(joined.members[0]!.publicIp).toBeUndefined();
+    const ownerView = await owner.clipboard(
+      (c) => c.members[0]?.status === Member_Status.JOINED,
+    );
+    expect(ownerView.members[0]!.publicIp).toBeDefined();
+    expect(ownerView.members[0]!.publicKey).toEqual(key);
+  } finally {
+    await owner.close();
+    await member.close();
   }
 }, 10_000);

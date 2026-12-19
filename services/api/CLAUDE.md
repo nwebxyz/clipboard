@@ -6,7 +6,8 @@
 > device store on PostgreSQL and MongoDB); the live stream with presence (`PublicStreamService.Subscribe`, the
 > presence store and the event bus on Redis); clipboards (`PublicClipboardService` Create, Extend, New code, Close and
 > Leave, the clipboard stores on Redis, the close sweep, clipboard events on the stream and the takeover on a
-> reconnect). Not yet: joining and items, and item events on the stream.
+> reconnect); joining (Lookup, invites, the three steps, Accept, Decline and Remove, and the sweep ending the invites
+> of offline devices). Not yet: items, and item events on the stream.
 
 ## Purpose
 
@@ -65,25 +66,25 @@ API doesn't connect to one at all.
 
 ## Code layout
 
-| Path                           | What it is                                                                                                                              |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server; at shutdown it waits for streams to clean up  |
-| `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`) |
-| `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                       |
-| `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                    |
-| `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                           |
-| `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                |
-| `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                           |
-| `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index               |
-| `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                          |
-| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, the clipboards on a stream, `Event.Limits`, and the registry shutdown waits for  |
-| `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), member rules, each tab's view, the close sweep        |
-| `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                |
-| `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                   |
-| `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                             |
-| `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                      |
-| `src/errors.ts`, `src/log.ts`  | Typed error helpers; one JSON line per log event                                                                                        |
-| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores                                       |
+| Path                           | What it is                                                                                                                                |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server; at shutdown it waits for streams to clean up    |
+| `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`)   |
+| `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                         |
+| `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                      |
+| `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                             |
+| `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                  |
+| `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                             |
+| `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index                 |
+| `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                            |
+| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, the clipboards on a stream, `Event.Limits`, and the registry shutdown waits for    |
+| `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), joining, member rules, each tab's view, the close sweep |
+| `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                  |
+| `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                     |
+| `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                               |
+| `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                        |
+| `src/errors.ts`, `src/log.ts`  | Typed error helpers; one JSON line per log event                                                                                          |
+| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores                                         |
 
 Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
 Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations are plain SQL files in

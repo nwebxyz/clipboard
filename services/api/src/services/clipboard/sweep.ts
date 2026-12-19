@@ -1,9 +1,11 @@
 import { CLIPBOARD_SWEEP_INTERVAL } from '@clipboard/config';
+import { Member_Status } from '@clipboard/proto-gen';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { errorName, log } from '../../log';
 import { closeTimeOf } from '../../stores/clipboards';
+import type { OpenInvite } from '../../stores/openInvites';
 import type { ClipboardDomain } from './domain';
-import { close, dueReason, isOpen } from './rules';
+import { close, dueReason, isOpen, moveMember } from './rules';
 
 /*
  * The close sweep (docs/clipboards.md, "When a clipboard closes"): every
@@ -11,6 +13,12 @@ import { close, dueReason, isOpen } from './rules';
  * CLIPBOARD_SWEEP_INTERVAL and closes them, so a clipboard closes on time even
  * when no stream watches it. Instances race safely: closing is a
  * compare-and-set, and the first one wins.
+ *
+ * It also ends invites whose device went offline (docs/joining.md, "What each
+ * store holds"): an invite last confirmed online PRESENCE_TTL / 2 ago is
+ * confirmed again while its device is online, and cancelled once it was last
+ * confirmed 1.5 × PRESENCE_TTL ago, so it ends between PRESENCE_TTL and
+ * 1.5 × PRESENCE_TTL after its device went offline.
  */
 
 /** Clipboards taken from the index at once. */
@@ -59,7 +67,7 @@ export class CloseSweep {
     this.timer.unref?.();
   }
 
-  /** Closes every clipboard due by now. Returns how many it closed. */
+  /** Closes every clipboard due by now, then ends the invites due. Returns how many clipboards it closed. */
   async pass(): Promise<number> {
     const { clipboards } = this.domain.deps;
     let closed = 0;
@@ -69,7 +77,67 @@ export class CloseSweep {
       closed += results.filter(Boolean).length;
       if (ids.length < BATCH) break;
     }
+    await this.expireInvites();
     return closed;
+  }
+
+  /**
+   * Confirms the invites whose device is online, and cancels the ones whose
+   * device was last confirmed online 1.5 × PRESENCE_TTL ago. Returns how many
+   * it cancelled.
+   */
+  async expireInvites(): Promise<number> {
+    const { invites, presence } = this.domain.deps;
+    const ttl = this.domain.presenceTtl;
+    const now = Date.now();
+    const expired = await invites.due(now - 1.5 * ttl, BATCH);
+    const stale = await invites.due(now - ttl / 2, BATCH);
+    const online = await presence.onlineDevices([
+      ...new Set([...expired, ...stale].map((i) => i.deviceId)),
+    ]);
+    await Promise.all(
+      [...expired, ...stale]
+        .filter((i) => online.has(i.deviceId))
+        .map((i) => invites.seen(i, now)),
+    );
+    const ended = await Promise.all(
+      expired
+        .filter((i) => !online.has(i.deviceId))
+        .map((i) => this.endInvite(i)),
+    );
+    return ended.filter(Boolean).length;
+  }
+
+  /** Cancels an invite nobody holds yet; one that's gone or moved on just leaves the index. */
+  private async endInvite(invite: OpenInvite): Promise<boolean> {
+    try {
+      const { result } = await this.domain.change(
+        invite.clipboardId,
+        (c, now) => {
+          const m = c.members.find(
+            (x) =>
+              x.id === invite.memberId &&
+              x.status === Member_Status.INVITED &&
+              x.streamId === '',
+          );
+          if (m === undefined || !isOpen(c)) return false;
+          moveMember(m, Member_Status.CANCELLED, now);
+          return true;
+        },
+      );
+      // Cancelling it took it out of the index; anything else, this does.
+      if (!result) await this.domain.deps.invites.remove(invite);
+      return result;
+    } catch (err) {
+      if (ConnectError.from(err).code === Code.NotFound) {
+        await this.domain.deps.invites.remove(invite);
+        return false;
+      }
+      log.error('close sweep: ending an invite failed', {
+        error: errorName(err),
+      });
+      return false;
+    }
   }
 
   /** Closes one clipboard if it's still open and due. */

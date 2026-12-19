@@ -25,6 +25,7 @@ import { isStreamId } from '../stream/streamId';
 import {
   clipboardLimit,
   closed,
+  notOwner,
   unknownClipboard,
   unknownStream,
 } from './errors';
@@ -62,6 +63,12 @@ export interface ClipboardDeps {
 
 /** How often a free code is looked for before giving up: 30 bits make a clash rare. */
 const CODE_TRIES = 16;
+
+/** How often `changeLive` reads the streams again before giving up. */
+const LIVE_TRIES = 4;
+
+/** Thrown inside a change whose streams were read before another stream came in. */
+const STALE = Symbol('stale');
 
 export const TIERS: Readonly<Record<PublicCaller['tier'], Tier>> = {
   anonymous: Tier.ANONYMOUS,
@@ -307,6 +314,11 @@ export class ClipboardDomain {
     if (caller.user !== undefined) {
       const userId = caller.user.id;
       const { indexes } = this.deps;
+      // In it already (another of the user's devices): it takes no place, and
+      // giving back must not take the user out.
+      if ((await indexes.account(userId)).includes(clipboardId)) {
+        return async () => {};
+      }
       let added = await indexes.addToAccount(
         userId,
         clipboardId,
@@ -347,14 +359,57 @@ export class ClipboardDomain {
         }),
       );
     }
+    let added = false;
     const taken = await presence.update(stream.streamId, (r) => {
       r.clipboardIds = r.clipboardIds.filter((id) => !stale.has(id));
-      if (r.clipboardIds.includes(clipboardId)) return;
+      added = !r.clipboardIds.includes(clipboardId);
+      if (!added) return;
       if (r.clipboardIds.length >= max) throw clipboardLimit();
       r.clipboardIds.push(clipboardId);
     });
     if (taken === undefined) throw unknownStream();
-    return () => this.freeSlot(stream.streamId, clipboardId);
+    return added
+      ? () => this.freeSlot(stream.streamId, clipboardId)
+      : async () => {};
+  }
+
+  /**
+   * `change`, for an edit that needs to know which of the clipboard's streams
+   * are open (an active owner, a live tab holding an entry). `prepare` runs
+   * first on the current state, with the streams read, and may do I/O (take a
+   * place under a limit, add an index entry) and return what undoes it if the
+   * write doesn't happen. If the clipboard names another stream by the time
+   * it's written, it all runs again.
+   */
+  async changeLive<T>(
+    id: string,
+    prepare: (
+      clipboard: StoredClipboard,
+      live: ReadonlySet<string>,
+    ) => Promise<(() => Promise<void>) | undefined>,
+    edit: (
+      clipboard: StoredClipboard,
+      now: number,
+      live: ReadonlySet<string>,
+    ) => T,
+  ): Promise<{ clipboard: StoredClipboard; result: T }> {
+    for (let i = 0; i < LIVE_TRIES; i++) {
+      const current = await this.load(id);
+      pruneEnded(current, Date.now(), this.presenceTtl);
+      const checked = new Set(streamsOf(current));
+      const live = await this.deps.presence.liveStreams([...checked]);
+      const undo = await prepare(current, live);
+      try {
+        return await this.change(id, (c, now) => {
+          if (!streamsOf(c).every((s) => checked.has(s))) throw STALE;
+          return edit(c, now, live);
+        });
+      } catch (err) {
+        await undo?.();
+        if (err !== STALE) throw err;
+      }
+    }
+    throw unavailable();
   }
 
   /** Gives back a stream's anonymous place for a clipboard, if it holds one. */
@@ -372,6 +427,19 @@ export class ClipboardDomain {
 /** Refuses a clipboard that has closed: failed_precondition, REASON_CLOSED. */
 export function assertOpen(c: StoredClipboard): void {
   if (!isOpen(c)) throw closed();
+}
+
+/** Refuses any tab but the clipboard's owner tab: permission_denied. */
+export function assertOwnerTab(
+  c: StoredClipboard,
+  stream: PresenceRecord,
+): void {
+  if (c.record.ownerStreamId !== stream.streamId) throw notOwner();
+}
+
+/** The latest a clipboard can close: what its index entries last until. */
+export function maxExpiryOf(c: StoredClipboard): number {
+  return timestampMs(c.record.maxExpiresAt!);
 }
 
 function union<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): Set<T> {
