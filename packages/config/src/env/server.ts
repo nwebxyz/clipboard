@@ -15,8 +15,9 @@ import { parseDuration, parseRate, parseSize, type RateLimit } from './formats';
  * `process`.
  *
  * A message about a bad value names the variable and the expected form, never
- * the value: some variables hold credentials (S3_SECRET_ACCESS_KEY, and the
- * passwords that POSTGRES_URL, MONGODB_URI and REDIS_URL can carry).
+ * the value: some variables hold credentials (S3_SECRET_ACCESS_KEY,
+ * STORAGE_DISK_SIGNING_SECRET, and the passwords that POSTGRES_URL,
+ * MONGODB_URI and REDIS_URL can carry).
  */
 
 export type RateLimitName =
@@ -57,7 +58,14 @@ export type DatabaseConfig =
   | { readonly driver: 'mongodb'; readonly uri: string };
 
 export type StorageConfig =
-  | { readonly driver: 'disk'; readonly diskPath: string }
+  | {
+      readonly driver: 'disk';
+      readonly diskPath: string;
+      /** API_PUBLIC_URL: the API as browsers reach it, with no `/` at the end. */
+      readonly publicUrl: string;
+      /** Undefined: the API makes up a new one at each start. */
+      readonly signingSecret?: string;
+    }
   | {
       readonly driver: 's3';
       readonly bucket: string;
@@ -287,6 +295,38 @@ function url(schemes: readonly string[], expected: string): Field<string> {
   }, expected);
 }
 
+/** The API's own address, perhaps under a proxy's path; no `/` at the end. */
+const publicUrl: Field<string> = textField((text) => {
+  try {
+    const url = new URL(text);
+    return /^https?:$/.test(url.protocol) &&
+      url.username === '' &&
+      url.password === '' &&
+      !/[?#]/.test(text)
+      ? `${url.origin}${url.pathname}`.replace(/\/+$/, '')
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}, 'an http:// or https:// URL such as https://api.example.com');
+
+/** As long as the HMAC-SHA-256 key it becomes. */
+const SIGNING_SECRET_MIN_LENGTH = 32;
+
+/**
+ * "<random>" isn't a secret: it asks for a new random one at each start (null
+ * here). Some tools that read .env files keep the quotes around it.
+ */
+const signingSecret: Field<string | null> = textField(
+  (text) =>
+    text === '<random>' || text === '"<random>"'
+      ? null
+      : text.length >= SIGNING_SECRET_MIN_LENGTH
+        ? text
+        : undefined,
+  `at least ${SIGNING_SECRET_MIN_LENGTH} characters, or "<random>" for a new one at each start`,
+);
+
 /** An HTTP header name (RFC 9110 token). */
 const headerName: Field<string> = textField(
   (text) => (/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(text) ? text : undefined),
@@ -326,6 +366,9 @@ const schema = z.object({
 
   STORAGE_DRIVER: withDefault(oneOf(['disk', 's3', 'gcs']), 'disk'),
   STORAGE_DISK_PATH: withDefault(text, './data/blobs'),
+  // Unset: http://localhost:<PORT>.
+  API_PUBLIC_URL: optional(publicUrl),
+  STORAGE_DISK_SIGNING_SECRET: withDefault(signingSecret, '<random>'),
   S3_ENDPOINT: optional(url(['http:', 'https:'], 'an http:// or https:// URL')),
   S3_REGION: optional(text),
   S3_BUCKET: optional(text),
@@ -521,7 +564,12 @@ export function loadServerConfig(
 function storageConfig(e: Env, problems: string[]): StorageConfig | undefined {
   switch (e.STORAGE_DRIVER) {
     case 'disk':
-      return { driver: 'disk', diskPath: e.STORAGE_DISK_PATH };
+      return {
+        driver: 'disk',
+        diskPath: e.STORAGE_DISK_PATH,
+        publicUrl: e.API_PUBLIC_URL ?? `http://localhost:${e.PORT}`,
+        signingSecret: e.STORAGE_DISK_SIGNING_SECRET ?? undefined,
+      };
     case 's3':
       if (e.S3_BUCKET === undefined) {
         problems.push('S3_BUCKET: needed with STORAGE_DRIVER=s3');

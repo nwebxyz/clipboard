@@ -52,6 +52,8 @@ describe('defaults (open-source)', () => {
     expect(config.storage).toEqual({
       driver: 'disk',
       diskPath: './data/blobs',
+      publicUrl: 'http://localhost:8080',
+      signingSecret: undefined,
     });
     expect(config.auth).toEqual({ provider: 'none' });
     expect(config.trustedIpHeader).toBeUndefined();
@@ -207,6 +209,34 @@ describe('values', () => {
     });
   });
 
+  test("API_PUBLIC_URL follows PORT, and keeps a proxy's path", () => {
+    const publicUrl = (env: Record<string, string>) => {
+      const { storage } = loadServerConfig(env).config;
+      return storage.driver === 'disk' ? storage.publicUrl : undefined;
+    };
+    expect(publicUrl({ PORT: '9000' })).toBe('http://localhost:9000');
+    expect(publicUrl({ API_PUBLIC_URL: 'https://x.example' })).toBe(
+      'https://x.example',
+    );
+    expect(publicUrl({ API_PUBLIC_URL: 'https://x.example/api/' })).toBe(
+      'https://x.example/api',
+    );
+  });
+
+  test('STORAGE_DISK_SIGNING_SECRET: "<random>" is no secret but asks for a new one at each start', () => {
+    const secret = (value: string) => {
+      const { storage } = loadServerConfig({
+        STORAGE_DISK_SIGNING_SECRET: value,
+      }).config;
+      return storage.driver === 'disk' ? storage.signingSecret : 'not disk';
+    };
+    expect(secret('')).toBeUndefined();
+    expect(secret('<random>')).toBeUndefined();
+    // Some tools that read .env files keep the quotes.
+    expect(secret('"<random>"')).toBeUndefined();
+    expect(secret('s'.repeat(32))).toBe('s'.repeat(32));
+  });
+
   test('MONGODB_URI may list several hosts (a replica set)', () => {
     const uri =
       'mongodb://u:p@h1:27017,h2:27017,h3:27017/clipboard?replicaSet=rs0';
@@ -323,6 +353,28 @@ describe('startup fails', () => {
   test('the selected storage driver misses its bucket', () => {
     expect(problemsOf({ STORAGE_DRIVER: 's3' })[0]).toContain('S3_BUCKET');
     expect(problemsOf({ STORAGE_DRIVER: 'gcs' })[0]).toContain('GCS_BUCKET');
+  });
+
+  test('API_PUBLIC_URL is more than an address', () => {
+    for (const value of [
+      'x.example',
+      'ftp://x.example',
+      'https://x.example/?a=1',
+      'https://x.example/#a',
+      'https://user:pass@x.example',
+    ]) {
+      const problems = problemsOf({ API_PUBLIC_URL: value });
+      expect(problems, value).toHaveLength(1);
+      expect(problems[0]).toContain('API_PUBLIC_URL');
+    }
+  });
+
+  test('a signing secret is too short, and stays out of the message', () => {
+    const value = 'k'.repeat(31);
+    const problems = problemsOf({ STORAGE_DISK_SIGNING_SECRET: value });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('STORAGE_DISK_SIGNING_SECRET');
+    expect(problems[0]).not.toContain(value);
   });
 
   test('every bad variable is reported at once', () => {

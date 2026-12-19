@@ -4,17 +4,31 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEVICE_SECRET_HEADER } from '../auth/device';
 
 /*
- * CORS for the web app: origins in CORS_ORIGINS, matched exactly. Browsers
- * may send Connect's headers plus the device secret and the login token.
+ * CORS for the web app: origins in CORS_ORIGINS, matched exactly.
  */
 
-const ALLOW_HEADERS = [
-  ...cors.allowedHeaders,
-  DEVICE_SECRET_HEADER,
-  'Authorization',
-].join(', ');
-const ALLOW_METHODS = cors.allowedMethods.join(', ');
-const EXPOSE_HEADERS = cors.exposedHeaders.join(', ');
+/** What browsers may send to some routes, and read from their answers. */
+export interface CorsRules {
+  readonly methods: string;
+  readonly headers: string;
+  readonly exposed: string;
+}
+
+/** The RPCs: Connect's headers plus the device secret and the login token. */
+export const RPC_CORS: CorsRules = {
+  methods: cors.allowedMethods.join(', '),
+  headers: [...cors.allowedHeaders, DEVICE_SECRET_HEADER, 'Authorization'].join(
+    ', ',
+  ),
+  exposed: cors.exposedHeaders.join(', '),
+};
+
+/** The signed URLs of STORAGE_DRIVER=disk, as a bucket would have them. */
+export const BLOB_CORS: CorsRules = {
+  methods: 'GET, PUT',
+  headers: 'Content-Type, Range',
+  exposed: 'Accept-Ranges, Content-Length, Content-Range',
+};
 
 export interface CorsOptions {
   /** CORS_ORIGINS. */
@@ -25,12 +39,13 @@ export interface CorsOptions {
 
 /**
  * Sets the CORS headers for an allowed origin. Answers a preflight itself
- * (204) and returns true; otherwise returns false for Connect to handle.
+ * (204) and returns true; otherwise returns false for the route to handle.
  */
 export function handleCors(
   req: IncomingMessage,
   res: ServerResponse,
   { origins, maxAge }: CorsOptions,
+  rules: CorsRules,
 ): boolean {
   const origin = req.headers.origin;
   if (origin !== undefined) {
@@ -46,8 +61,8 @@ export function handleCors(
   }
   if (preflight) {
     if (allowed) {
-      res.setHeader('Access-Control-Allow-Methods', ALLOW_METHODS);
-      res.setHeader('Access-Control-Allow-Headers', ALLOW_HEADERS);
+      res.setHeader('Access-Control-Allow-Methods', rules.methods);
+      res.setHeader('Access-Control-Allow-Headers', rules.headers);
       res.setHeader(
         'Access-Control-Max-Age',
         String(Math.floor(maxAge / 1000)),
@@ -57,7 +72,7 @@ export function handleCors(
     return true;
   }
   if (allowed) {
-    res.setHeader('Access-Control-Expose-Headers', EXPOSE_HEADERS);
+    res.setHeader('Access-Control-Expose-Headers', rules.exposed);
   }
   return false;
 }
