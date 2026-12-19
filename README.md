@@ -78,8 +78,8 @@ Running the whole app with one command (`docker compose --profile app up`) arriv
 
 ### Try the web app
 
-Until the API is built, the web app runs on an in-tab demo: a mock of the API with fake devices that join, invite
-and send, so nothing leaves your browser and Docker isn't needed. After `yarn install` and `yarn codegen`:
+On its own, the web app runs on an in-tab demo: a mock of the API with fake devices that join, invite and send, so
+nothing leaves your browser and Docker isn't needed. After `yarn install` and `yarn codegen`:
 
 ```sh
 yarn workspace @clipboard/web dev   # http://localhost:5173
@@ -87,6 +87,13 @@ yarn workspace @clipboard/web dev   # http://localhost:5173
 
 You're logged in as Sam; open `/?user=anonymous` to try it logged out. What the fake devices do, the codes to type
 under "Receive" and the other URL parameters are in [the demo](apps/web/README.md#the-demo).
+
+To run it against the API, with Redis up (`docker compose up -d`), in two terminals:
+
+```sh
+yarn workspace @clipboard/api dev                                     # http://localhost:8080
+VITE_API_URL=http://localhost:8080 yarn workspace @clipboard/web dev  # http://localhost:5173
+```
 
 ## Repository map
 

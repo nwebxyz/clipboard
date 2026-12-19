@@ -1,7 +1,7 @@
 # @clipboard/web — web app
 
 > Status: built. The home page below runs on the in-tab demo (`VITE_API_URL=mock`); a build for a real API talks to
-> `services/api`, which isn't built yet. Login is Firebase's when it's configured (`VITE_AUTH_PROVIDER=firebase`
+> `services/api`. Login is Firebase's when it's configured (`VITE_AUTH_PROVIDER=firebase`
 > and all four `VITE_FIREBASE_*` values); otherwise the app runs anonymous-only.
 
 ## Purpose

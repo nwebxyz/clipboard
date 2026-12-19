@@ -2,8 +2,8 @@
 
 > **Status:** the contracts exist (`clipboard.account.v1`, `clipboard.device.v1` and `clipboard.stream.v1` in
 > [packages/proto](../packages/proto/CLAUDE.md)). The API side is built: devices, the device check, presence and
-> the live stream's presence events. The clients aren't built yet. Clipboards and the live
-> stream are in [clipboards.md](clipboards.md); joining and items in [transfer-protocol.md](transfer-protocol.md).
+> the live stream's presence events. So is the web client's, with its in-tab mock. Clipboards and the live
+> stream are in [clipboards.md](clipboards.md), joining in [joining.md](joining.md) and items in [items.md](items.md).
 
 How a device gets an identity, proves it on every call, shows up under "On this network" and "My devices", and
 how the API keeps anonymous devices from flooding it.
@@ -330,7 +330,7 @@ or by account, never by device.
 | Any call with a new secret | Nothing                                                       | The per-IP request rate limit                                          |
 | Opening a stream           | One `PresenceRecord` (~300 bytes) and its three index entries | `STREAM_MAX_PER_IP`; gone `PRESENCE_TTL` after close                   |
 | Starting clipboards        | See [clipboards.md](clipboards.md)                            | `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` per stream, `RATE_LIMIT_CODES_PER_IP` |
-| Uploading items            | Covered in the item PR                                        | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`, clipboard lifetime                    |
+| Uploading items            | See [items.md](items.md)                                      | `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`, clipboard lifetime                    |
 | Anything in the database   | **Nothing.** Never                                            | Only authenticated calls write the database                            |
 
 ### The limits
