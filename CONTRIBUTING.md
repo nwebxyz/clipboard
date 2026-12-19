@@ -12,7 +12,7 @@ ships without Yarn or corepack: install one with `npm install -g yarn`, or use `
 ```sh
 yarn install
 yarn codegen
-docker compose up -d     # Redis (add --profile postgres for login, --profile s3 for S3 storage)
+docker compose up -d     # Redis (add --profile postgres for login)
 cp .env.sample .env
 ```
 

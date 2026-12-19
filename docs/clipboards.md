@@ -44,14 +44,14 @@ flowchart LR
   CK -. "public key only" .-> C
 ```
 
-| Where                       | What                                                    | Who writes it | How long                                        |
-| --------------------------- | ------------------------------------------------------- | ------------- | ----------------------------------------------- |
-| Tab memory                  | Clipboard key pairs, the tab's `stream_id`              | The client    | Until the tab closes or reloads                 |
-| Redis `PresenceRecord`      | One per open stream (from [devices.md](devices.md))     | The API       | `PRESENCE_TTL` after the last heartbeat         |
-| Redis `ClipboardRecord`     | Code, owner device and stream, owner public key, timers | The API       | Until it closes, then `PRESENCE_TTL`            |
-| Redis `ClipboardCodeRecord` | Code → clipboard, or a tombstone                        | The API       | While in use, then `CLIPBOARD_CODE_COOLDOWN`    |
-| Redis close-time index      | Clipboard IDs by the time they're due to close          | The API       | Entries are removed when their clipboard closes |
-| Redis account index         | IDs of the open clipboards a signed-in user is in       | The API       | Until the clipboard closes or the user leaves   |
+| Where                       | What                                                    | Who writes it | How long                                            |
+| --------------------------- | ------------------------------------------------------- | ------------- | --------------------------------------------------- |
+| Tab memory                  | Clipboard key pairs, the tab's `stream_id`              | The client    | Until the tab closes or reloads                     |
+| Redis `PresenceRecord`      | One per open stream (from [devices.md](devices.md))     | The API       | `PRESENCE_TTL` after the last heartbeat             |
+| Redis `ClipboardRecord`     | Code, owner device and stream, owner public key, timers | The API       | Until it closes, then `PRESENCE_TTL`                |
+| Redis `ClipboardCodeRecord` | Code → clipboard, or a tombstone                        | The API       | While in use, then `CLIPBOARD_CODE_COOLDOWN`        |
+| Redis close-time index      | Clipboard IDs by the time they're due to close          | The API       | Until their clipboard closed and its items are gone |
+| Redis account index         | IDs of the open clipboards a signed-in user is in       | The API       | Until the clipboard closes or the user leaves       |
 
 The API never stores a private key, a content key, or anything about a clipboard in the database.
 
@@ -260,12 +260,12 @@ sequenceDiagram
   participant W as Whoever closes it<br/>(a call, or the close sweep)
   participant R as Redis
   participant S as Streams that see it
-  W->>R: Mark closed with its reason, remove from the indexes
+  W->>R: Mark closed with its reason, remove from the account and device indexes
   W->>R: Code → tombstone for CLIPBOARD_CODE_COOLDOWN
   W->>R: Publish "clipboard changed"
   R-->>S: Clipboard event: closed, with the reason
   Note over S: Tabs delete its keys and log,<br/>then drop it
-  Note over W: Items: blobs are deleted (item contracts)
+  Note over W: Items: blobs are deleted (items.md),<br/>then it leaves the close-time index
   W->>R: Delete the ClipboardRecord PRESENCE_TTL later
 ```
 
@@ -273,9 +273,13 @@ sequenceDiagram
   instance takes the clipboards that are due from the close-time index every `CLIPBOARD_SWEEP_INTERVAL` (5 s, a
   fixed API value in `@clipboard/config`) and closes them, so a clipboard closes on time even when no stream is
   watching it. Each record also has a Redis TTL of its close time + `PRESENCE_TTL`, as a safety net.
+- **Closing always cleans up.** A closed clipboard stays in the close-time index, due again `PRESENCE_TTL` after it
+  closed, and leaves it once its items and blobs are dealt with. So the sweep finishes a close whose instance died halfway,
+  and cleans up after a clipboard whose record expired before any sweep ran
+  ([items.md](items.md#deleting-blobs-on-time)).
 - **A closed record stays `PRESENCE_TTL`**, with its member hash, so a tab that reconnects within that time gets it
   closed, with the reason. After that a reconnect gets only its ID, closed, reason unknown.
-- **Activity** (a device joining, an item added, an upload in progress) moves the idle close time to now +
+- **Activity** (a device joining, an item added, a progress report of an upload) moves the idle close time to now +
   `CLIPBOARD_IDLE_TTL`, never past the maximum lifetime. **Downloads don't count**, and there's no grace period
   after the owner is gone: members download until the clipboard closes by the usual rules.
 - Close reasons: `IDLE`, `MAX_LIFETIME`, `BY_OWNER` (_Close clipboard_ in the owner tab), `OWNER_LEFT` (the tab
