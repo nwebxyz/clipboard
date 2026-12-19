@@ -41,7 +41,9 @@ describe('defaults (open-source)', () => {
 
   test('server, stores and login', () => {
     expect(config.port).toBe(8080);
+    expect(config.requestMaxSize).toBe(1024 ** 2);
     expect(config.corsOrigins).toEqual(['http://localhost:5173']);
+    expect(config.corsPreflightMaxAge).toBe(2 * HOUR);
     expect(config.redisUrl).toBe('redis://localhost:6379');
     expect(config.database).toEqual({
       driver: 'postgres',
@@ -86,7 +88,9 @@ describe('defaults (open-source)', () => {
       maxLifetime: 24 * HOUR,
       codeCooldown: 7 * 24 * HOUR,
       maxPending: 20,
+      sweepInterval: 5000,
     });
+    expect(config.streams).toEqual({ eventInterval: 1000, cleanupWait: 5000 });
     expect(config.items).toEqual({
       storageGrace: 20 * MINUTE,
       maxItems: 100,
@@ -232,6 +236,22 @@ describe('values', () => {
   });
 });
 
+describe("the API's own intervals and sizes", () => {
+  test('each one can be set', () => {
+    const { config } = loadServerConfig({
+      REQUEST_MAX_SIZE: '2MB',
+      CORS_PREFLIGHT_MAX_AGE: '10m',
+      STREAM_EVENT_INTERVAL: '2s',
+      STREAM_CLEANUP_WAIT: '8s',
+      CLIPBOARD_SWEEP_INTERVAL: '30s',
+    });
+    expect(config.requestMaxSize).toBe(2 * 1024 ** 2);
+    expect(config.corsPreflightMaxAge).toBe(10 * MINUTE);
+    expect(config.streams).toEqual({ eventInterval: 2000, cleanupWait: 8000 });
+    expect(config.clipboards.sweepInterval).toBe(30_000);
+  });
+});
+
 describe('login', () => {
   test('firebase without a project falls back to none, with a warning', () => {
     const { config, warnings } = loadServerConfig({
@@ -291,6 +311,25 @@ describe('startup fails', () => {
     });
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('CLIPBOARD_MAX_LIFETIME');
+  });
+
+  test('a request has no room for more than an item header', () => {
+    const problems = problemsOf({ REQUEST_MAX_SIZE: '8KB' });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('REQUEST_MAX_SIZE');
+    expect(problems[0]).toContain('ITEM_HEADER_MAX_SIZE');
+  });
+
+  test('a wait is longer than a timer holds', () => {
+    for (const name of [
+      'PRESENCE_TTL',
+      'STREAM_EVENT_INTERVAL',
+      'STREAM_CLEANUP_WAIT',
+      'CLIPBOARD_SWEEP_INTERVAL',
+    ]) {
+      expect(problemsOf({ [name]: '25d' })[0]).toContain(name);
+      loadServerConfig({ [name]: '24d' });
+    }
   });
 
   test('the selected storage driver misses its bucket', () => {

@@ -1,4 +1,3 @@
-import { REQUEST_MAX_SIZE } from '@clipboard/config';
 import type { ServerConfig } from '@clipboard/config/server';
 import { createContextValues } from '@connectrpc/connect';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
@@ -35,7 +34,7 @@ export function createApiServer({
       defaultTier: config.defaultTier,
     }),
     interceptors: [storeFailures],
-    readMaxBytes: REQUEST_MAX_SIZE,
+    readMaxBytes: config.requestMaxSize,
     contextValues: (req) => {
       const values = createContextValues();
       values.set(requestInfoKey, {
@@ -45,9 +44,12 @@ export function createApiServer({
       return values;
     },
   });
-  const origins = new Set(config.corsOrigins);
+  const cors = {
+    origins: new Set(config.corsOrigins),
+    maxAge: config.corsPreflightMaxAge,
+  };
   const server = createServer((req, res) => {
-    if (handleCors(req, res, origins)) {
+    if (handleCors(req, res, cors)) {
       return;
     }
     handler(req, res);

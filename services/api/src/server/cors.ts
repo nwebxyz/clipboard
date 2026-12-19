@@ -1,4 +1,4 @@
-import { CORS_PREFLIGHT_MAX_AGE } from '@clipboard/config';
+import type { Milliseconds } from '@clipboard/config';
 import { cors } from '@connectrpc/connect';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEVICE_SECRET_HEADER } from '../auth/device';
@@ -15,7 +15,13 @@ const ALLOW_HEADERS = [
 ].join(', ');
 const ALLOW_METHODS = cors.allowedMethods.join(', ');
 const EXPOSE_HEADERS = cors.exposedHeaders.join(', ');
-const MAX_AGE = String(Math.floor(CORS_PREFLIGHT_MAX_AGE / 1000));
+
+export interface CorsOptions {
+  /** CORS_ORIGINS. */
+  readonly origins: ReadonlySet<string>;
+  /** CORS_PREFLIGHT_MAX_AGE. */
+  readonly maxAge: Milliseconds;
+}
 
 /**
  * Sets the CORS headers for an allowed origin. Answers a preflight itself
@@ -24,7 +30,7 @@ const MAX_AGE = String(Math.floor(CORS_PREFLIGHT_MAX_AGE / 1000));
 export function handleCors(
   req: IncomingMessage,
   res: ServerResponse,
-  origins: ReadonlySet<string>,
+  { origins, maxAge }: CorsOptions,
 ): boolean {
   const origin = req.headers.origin;
   if (origin !== undefined) {
@@ -42,7 +48,10 @@ export function handleCors(
     if (allowed) {
       res.setHeader('Access-Control-Allow-Methods', ALLOW_METHODS);
       res.setHeader('Access-Control-Allow-Headers', ALLOW_HEADERS);
-      res.setHeader('Access-Control-Max-Age', MAX_AGE);
+      res.setHeader(
+        'Access-Control-Max-Age',
+        String(Math.floor(maxAge / 1000)),
+      );
     }
     res.writeHead(204).end();
     return true;

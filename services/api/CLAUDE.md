@@ -156,8 +156,8 @@ must allow the header.
   Limits sit behind a `RateLimiter` interface (Redis by default, through `rate-limiter-flexible`, fixed windows),
   written as an amount per period (`600/1m`, `10GB/1h`).
 - The pipeline runs as Connect's request gate: once the headers are in, before the body is read, decompressed or
-  parsed, so a refused call costs no body. A body over `REQUEST_MAX_SIZE` (1 MiB, after decompression) is refused
-  with `resource_exhausted`.
+  parsed, so a refused call costs no body. A body over `REQUEST_MAX_SIZE` (1 MiB by default, after decompression) is
+  refused with `resource_exhausted`.
 - Streams are capped per IP (`STREAM_MAX_PER_IP`), and clipboard codes are rate limited
   (`RATE_LIMIT_CODES_PER_USER` signed in, `RATE_LIMIT_CODES_PER_IP` anonymous). Every variable, the domain docs'
   included, is in [docs/configuration.md](../../docs/configuration.md), and `@clipboard/config/server` reads and

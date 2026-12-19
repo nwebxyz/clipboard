@@ -270,9 +270,9 @@ sequenceDiagram
 ```
 
 - **On time.** The `ClipboardRecord` keeps its idle and maximum close times. A **close sweep** on each API
-  instance takes the clipboards that are due from the close-time index every `CLIPBOARD_SWEEP_INTERVAL` (5 s, a
-  fixed API value in `@clipboard/config`) and closes them, so a clipboard closes on time even when no stream is
-  watching it. Each record also has a Redis TTL of its close time + `PRESENCE_TTL`, as a safety net.
+  instance takes the clipboards that are due from the close-time index every `CLIPBOARD_SWEEP_INTERVAL` (5 s by
+  default) and closes them, so a clipboard closes on time even when no stream is watching it. Each record also has a
+  Redis TTL of its close time + `PRESENCE_TTL`, as a safety net.
 - **Closing always cleans up.** A closed clipboard stays in the close-time index, due again `PRESENCE_TTL` after it
   closed, and leaves it once its items and blobs are dealt with. So the sweep finishes a close whose instance died halfway,
   and cleans up after a clipboard whose record expired before any sweep ran
