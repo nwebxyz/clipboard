@@ -17,14 +17,14 @@ Each component runs in its own container. Out of the box it needs only Redis: th
 | `redis`    | `redis:7`            | (always)   | Ephemeral state                                                |
 | `postgres` | `postgres:17`        | `postgres` | The database, needed once login is on                          |
 | `mongo`    | `mongo:8`            | `mongodb`  | The database instead of PostgreSQL (`DATABASE_DRIVER=mongodb`) |
-| `s3`       | `rustfs/rustfs`      | `s3`       | S3-compatible storage for blobs (`STORAGE_DRIVER=s3`)          |
 
 ```sh
 cp .env.sample .env      # adjust as needed
 docker compose --profile app up -d
 ```
 
-Add `--profile postgres` when you turn login on, and `--profile s3` to store blobs in RustFS instead of on disk.
+Add `--profile postgres` when you turn login on. To store blobs in a bucket instead of on disk, set `STORAGE_DRIVER` and
+the bucket's settings in `.env` ([storage](#storage)).
 Without `--profile app`, only `redis` starts (plus the profiles you name). That's the development setup.
 
 The web app's configuration is built into the `web` image. Compose passes `VITE_API_URL` from `.env` to the image
@@ -60,12 +60,15 @@ The API is stateless, so run as many instances as you need, pointed at the same 
 
 - `STORAGE_DRIVER=disk` (the default): blobs on a local path (`STORAGE_DISK_PATH`). Simple, single instance only.
 - `STORAGE_DRIVER=s3`: any S3-compatible service (RustFS, MinIO, AWS S3, Cloudflare R2, GCS through its S3 interop).
-- `STORAGE_DRIVER=gcs`: Google Cloud Storage (`GCS_BUCKET`).
+  `S3_ENDPOINT` must be an address that both the API and your users' browsers reach.
+- `STORAGE_DRIVER=gcs`: Google Cloud Storage (`GCS_BUCKET`). Not tested against a real bucket yet.
+
+You run or rent the bucket yourself: Docker Compose doesn't include one. Create it and set its CORS rule, permissions and
+lifecycle rules first ([setting up a bucket](items.md#setting-up-a-bucket)).
 
 `s3` or `gcs` is required when you run more than one API instance.
 
 Blobs are always end-to-end encrypted before upload. Expired items are removed by the API's cleanup job.
-Configure a bucket lifecycle rule too, as a safety net.
 
 ## Login
 

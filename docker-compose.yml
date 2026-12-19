@@ -2,8 +2,7 @@
 #   docker compose up -d                          # Redis only (development, login off)
 #   docker compose --profile postgres up -d       # + PostgreSQL, the database (needed once login is on)
 #   docker compose --profile mongodb up -d        # + MongoDB, instead of PostgreSQL (DATABASE_DRIVER=mongodb)
-#   docker compose --profile s3 up -d             # + RustFS, S3-compatible storage (STORAGE_DRIVER=s3)
-#   docker compose --profile app up -d            # whole app (once web/api targets are real); blobs on disk
+#   docker compose --profile app up -d            # whole app (once web/api targets are real)
 # Naming a service starts it whatever its profile: docker compose up -d --wait redis postgres mongo
 name: clipboard
 
@@ -44,22 +43,10 @@ services:
       timeout: 5s
       retries: 30
 
-  # S3-compatible storage for local development. RustFS (Apache-2.0) replaces
-  # MinIO, whose community images are no longer published.
-  s3:
-    profiles: ['s3']
-    image: rustfs/rustfs:1.0.7
-    command: /data
-    environment:
-      RUSTFS_ACCESS_KEY: rustfsadmin
-      RUSTFS_SECRET_KEY: rustfsadmin
-      RUSTFS_CONSOLE_ENABLE: 'true'
-    ports: ['9000:9000', '9001:9001']
-    volumes: ['s3-data:/data']
-
   # SKELETON — enable with --profile app once the Dockerfile targets are real.
-  # Blobs go on the blob-data volume (STORAGE_DRIVER=disk). With login on, add
-  # --profile postgres: POSTGRES_URL points at that service.
+  # Blobs go on the blob-data volume, unless .env sets STORAGE_DRIVER to s3 or
+  # gcs, with a bucket of your own. With login on, add --profile postgres:
+  # POSTGRES_URL points at that service.
   api:
     profiles: ['app']
     build:
@@ -71,7 +58,6 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       POSTGRES_URL: postgres://clipboard:clipboard@postgres:5432/clipboard
-      STORAGE_DRIVER: disk
       STORAGE_DISK_PATH: /data/blobs
     volumes: ['blob-data:/data/blobs']
     ports: ['8080:8080']
@@ -104,5 +90,4 @@ volumes:
   redis-data:
   postgres-data:
   mongo-data:
-  s3-data:
   blob-data:

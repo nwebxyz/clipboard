@@ -68,7 +68,7 @@ message Item {
     // The uploader cancelled the upload (CancelItem).
     STATE_CANCELLED = 3;
     // The uploading tab is gone for good while uploading: it left (LeaveClipboards), it's a member that left or was
-    // removed, or its stream's presence record expired (PRESENCE_TTL) with no reconnect taking it over. The content
+    // removed, or it has been offline for PRESENCE_TTL (at most 1.5 times that) with no reconnect taking it over. The content
     // key was only in that tab, so nobody can carry on. A dropped connection alone doesn't fail it: a reconnect
     // passing previous_stream_id is the same tab and keeps its uploads. A member's items also fail (or, ready,
     // are deleted) when the owner is gone, since nobody could read them any more.
@@ -94,8 +94,9 @@ enum WrapAlgorithm {
   WRAP_ALGORITHM_X25519_AES_256_GCM = 1;
 }
 
-// The stored copy of an item: a Redis value in a hash per clipboard, deleted with its clipboard or once its final
-// state was sent. Never returned to a client.
+// The stored copy of an item: a Redis value in a hash per clipboard, deleted with its clipboard. An item that ended
+// leaves the hash; its record, without encrypted_header, readers and upload_id, stays PRESENCE_TTL on its own, so every
+// API instance can send the final state. Never returned to a client.
 message ItemRecord {
   string id = 1;
   string clipboard_id = 2;
@@ -111,8 +112,8 @@ message ItemRecord {
   google.protobuf.Timestamp created_at = 11;
   google.protobuf.Timestamp ready_at = 12;
   google.protobuf.Timestamp ended_at = 13;
-  // The uploader's tab (device.v1.PresenceRecord.stream_id). When that stream closes while uploading, the item
-  // fails.
+  // The tab that started the upload (device.v1.PresenceRecord.stream_id). Not updated when that tab reconnects: who
+  // the uploader is now comes from the clipboard (its owner stream, or the stream of the entry in member_id).
   string stream_id = 14;
   // The uploader's user when it was logged in, for RATE_LIMIT_UPLOAD_BYTES_PER_USER.
   optional string user_id = 15;

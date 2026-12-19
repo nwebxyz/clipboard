@@ -42,15 +42,15 @@ target) only when there's a concrete reason, such as scaling clipboard events on
 
 ## Data
 
-| Store          | Holds                                                                                                                                                                                                                                                                                                                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, the account and device indexes, the open-invite index, the blob expiry index (outlives clipboards), event pub/sub, rate limits |
-| Database       | Durable, signed-in users only: users (with `tier`), devices and their long-term public keys. `DATABASE_DRIVER=postgres` (default) or `mongodb`. Not connected with login off                                                                                                                                         |
-| Object storage | Encrypted blobs only. `STORAGE_DRIVER=disk` (default), `s3` (any S3-compatible service; RustFS in docker-compose) or `gcs`                                                                                                                                                                                           |
+| Store          | Holds                                                                                                                                                                                                                                                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, the account and device indexes, the open-invite index, the item and open-upload indexes, item counts, the blob expiry index (outlives clipboards), event pub/sub, rate limits |
+| Database       | Durable, signed-in users only: users (with `tier`), devices and their long-term public keys. `DATABASE_DRIVER=postgres` (default) or `mongodb`. Not connected with login off                                                                                                                                                                                        |
+| Object storage | Encrypted blobs only. `STORAGE_DRIVER=disk` (default), `s3` (any S3-compatible service) or `gcs`                                                                                                                                                                                                                                                                    |
 
 Every database record and Redis value is a Protobuf message from `@clipboard/proto`, except plain counters and
-indexes of IDs (rate limits, stream counts, the close-time, account, device and open-invite indexes, the blob
-expiry index), which stay plain Redis numbers and sets
+indexes of IDs (rate limits, stream and item counts, the close-time, account, device, open-invite, item and open-upload
+indexes, the blob expiry index), which stay plain Redis numbers and sets
 ([proto rule 8](../../packages/proto/CLAUDE.md), which also says how a message is stored).
 
 ### Stores behind interfaces

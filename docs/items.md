@@ -46,8 +46,8 @@ flowchart LR
   subgraph Storage["Object storage"]
     B["blob<br/>clipboards/(id)/(item)<br/>ciphertext only"]
   end
-  I -. "clipboard" .-> C
-  I -. "uploader's stream_id" .-> P
+  I -. "clipboard, and the uploader's<br/>member entry in it" .-> C
+  C -. "each side's stream" .-> P
   I -. "storage key" .-> B
   K -. "wrapped for each reader" .-> I
   K -. "encrypts" .-> B
@@ -61,6 +61,20 @@ flowchart LR
 
 The API never has a content key, a private key, a file name or a byte of plaintext, and writes nothing about items
 to the database.
+
+Besides the records, Redis holds plain counters and indexes of IDs for items:
+
+| Where                  | What                                                                         | How long                                            |
+| ---------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------- |
+| Item index             | Item ID → clipboard ID, since most calls carry only an `item_id`             | The clipboard's maximum close time + `PRESENCE_TTL` |
+| Item counts            | Per clipboard and uploader: items it has now, and items it ever created      | The same, or until the clipboard closes             |
+| Ended item             | The `ItemRecord` without its header, wrapped keys and upload ID              | `PRESENCE_TTL` after it ended                       |
+| Open-upload index      | Uploads still running, by when their tab was last confirmed online           | Until the upload ends                               |
+| Blob expiry index      | Storage keys by deadline ([deleting blobs on time](#deleting-blobs-on-time)) | Until storage confirms the delete                   |
+| Join and listing locks | Which instance is joining an item's parts, or doing the last pass by age     | While it joins, or until the next pass is due       |
+
+**The uploader is worked out from the clipboard:** the owner tab for an item with no `member_id`, or the tab holding
+that member entry. A reconnect moves both in the `ClipboardRecord`, so no item has to change.
 
 ## An item
 
@@ -77,15 +91,21 @@ stateDiagram-v2
 ```
 
 - **`UPLOADING`:** the item and its keys exist and the parts are going up. The uploader reports progress at most
-  once a second, and each report counts as activity ("an upload in progress also counts").
+  once a second, and each report counts as activity.
 - **`READY`:** storage holds the whole blob. Readers can download it.
-- **`CANCELLED`, `FAILED`, `DELETED`** are final. The API deletes the blob (or aborts the multipart upload) and the
-  wrapped keys at once, sends the final state once so every tab that saw the item can drop it and log it, and then
-  deletes the record.
+- **`CANCELLED`, `FAILED`, `DELETED`** are final. The API deletes the blob (or aborts the multipart upload), the
+  header and the wrapped keys at once, and sends the final state once so every tab that saw the item can drop it and
+  log it. Events carry only IDs, so what's left of the record stays `PRESENCE_TTL` for every instance to read the
+  final state from. Calls treat the item as gone (`not_found`), and it has no place under `CLIPBOARD_MAX_ITEMS`.
+- **The final state has no header and no key.** The tab keeps what it decrypted. It goes only to a tab that was sent the
+  item before and is still the owner tab or a joined member.
 - **An upload fails only when its tab is gone for good.** The content key lives only in the uploading tab. A
   dropped connection doesn't fail anything: a reconnect that passes `previous_stream_id` is the same tab and keeps
-  its uploads. They fail when the tab leaves (`LeaveClipboards`), when a member leaves or is removed, or when the
-  stream's presence record expires (`PRESENCE_TTL`) with no reconnect taking it over.
+  its uploads. They fail when the tab leaves (`LeaveClipboards`), when a member leaves or is removed, or when the tab
+  has been offline for `PRESENCE_TTL` with no reconnect taking it over. The close sweep finds those in the open-upload
+  index, the way it ends open invites ([joining.md](joining.md)): it confirms each upload whose tab is online every
+  `PRESENCE_TTL / 2` and fails one last confirmed 1.5 × `PRESENCE_TTL` ago, so it fails 1 to 1.5 × `PRESENCE_TTL`
+  after its tab went offline.
 - **When the owner is gone,** members' items are of no use: only the owner could read them. Their uploads fail
   and their ready items are deleted, and members can't send any more.
 - **When the clipboard closes,** every item goes with it, whatever its state. There's no per-item event: the closed
@@ -168,7 +188,13 @@ sequenceDiagram
   part. Readers see it in the item's events.
 - **A short text or a secret** fits in one part: `CreateItem` already returns its URL, so it takes three calls
   (create, upload, complete).
-- **`CreateItem` counts as activity**, like every progress report.
+- **`CreateItem` counts as activity**, like every progress report. Nothing else about an upload does.
+- **A very slow upload can outlast the idle timer.** The web app reports whole parts, and sends four of 16 MiB at a
+  time. With the defaults, below about 0.9 Mbps that's 10 minutes without a report, and the clipboard closes as idle.
+  The owner can extend it. An operator expecting slow lines can raise `CLIPBOARD_IDLE_TTL` or lower `ITEM_PART_SIZE`.
+- **One join at a time per item.** Joining a large item can outlast the connection: the API closes one that's silent for
+  `PRESENCE_TTL`. The tab then calls `CompleteItem` again, and that call waits for the join already running. An upload
+  that storage had joined already, though its answer got lost, becomes ready.
 - **A lost response isn't retried.** If `CreateItem`'s response doesn't arrive, the tab finds its item on the
   stream by its `encrypted_header` (unique: encrypted with a fresh key) instead of creating a second one, the same
   way a lost `CreateClipboard` is handled.
@@ -279,7 +305,30 @@ RustFS) and `gcs` (Google Cloud Storage). Each one can:
 - sign a download URL that allows byte ranges;
 - delete one object, or everything under a prefix.
 
-With `disk`, the API itself serves the signed URLs, on plain HTTP routes next to the RPCs.
+With `disk`, the API itself serves the signed URLs, on plain HTTP routes under `/blobs/` next to the RPCs:
+
+- They start with `API_PUBLIC_URL`, the API's address as browsers reach it. A reverse proxy that sends only some paths to
+  the API must send `/blobs/` too.
+- They're signed with `STORAGE_DISK_SIGNING_SECRET`. By default (`"<random>"`) the API makes up a key when it starts. A
+  restart then ends every URL handed out, and the web app asks for new ones.
+- The signature is the only credential, as on S3. `BLOCKED_IPS` and `CORS_ORIGINS` apply as on every RPC.
+
+A signed URL works only for the host it was signed for, so with `s3` the API and the browsers must reach storage at the
+same address (`S3_ENDPOINT`).
+
+`s3` and `gcs` are tested against stand-ins, not against the services. `gcs` hasn't been run against a real bucket yet.
+
+### Setting up a bucket
+
+The operator creates the bucket; the API never creates or configures one. It needs:
+
+- **CORS** for the web app's origins (the ones in `CORS_ORIGINS`): methods `PUT` and `GET`, and the request header
+  `Range`. Without it, browsers can't upload or download.
+- **Permissions** for the API on the bucket: create, read, delete and list objects, and list and abort multipart uploads.
+  The API only touches keys under `clipboards/`.
+- **On GCS without a key file** (on Cloud Run, for example), Google signs each URL for the API: turn on the IAM Service
+  Account Credentials API, and give the API's service account `roles/iam.serviceAccountTokenCreator` on itself.
+- **The lifecycle rules** [below](#deleting-blobs-on-time), as a last resort.
 
 ### Deleting blobs on time
 
@@ -288,15 +337,19 @@ A blob must be gone when its clipboard closes, and in any case by its upload tim
 lifecycle rules work in whole days and run in the background, up to a day late. So the API keeps that promise
 itself, and storage is a last resort:
 
-1. **On close:** blobs live under `clipboards/<clipboard id>/`, and closing a clipboard deletes that prefix.
-2. **On cancel, fail or delete:** the API aborts the upload or deletes the object at once.
+1. **On close:** blobs live under `clipboards/<clipboard id>/`, and closing a clipboard deletes that prefix. A closed
+   clipboard stays in the close-time index until its items are gone, so the close sweep finishes the job when the
+   instance that closed it couldn't.
+2. **On cancel, fail or delete:** the API aborts the upload or deletes the object at once. An item that was still
+   uploading is deleted again `ITEM_UPLOAD_URL_TTL` later: until then, a part or a join already on its way could land.
 3. **The sweep:** every blob's deadline (`blob_expires_at`) is also kept in a **blob expiry index**, a Redis
    sorted set of storage keys that doesn't expire with the clipboard. The API's sweep deletes every blob past its
    deadline and removes the entry only once storage confirms the delete, so a missed close, a failed delete or an
-   item record that's already gone can't leave a blob behind.
-4. **A last pass by age:** the sweep also lists storage itself (objects and incomplete multipart uploads, or file
-   times on `disk`) and deletes anything older than `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE`, in case
-   Redis lost data.
+   item record that's already gone can't leave a blob behind. Each instance sweeps every `BLOB_SWEEP_INTERVAL`. When an
+   item ends or its clipboard closes, its deadline becomes now, so a delete that failed is tried again by the next sweep.
+4. **A last pass by age:** every `BLOB_LIST_INTERVAL`, one instance also lists storage itself (objects and incomplete
+   multipart uploads, or file times on `disk`) and deletes anything older than `CLIPBOARD_MAX_LIFETIME` +
+   `ITEM_STORAGE_GRACE`, in case Redis lost data.
 5. **The bucket's own rules (recommended, set up by the operator, outside this repo):**
    - delete objects 2 days after they're created (24h20m rounded up to whole days);
    - abort incomplete multipart uploads after 1 day;
@@ -337,20 +390,24 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 
 ### Configuration (lands with the API code, not with the contracts)
 
-| Variable                           | Open-source default | Suggested hosted value | What it does                                                               |
-| ---------------------------------- | ------------------- | ---------------------- | -------------------------------------------------------------------------- |
-| `STORAGE_DRIVER`                   | `disk`              | `gcs`                  | Gains `gcs`                                                                |
-| `GCS_BUCKET`                       | —                   | —                      | The bucket when `gcs`. Credentials come from Google's standard environment |
-| `CLIPBOARD_MAX_ITEMS`              | `100`               | `100`                  | Items each uploader has in a clipboard at once                             |
-| `CLIPBOARD_MAX_UPLOADED_ITEMS`     | `300`               | `300`                  | Items each uploader ever creates in a clipboard, ended ones included       |
-| `ITEM_HEADER_MAX_SIZE`             | `8KB`               | `8KB`                  | The encrypted header: file name, type, a small preview                     |
-| `ITEM_PART_SIZE`                   | `16MB`              | `16MB`                 | Upload part size (5MB to 16MB)                                             |
-| `ITEM_UPLOAD_URL_TTL`              | `15m`               | `15m`                  | How long an upload URL is valid                                            |
-| `ITEM_DOWNLOAD_URL_TTL`            | `5m`                | `5m`                   | How long a download URL is valid (a download already under way may finish) |
-| `RATE_LIMIT_UPLOAD_BYTES_PER_IP`   | `10GB/1h`           | `10GB/1h`              | Bytes anonymous tabs may declare per public IP                             |
-| `RATE_LIMIT_UPLOAD_BYTES_PER_USER` | `100GB/1h`          | `100GB/1h`             | Bytes a signed-in user may declare, across all its devices                 |
-| `RATE_LIMIT_DOWNLOADS_PER_IP`      | `6000/1h`           | `6000/1h`              | Download URLs per public IP                                                |
-| `RATE_LIMIT_DOWNLOAD_BYTES_PER_IP` | `100GB/1h`          | `100GB/1h`             | Bytes anonymous tabs may download per public IP (item size per URL)        |
+| Variable                           | Open-source default       | Suggested hosted value | What it does                                                                                                                              |
+| ---------------------------------- | ------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORAGE_DRIVER`                   | `disk`                    | `gcs`                  | Gains `gcs`                                                                                                                               |
+| `GCS_BUCKET`                       | —                         | —                      | The bucket when `gcs`. Credentials come from Google's standard environment                                                                |
+| `API_PUBLIC_URL`                   | `http://localhost:<PORT>` | —                      | With `disk`: the API's address as browsers reach it, for signed URLs                                                                      |
+| `STORAGE_DISK_SIGNING_SECRET`      | `"<random>"`              | —                      | With `disk`: signs URLs. `"<random>"` isn't a secret: it means a new random key at each start. Any other value has at least 32 characters |
+| `BLOB_SWEEP_INTERVAL`              | `1m`                      | `1m`                   | How often each instance deletes the blobs that are due                                                                                    |
+| `BLOB_LIST_INTERVAL`               | `1h`                      | `1h`                   | How often one instance lists storage for blobs that are too old                                                                           |
+| `CLIPBOARD_MAX_ITEMS`              | `100`                     | `100`                  | Items each uploader has in a clipboard at once                                                                                            |
+| `CLIPBOARD_MAX_UPLOADED_ITEMS`     | `300`                     | `300`                  | Items each uploader ever creates in a clipboard, ended ones included                                                                      |
+| `ITEM_HEADER_MAX_SIZE`             | `8KB`                     | `8KB`                  | The encrypted header: file name, type, a small preview                                                                                    |
+| `ITEM_PART_SIZE`                   | `16MB`                    | `16MB`                 | Upload part size (5MB to 16MB)                                                                                                            |
+| `ITEM_UPLOAD_URL_TTL`              | `15m`                     | `15m`                  | How long an upload URL is valid                                                                                                           |
+| `ITEM_DOWNLOAD_URL_TTL`            | `5m`                      | `5m`                   | How long a download URL is valid (a download already under way may finish)                                                                |
+| `RATE_LIMIT_UPLOAD_BYTES_PER_IP`   | `10GB/1h`                 | `10GB/1h`              | Bytes anonymous tabs may declare per public IP                                                                                            |
+| `RATE_LIMIT_UPLOAD_BYTES_PER_USER` | `100GB/1h`                | `100GB/1h`             | Bytes a signed-in user may declare, across all its devices                                                                                |
+| `RATE_LIMIT_DOWNLOADS_PER_IP`      | `6000/1h`                 | `6000/1h`              | Download URLs per public IP                                                                                                               |
+| `RATE_LIMIT_DOWNLOAD_BYTES_PER_IP` | `100GB/1h`                | `100GB/1h`             | Bytes anonymous tabs may download per public IP (item size per URL)                                                                       |
 
 ## Errors the client acts on
 
@@ -403,9 +460,9 @@ keys`, each an `optional string member_id` (absent: the owner) and a `wrapped_ke
   deleted), `uploaded_size`, `optional bytes wrapped_key` (this tab's own), `wrap_algorithm`, `repeated Reader
 readers` (owner's view only: `member_id`, `downloaded_at`), `created_at`, `ready_at` and `ended_at` (unset until
   cancelled, failed or deleted). `WrapAlgorithm` is a top-level enum (X25519 and AES-256-GCM).
-- `ItemRecord` (Redis, never returned): the `Item` fields without the per-tab ones, plus `repeated Reader
-readers` (each reader's `optional member_id`, `wrapped_key`, `downloaded_at`), the uploader's `stream_id`,
-  `optional user_id` and `public_ip`, `storage_key`, `upload_id`, `part_size`, `part_count` and
+- `ItemRecord` (Redis, never returned): the `Item` fields without the per-tab ones, plus `repeated Reader readers`
+  (each reader's `optional member_id`, `wrapped_key`, `downloaded_at`), the `stream_id` of the tab that started the
+  upload, `optional user_id` and `public_ip`, `storage_key`, `upload_id`, `part_size`, `part_count` and
   `blob_expires_at`.
 - `stream.v1.Event` gains `Item item`: one item's full state, at most once per item per second. On connect, each
   clipboard event is followed by that clipboard's items.

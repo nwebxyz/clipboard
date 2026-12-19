@@ -499,8 +499,9 @@ Which lines each device's log has:
 A clipboard closes when the first of these happens:
 
 1. **Idle:** `CLIPBOARD_IDLE_TTL` (default 10 minutes) passes with no activity. Activity is a device joining
-   (including an automatic join) or an item being added; an upload in progress also counts. Activity resets the
-   timer to the full `CLIPBOARD_IDLE_TTL`.
+   (including an automatic join) or an item being added; each progress report of an upload also counts
+   ([what that means for slow uploads](items.md#adding-an-item)). Activity resets the timer to the full
+   `CLIPBOARD_IDLE_TTL`.
 2. **Extended:** the owner can press _Extend_ at any time to reset the idle timer to the full
    `CLIPBOARD_IDLE_TTL`. Extending never adds more than that, and never goes past the maximum lifetime.
 3. **Maximum lifetime:** `CLIPBOARD_MAX_LIFETIME` (default 24 hours) passes since it opened, regardless of

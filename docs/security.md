@@ -98,6 +98,10 @@ clipboards belong to, clipboard members, when items are added and downloaded, th
 doesn't know file names (encrypted in each item's metadata header) or content. See
 [metadata](transfer-protocol.md#metadata).
 
+**Everyone in a clipboard sees its idle timer move.** A device joining, an item, an upload's progress and the owner
+pressing _Extend_ all reset it, and nothing says which it was or who did it. So a member can tell that someone is active
+while another member uploads, but not who, or that there's an item.
+
 A clipboard's owner also sees the public IP each join request came from, so it can tell a request from its own
 network from one from elsewhere. No other device gets another device's IP: members see only the owner.
 
@@ -110,10 +114,11 @@ is only for finding devices.
 The API never carries the bytes: devices upload and download straight to and from storage with short-lived signed
 URLs, so storage sees only ciphertext and the API sees only sizes. Blobs are deleted by the API: when the clipboard
 closes, when an item is cancelled, fails or is deleted, and by a sweep at upload time + `CLIPBOARD_MAX_LIFETIME` +
-`ITEM_STORAGE_GRACE`, driven by an expiry index that outlives the clipboard's records, with a last pass that lists
-storage by age. Storage services' own lifecycle rules work in whole days and run late, so they are only a
-backstop for when the API is down. On Google Cloud Storage, soft delete must be off for the bucket, or "deleted"
-blobs are kept, as ciphertext, for 7 more days. See [items.md](items.md#deleting-blobs-on-time).
+`ITEM_STORAGE_GRACE` (within one `BLOB_SWEEP_INTERVAL`), driven by an expiry index that outlives the clipboard's
+records, with a last pass that lists storage by age. Storage services' own lifecycle rules work in whole days and
+run late, so they are only a backstop for when the API is down. On Google Cloud Storage, soft delete must be off
+for the bucket, or "deleted" blobs are kept, as ciphertext, for 7 more days. See
+[items.md](items.md#deleting-blobs-on-time).
 
 ## Key authenticity
 
