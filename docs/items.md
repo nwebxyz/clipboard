@@ -312,6 +312,8 @@ With `disk`, the API itself serves the signed URLs, on plain HTTP routes under `
 - They're signed with `STORAGE_DISK_SIGNING_SECRET`. By default (`"<random>"`) the API makes up a key when it starts. A
   restart then ends every URL handed out, and the web app asks for new ones.
 - The signature is the only credential, as on S3. `BLOCKED_IPS` and `CORS_ORIGINS` apply as on every RPC.
+- Only with `disk`. With `s3` or `gcs`, the bucket serves the URLs and the API serves nothing under `/blobs/`: a request
+  there gets 404, and its preflight doesn't allow `PUT`.
 
 A signed URL works only for the host it was signed for, so with `s3` the API and the browsers must reach storage at the
 same address (`S3_ENDPOINT`).
@@ -328,7 +330,12 @@ The operator creates the bucket; the API never creates or configures one. It nee
   The API only touches keys under `clipboards/`.
 - **On GCS without a key file** (on Cloud Run, for example), Google signs each URL for the API: turn on the IAM Service
   Account Credentials API, and give the API's service account `roles/iam.serviceAccountTokenCreator` on itself.
+- **Versioning off.** In a versioned bucket a delete keeps the old version, so the ciphertext outlives its clipboard.
 - **The lifecycle rules** [below](#deleting-blobs-on-time), as a last resort.
+
+MinIO finds a running upload only by its exact key, not by a prefix. So when a clipboard closes there, the parts of an
+upload that was still running go with its second delete, up to `ITEM_UPLOAD_URL_TTL` later. The last pass by age finds
+only finished objects there, so keep the rule that aborts incomplete uploads.
 
 ### Deleting blobs on time
 

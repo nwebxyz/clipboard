@@ -52,6 +52,8 @@ describe('defaults (open-source)', () => {
     expect(config.storage).toEqual({
       driver: 'disk',
       diskPath: './data/blobs',
+      publicUrl: 'http://localhost:8080',
+      signingSecret: undefined,
     });
     expect(config.auth).toEqual({ provider: 'none' });
     expect(config.trustedIpHeader).toBeUndefined();
@@ -207,6 +209,51 @@ describe('values', () => {
     });
   });
 
+  test("API_PUBLIC_URL follows PORT, and keeps a proxy's path", () => {
+    const publicUrl = (env: Record<string, string>) => {
+      const { storage } = loadServerConfig(env).config;
+      return storage.driver === 'disk' ? storage.publicUrl : undefined;
+    };
+    expect(publicUrl({ PORT: '9000' })).toBe('http://localhost:9000');
+    expect(publicUrl({ API_PUBLIC_URL: 'https://x.example' })).toBe(
+      'https://x.example',
+    );
+    expect(publicUrl({ API_PUBLIC_URL: 'https://x.example/api/' })).toBe(
+      'https://x.example/api',
+    );
+  });
+
+  test('STORAGE_DISK_SIGNING_SECRET: "<random>" is no secret but asks for a new one at each start', () => {
+    const secret = (value: string) => {
+      const { storage } = loadServerConfig({
+        STORAGE_DISK_SIGNING_SECRET: value,
+      }).config;
+      return storage.driver === 'disk' ? storage.signingSecret : 'not disk';
+    };
+    expect(secret('')).toBeUndefined();
+    expect(secret('<random>')).toBeUndefined();
+    // Some tools that read .env files keep the quotes.
+    expect(secret('"<random>"')).toBeUndefined();
+    expect(secret('s'.repeat(32))).toBe('s'.repeat(32));
+  });
+
+  test('disk without API_PUBLIC_URL warns when the web app is on another machine', () => {
+    const warned = (env: Record<string, string>) =>
+      loadServerConfig(env).warnings.filter((w) => w.includes('API_PUBLIC_URL'))
+        .length;
+    const CORS_ORIGINS = 'http://localhost:5173,https://app.example';
+    expect(warned({ CORS_ORIGINS })).toBe(1);
+    expect(
+      warned({ CORS_ORIGINS, API_PUBLIC_URL: 'https://api.example' }),
+    ).toBe(0);
+    expect(
+      warned({ CORS_ORIGINS, STORAGE_DRIVER: 'gcs', GCS_BUCKET: 'b' }),
+    ).toBe(0);
+    expect(
+      warned({ CORS_ORIGINS: 'http://127.0.0.1:5173,http://[::1]:5173' }),
+    ).toBe(0);
+  });
+
   test('MONGODB_URI may list several hosts (a replica set)', () => {
     const uri =
       'mongodb://u:p@h1:27017,h2:27017,h3:27017/clipboard?replicaSet=rs0';
@@ -335,6 +382,45 @@ describe('startup fails', () => {
   test('the selected storage driver misses its bucket', () => {
     expect(problemsOf({ STORAGE_DRIVER: 's3' })[0]).toContain('S3_BUCKET');
     expect(problemsOf({ STORAGE_DRIVER: 'gcs' })[0]).toContain('GCS_BUCKET');
+  });
+
+  test('only one of the two S3 keys is set', () => {
+    const s3 = { STORAGE_DRIVER: 's3', S3_BUCKET: 'b' };
+    expect(problemsOf({ ...s3, S3_ACCESS_KEY_ID: 'id' })).toEqual([
+      'S3_SECRET_ACCESS_KEY: needed with S3_ACCESS_KEY_ID',
+    ]);
+    expect(problemsOf({ ...s3, S3_SECRET_ACCESS_KEY: 'hush' })).toEqual([
+      'S3_ACCESS_KEY_ID: needed with S3_SECRET_ACCESS_KEY',
+    ]);
+  });
+
+  test('a signed URL lasts longer than storage services allow', () => {
+    for (const name of ['ITEM_UPLOAD_URL_TTL', 'ITEM_DOWNLOAD_URL_TTL']) {
+      expect(problemsOf({ [name]: '8d' })[0]).toContain(name);
+      loadServerConfig({ [name]: '7d' });
+    }
+  });
+
+  test('API_PUBLIC_URL is more than an address', () => {
+    for (const value of [
+      'x.example',
+      'ftp://x.example',
+      'https://x.example/?a=1',
+      'https://x.example/#a',
+      'https://user:pass@x.example',
+    ]) {
+      const problems = problemsOf({ API_PUBLIC_URL: value });
+      expect(problems, value).toHaveLength(1);
+      expect(problems[0]).toContain('API_PUBLIC_URL');
+    }
+  });
+
+  test('a signing secret is too short, and stays out of the message', () => {
+    const value = 'k'.repeat(31);
+    const problems = problemsOf({ STORAGE_DISK_SIGNING_SECRET: value });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('STORAGE_DISK_SIGNING_SECRET');
+    expect(problems[0]).not.toContain(value);
   });
 
   test('every bad variable is reported at once', () => {

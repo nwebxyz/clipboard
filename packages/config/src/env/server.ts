@@ -15,8 +15,9 @@ import { parseDuration, parseRate, parseSize, type RateLimit } from './formats';
  * `process`.
  *
  * A message about a bad value names the variable and the expected form, never
- * the value: some variables hold credentials (S3_SECRET_ACCESS_KEY, and the
- * passwords that POSTGRES_URL, MONGODB_URI and REDIS_URL can carry).
+ * the value: some variables hold credentials (S3_SECRET_ACCESS_KEY,
+ * STORAGE_DISK_SIGNING_SECRET, and the passwords that POSTGRES_URL,
+ * MONGODB_URI and REDIS_URL can carry).
  */
 
 export type RateLimitName =
@@ -57,7 +58,14 @@ export type DatabaseConfig =
   | { readonly driver: 'mongodb'; readonly uri: string };
 
 export type StorageConfig =
-  | { readonly driver: 'disk'; readonly diskPath: string }
+  | {
+      readonly driver: 'disk';
+      readonly diskPath: string;
+      /** API_PUBLIC_URL: the API as browsers reach it, with no `/` at the end. */
+      readonly publicUrl: string;
+      /** Undefined: the API makes up a new one at each start. */
+      readonly signingSecret?: string;
+    }
   | {
       readonly driver: 's3';
       readonly bucket: string;
@@ -260,6 +268,12 @@ const timerDuration: Field<Milliseconds> = durationUpTo(
   'a duration of at most 24d, such as 30s',
 );
 
+/** S3 and Google Cloud Storage sign a URL for 7 days at most. */
+const urlDuration: Field<Milliseconds> = durationUpTo(
+  7 * 24 * HOUR,
+  'a duration of at most 7d, such as 15m',
+);
+
 const countRate: Field<RateLimit> = textField(
   (text) => parseRate(text, 'count'),
   'a count per period such as 600/1m',
@@ -298,6 +312,38 @@ function url(schemes: readonly string[], expected: string): Field<string> {
     }
   }, expected);
 }
+
+/** The API's own address, perhaps under a proxy's path; no `/` at the end. */
+const publicUrl: Field<string> = textField((text) => {
+  try {
+    const url = new URL(text);
+    return /^https?:$/.test(url.protocol) &&
+      url.username === '' &&
+      url.password === '' &&
+      !/[?#]/.test(text)
+      ? `${url.origin}${url.pathname}`.replace(/\/+$/, '')
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}, 'an http:// or https:// URL such as https://api.example.com');
+
+/** As long as the HMAC-SHA-256 key it becomes. */
+const SIGNING_SECRET_MIN_LENGTH = 32;
+
+/**
+ * "<random>" isn't a secret: it asks for a new random one at each start (null
+ * here). Some tools that read .env files keep the quotes around it.
+ */
+const signingSecret: Field<string | null> = textField(
+  (text) =>
+    text === '<random>' || text === '"<random>"'
+      ? null
+      : text.length >= SIGNING_SECRET_MIN_LENGTH
+        ? text
+        : undefined,
+  `at least ${SIGNING_SECRET_MIN_LENGTH} characters, or "<random>" for a new one at each start`,
+);
 
 /** An HTTP header name (RFC 9110 token). */
 const headerName: Field<string> = textField(
@@ -338,6 +384,9 @@ const schema = z.object({
 
   STORAGE_DRIVER: withDefault(oneOf(['disk', 's3', 'gcs']), 'disk'),
   STORAGE_DISK_PATH: withDefault(text, './data/blobs'),
+  // Unset: http://localhost:<PORT>.
+  API_PUBLIC_URL: optional(publicUrl),
+  STORAGE_DISK_SIGNING_SECRET: withDefault(signingSecret, '<random>'),
   S3_ENDPOINT: optional(url(['http:', 'https:'], 'an http:// or https:// URL')),
   S3_REGION: optional(text),
   S3_BUCKET: optional(text),
@@ -390,8 +439,8 @@ const schema = z.object({
     ),
     '16MB',
   ),
-  ITEM_UPLOAD_URL_TTL: withDefault(duration, '15m'),
-  ITEM_DOWNLOAD_URL_TTL: withDefault(duration, '5m'),
+  ITEM_UPLOAD_URL_TTL: withDefault(urlDuration, '15m'),
+  ITEM_DOWNLOAD_URL_TTL: withDefault(urlDuration, '5m'),
 
   PRESENCE_TTL: withDefault(timerDuration, '1m'),
   STREAM_MAX_PER_IP: withDefault(count, '1000'),
@@ -422,7 +471,8 @@ export const SERVER_ENV_NAMES: readonly string[] = Object.keys(schema.shape);
 /**
  * Validates the API's env and applies the defaults. Throws a ConfigError
  * listing every problem; `warnings` are for settings the API runs without
- * (Firebase login without a project falls back to no login).
+ * (Firebase login without a project falls back to no login, blobs on disk
+ * without the API's public address).
  */
 export function loadServerConfig(
   env: Readonly<Record<string, string | undefined>>,
@@ -445,7 +495,7 @@ export function loadServerConfig(
   if (e.REQUEST_MAX_SIZE <= e.ITEM_HEADER_MAX_SIZE) {
     problems.push('REQUEST_MAX_SIZE: must be more than ITEM_HEADER_MAX_SIZE');
   }
-  const storage = storageConfig(e, problems);
+  const storage = storageConfig(e, problems, warnings);
   const auth = authConfig(e, warnings);
   if (problems.length > 0) {
     throw new ConfigError(problems);
@@ -530,13 +580,41 @@ export function loadServerConfig(
   return { config, warnings };
 }
 
-function storageConfig(e: Env, problems: string[]): StorageConfig | undefined {
+const isLocal = (origin: string): boolean =>
+  /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(origin).hostname);
+
+function storageConfig(
+  e: Env,
+  problems: string[],
+  warnings: string[],
+): StorageConfig | undefined {
   switch (e.STORAGE_DRIVER) {
     case 'disk':
-      return { driver: 'disk', diskPath: e.STORAGE_DISK_PATH };
+      if (e.API_PUBLIC_URL === undefined && !e.CORS_ORIGINS.every(isLocal)) {
+        warnings.push(
+          "API_PUBLIC_URL isn't set, so browsers on other devices can't upload or download: the URLs they get say localhost. Set it to the API's address as they reach it.",
+        );
+      }
+      return {
+        driver: 'disk',
+        diskPath: e.STORAGE_DISK_PATH,
+        publicUrl: e.API_PUBLIC_URL ?? `http://localhost:${e.PORT}`,
+        signingSecret: e.STORAGE_DISK_SIGNING_SECRET ?? undefined,
+      };
     case 's3':
       if (e.S3_BUCKET === undefined) {
         problems.push('S3_BUCKET: needed with STORAGE_DRIVER=s3');
+        return undefined;
+      }
+      if (
+        (e.S3_ACCESS_KEY_ID === undefined) !==
+        (e.S3_SECRET_ACCESS_KEY === undefined)
+      ) {
+        problems.push(
+          e.S3_ACCESS_KEY_ID === undefined
+            ? 'S3_ACCESS_KEY_ID: needed with S3_SECRET_ACCESS_KEY'
+            : 'S3_SECRET_ACCESS_KEY: needed with S3_ACCESS_KEY_ID',
+        );
         return undefined;
       }
       return {

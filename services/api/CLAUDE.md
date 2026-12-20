@@ -7,7 +7,8 @@
 > presence store and the event bus on Redis); clipboards (`PublicClipboardService` Create, Extend, New code, Close and
 > Leave, the clipboard stores on Redis, the close sweep, clipboard events on the stream and the takeover on a
 > reconnect); joining (Lookup, invites, the three steps, Accept, Decline and Remove, and the sweep ending the invites
-> of offline devices). Not yet: items, and item events on the stream.
+> of offline devices); object storage (`BlobStorage` with its three drivers, and the signed URLs of `disk`). Not yet:
+> items, and item events on the stream.
 
 ## Purpose
 
@@ -76,6 +77,7 @@ API doesn't connect to one at all.
 | `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                  |
 | `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                             |
 | `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index                 |
+| `src/storage/`                 | `BlobStorage` on disk (and the routes that serve its signed URLs), S3 and Google Cloud Storage; `open.ts` picks one                       |
 | `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                            |
 | `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, the clipboards on a stream, `Event.Limits`, and the registry shutdown waits for    |
 | `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), joining, member rules, each tab's view, the close sweep |
@@ -84,7 +86,7 @@ API doesn't connect to one at all.
 | `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                               |
 | `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                        |
 | `src/errors.ts`, `src/log.ts`  | Typed error helpers; one JSON line per log event                                                                                          |
-| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores) and integration stores                                         |
+| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores), integration stores, and a stand-in for S3 and GCS             |
 
 Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
 Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations are plain SQL files in
@@ -97,6 +99,8 @@ the last one, for development. Deployments ship `migrations/` next to `dist/`.
 ## Must not
 
 - Ever receive plaintext content or keys. It stores and relays ciphertext only.
+- Serve blobs with `s3` or `gcs`. Only `disk` gives the server routes under `/blobs/` (`openStorage`, in
+  `src/storage/open.ts`); with a bucket, devices upload to and download from the bucket itself.
 - Keep state in memory between requests. It runs as several stateless instances (e.g. on Cloud Run), and shared
   state goes in Redis.
 - Hard-code limits or lifetimes. Read them from `@clipboard/config`. The API is the one place limits are
@@ -215,8 +219,9 @@ end. See [docs/joining.md](../../docs/joining.md).
 
 `@clipboard/proto-gen`, `@clipboard/protocol` (the member transitions, codes and clipboard timing), `@clipboard/config`,
 and `@clipboard/crypto` for the device ID (`deviceIdFromSecret`, `fromBase64Url`), random IDs and the key commitment
-check (`commitmentMatches`). Redis, PostgreSQL, MongoDB, S3, GCS and Firebase Admin client libraries,
-`rate-limiter-flexible`, and `node-pg-migrate` for PostgreSQL migrations.
+check (`commitmentMatches`). Redis, PostgreSQL, MongoDB, S3, GCS (with `google-auth-library`) and Firebase Admin client
+libraries, `fast-xml-parser` for GCS's XML API, `rate-limiter-flexible`, and `node-pg-migrate` for PostgreSQL
+migrations.
 
 ## Commands
 
@@ -245,6 +250,8 @@ export TypeScript source, so plain `tsc` output can't run on Node as it is.
 | `MONGODB_URI`                                                                       | `mongodb://localhost:27017/clipboard`                     | When `mongodb`                                                      |
 | `STORAGE_DRIVER`                                                                    | `disk`                                                    | `disk`, `s3` or `gcs`                                               |
 | `STORAGE_DISK_PATH`                                                                 | `./data/blobs`                                            | When `disk`                                                         |
+| `API_PUBLIC_URL`                                                                    | `http://localhost:<PORT>`                                 | When `disk`: the API as browsers reach it                           |
+| `STORAGE_DISK_SIGNING_SECRET`                                                       | `"<random>"`                                              | When `disk`: signs its URLs. `"<random>"`: a new one at each start  |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | —                                                         | When `s3`                                                           |
 | `GCS_BUCKET`                                                                        | —                                                         | When `gcs`                                                          |
 | `AUTH_PROVIDER`                                                                     | `none`                                                    | `firebase` or `none`                                                |
@@ -259,4 +266,5 @@ export TypeScript source, so plain `tsc` output can't run on Node as it is.
 | `ANONYMOUS_CREATE_DISABLED`                                                         | `false`                                                   | `true`: anonymous callers can't start clipboards or add items       |
 | `DEFAULT_TIER`                                                                      | `free`                                                    | Tier for new users                                                  |
 
-Tier limits, abuse limits and clipboard timing are listed in [`docs/configuration.md`](../../docs/configuration.md).
+Tier limits, abuse limits, clipboard timing and the API's own intervals and sizes are listed in
+[`docs/configuration.md`](../../docs/configuration.md).

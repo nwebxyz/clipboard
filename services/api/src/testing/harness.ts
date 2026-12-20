@@ -34,6 +34,7 @@ import type { Services } from '../server/routes';
 import { createServices } from '../services';
 import { deviceCheck } from '../services/device/check';
 import { StreamRegistry } from '../services/stream/registry';
+import type { BlobRoutes } from '../storage/diskRoutes';
 import {
   type ClipboardIndexStore,
   memoryClipboardIndexStore,
@@ -90,10 +91,14 @@ export interface TestApiOptions {
   users?: UserStore;
   checks?: CallerCheck[];
   services?: Services;
+  /** What STORAGE_DRIVER=disk serves under /blobs/. */
+  blobRoutes?: BlobRoutes;
 }
 
 export interface TestApi {
   readonly url: string;
+  /** How long a request may take (ms), as Node has it. */
+  readonly requestTimeout: number;
   /** What `this.caller(ctx)` returned in each stub handler call, in order. */
   readonly callers: PublicCaller[];
   client<T extends DescService>(
@@ -125,12 +130,16 @@ export async function startTestApi(
         verifier === null ? null : (options.users ?? memoryDatabase().users),
       checks: options.checks,
     },
+    ...(options.blobRoutes === undefined
+      ? {}
+      : { blobRoutes: options.blobRoutes }),
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   return {
     url,
+    requestTimeout: server.requestTimeout,
     callers,
     client(service, headers = {}) {
       const setHeaders: Interceptor = (next) => (req) => {
