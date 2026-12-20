@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { blobKey } from '../stores/storage';
 import { newId } from '../testing/blobStorageContract';
+import { startTestApi } from '../testing/harness';
 import { openStorage } from './open';
 
 let folder: string;
@@ -80,9 +81,57 @@ test('s3: no region anywhere stops the start', async () => {
   }
 });
 
-test('s3 and gcs: the bucket serves the URLs, not the API', async () => {
-  const s3 = await open({ ...s3Env, S3_REGION: 'eu-west-1' });
-  expect(s3.blobRoutes).toBeUndefined();
-  const gcs = await open({ STORAGE_DRIVER: 'gcs', GCS_BUCKET: 'b' });
-  expect(gcs.blobRoutes).toBeUndefined();
+const APP = 'https://app.example';
+
+/**
+ * How the API answers a tab's PUT, GET and preflight under /blobs/, when it
+ * runs with the storage STORAGE_DRIVER names, wired as main.ts wires it.
+ */
+async function blobAnswers(env: Record<string, string>) {
+  const { blobRoutes } = await open(env);
+  const api = await startTestApi({
+    env: { CORS_ORIGINS: APP, ...env },
+    ...(blobRoutes === undefined ? {} : { blobRoutes }),
+  });
+  try {
+    const url = `${api.url}/blobs/${blobKey(newId(), newId())}?expires=1&sig=x`;
+    const put = await fetch(url, { method: 'PUT', body: 'x' });
+    const get = await fetch(url);
+    const preflight = await fetch(url, {
+      method: 'OPTIONS',
+      headers: { origin: APP, 'access-control-request-method': 'PUT' },
+    });
+    return {
+      put: put.status,
+      get: get.status,
+      methods: preflight.headers.get('access-control-allow-methods'),
+    };
+  } finally {
+    await api.close();
+  }
+}
+
+test('disk: the API serves its URLs under /blobs/', async () => {
+  // A wrong signature, so refused, but by the disk routes.
+  expect(await blobAnswers({ STORAGE_DISK_PATH: folder })).toEqual({
+    put: 403,
+    get: 403,
+    methods: 'GET, PUT',
+  });
+});
+
+test('s3 and gcs: the bucket serves the URLs, and the API nothing under /blobs/', async () => {
+  const buckets: Record<string, string>[] = [
+    { ...s3Env, S3_REGION: 'eu-west-1' },
+    { STORAGE_DRIVER: 'gcs', GCS_BUCKET: 'b' },
+  ];
+  for (const env of buckets) {
+    expect((await open(env)).blobRoutes, env.STORAGE_DRIVER).toBeUndefined();
+    expect(await blobAnswers(env), env.STORAGE_DRIVER).toEqual({
+      put: 404,
+      get: 404,
+      // The RPCs' preflight: a browser doesn't even send the PUT.
+      methods: expect.not.stringContaining('PUT'),
+    });
+  }
 });

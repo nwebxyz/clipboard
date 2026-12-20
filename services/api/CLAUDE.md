@@ -99,6 +99,8 @@ the last one, for development. Deployments ship `migrations/` next to `dist/`.
 ## Must not
 
 - Ever receive plaintext content or keys. It stores and relays ciphertext only.
+- Serve blobs with `s3` or `gcs`. Only `disk` gives the server routes under `/blobs/` (`openStorage`, in
+  `src/storage/open.ts`); with a bucket, devices upload to and download from the bucket itself.
 - Keep state in memory between requests. It runs as several stateless instances (e.g. on Cloud Run), and shared
   state goes in Redis.
 - Hard-code limits or lifetimes. Read them from `@clipboard/config`. The API is the one place limits are
