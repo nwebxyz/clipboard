@@ -129,6 +129,44 @@ export class Person {
     return this.ownerCard().locator('.mlist .member');
   }
 
+  /** Sends a secret to everyone in the clipboard this device started. */
+  async sendSecret(secret: string): Promise<void> {
+    await this.ownerCard().getByTitle('Secret', { exact: true }).click();
+    const dialog = this.page.getByRole('dialog', { name: 'Send a secret' });
+    await dialog.getByLabel('Secret').fill(secret);
+    await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  /** Removes the member named `name` from the clipboard this device started. */
+  async removeMember(name: string): Promise<void> {
+    await this.memberRows()
+      .filter({
+        has: this.page.locator('.dn').getByText(name, { exact: true }),
+      })
+      .getByRole('button', { name: 'Remove' })
+      .click();
+  }
+
+  /** Extends the clipboard this device started. */
+  async extend(): Promise<void> {
+    await this.ownerCard()
+      .getByRole('button', { name: /^Extend/ })
+      .click();
+  }
+
+  /**
+   * Closes this tab as a person does, confirming the warning before it
+   * goes: the page tells the API it left (pagehide).
+   */
+  async closeTab(): Promise<void> {
+    this.page.once('dialog', (dialog) => void dialog.accept());
+    await this.page.close({ runBeforeUnload: true });
+    if (!this.page.isClosed()) {
+      await this.page.waitForEvent('close');
+    }
+  }
+
   // ── Joiner ─────────────────────────────────────────────────────────────
 
   /** Types `code` under Receive and joins. */
@@ -146,11 +184,34 @@ export class Person {
     return code.innerText();
   }
 
+  /** Opens the clipboard's link, `/#<code>`, in a fresh page load. */
+  async joinByLink(code: string): Promise<void> {
+    await this.page.goto('about:blank');
+    await this.page.goto(`/#${code}`);
+  }
+
+  /** The card of the clipboard this device joined. */
+  memberCard(): Locator {
+    return this.page.locator('details.clip').filter({
+      has: this.page.locator('h3.sec', { hasText: /^Sent to / }),
+    });
+  }
+
+  /** Sends `files` back to the owner ("Send something back"). */
+  async sendBack(files: readonly SourceFile[]): Promise<void> {
+    await this.memberCard()
+      .getByLabel('Add files')
+      .setInputFiles(files.map((f) => f.path));
+  }
+
   // ── Items, for everyone ────────────────────────────────────────────────
 
-  /** Every item row on this page's cards. */
+  /**
+   * Every item row on this page's cards, with what members sent back (under
+   * their rows on the owner's card).
+   */
   items(): Locator {
-    return this.page.locator('li.item');
+    return this.page.locator('li.item, .ritems > li');
   }
 
   /** The item row named `name`. */
@@ -163,6 +224,25 @@ export class Person {
   /** Deletes the item named `name` (an own item, or the owner deleting). */
   async deleteItem(name: string): Promise<void> {
     await this.itemRow(name).getByRole('button', { name: 'Delete' }).click();
+  }
+
+  /** Reveals the secret named `name` on its row; what it says. */
+  async reveal(name: string): Promise<string> {
+    const row = this.itemRow(name);
+    await row.getByRole('button', { name: 'Reveal' }).click();
+    const shown = row.locator('code');
+    await expect(shown).toBeVisible();
+    return shown.innerText();
+  }
+
+  /** Seconds left on this device's clipboard card ("Closes in m:ss"). */
+  async countdownSeconds(): Promise<number> {
+    const text = await this.page
+      .locator('details.clip .timer .t b')
+      .first()
+      .innerText();
+    const parts = text.split(':').map(Number);
+    return parts.reduce((total, part) => total * 60 + part, 0);
   }
 
   /**
