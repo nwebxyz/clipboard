@@ -2,7 +2,8 @@ name: CI
 
 on:
   pull_request:
-    # labeled/unlabeled: the proto-breaking-allowed label changes the breaking check.
+    # labeled/unlabeled: the proto-breaking-allowed label changes the breaking
+    # check, and the smoke-tests label runs the smoke tests.
     types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
@@ -35,6 +36,17 @@ jobs:
         env:
           PROTO_BREAKING_ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'proto-breaking-allowed') }}
         run: .ci/scripts/proto-breaking.sh
+
+  smoke:
+    # The last stage: on every push to main, and on a pull request only while
+    # it has the smoke-tests label.
+    needs: check
+    if: >-
+      github.event_name == 'push' ||
+      contains(github.event.pull_request.labels.*.name, 'smoke-tests')
+    uses: ./.github/workflows/smoke.yml
+    with:
+      suite: happy
 
   docker:
     # Off until the web and api Dockerfile targets have real code. Turn it on by

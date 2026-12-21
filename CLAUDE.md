@@ -18,6 +18,7 @@ Every component has its own `CLAUDE.md`. Read the one for the component you're c
 | `packages/protocol`  | `@clipboard/protocol`  | [packages/protocol/CLAUDE.md](packages/protocol/CLAUDE.md)   |
 | `packages/crypto`    | `@clipboard/crypto`    | [packages/crypto/CLAUDE.md](packages/crypto/CLAUDE.md)       |
 | `packages/config`    | `@clipboard/config`    | [packages/config/CLAUDE.md](packages/config/CLAUDE.md)       |
+| `e2e`                | `@clipboard/e2e`       | [e2e/CLAUDE.md](e2e/CLAUDE.md)                               |
 | `.ci`                | —                      | [.ci/CLAUDE.md](.ci/CLAUDE.md)                               |
 
 Project docs live in [`docs/`](docs). Clickable HTML mockups of the UI live in [`design/`](design). `docs/superpowers/` is local-only planning material: it's gitignored and
@@ -36,7 +37,8 @@ yarn typecheck
 yarn test
 yarn lint            # ESLint, whole repo (runs at the root, not through Turbo)
 yarn format          # Prettier, whole repo (yarn format:check in CI)
-.ci/scripts/check.sh # everything CI runs, locally
+.ci/scripts/check.sh # every PR check, locally
+.ci/scripts/smoke.sh # the browser smoke tests (needs Docker)
 ```
 
 ## Pull requests

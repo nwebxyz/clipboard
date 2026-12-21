@@ -114,6 +114,7 @@ secret at each start, so download links from before a restart stop working; set 
 | [`packages/protocol`](packages/protocol)   | Clipboards, membership, timing and device logic |
 | [`packages/crypto`](packages/crypto)       | End-to-end encryption                           |
 | [`packages/config`](packages/config)       | Limits, tiers and feature flags                 |
+| [`e2e`](e2e)                               | Browser smoke tests against the real API        |
 | [`.ci`](.ci)                               | CI/CD scripts used by GitHub Actions            |
 | [`docs`](docs)                             | Architecture, protocol, security, operations    |
 
