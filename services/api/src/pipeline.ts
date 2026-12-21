@@ -46,7 +46,8 @@ import type { UserStore } from './stores/users';
  *   2. blocked IPs            5. the login
  *   3. the device             6. authenticated RPC: a login is required
  *                             7. authenticated RPC: per-user limit
- *                             8. signed in: the user and its tier, then the
+ *                             8. signed in: the user and its tier (from the
+ *                                user cache when there's one), then the
  *                                caller checks (CB-6's device check)
  *                             9. the caller, for this.caller(ctx)
  *
