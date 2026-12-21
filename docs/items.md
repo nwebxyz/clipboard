@@ -1,8 +1,7 @@
 # Items
 
-> **Status:** the contracts exist (`clipboard.item.v1`, in [packages/proto](../packages/proto/CLAUDE.md)), and in the
-> API the storage drivers and `PublicItemService`. Not built yet: items on the stream, the sweeps that delete blobs by
-> their deadline and fail uploads whose tab is gone, and the clients. The product rules are in
+> **Status:** the contracts exist (`clipboard.item.v1`, in [packages/proto](../packages/proto/CLAUDE.md)). The web client
+> and its in-tab mock implement this, and so does the API. The product rules are in
 > [transfer-protocol.md](transfer-protocol.md#sending-items); this document is how the API and clients carry them
 > out.
 
@@ -113,6 +112,8 @@ stateDiagram-v2
   `Clipboard` event already tells every tab.
 - **After a reconnect,** the tab drops every item it had and rebuilds the list from what the stream sends again, so
   an item that ended while it was away doesn't linger. Its log misses that ending, since it wasn't there.
+- **If an item is gone without a final state to send** (the stream missed its events for longer than `PRESENCE_TTL`,
+  say while Redis was away), the API ends the stream. The tab reconnects and rebuilds its list.
 
 ## Who sees what
 
@@ -359,7 +360,7 @@ itself, and storage is a last resort:
    item ends or its clipboard closes, its deadline becomes now, so a delete that failed is tried again by the next sweep.
 4. **A last pass by age:** every `BLOB_LIST_INTERVAL`, one instance also lists storage itself (objects and incomplete
    multipart uploads, or file times on `disk`) and deletes anything older than `CLIPBOARD_MAX_LIFETIME` +
-   `ITEM_STORAGE_GRACE`, in case Redis lost data.
+   `ITEM_STORAGE_GRACE`, in case Redis lost data. A blob that's still in the index keeps its deadline there.
 5. **The bucket's own rules (recommended, set up by the operator, outside this repo):**
    - delete objects 2 days after they're created (24h20m rounded up to whole days);
    - abort incomplete multipart uploads after 1 day;

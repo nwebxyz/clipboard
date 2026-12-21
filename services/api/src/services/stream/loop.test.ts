@@ -14,10 +14,13 @@ import type { PublicCaller } from '../../auth/caller';
 import { memoryDatabase } from '../../db/memory';
 import { memoryEventBus, topics } from '../../stores/events';
 import { memoryPresenceStore } from '../../stores/presence';
+import { clipboardRecord } from '../../testing/clipboardFixtures';
 import { handlerContext } from '../../testing/context';
 import { memoryStores } from '../../testing/harness';
 import { deviceRecord } from '../../testing/deviceStoreContract';
+import { itemRecord } from '../../testing/itemFixtures';
 import { presenceRecord } from '../../testing/presenceStoreContract';
+import { newId } from '../clipboard/rules';
 import { Public_Stream } from './Public_Stream';
 import { StreamRegistry } from './registry';
 
@@ -51,8 +54,9 @@ function setUp() {
   const events = memoryEventBus();
   const database = memoryDatabase();
   const streams = new StreamRegistry();
+  const stores = memoryStores();
   const handler = new Public_Stream({
-    ...memoryStores(),
+    ...stores,
     config,
     presence,
     events,
@@ -72,7 +76,7 @@ function setUp() {
       100,
     );
   };
-  return { presence, events, database, streams, handler, other };
+  return { stores, presence, events, database, streams, handler, other };
 }
 
 type Read = Event | 'ended' | undefined;
@@ -192,6 +196,40 @@ describe('the open stream', () => {
     ).toEqual(['kiwi', 'plum']);
     expect(at - T0).toBeGreaterThanOrEqual(1000);
     expect((await stream.within(2000)).read).toBeUndefined();
+    close();
+  });
+
+  test('stays online while a slow tab takes in many items', async () => {
+    const { handler, stores, presence, events } = setUp();
+    const { stream, streamId, close } = await open(handler);
+    const now = Date.now();
+    const clipboardId = newId();
+    const record = clipboardRecord({
+      id: clipboardId,
+      now,
+      ownerStreamId: streamId,
+    });
+    record.owner!.deviceId = 'me';
+    await stores.clipboards.create(record);
+    for (const id of ['i1', 'i2', 'i3', 'i4', 'i5']) {
+      await stores.items.create(
+        itemRecord({ id, clipboardId, now }),
+        { live: 10, ever: 10 },
+        now + 86_400_000,
+      );
+    }
+    await events.publish(topics.clipboardDevice('me'), clipboardId);
+
+    const cases: unknown[] = [];
+    for (let i = 0; i < 6; i++) {
+      const { read } = await stream.within(1500);
+      cases.push(read === 'ended' ? read : read?.event.case);
+      // PRESENCE_TTL passes before the last one is through.
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+    expect(cases).toEqual(['clipboard', ...Array(5).fill('item')]);
+    expect((await stream.within(1000)).read).not.toBe('ended');
+    expect(await presence.get(streamId)).toBeDefined();
     close();
   });
 

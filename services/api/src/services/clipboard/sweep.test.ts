@@ -3,6 +3,7 @@ import { loadServerConfig } from '@clipboard/config/server';
 import {
   Clipboard_CloseReason,
   Clipboard_State,
+  Item_State,
   Member_Status,
   Member_Via,
 } from '@clipboard/proto-gen';
@@ -311,4 +312,135 @@ test('an invite a tab took, or whose clipboard is gone, just leaves the index', 
   await s.sweep.pass();
   expect(await statusOf(s, taken.record.id)).toBe(Member_Status.PENDING);
   expect(await s.stores.invites.due(Date.now(), 10)).toEqual([]);
+});
+
+/** An upload in a clipboard whose owner tab is open, and that tab's stream. */
+async function upload(s: ReturnType<typeof setUp>) {
+  const clipboard = await seed(s, { idleMs: 60 * MINUTE, maxMs: 120 * MINUTE });
+  const item = await addItem(s, clipboard.id);
+  await openOwnerTab(s, clipboard.ownerStreamId);
+  return { clipboard, item };
+}
+
+const openOwnerTab = (s: ReturnType<typeof setUp>, streamId: string) =>
+  s.stores.presence.open(
+    presenceRecord({
+      streamId,
+      deviceId: 'owner-device',
+      ipGroup: '203.0.113.7',
+      createdAt: Date.now(),
+      ttlMs: s.domain.presenceTtl,
+    }),
+    10,
+  );
+
+const uploadState = async (
+  s: ReturnType<typeof setUp>,
+  clipboardId: string,
+  itemId: string,
+) =>
+  (
+    (await s.stores.items.get(clipboardId, itemId)) ??
+    (await s.stores.items.ended(clipboardId, [itemId])).get(itemId)
+  )?.state;
+
+test('keeps an upload while its tab is online, and fails it once that tab is offline for 1.5 × PRESENCE_TTL', async () => {
+  const s = setUp();
+  const ttl = s.domain.presenceTtl;
+  const { clipboard, item } = await upload(s);
+  const state = () => uploadState(s, clipboard.id, item.id);
+
+  vi.setSystemTime(T0 + ttl / 2);
+  await s.sweep.pass();
+  // Seen just now: not due again until PRESENCE_TTL / 2 later.
+  expect(await s.stores.uploads.due(Date.now() - 1, 10)).toEqual([]);
+  await s.stores.presence.remove(clipboard.ownerStreamId);
+  vi.setSystemTime(T0 + ttl / 2 + 1.5 * ttl - 1);
+  expect(await s.sweep.expireUploads()).toBe(0);
+  expect(await state()).toBe(Item_State.UPLOADING);
+  vi.setSystemTime(T0 + ttl / 2 + 1.5 * ttl);
+  expect(await s.sweep.expireUploads()).toBe(1);
+  expect(await state()).toBe(Item_State.FAILED);
+  expect(await s.stores.uploads.due(Date.now(), 10)).toEqual([]);
+  await vi.waitFor(() => expect(s.stores.storage.keys()).toEqual([]));
+});
+
+test('an upload whose tab came back on a new stream goes on', async () => {
+  const s = setUp();
+  const ttl = s.domain.presenceTtl;
+  const { clipboard, item } = await upload(s);
+  await s.stores.presence.remove(clipboard.ownerStreamId);
+  vi.setSystemTime(T0 + 1.5 * ttl);
+  await openOwnerTab(s, 'owner-tab-again');
+  await s.stores.clipboards.update(clipboard.id, (c) => {
+    c.record.ownerStreamId = 'owner-tab-again';
+  });
+  expect(await s.sweep.expireUploads()).toBe(0);
+  expect(await uploadState(s, clipboard.id, item.id)).toBe(
+    Item_State.UPLOADING,
+  );
+});
+
+test('confirms more uploads than one batch holds in a single pass', async () => {
+  const s = setUp();
+  const { clipboard } = await upload(s);
+  const now = Date.now();
+  for (let i = 0; i < 150; i++) {
+    const record = itemRecord({ id: newId(), clipboardId: clipboard.id, now });
+    await s.stores.items.create(record, { live: 500, ever: 500 }, now * 2);
+    await s.stores.uploads.add(
+      { clipboardId: clipboard.id, itemId: record.id },
+      now,
+    );
+  }
+  vi.setSystemTime(T0 + s.domain.presenceTtl / 2);
+  expect(await s.sweep.expireUploads()).toBe(0);
+  expect(await s.stores.uploads.due(Date.now() - 1, 500)).toEqual([]);
+});
+
+test('uploads whose tabs are gone don’t keep the others from being confirmed', async () => {
+  const s = setUp();
+  const ttl = s.domain.presenceTtl;
+  const gone = await seed(s, { idleMs: 60 * MINUTE, maxMs: 120 * MINUTE });
+  await s.stores.clipboards.update(gone.id, (c) => {
+    c.record.ownerStreamId = 'gone';
+  });
+  for (let i = 0; i < 250; i++) {
+    const record = itemRecord({ id: newId(), clipboardId: gone.id, now: T0 });
+    await s.stores.items.create(record, { live: 500, ever: 500 }, T0 * 2);
+    await s.stores.uploads.add({ clipboardId: gone.id, itemId: record.id }, T0);
+  }
+  vi.setSystemTime(T0 + 1);
+  const { clipboard, item } = await upload(s);
+  vi.setSystemTime(T0 + 1 + ttl / 2);
+  expect(await s.sweep.expireUploads()).toBe(0);
+  const due = await s.stores.uploads.due(Date.now() - 1, 500);
+  expect(due).toHaveLength(250);
+  expect(due.map((u) => u.itemId)).not.toContain(item.id);
+
+  // Its tab reconnects just as the others are due to fail.
+  await s.stores.presence.remove(clipboard.ownerStreamId);
+  vi.setSystemTime(T0 + 1.5 * ttl);
+  expect(await s.sweep.expireUploads()).toBe(250);
+  expect(await uploadState(s, clipboard.id, item.id)).toBe(
+    Item_State.UPLOADING,
+  );
+});
+
+test('an entry with no upload behind it just leaves the open-upload index', async () => {
+  const s = setUp();
+  const ttl = s.domain.presenceTtl;
+  const { clipboard, item } = await upload(s);
+  await s.stores.items.update(clipboard.id, item.id, (r) => {
+    r.state = Item_State.READY;
+  });
+  // CreateItem died before it wrote the item, and a clipboard nobody knows.
+  for (const clipboardId of [clipboard.id, newId()]) {
+    await s.stores.uploads.add({ clipboardId, itemId: newId() }, Date.now());
+  }
+  await s.stores.presence.remove(clipboard.ownerStreamId);
+  vi.setSystemTime(T0 + 1.5 * ttl);
+  expect(await s.sweep.expireUploads()).toBe(0);
+  expect(await s.stores.uploads.due(Date.now(), 10)).toEqual([]);
+  expect(await uploadState(s, clipboard.id, item.id)).toBe(Item_State.READY);
 });

@@ -61,8 +61,10 @@ isn't part of this repo. New users get `DEFAULT_TIER`. With login off, everyone 
 | `BLOCKED_IPS`                 | —                                                         | Comma-separated IPs and CIDR ranges refused on every call, logged in or not ([operator switches](security.md#operator-switches)). An IPv6 address blocks that address; write a prefix (`2001:db8:1:2::/64`) for a network |
 | `ANONYMOUS_CREATE_DISABLED`   | `false`                                                   | `true`: anonymous callers can't start clipboards or add items and are asked to log in ([operator switches](security.md#operator-switches))                                                                                |
 | `STREAM_EVENT_INTERVAL`       | `1s`                                                      | A stream sends at most one presence event, one event per clipboard and one per item in this time                                                                                                                          |
+| `BLOB_SWEEP_INTERVAL`         | `1m`                                                      | How often each instance deletes the blobs that are due ([deleting blobs on time](items.md#deleting-blobs-on-time))                                                                                                        |
+| `BLOB_LIST_INTERVAL`          | `1h`                                                      | How often one instance lists storage itself for blobs older than any clipboard's, in case Redis lost data                                                                                                                 |
 | `STREAM_CLEANUP_WAIT`         | `5s`                                                      | At shutdown, how long the API waits for open streams to clean up                                                                                                                                                          |
-| `CLIPBOARD_SWEEP_INTERVAL`    | `5s`                                                      | How often each instance closes the clipboards that are due and ends the invites whose device went offline                                                                                                                 |
+| `CLIPBOARD_SWEEP_INTERVAL`    | `5s`                                                      | How often each instance closes the clipboards that are due, ends the invites whose device went offline and fails the uploads whose tab did                                                                                |
 
 An empty value counts as unset. A bad value stops the API at startup with a message naming every bad variable (never
 its value, since some hold credentials).
@@ -71,7 +73,8 @@ its value, since some hold credentials).
 
 - **Sizes:** a number of bytes or a value with a unit, in powers of 1024: `8KB`, `10MB`, `10GB`.
 - **Durations:** a whole number with `s`, `m`, `h` or `d`: `30s`, `10m`, `24h`, `7d`. The ones the API waits for
-  (`PRESENCE_TTL`, `STREAM_EVENT_INTERVAL`, `STREAM_CLEANUP_WAIT`, `CLIPBOARD_SWEEP_INTERVAL`) are at most `24d`.
+  (`PRESENCE_TTL`, `STREAM_EVENT_INTERVAL`, `STREAM_CLEANUP_WAIT`, `CLIPBOARD_SWEEP_INTERVAL`, `BLOB_SWEEP_INTERVAL`)
+  are at most `24d`.
 - **Rates:** an amount per duration: `600/1m`, or a size for byte limits, `10GB/1h`.
 - **Counts:** a whole number, at least 1.
 - **`unlimited`:** only for the `LIMIT_<TIER>_*` variables. For an item size it means 10 GB, the largest item. The
@@ -136,8 +139,8 @@ paid. Set it higher, or to `unlimited`, for more. `CLIPBOARD_MAX_ITEMS` and
 5MB to 16MB, and `ITEM_UPLOAD_URL_TTL` and `ITEM_DOWNLOAD_URL_TTL` are at most 7d, the longest storage services sign a
 URL for. See [docs/items.md](items.md).
 
-A clipboard closes after `CLIPBOARD_IDLE_TTL` with no activity (a device joining or an item being added), or after
-`CLIPBOARD_MAX_LIFETIME` in total. The owner can extend an idle clipboard back to the full `CLIPBOARD_IDLE_TTL`.
+A clipboard closes after `CLIPBOARD_IDLE_TTL` with no activity (a device joining, an item being added or an upload
+reporting progress), or after `CLIPBOARD_MAX_LIFETIME` in total. The owner can extend an idle clipboard back to the full `CLIPBOARD_IDLE_TTL`.
 When a clipboard closes, its blobs are deleted; as a safety net, each blob is stored with an expiry of its upload
 time + `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE`. See
 [when a clipboard closes](transfer-protocol.md#when-a-clipboard-closes).

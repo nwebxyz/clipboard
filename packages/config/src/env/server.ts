@@ -136,6 +136,10 @@ export interface ServerConfig {
     readonly partSize: Bytes;
     readonly uploadUrlTtl: Milliseconds;
     readonly downloadUrlTtl: Milliseconds;
+    /** How often each instance deletes the blobs that are due. */
+    readonly blobSweepInterval: Milliseconds;
+    /** How often one instance lists storage for blobs that are too old. */
+    readonly blobListInterval: Milliseconds;
   };
   readonly presence: {
     readonly ttl: Milliseconds;
@@ -441,6 +445,8 @@ const schema = z.object({
   ),
   ITEM_UPLOAD_URL_TTL: withDefault(urlDuration, '15m'),
   ITEM_DOWNLOAD_URL_TTL: withDefault(urlDuration, '5m'),
+  BLOB_SWEEP_INTERVAL: withDefault(timerDuration, '1m'),
+  BLOB_LIST_INTERVAL: withDefault(duration, '1h'),
 
   PRESENCE_TTL: withDefault(timerDuration, '1m'),
   STREAM_MAX_PER_IP: withDefault(count, '1000'),
@@ -557,6 +563,8 @@ export function loadServerConfig(
       partSize: e.ITEM_PART_SIZE,
       uploadUrlTtl: e.ITEM_UPLOAD_URL_TTL,
       downloadUrlTtl: e.ITEM_DOWNLOAD_URL_TTL,
+      blobSweepInterval: e.BLOB_SWEEP_INTERVAL,
+      blobListInterval: e.BLOB_LIST_INTERVAL,
     },
     presence: {
       ttl: e.PRESENCE_TTL,

@@ -30,7 +30,7 @@ export interface Role {
 /** The stream's role, or undefined when its tab has none (any more). */
 export function roleOf(
   c: StoredClipboard,
-  stream: PresenceRecord,
+  stream: Pick<PresenceRecord, 'streamId' | 'deviceId'>,
 ): Role | undefined {
   const r = c.record;
   if (
@@ -60,6 +60,21 @@ export const stillIn = (c: StoredClipboard, role: Role): boolean =>
   role.memberId === undefined
     ? c.record.ownerLeftAt === undefined
     : joinedIds(c).has(role.memberId);
+
+/** The stream of the tab that uploads the item, or undefined when that tab isn't in the clipboard any more. */
+export function uploaderStream(
+  c: StoredClipboard,
+  record: ItemRecord,
+): string | undefined {
+  if (record.memberId === undefined) {
+    return c.record.ownerLeftAt === undefined
+      ? c.record.ownerStreamId
+      : undefined;
+  }
+  return c.members.find(
+    (m) => m.id === record.memberId && m.status === Member_Status.JOINED,
+  )?.streamId;
+}
 
 export const isUploader = (record: ItemRecord, role: Role): boolean =>
   record.memberId === role.memberId;

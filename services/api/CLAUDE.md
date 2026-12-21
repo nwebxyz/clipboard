@@ -1,6 +1,6 @@
 # @clipboard/api — backend service
 
-> Status: partly built. Built: the foundation (env config, the HTTP server with CORS, the per-call pipeline,
+> Status: built: the foundation (env config, the HTTP server with CORS, the per-call pipeline,
 > `PublicHandler` / `AuthHandler`, error helpers, and the user and rate-limit stores on Redis, PostgreSQL and
 > MongoDB); devices (`AuthDeviceService`, `PublicDeviceService.UpdatePresence`, the per-call device check, the
 > device store on PostgreSQL and MongoDB); the live stream with presence (`PublicStreamService.Subscribe`, the
@@ -8,8 +8,9 @@
 > Leave, the clipboard stores on Redis, the close sweep, clipboard events on the stream and the takeover on a
 > reconnect); joining (Lookup, invites, the three steps, Accept, Decline and Remove, and the sweep ending the invites
 > of offline devices); object storage (`BlobStorage` with its three drivers, and the signed URLs of `disk`); items
-> (`PublicItemService`, the item stores on Redis, and what a clipboard change means for its items). Not yet: item events
-> on the stream, and the sweeps that delete blobs by their deadline and fail uploads whose tab is gone.
+> (`PublicItemService`, the item stores on Redis, what a clipboard change means for its items, item events on the stream,
+> the blob sweep, and the close sweep failing uploads whose tab is gone). The `gcs` driver hasn't run against a real
+> bucket yet.
 
 ## Purpose
 
@@ -31,7 +32,8 @@ target) only when there's a concrete reason, such as scaling clipboard events on
   waiting entries per clipboard; enforce the owner's `LIMIT_<TIER>_CLIPBOARD_MAX_DEVICES` (every member counts, own devices included) and
   each user's `LIMIT_<TIER>_MAX_CLIPBOARDS`. Track whether each owner is active. List a signed-in account's open
   clipboards (those owned by its devices) and let any of its devices close one. Keep each clipboard alive while
-  it's used: reset its idle TTL when a device joins, an item is added or the owner extends it; close it at
+  it's used: reset its idle TTL when a device joins, an item is added, an upload reports progress or the owner extends
+  it; close it at
   `CLIPBOARD_IDLE_TTL` / `CLIPBOARD_MAX_LIFETIME` or when it's closed; tell every member. Only send each member the
   events that involve it.
 - **Items** ([docs/items.md](../../docs/items.md)): signed upload URLs per part and signed download URLs (the API
@@ -68,28 +70,28 @@ API doesn't connect to one at all.
 
 ## Code layout
 
-| Path                           | What it is                                                                                                                                |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server; at shutdown it waits for streams to clean up    |
-| `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`)   |
-| `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                         |
-| `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                      |
-| `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                             |
-| `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                  |
-| `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                             |
-| `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index                 |
-| `src/items/`                   | The item stores on Redis: items with their counts and ended records, the open-upload index, the blob expiry index                         |
-| `src/storage/`                 | `BlobStorage` on disk (and the routes that serve its signed URLs), S3 and Google Cloud Storage; `open.ts` picks one                       |
-| `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                            |
-| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, the clipboards on a stream, `Event.Limits`, and the registry shutdown waits for    |
-| `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), joining, member rules, each tab's view, the close sweep |
-| `src/services/item/`           | `Public_Item`, item rules, each tab's view, joining an upload's parts, and how items end (`life.ts`)                                      |
-| `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                  |
-| `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                     |
-| `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                               |
-| `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                        |
-| `src/errors.ts`, `src/log.ts`  | Typed error helpers; one JSON line per log event                                                                                          |
-| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores), integration stores, and a stand-in for S3 and GCS             |
+| Path                           | What it is                                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server; at shutdown it waits for streams to clean up           |
+| `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`)          |
+| `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                                |
+| `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                             |
+| `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                                    |
+| `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                         |
+| `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                                    |
+| `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index                        |
+| `src/items/`                   | The item stores on Redis: items with their counts and ended records, the open-upload index, the blob expiry index                                |
+| `src/storage/`                 | `BlobStorage` on disk (and the routes that serve its signed URLs), S3 and Google Cloud Storage; `open.ts` picks one                              |
+| `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                                   |
+| `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, the clipboards and items on a stream, `Event.Limits`, and the registry shutdown waits for |
+| `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), joining, member rules, each tab's view, the close sweep        |
+| `src/services/item/`           | `Public_Item`, item rules, each tab's view, joining an upload's parts, how items end (`life.ts`), and the blob sweep                             |
+| `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                         |
+| `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                            |
+| `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                                      |
+| `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                               |
+| `src/errors.ts`, `src/log.ts`  | Typed error helpers; one JSON line per log event                                                                                                 |
+| `src/testing/`                 | Test support: `startTestApi` (a real API on a free port, in-memory stores), integration stores, and a stand-in for S3 and GCS                    |
 
 Unit tests (`*.test.ts`) need no Docker. Integration tests (`*.integration.test.ts`) run against docker-compose's
 Redis, PostgreSQL and MongoDB, each file in its own database. PostgreSQL migrations are plain SQL files in
@@ -206,15 +208,17 @@ when a token is sent. Clients don't change: they always send the Firebase ID tok
 
 Browsers support only unary and server-streaming ConnectRPC calls. Each tab opens **one** `Subscribe` stream
 (`clipboard.stream.v1`) that carries everything live: presence, clipboard state with its members (each tab gets its
-own view: the owner every entry, a member only its own), and later item events and wrapped keys. Everything else is a unary call. Events fan out across instances through Redis
+own view: the owner every entry, a member only its own), and items with their wrapped keys. Everything else is a unary call. Events fan out across instances through Redis
 pub/sub. A presence event is an empty "this changed" on a topic per IP group or account; a clipboard event carries the
 clipboard's ID, on a topic per device (the owner's device and each device with an entry) and, for a clipboard on the
-account, per owner user, so each stream that hears it rebuilds only that clipboard, in its own view. The stream is the tab's presence: while it's open the device is online and the tab's clipboards have an
+account, per owner user, so each stream that hears it rebuilds only that clipboard, in its own view. An item event
+carries both IDs, on the topics of the devices that may see the item. The stream is the tab's presence: while it's open the device is online and the tab's clipboards have an
 active owner. A connection with nothing moving for `PRESENCE_TTL` is closed (a client that stops reading), so a
 stream never outlives its presence record. A close sweep on every instance closes clipboards that are due (idle or maximum lifetime), from a
 Redis sorted set by close time, every `CLIPBOARD_SWEEP_INTERVAL`, so they close on time even with no stream watching;
-it also ends the invites whose device has been offline for `PRESENCE_TTL`. See
-[docs/clipboards.md](../../docs/clipboards.md). Members are a hash per clipboard in Redis, at most one live entry per
+it also ends the invites whose device, and fails the uploads whose tab, has been offline for `PRESENCE_TTL`. A blob
+sweep on every instance deletes the blobs that are due, every `BLOB_SWEEP_INTERVAL`. See
+[docs/clipboards.md](../../docs/clipboards.md) and [docs/items.md](../../docs/items.md#deleting-blobs-on-time). Members are a hash per clipboard in Redis, at most one live entry per
 device; an invite goes to every open tab of the target device; ended entries are deleted `PRESENCE_TTL` after they
 end. See [docs/joining.md](../../docs/joining.md).
 

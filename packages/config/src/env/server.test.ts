@@ -101,6 +101,8 @@ describe('defaults (open-source)', () => {
       partSize: 16 * 1024 ** 2,
       uploadUrlTtl: 15 * MINUTE,
       downloadUrlTtl: 5 * MINUTE,
+      blobSweepInterval: MINUTE,
+      blobListInterval: HOUR,
     });
     expect(config.items.partSize).toBe(ITEM_PART_SIZE);
     expect(config.presence).toEqual({
@@ -291,11 +293,15 @@ describe("the API's own intervals and sizes", () => {
       STREAM_EVENT_INTERVAL: '2s',
       STREAM_CLEANUP_WAIT: '8s',
       CLIPBOARD_SWEEP_INTERVAL: '30s',
+      BLOB_SWEEP_INTERVAL: '5m',
+      BLOB_LIST_INTERVAL: '6h',
     });
     expect(config.requestMaxSize).toBe(2 * 1024 ** 2);
     expect(config.corsPreflightMaxAge).toBe(10 * MINUTE);
     expect(config.streams).toEqual({ eventInterval: 2000, cleanupWait: 8000 });
     expect(config.clipboards.sweepInterval).toBe(30_000);
+    expect(config.items.blobSweepInterval).toBe(5 * MINUTE);
+    expect(config.items.blobListInterval).toBe(6 * HOUR);
   });
 });
 
@@ -373,6 +379,7 @@ describe('startup fails', () => {
       'STREAM_EVENT_INTERVAL',
       'STREAM_CLEANUP_WAIT',
       'CLIPBOARD_SWEEP_INTERVAL',
+      'BLOB_SWEEP_INTERVAL',
     ]) {
       expect(problemsOf({ [name]: '25d' })[0]).toContain(name);
       loadServerConfig({ [name]: '24d' });
