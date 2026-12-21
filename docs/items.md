@@ -315,6 +315,8 @@ With `disk`, the API itself serves the signed URLs, on plain HTTP routes under `
 - They're signed with `STORAGE_DISK_SIGNING_SECRET`. By default (`"<random>"`) the API makes up a key when it starts. A
   restart then ends every URL handed out, and the web app asks for new ones.
 - The signature is the only credential, as on S3. `BLOCKED_IPS` and `CORS_ORIGINS` apply as on every RPC.
+- The folders and files it makes under `STORAGE_DISK_PATH` are for the API's own user only (700 and 600), and none is
+  executable: a blob is data ([security invariant 10](security.md#invariants)).
 - Only with `disk`. With `s3` or `gcs`, the bucket serves the URLs and the API serves nothing under `/blobs/`: a request
   there gets 404, and its preflight doesn't allow `PUT`.
 

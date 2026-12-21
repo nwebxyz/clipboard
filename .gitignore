@@ -16,8 +16,10 @@ build/
 # Generated protobuf code (run `yarn codegen`)
 packages/proto-gen/src/gen/
 
-# The API's blobs in development (STORAGE_DISK_PATH's default)
+# The API's blobs in development (STORAGE_DISK_PATH's default, ./data/blobs, from
+# services/api or from the root)
 services/api/data/
+/data/
 
 # Environment
 .env

@@ -71,6 +71,12 @@ The API is stateless, so run as many instances as you need, pointed at the same 
   `S3_ENDPOINT` must be an address that both the API and your users' browsers reach.
 - `STORAGE_DRIVER=gcs`: Google Cloud Storage (`GCS_BUCKET`). Not tested against a real bucket yet.
 
+With `disk`, give the blobs a folder of their own: outside any folder a web server serves (an nginx or Apache document
+root, for example) and outside the API's code. What's in it are bytes other people uploaded, so nothing but the API
+should serve them, and only through its `/blobs/` routes. The folders and files the API makes there are for its own
+user only (700 and 600) and never executable. If you create `STORAGE_DISK_PATH` yourself, give it to the API's user
+alone too (`chmod 700`).
+
 You run or rent the bucket yourself: Docker Compose doesn't include one. Create it and set its CORS rule, permissions and
 lifecycle rules first ([setting up a bucket](items.md#setting-up-a-bucket)).
 

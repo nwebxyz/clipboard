@@ -106,6 +106,10 @@ the last one, for development. Deployments ship `migrations/` next to `dist/`.
 - Ever receive plaintext content or keys. It stores and relays ciphertext only.
 - Serve blobs with `s3` or `gcs`. Only `disk` gives the server routes under `/blobs/` (`openStorage`, in
   `src/storage/open.ts`); with a bucket, devices upload to and download from the bucket itself.
+- Run, load or interpret a blob. It's bytes someone else chose: the API only writes, reads, renames and deletes it,
+  under a name it made itself. With `disk`, its folders are 700 and its files 600 (`src/storage/disk.ts`), and a
+  download goes out as an attachment a browser won't display
+  ([security invariant 10](../../docs/security.md#invariants)).
 - Keep state in memory between requests. It runs as several stateless instances (e.g. on Cloud Run), and shared
   state goes in Redis.
 - Hard-code limits or lifetimes. Read them from `@clipboard/config`. The API is the one place limits are
