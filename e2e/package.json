@@ -6,14 +6,17 @@
   "type": "module",
   "scripts": {
     "smoke": "playwright test",
+    "setup:s3": "tsx scripts/setup-s3.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1193.0",
     "@clipboard/config": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.0"
   }
 }

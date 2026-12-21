@@ -39,7 +39,9 @@ for suite in "${suites[@]}"; do
 done
 
 step() { printf '\n==> %s\n' "$*"; }
-compose() { docker compose -f e2e/compose.yml "$@"; }
+# Every profile, so that `down` removes the s3 suite's RustFS too; `up` starts
+# only the services it names.
+compose() { docker compose -f e2e/compose.yml --profile s3 "$@"; }
 
 api_pid=
 web_pid=
@@ -125,15 +127,22 @@ start_bg "$LOGS/web.log" env VITE_API_URL=$API_URL VITE_AUTH_PROVIDER=none \
 web_pid=$bg_pid
 wait_for "The web app" "http://localhost:$WEB_PORT/" "$web_pid" "$LOGS/web.log"
 
-run_suite() {
+# One suite's steps. Called from run_suite, where `set -e` doesn't apply (bash
+# ignores it in a function whose caller tests the result), so every step that
+# can fail ends the suite itself.
+suite_steps() {
   local suite=$1
   local env_file=e2e/env/$suite.env
   local services=(redis)
+  [[ $suite == s3 ]] && services+=(rustfs)
 
   step "Suite $suite: services"
-  compose up -d --wait "${services[@]}"
+  compose up -d --wait "${services[@]}" || return 1
   rm -rf e2e/.data
   mkdir -p e2e/.data
+  if [[ $suite == s3 ]]; then
+    SMOKE_ENV_FILE=$env_file yarn workspace @clipboard/e2e setup:s3 || return 1
+  fi
 
   step "Suite $suite: the API"
   # Only the suite's file and what Node needs: a variable exported in this
@@ -141,7 +150,7 @@ run_suite() {
   start_bg "$LOGS/api-$suite.log" env -i PATH="$PATH" HOME="$HOME" \
     node --env-file="$env_file" services/api/dist/main.js
   api_pid=$bg_pid
-  wait_for "The API" "$API_URL/" "$api_pid" "$LOGS/api-$suite.log"
+  wait_for "The API" "$API_URL/" "$api_pid" "$LOGS/api-$suite.log" || return 1
 
   step "Suite $suite: tests"
   local status=0
@@ -154,10 +163,17 @@ run_suite() {
   if ((status == 130 || status == 143)); then
     exit "$status"
   fi
+  return "$status"
+}
 
+# Runs a suite, then stops its API and removes its services however it ended,
+# so the next suite starts clean.
+run_suite() {
+  local status=0
+  suite_steps "$1" || status=$?
   stop "$api_pid"
   api_pid=
-  compose down -v --remove-orphans >/dev/null
+  compose down -v --remove-orphans >/dev/null 2>&1 || true
   return "$status"
 }
 

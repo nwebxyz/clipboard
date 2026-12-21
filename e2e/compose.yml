@@ -13,3 +13,19 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # The `s3` suite's bucket: RustFS, an S3-compatible server. Throwaway
+  # local-only keys (e2e/env/s3.env has the same). e2e/scripts/setup-s3.ts
+  # creates the bucket and its CORS rules, as docs/items.md tells operators to.
+  rustfs:
+    profiles: ['s3']
+    image: rustfs/rustfs:1.1.0
+    ports: ['19000:9000']
+    environment:
+      RUSTFS_ACCESS_KEY: smoke-access-key
+      RUSTFS_SECRET_KEY: smoke-secret-key
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:9000/health']
+      interval: 2s
+      timeout: 3s
+      retries: 30

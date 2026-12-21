@@ -649,9 +649,11 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@clipboard/e2e@workspace:e2e"
   dependencies:
+    "@aws-sdk/client-s3": "npm:^3.1193.0"
     "@clipboard/config": "workspace:*"
     "@playwright/test": "npm:^1.66.1"
     "@types/node": "npm:^26.6.12"
+    tsx: "npm:^4.23.16"
     typescript: "npm:~6.0.0"
   languageName: unknown
   linkType: soft
