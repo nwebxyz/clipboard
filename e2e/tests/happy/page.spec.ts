@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../../src/fixtures';
 import { DEMO_LABEL } from '../../src/messages';
 
 /*
@@ -7,23 +8,18 @@ import { DEMO_LABEL } from '../../src/messages';
  * presence can tell them.
  */
 
-test('the page runs against the real API', async ({ browser }) => {
-  const [a, b] = await Promise.all([
-    browser.newContext(),
-    browser.newContext(),
-  ]);
-  const [pageA, pageB] = await Promise.all([a.newPage(), b.newPage()]);
-  await Promise.all([pageA.goto('/'), pageB.goto('/')]);
+test('the page runs against the real API', async ({ people }) => {
+  const [a, b] = await people(2);
 
   await expect(
-    pageA.getByRole('heading', { name: /Online clipboard/ }),
+    a.page.getByRole('heading', { name: /Online clipboard/ }),
   ).toBeVisible();
-  await expect(pageA.getByText(DEMO_LABEL)).toHaveCount(0);
+  await expect(a.page.getByText(DEMO_LABEL)).toHaveCount(0);
 
-  const nameOfB = await pageB.locator('.device.self .dn').innerText();
   await expect(
-    pageA.getByRole('button', { name: `Invite ${nameOfB}` }),
+    a.page.getByRole('button', {
+      name: `Invite ${await b.deviceName()}`,
+      exact: true,
+    }),
   ).toBeVisible();
-
-  await Promise.all([a.close(), b.close()]);
 });

@@ -33,6 +33,23 @@ export class Person {
     return this.page.locator('.device.self .dn').innerText();
   }
 
+  /**
+   * Renames this device ("Rename" on its card under "On this network"). A
+   * device the person renamed keeps the name: the check of a newly drawn
+   * name, against the devices it can see, leaves it alone.
+   */
+  async rename(name: string): Promise<void> {
+    await this.page
+      .locator('.device.self')
+      .getByRole('button', { name: /^Rename / })
+      .click();
+    const dialog = this.page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill(name);
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(this.page.locator('.device.self .dn')).toHaveText(name);
+  }
+
   // ── Owner ──────────────────────────────────────────────────────────────
 
   /** The card of the clipboard this device started. */
@@ -50,6 +67,11 @@ export class Person {
     const code = this.ownerCard().locator('h2.sec .sid');
     await expect(code).toBeVisible();
     return code.innerText();
+  }
+
+  /** The card of clipboard `clipboardId` on this page, whatever its kind. */
+  card(clipboardId: string): Locator {
+    return this.page.locator(`details.clip[data-clipboard="${clipboardId}"]`);
   }
 
   /** The ID of the clipboard this device started, as storage names it. */
@@ -233,6 +255,28 @@ export class Person {
     const shown = row.locator('code');
     await expect(shown).toBeVisible();
     return shown.innerText();
+  }
+
+  /**
+   * Copies the item named `name` (a text or a secret) with its Copy button;
+   * what reached the system clipboard. Copy fetches and decrypts the item
+   * first, so this proves the whole item arrived, not just its preview.
+   */
+  async copy(name: string): Promise<string> {
+    await this.context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: new URL(this.page.url()).origin,
+    });
+    const read = () => this.page.evaluate(() => navigator.clipboard.readText());
+    await this.page.evaluate(() => navigator.clipboard.writeText(''));
+    // A received item has its actions only once it's all uploaded.
+    const button = this.itemRow(name).getByRole('button', {
+      name: 'Copy',
+      exact: true,
+    });
+    await expect(button).toBeEnabled({ timeout: UPLOAD_WAIT });
+    await button.click();
+    await expect.poll(read).not.toBe('');
+    return read();
   }
 
   /** Seconds left on this device's clipboard card ("Closes in m:ss"). */

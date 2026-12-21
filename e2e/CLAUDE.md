@@ -14,13 +14,18 @@ together, end to end and encrypted, on each storage driver.
   secrets, send back, delete, remove a member, close, Extend). Runs on every push to `main`, and on a pull request
   with the `smoke-tests` label.
 - `src/`: `Person` (one browser context, so one anonymous device; finds things by labels, button names and card
-  text), the `people(n)` fixture, test files with a plaintext marker, the storage inspectors, and the UI's messages.
+  text), the `people(n)` fixture (it names them "Person 1" to "Person n": two drawn fruit names clash 1 time in 44),
+  test files with a plaintext marker, the storage inspectors, and the UI's messages.
 - `env/<suite>.env`: the API's settings for each suite, read by `node --env-file`, and by the tests through
   `loadServerConfig`, so they and the API agree.
 - `compose.yml`: what the suites run against, apart from the API and the web app: Redis, and RustFS for `s3`.
 - `scripts/setup-s3.ts`: sets up the `s3` suite's bucket the way [docs/items.md](../docs/items.md#setting-up-a-bucket)
   tells operators to.
 - The runner is [`.ci/scripts/smoke.sh`](../.ci/scripts/smoke.sh); see [.ci/CLAUDE.md](../.ci/CLAUDE.md).
+
+There's **no GCS suite**. The GCS driver has its unit tests, and the browser side of a bucket (signed URLs, CORS,
+uploading parts straight to it) is the same as for S3, which the `s3` suite covers. A fake GCS server would need the
+XML multipart API the driver uses, which the usual fakes don't have. A check against a real bucket is a follow-up.
 
 ## Must not
 

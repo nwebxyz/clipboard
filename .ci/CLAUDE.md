@@ -41,6 +41,14 @@ Workflows:
   only while it has the **`smoke-tests` label** (add it to run them; they run again on each push until you remove
   it), because they take minutes and Docker. They can also be run by hand on any branch from the Actions tab
   (_Smoke tests_ → _Run workflow_). A change to `e2e/` or `smoke.sh` must pass `smoke.sh` locally first.
+- **When the repo is public, swap the label for an approval gate.** Environments with required reviewers work on
+  private repositories only on GitHub Enterprise, so for now the manual trigger is the label. Then:
+  1. Create an environment, say `smoke`, with the maintainers as required reviewers (_Settings_ → _Environments_).
+  2. In `ci.yml`, run the `smoke` job on every pull request (drop the label from its `if:`).
+  3. In `smoke.yml`, give the job `environment: smoke` on pull requests only, so a push to `main` runs it at once:
+     `environment: ${{ github.event_name == 'pull_request' && 'smoke' || '' }}`.
+  4. Delete the `smoke-tests` label and update this file and [docs/deployment.md](../docs/deployment.md). The
+     edge-case suite stays manual on `main`.
 - **The `proto-breaking-allowed` label** makes the Protobuf breaking check list what breaks without failing the PR. Use it only for breaking
   contract changes before the first release, and say why in the PR body. After the first release, a breaking
   change needs a new `v2` package instead.

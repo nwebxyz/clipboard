@@ -70,13 +70,15 @@ test('closing the clipboard stops downloads and deletes the blobs', async ({
     .getByRole('button', { name: 'Download' });
   await expect(download).toBeVisible();
   const clipboard = await owner.clipboardId();
+  await expect(member.card(clipboard)).toHaveCount(1);
   await expect.poll(() => storage.blobs(clipboard)).toHaveLength(1);
 
   await owner.closeClipboard();
 
+  // A closed clipboard's card goes from every tab (docs/clipboards.md, "When
+  // a clipboard closes"), and its downloads with it.
+  await expect(member.card(clipboard)).toHaveCount(0);
+  await expect(owner.card(clipboard)).toHaveCount(0);
   await expect(download).toHaveCount(0);
-  await expect(
-    member.page.getByRole('button', { name: 'Download' }),
-  ).toHaveCount(0);
   await waitForNoBlobs(storage, clipboard);
 });

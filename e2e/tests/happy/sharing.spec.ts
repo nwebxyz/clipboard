@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { KiB, makeFile, MiB, sha256Of } from '../../src/files';
+import { KiB, makeFile, MiB, newMarker, sha256Of } from '../../src/files';
 import { test } from '../../src/fixtures';
 
 /* Who sees what, and the ways in. */
@@ -41,7 +41,8 @@ test('what a member sends back reaches the owner only', async ({ people }) => {
 test('text and secret items', async ({ people }) => {
   const [owner, member] = await people(2);
   const file = await makeFile('cover.bin', 50 * KiB);
-  const text = 'Meet at gate 12 at 9:40';
+  // Its own each run: the system clipboard outlives a test.
+  const text = `Meet at gate 12 ${newMarker().slice(-8)}`;
   const secret = 'correct-horse-battery-staple';
 
   const code = await owner.startWithFiles([file]);
@@ -52,6 +53,7 @@ test('text and secret items', async ({ people }) => {
   await owner.sendSecret(secret);
 
   await expect(member.itemRow(`"${text}"`)).toHaveCount(1);
+  expect(await member.copy(`"${text}"`)).toBe(text);
   await expect(member.itemRow('Secret')).toHaveCount(1);
   await expect(member.page.getByText(secret)).toHaveCount(0);
   expect(await member.reveal('Secret')).toBe(secret);

@@ -45,7 +45,8 @@ jobs:
         run: .ci/scripts/smoke.sh disk s3
 
       - name: Keep the reports and logs
-        if: failure()
+        # cancelled: a run that hits the timeout is cancelled, not failed.
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: smoke-happy
@@ -53,4 +54,6 @@ jobs:
             e2e/playwright-report
             e2e/test-results
             e2e/.logs
+          # e2e/.logs is hidden, and left out without this.
+          include-hidden-files: true
           retention-days: 7

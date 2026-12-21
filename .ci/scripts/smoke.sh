@@ -39,9 +39,11 @@ for suite in "${suites[@]}"; do
 done
 
 step() { printf '\n==> %s\n' "$*"; }
-# Every profile, so that `down` removes the s3 suite's RustFS too; `up` starts
-# only the services it names.
-compose() { docker compose -f e2e/compose.yml --profile s3 "$@"; }
+# Its own project, named here: a COMPOSE_PROJECT_NAME in the shell would win
+# over the file's `name:`, and `down --remove-orphans` would then remove that
+# project's containers. Every profile, so that `down` removes the s3 suite's
+# RustFS too; `up` starts only the services it names.
+compose() { docker compose -p clipboard-smoke -f e2e/compose.yml --profile s3 "$@"; }
 
 api_pid=
 web_pid=

@@ -4,7 +4,12 @@ import { Person } from './person';
 /*
  * The smoke tests' `test`: Playwright's, plus `people(n)`, which opens n
  * people on the home page, each in a browser context of their own (a new
- * anonymous device). Their contexts close after the test.
+ * anonymous device), named "Person 1" to "Person n". Their contexts close
+ * after the test.
+ *
+ * The names are set, not drawn: two new devices draw the same fruit name 1
+ * time in 44, and one that opens with another may not see it in time to draw
+ * again. Two people of one test with one name can't be told apart.
  */
 
 /** `people(n)`: exactly n people, so they destructure without checks. */
@@ -24,11 +29,12 @@ export const test = base.extend<SmokeFixtures>({
     const contexts: BrowserContext[] = [];
     const people = async (n: number): Promise<Person[]> => {
       const opened = await Promise.all(
-        Array.from({ length: n }, async () => {
+        Array.from({ length: n }, async (_, i) => {
           const context = await browser.newContext();
           contexts.push(context);
           const person = new Person(context, await context.newPage());
           await person.open();
+          await person.rename(`Person ${i + 1}`);
           return person;
         }),
       );
