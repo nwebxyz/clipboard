@@ -21,6 +21,14 @@ packages/proto-gen/src/gen/
 services/api/data/
 /data/
 
+# Smoke test output (.ci/scripts/smoke.sh): the built web app, blobs, logs,
+# Playwright's reports and results
+e2e/.web/
+e2e/.data/
+e2e/.logs/
+e2e/playwright-report/
+e2e/test-results/
+
 # Environment
 .env
 .env.*

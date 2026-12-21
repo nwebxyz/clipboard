@@ -1,0 +1,19 @@
+{
+  "name": "@clipboard/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Smoke tests: real browsers against the real API, Redis and storage.",
+  "type": "module",
+  "scripts": {
+    "smoke": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clipboard/config": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.0"
+  }
+}
