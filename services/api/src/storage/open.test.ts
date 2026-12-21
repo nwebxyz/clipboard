@@ -73,10 +73,12 @@ const s3Env = {
 };
 
 test('s3: no region anywhere stops the start', async () => {
-  // Nowhere for the SDK to find one: not this machine's AWS settings either.
+  // Nowhere for the SDK to find one: not this machine's AWS settings, and not
+  // the EC2 metadata service, which it asks last (a CI runner once answered).
   vi.stubEnv('AWS_REGION', undefined);
   vi.stubEnv('AWS_CONFIG_FILE', join(folder, 'none'));
   vi.stubEnv('AWS_SHARED_CREDENTIALS_FILE', join(folder, 'none'));
+  vi.stubEnv('AWS_EC2_METADATA_DISABLED', 'true');
   try {
     await expect(open(s3Env)).rejects.toThrow(/region/i);
     await open({ ...s3Env, S3_ENDPOINT: 'https://s3.example' });
