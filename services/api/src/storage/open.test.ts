@@ -17,13 +17,17 @@ afterEach(() => rm(folder, { recursive: true, force: true }));
 const open = (env: Record<string, string>) =>
   openStorage(loadServerConfig(env).config.storage);
 
-test('disk: makes its folder and serves its own URLs at API_PUBLIC_URL', async () => {
+test('disk: makes its folder, for its own user only, and serves its own URLs at API_PUBLIC_URL', async () => {
   const path = join(folder, 'a/b');
   const { storage, blobRoutes } = await open({
     STORAGE_DISK_PATH: path,
     API_PUBLIC_URL: 'https://x.example/api',
   });
-  expect((await stat(path)).isDirectory()).toBe(true);
+  for (const made of [join(folder, 'a'), path]) {
+    const info = await stat(made);
+    expect(info.isDirectory()).toBe(true);
+    expect((info.mode & 0o777).toString(8)).toBe('700');
+  }
   expect(blobRoutes).toBeDefined();
   const key = blobKey(newId(), newId());
   expect(await storage.signDownload(key, 1)).toMatch(
@@ -69,10 +73,12 @@ const s3Env = {
 };
 
 test('s3: no region anywhere stops the start', async () => {
-  // Nowhere for the SDK to find one: not this machine's AWS settings either.
+  // Nowhere for the SDK to find one: not this machine's AWS settings, and not
+  // the EC2 metadata service, which it asks last (a CI runner once answered).
   vi.stubEnv('AWS_REGION', undefined);
   vi.stubEnv('AWS_CONFIG_FILE', join(folder, 'none'));
   vi.stubEnv('AWS_SHARED_CREDENTIALS_FILE', join(folder, 'none'));
+  vi.stubEnv('AWS_EC2_METADATA_DISABLED', 'true');
   try {
     await expect(open(s3Env)).rejects.toThrow(/region/i);
     await open({ ...s3Env, S3_ENDPOINT: 'https://s3.example' });

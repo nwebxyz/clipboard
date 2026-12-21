@@ -58,6 +58,11 @@ Each of these is a row in the [threat model](#threat-model) below, with what it 
 8. Every blob is deleted by the API when its clipboard closes or its item is cancelled, fails or is deleted, and in
    any case by its upload time + `CLIPBOARD_MAX_LIFETIME` + `ITEM_STORAGE_GRACE`.
 9. Encryption uses audited primitives only (WebCrypto, `@noble/*`, `@scure/*`). No home-made crypto.
+10. A blob is data. The server can't tell ciphertext from any other bytes, so an uploader can store anything up to the
+    item's size. The server never runs, loads or interprets a blob: it only writes, reads, renames and deletes it,
+    under a name it made itself (`clipboards/<clipboard id>/<item id>`, no extension). With `disk`, the files are
+    readable by the API's own user only and never executable, and downloads go out as attachments a browser won't
+    display.
 
 ## Threat model
 
@@ -119,6 +124,11 @@ records, with a last pass that lists storage by age. Storage services' own lifec
 run late, so they are only a backstop for when the API is down. On Google Cloud Storage, soft delete must be off
 for the bucket, or "deleted" blobs are kept, as ciphertext, for 7 more days. See
 [items.md](items.md#deleting-blobs-on-time).
+
+With `STORAGE_DRIVER=disk`, the blobs sit on the API's own machine, so the folder must be outside anything a web server
+serves and outside the API's code (invariant 10, and [self-hosting](self-hosting.md#storage)). With `s3` or `gcs`, the
+bucket must be private, with no public access or website hosting
+([setting up a bucket](items.md#setting-up-a-bucket)): only a URL the API signed reaches a blob.
 
 ## Key authenticity
 

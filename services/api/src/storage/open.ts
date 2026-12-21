@@ -2,7 +2,7 @@ import type { ServerConfig } from '@clipboard/config/server';
 import { randomBytes } from '@clipboard/crypto';
 import { access, constants, mkdir } from 'node:fs/promises';
 import { BLOB_ROOT, type BlobStorage } from '../stores/storage';
-import { DiskStorage } from './disk';
+import { DIR_MODE, DiskStorage } from './disk';
 import { type BlobRoutes, diskRoutes } from './diskRoutes';
 import { gcsStorage } from './gcs';
 import { s3Storage } from './s3';
@@ -15,7 +15,7 @@ export async function openStorage(
     case 'disk': {
       // A folder the API can't make or write to should stop it now, not at the
       // first upload.
-      await mkdir(config.diskPath, { recursive: true });
+      await mkdir(config.diskPath, { recursive: true, mode: DIR_MODE });
       await access(config.diskPath, constants.W_OK | constants.X_OK);
       const storage = new DiskStorage({
         path: config.diskPath,
