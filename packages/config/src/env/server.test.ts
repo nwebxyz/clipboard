@@ -486,6 +486,18 @@ describe('startup fails', () => {
     expect(problems[0]).not.toContain(value);
   });
 
+  test('a proxy secret is more than visible ASCII, which a header can carry as it is', () => {
+    for (const value of [
+      'ä'.repeat(32),
+      `${'p'.repeat(16)} ${'p'.repeat(16)}`,
+    ]) {
+      const problems = problemsOf({ TRUSTED_PROXY_SECRET: value });
+      expect(problems, value).toHaveLength(1);
+      expect(problems[0]).toContain('TRUSTED_PROXY_SECRET');
+      expect(problems[0]).not.toContain(value);
+    }
+  });
+
   test('TRUSTED_PROXY_SECRET_HEADER is not a header name', () => {
     const problems = problemsOf({
       TRUSTED_PROXY_SECRET: 'p'.repeat(32),

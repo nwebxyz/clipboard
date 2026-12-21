@@ -377,9 +377,16 @@ const signingSecret: Field<string | null> = textField(
   `at least ${SIGNING_SECRET_MIN_LENGTH} characters, or "<random>" for a new one at each start`,
 );
 
+/**
+ * Visible ASCII only: a header carries those bytes as they are, while Node
+ * reads any other byte as Latin-1, so a secret with one would never match.
+ */
 const proxySecret: Field<string> = textField(
-  (text) => (text.length >= PROXY_SECRET_MIN_LENGTH ? text : undefined),
-  `at least ${PROXY_SECRET_MIN_LENGTH} characters`,
+  (text) =>
+    text.length >= PROXY_SECRET_MIN_LENGTH && /^[\x21-\x7E]+$/.test(text)
+      ? text
+      : undefined,
+  `at least ${PROXY_SECRET_MIN_LENGTH} visible ASCII characters (no spaces)`,
 );
 
 /** An HTTP header name (RFC 9110 token). */

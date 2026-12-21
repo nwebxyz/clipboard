@@ -1,6 +1,7 @@
 import { loadServerConfig } from '@clipboard/config/server';
 import { createRouterTransport } from '@connectrpc/connect';
 import { AuthDeviceService, PublicDeviceService } from '@clipboard/proto-gen';
+import { connect } from 'node:net';
 import { afterEach, describe, expect, test } from 'vitest';
 import { callHeaders, newDevice } from '../testing/callers';
 import { startTestApi, type TestApi } from '../testing/harness';
@@ -149,6 +150,29 @@ describe('the trusted proxy secret', () => {
     }
     expect(calls()).toBe(0);
     expect(api.callers).toEqual([]);
+  });
+
+  test("a refused request's body isn't read: the connection closes after the 403", async () => {
+    api = await startTestApi({ env: { TRUSTED_PROXY_SECRET: PROXY_SECRET } });
+    const { hostname, port } = new URL(api.url);
+    const socket = connect(Number(port), hostname);
+    const answer = new Promise<string>((resolve, reject) => {
+      let text = '';
+      socket.setEncoding('latin1');
+      socket.on('data', (chunk: string) => (text += chunk));
+      // The server ends the connection itself: the body never ends here.
+      socket.on('end', () => resolve(text));
+      socket.on('error', reject);
+    });
+    socket.write(
+      `POST ${PATH} HTTP/1.1\r\nHost: ${hostname}\r\n` +
+        'Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n' +
+        '1\r\n{\r\n',
+    );
+    const text = await answer;
+    socket.destroy();
+    expect(text).toMatch(/^HTTP\/1\.1 403 /);
+    expect(text.toLowerCase()).toContain('connection: close');
   });
 
   test('a request with it goes on to CORS and the pipeline', async () => {

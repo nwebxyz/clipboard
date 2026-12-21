@@ -219,9 +219,11 @@ another network's IP lists that network's devices under "On this network" and le
 
 - **`TRUSTED_PROXY_SECRET`**: the proxy adds a secret to every request it forwards, in `TRUSTED_PROXY_SECRET_HEADER`
   (`X-Proxy-Secret` by default), and the API refuses every request without it with a plain 403, no body and no CORS
-  headers. The check runs before CORS, the per-call pipeline and reading the body, so such a request costs no Redis or
-  database call. The API compares the value in constant time and never logs it or puts it in an error message
-  (invariant 7). Use at least 32 random characters (the API refuses fewer at startup), and change it if it leaks.
+  headers, then closes the connection. The check runs before CORS, the per-call pipeline and reading the body, so such
+  a request costs no Redis or database call. The API compares the value in constant time and never logs it or puts it
+  in an error message (invariant 7). Use at least 32 random visible ASCII characters (the API refuses fewer, or any
+  other character, at startup), and change it if it leaks: calls are refused until the proxy and every API instance
+  have the new one.
 - **`GET /health`** answers 200 without the secret or a device secret, for a platform's probes and a load balancer's
   monitor. It reads nothing and returns nothing else.
 - **Unset** (the default), nothing is checked. A server that can be reached only through its proxy, or that has no

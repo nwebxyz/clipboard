@@ -150,9 +150,10 @@ this order:
    instance wouldn't fix them. Not `/healthz`: Cloud Run reserves paths ending in `z` on its public URL.
 2. **The trusted proxy's secret** (`src/server/proxy.ts`): with `TRUSTED_PROXY_SECRET` set, every other request,
    `/blobs/` included, whose `TRUSTED_PROXY_SECRET_HEADER` (default `X-Proxy-Secret`) doesn't hold it gets a plain
-   403: no body, no CORS headers, no Redis or database call. The two are compared as SHA-256 hashes with
-   `timingSafeEqual`, so the time taken tells neither the secret nor its length. Unset (the default): no check, so
-   self-hosters need nothing new. Why: [going around the proxy](../../docs/security.md#going-around-the-proxy).
+   403 (no body, no CORS headers, no Redis or database call), and the connection closes, so Node doesn't read the
+   body. The two are compared as SHA-256 hashes with `timingSafeEqual`, so the time taken tells neither the secret
+   nor its length. Unset (the default): no check, so self-hosters need nothing new. Why: [going around the
+   proxy](../../docs/security.md#going-around-the-proxy).
 
 ## Authentication
 
@@ -304,7 +305,7 @@ export TypeScript source, so plain `tsc` output can't run on Node as it is.
 | `AUTH_GATEWAY_HEADER`                                                               | `X-Endpoint-API-UserInfo`                                 | When `gateway`                                                      |
 | `FIREBASE_PROJECT_ID`                                                               | —                                                         | Needed with `firebase` verifier                                     |
 | `TRUSTED_IP_HEADER`                                                                 | —                                                         | e.g. `CF-Connecting-IP`, `X-Forwarded-For`                          |
-| `TRUSTED_PROXY_SECRET`                                                              | —                                                         | At least 32 characters. Set: requests without it get a plain 403    |
+| `TRUSTED_PROXY_SECRET`                                                              | —                                                         | 32+ visible ASCII characters. Set: requests without it get a 403    |
 | `TRUSTED_PROXY_SECRET_HEADER`                                                       | `X-Proxy-Secret`                                          | The header carrying it. Not `cf-*` or `x-cf-*` behind Cloudflare    |
 | `BLOCKED_IPS`                                                                       | —                                                         | Comma-separated IPs and CIDR ranges, refused on every call          |
 | `RATE_LIMIT_ENABLED`                                                                | `true`                                                    | `false` turns off the per-call limits below (not the domain limits) |

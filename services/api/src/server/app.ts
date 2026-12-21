@@ -114,7 +114,10 @@ export function createApiServer({
   return server;
 }
 
-/** A plain 403: no body, no CORS headers. */
+/**
+ * A plain 403: no body, no CORS headers. The connection closes after it, or
+ * Node would read the refused request's body to the end to reuse it.
+ */
 function forbidden(res: ServerResponse): void {
-  res.writeHead(403, { 'content-length': '0' }).end();
+  res.writeHead(403, { 'content-length': '0', connection: 'close' }).end();
 }

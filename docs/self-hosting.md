@@ -143,7 +143,7 @@ If a reverse proxy or CDN sits in front of the API, set `TRUSTED_IP_HEADER` to t
 IP. "On this network" groups devices by public IP, so getting it wrong groups everyone together.
 
 If the API can also be reached without the proxy, for example at a platform's own URL, anyone could call it there and
-put any IP in that header. Have the proxy add a header with a secret of at least 32 random characters to every request
+put any IP in that header. Have the proxy add a header with a secret of at least 32 random letters and digits to every request
 it sends the API, and set `TRUSTED_PROXY_SECRET` to it (and `TRUSTED_PROXY_SECRET_HEADER`, unless the header is
 `X-Proxy-Secret`): the API then refuses every request without it. See
 [going around the proxy](security.md#going-around-the-proxy).
