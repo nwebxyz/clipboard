@@ -8,7 +8,8 @@
   "workspaces": [
     "apps/*",
     "services/*",
-    "packages/*"
+    "packages/*",
+    "e2e"
   ],
   "scripts": {
     "codegen": "turbo run codegen",

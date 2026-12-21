@@ -1,0 +1,31 @@
+# What the smoke tests run against, apart from the API and the web app
+# (.ci/scripts/smoke.sh starts those as Node processes). Its own project and
+# ports, so a smoke run leaves a development stack on the default ports alone.
+# Nothing here is kept: no volumes.
+name: clipboard-smoke
+
+services:
+  redis:
+    image: redis:7
+    ports: ['16379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # The `s3` suite's bucket: RustFS, an S3-compatible server. Throwaway
+  # local-only keys (e2e/env/s3.env has the same). e2e/scripts/setup-s3.ts
+  # creates the bucket and its CORS rules, as docs/items.md tells operators to.
+  rustfs:
+    profiles: ['s3']
+    image: rustfs/rustfs:1.1.0
+    ports: ['19000:9000']
+    environment:
+      RUSTFS_ACCESS_KEY: smoke-access-key
+      RUSTFS_SECRET_KEY: smoke-secret-key
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:9000/health']
+      interval: 2s
+      timeout: 3s
+      retries: 30

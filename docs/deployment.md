@@ -14,6 +14,12 @@ which calls [`.ci/scripts/check.sh`](../.ci/scripts/check.sh). The same script r
 7. `yarn test`
 8. `docker compose up -d --wait redis postgres mongo`, then `yarn test:integration` (the API against real stores)
 
+Then, as the last stage, the **smoke tests** ([`e2e/`](../e2e)) run anonymous people in real Chromium tabs against
+the built web app, the API, Redis and real storage: once with `STORAGE_DRIVER=disk`, once with `s3` on RustFS, an
+S3-compatible server. They run on every push to `main`, and on a pull request while it has the `smoke-tests` label.
+Locally: `.ci/scripts/smoke.sh` (needs Docker). There's no GCS suite: the GCS driver has its unit tests, and the
+browser side of a bucket is the same as for S3.
+
 Docker builds of the `web` and `api` targets are added to CI once those targets have code.
 
 ## Images

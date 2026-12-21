@@ -1,0 +1,59 @@
+name: Smoke tests
+
+# The browser smoke tests (e2e/): real people in Chromium against the built web
+# app, the API and its stores. CI calls this as its last stage; it can also be
+# run by hand from the Actions tab on any branch.
+on:
+  workflow_call:
+    inputs:
+      suite:
+        description: Which suites to run
+        type: string
+        default: happy
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Which suites to run
+        type: choice
+        options: [happy]
+        default: happy
+
+permissions:
+  contents: read
+
+jobs:
+  happy:
+    # disk, then s3, in one job: the install and the builds are shared.
+    if: inputs.suite == 'happy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - name: Cache the Playwright browser
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+
+      - name: Smoke tests (disk, s3)
+        run: .ci/scripts/smoke.sh disk s3
+
+      - name: Keep the reports and logs
+        # cancelled: a run that hits the timeout is cancelled, not failed.
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-happy
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            e2e/.logs
+          # e2e/.logs is hidden, and left out without this.
+          include-hidden-files: true
+          retention-days: 7
