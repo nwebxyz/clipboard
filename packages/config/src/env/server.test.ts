@@ -63,10 +63,11 @@ describe('defaults (open-source)', () => {
     expect(warnings).toEqual([]);
   });
 
-  test('no cache: users read from the database on every call', () => {
+  test('no cache: users and devices read from the database on every call', () => {
     expect(config.cache).toEqual({
       redisUrl: undefined,
       users: { enabled: true, ttl: 5 * MINUTE },
+      devices: { enabled: true, ttl: 5 * MINUTE },
     });
   });
 
@@ -284,16 +285,19 @@ describe('values', () => {
     });
   });
 
-  test('the cache: its own Redis, and the user cache switched and timed', () => {
+  test('the cache: its own Redis, and the user and device caches switched and timed', () => {
     expect(
       loadServerConfig({
         CACHE_REDIS_URL: 'rediss://cache.example:6380/2',
         CACHE_USERS_ENABLED: 'false',
         CACHE_USERS_TTL: '30s',
+        CACHE_DEVICES_ENABLED: 'false',
+        CACHE_DEVICES_TTL: '2m',
       }).config.cache,
     ).toEqual({
       redisUrl: 'rediss://cache.example:6380/2',
       users: { enabled: false, ttl: 30_000 },
+      devices: { enabled: false, ttl: 2 * MINUTE },
     });
   });
 
@@ -374,6 +378,8 @@ describe('startup fails', () => {
     ['CACHE_REDIS_URL', 'http://cache.example'],
     ['CACHE_USERS_ENABLED', 'yes'],
     ['CACHE_USERS_TTL', '5'],
+    ['CACHE_DEVICES_ENABLED', 'no'],
+    ['CACHE_DEVICES_TTL', '0m'],
   ])('%s=%s', (name, value) => {
     const problems = problemsOf({ [name]: value });
     expect(problems).toHaveLength(1);
