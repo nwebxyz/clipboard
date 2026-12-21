@@ -95,6 +95,13 @@ yarn workspace @clipboard/api dev                                     # http://l
 VITE_API_URL=http://localhost:8080 yarn workspace @clipboard/web dev  # http://localhost:5173
 ```
 
+No `.env` is needed: the defaults run anonymous-only (no login, no database) and keep blobs on disk, in
+`services/api/data/blobs` (gitignored). The API serves them itself through signed URLs, and makes up a new signing
+secret at each start, so download links from before a restart stop working; set `STORAGE_DISK_SIGNING_SECRET` in
+`.env` to keep them. To change a default, `cp .env.sample .env`: the API reads it, and so does the web app (set
+`VITE_API_URL` there instead of on the command line). Every setting is in
+[docs/configuration.md](docs/configuration.md).
+
 ## Repository map
 
 | Path                                       | What it is                                      |
