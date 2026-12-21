@@ -63,6 +63,14 @@ describe('defaults (open-source)', () => {
     expect(warnings).toEqual([]);
   });
 
+  test('no cache: users and devices read from the database on every call', () => {
+    expect(config.cache).toEqual({
+      redisUrl: undefined,
+      users: { enabled: true, ttl: 5 * MINUTE },
+      devices: { enabled: true, ttl: 5 * MINUTE },
+    });
+  });
+
   test('tiers: items of up to 10 GB, one clipboard for anonymous, 10 devices per free account, the rest unlimited', () => {
     expect(config.tiers).toEqual({
       anonymous: {
@@ -277,6 +285,22 @@ describe('values', () => {
     });
   });
 
+  test('the cache: its own Redis, and the user and device caches switched and timed', () => {
+    expect(
+      loadServerConfig({
+        CACHE_REDIS_URL: 'rediss://cache.example:6380/2',
+        CACHE_USERS_ENABLED: 'false',
+        CACHE_USERS_TTL: '30s',
+        CACHE_DEVICES_ENABLED: 'false',
+        CACHE_DEVICES_TTL: '2m',
+      }).config.cache,
+    ).toEqual({
+      redisUrl: 'rediss://cache.example:6380/2',
+      users: { enabled: false, ttl: 30_000 },
+      devices: { enabled: false, ttl: 2 * MINUTE },
+    });
+  });
+
   test('RATE_LIMIT_ENABLED=false', () => {
     expect(
       loadServerConfig({ RATE_LIMIT_ENABLED: 'false' }).config.rateLimits
@@ -351,6 +375,11 @@ describe('startup fails', () => {
     ['CLIPBOARD_IDLE_TTL', '10'],
     ['RATE_LIMIT_ENABLED', 'yes'],
     ['AUTH_VERIFIER', 'jwt'],
+    ['CACHE_REDIS_URL', 'http://cache.example'],
+    ['CACHE_USERS_ENABLED', 'yes'],
+    ['CACHE_USERS_TTL', '5'],
+    ['CACHE_DEVICES_ENABLED', 'no'],
+    ['CACHE_DEVICES_TTL', '0m'],
   ])('%s=%s', (name, value) => {
     const problems = problemsOf({ [name]: value });
     expect(problems).toHaveLength(1);
@@ -454,13 +483,15 @@ describe('startup fails', () => {
           STORAGE_DRIVER: 's3',
           S3_SECRET_ACCESS_KEY: 'hunter4',
           LIMIT_FREE_MAX_ITEM_SIZE: 'hunter5',
+          CACHE_REDIS_URL: 'http://:hunter6@cache.example',
         });
       } catch (e) {
         return e;
       }
     })() as ConfigError;
     expect(err).toBeInstanceOf(ConfigError);
-    for (const secret of ['hunter2', 'hunter3', 'hunter4']) {
+    expect(err.message).toContain('CACHE_REDIS_URL');
+    for (const secret of ['hunter2', 'hunter3', 'hunter4', 'hunter6']) {
       expect(err.message).not.toContain(secret);
     }
   });

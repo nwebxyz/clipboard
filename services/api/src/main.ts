@@ -1,5 +1,6 @@
 import { ConfigError, loadServerConfig } from '@clipboard/config/server';
 import { verifierFor } from './auth/verifiers';
+import { withCaches } from './cache/open';
 import { redisCodeStore } from './clipboards/codes';
 import { redisClipboardIndexStore } from './clipboards/indexes';
 import { redisOpenInviteStore } from './clipboards/invites';
@@ -25,7 +26,9 @@ import { flexibleRateLimiter } from './stores/rateLimiter';
 
 /*
  * Startup: config, blocklist, Redis (and a second connection for pub/sub), the
- * database only when login is on, then the server and the sweeps.
+ * database only when login is on, with the user and device caches in front
+ * of it when there's a cache Redis (connected in the background: the API runs
+ * without it), then the server and the sweeps.
  * SIGTERM or SIGINT: stop accepting, drop open connections (tabs reconnect to
  * another instance), wait up to STREAM_CLEANUP_WAIT for the streams to clean
  * up, stop the sweeps, then close Redis and the database.
@@ -64,7 +67,10 @@ async function main(): Promise<void> {
   const subscriber = await connectRedis(config.redisUrl);
   const loginOn = config.auth.provider !== 'none';
   const database = loginOn ? await openDatabase(config.database) : null;
-  const devices = database?.devices ?? null;
+  // Every read and change of users and devices goes through these, so a
+  // change to a device drops its cached copy.
+  const stores = database === null ? null : withCaches(database, config.cache);
+  const devices = stores?.devices ?? null;
   const { storage, blobRoutes } = await openStorage(config.storage);
   const streams = new StreamRegistry();
   const rateLimiter = flexibleRateLimiter(config.rateLimits, { redis });
@@ -96,7 +102,7 @@ async function main(): Promise<void> {
       blocklist,
       verifier: verifierFor(config.auth),
       rateLimiter,
-      users: database?.users ?? null,
+      users: stores?.users ?? null,
       checks: devices === null ? [] : [deviceCheck(devices)],
     },
     ...(blobRoutes === undefined ? {} : { blobRoutes }),
@@ -107,6 +113,8 @@ async function main(): Promise<void> {
       port: config.port,
       login: loginOn ? config.auth.provider : 'off',
       database: loginOn ? config.database.driver : 'none',
+      userCache: stores?.caching.users ?? false,
+      deviceCache: stores?.caching.devices ?? false,
     });
   });
 
@@ -130,6 +138,7 @@ async function main(): Promise<void> {
       subscriber.close(),
       redis.close(),
       database?.close(),
+      stores?.close(),
     ]);
     log.info('API stopped');
     process.exit(0);

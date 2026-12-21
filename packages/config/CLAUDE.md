@@ -53,6 +53,8 @@ change them through env vars.
 ## Where a user's tier comes from
 
 - A `tier` field on the user's database record. An external payments system (not part of this repo) writes it.
+  With a cache Redis (`CACHE_REDIS_URL`), the API keeps a copy of the record for `CACHE_USERS_TTL`, so a change
+  applies up to that long later.
 - New users get `DEFAULT_TIER` (default `free`).
 - With login disabled, everyone is `anonymous`.
 
@@ -121,7 +123,7 @@ Lengths the crypto algorithms fix (32-byte keys) aren't bounds a contract choose
 
 - Read the environment itself. The API passes its env in (`process.env`); config never reads `process`. It does
   read the API's credentials and connection URLs (`S3_SECRET_ACCESS_KEY`, `STORAGE_DISK_SIGNING_SECRET`,
-  `POSTGRES_URL`, `MONGODB_URI`, `REDIS_URL`) to validate them, but never logs one or puts its value in an error
+  `POSTGRES_URL`, `MONGODB_URI`, `REDIS_URL`, `CACHE_REDIS_URL`) to validate them, but never logs one or puts its value in an error
   message.
 - Contain plan or payment logic. This repo only reads a tier.
 

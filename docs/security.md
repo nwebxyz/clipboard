@@ -184,6 +184,11 @@ each other's devices. We reduce the impact:
   or user ID. See [devices.md](devices.md).
 - Listing an account's clipboards and closing one from another device are authenticated calls. The API checks
   that the clipboard belongs to the caller's account.
+- With a cache Redis ([caching database reads](architecture.md#caching-database-reads)), the caller's tier and its
+  device check come from copies of the database records, which hold nothing the database doesn't. The login token is
+  still verified on every call. A change to a device drops its copy at once. A tier change applies up to
+  `CACHE_USERS_TTL` later, and a device change made while the cache couldn't be reached up to `CACHE_DEVICES_TTL`
+  later: until then, another account signing in on a device just removed from one is refused.
 - With `AUTH_VERIFIER=gateway`, the API trusts identity claims forwarded by an API gateway in a header, without
   checking a signature. This is only safe when the API can't be reached except through that gateway. Anyone who
   can reach the API directly could forge the header.

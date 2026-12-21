@@ -62,7 +62,8 @@ one (`https://example.com/api`).
 The Contact page shows `hello@clipboard.now` unless you pass your own address with
 `--build-arg VITE_CONTACT_EMAIL=you@example.com`. Pass it empty for no Contact page. With Compose, set it in `.env`.
 
-The API is stateless, so run as many instances as you need, pointed at the same Redis, database and storage.
+The API is stateless, so run as many instances as you need, pointed at the same Redis, database and storage (and
+cache Redis, if you [use one](#cache-optional)).
 
 ## Storage
 
@@ -111,6 +112,21 @@ Login opens the provider in a pop-up window, so the browser must allow pop-ups f
 Login needs a database for the signed-in users and their devices: PostgreSQL by default (`POSTGRES_URL`; with
 Compose, add `--profile postgres`), or MongoDB (`DATABASE_DRIVER=mongodb`, `MONGODB_URI`, `--profile mongodb`). The
 API creates its PostgreSQL tables itself when it starts. With login off, it connects to no database.
+
+## Cache (optional)
+
+With login on, every signed-in call reads the caller's user and device from the database. Point `CACHE_REDIS_URL` at
+a Redis and the API keeps copies of both there, for `CACHE_USERS_TTL` and `CACHE_DEVICES_TTL` (`5m` by default), so the
+database answers only the first call of a burst. Without it, nothing changes. See
+[caching database reads](architecture.md#caching-database-reads).
+
+- **Its own Redis, or another database on yours**: `CACHE_REDIS_URL=redis://redis:6379/1` with Compose. A server of its
+  own may evict keys under memory pressure (`maxmemory-policy allkeys-lru`): every key expires anyway, and an evicted
+  copy only costs a database read. Never turn eviction on for the server `REDIS_URL` names, or clipboards are lost.
+- **It may go down.** Calls then read the database, the API logs each cache call that failed, and it starts without
+  waiting for the cache.
+- **A tier your payments system changes applies up to `CACHE_USERS_TTL` later.** Lower it if that's too long, or turn
+  the user cache off with `CACHE_USERS_ENABLED=false`. A change to a device applies at once.
 
 ## HTTPS
 
