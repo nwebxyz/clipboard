@@ -22,7 +22,8 @@ enum Tier {
 message User {
   // The login provider's user ID, taken from the verified login token.
   string id = 1;
-  // Written by an external payments system that isn't part of this repo.
+  // Written by an external payments system that isn't part of this repo. With a cache Redis (CACHE_REDIS_URL), the API
+  // keeps a copy of the record for CACHE_USERS_TTL, so a change applies up to that long later.
   Tier tier = 2;
   google.protobuf.Timestamp created_at = 3;
   google.protobuf.Timestamp updated_at = 4;

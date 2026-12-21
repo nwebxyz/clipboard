@@ -17,7 +17,7 @@ import { parseDuration, parseRate, parseSize, type RateLimit } from './formats';
  * A message about a bad value names the variable and the expected form, never
  * the value: some variables hold credentials (S3_SECRET_ACCESS_KEY,
  * STORAGE_DISK_SIGNING_SECRET, and the passwords that POSTGRES_URL,
- * MONGODB_URI and REDIS_URL can carry).
+ * MONGODB_URI, REDIS_URL and CACHE_REDIS_URL can carry).
  */
 
 export type RateLimitName =
@@ -149,6 +149,15 @@ export interface ServerConfig {
   readonly rateLimits: { readonly enabled: boolean } & Readonly<
     Record<RateLimitName, RateLimit>
   >;
+  /**
+   * Copies of database records on a Redis of their own, to spare the
+   * database a read on every signed-in call. Off without `redisUrl`.
+   */
+  readonly cache: {
+    readonly redisUrl?: string;
+    /** The caller's User, kept `ttl` after it's read. */
+    readonly users: { readonly enabled: boolean; readonly ttl: Milliseconds };
+  };
 }
 
 /** Every problem with the env, one per line. Never holds a value. */
@@ -465,6 +474,13 @@ const schema = z.object({
   RATE_LIMIT_UPLOAD_BYTES_PER_USER: withDefault(sizeRate, '100GB/1h'),
   RATE_LIMIT_DOWNLOADS_PER_IP: withDefault(countRate, '6000/1h'),
   RATE_LIMIT_DOWNLOAD_BYTES_PER_IP: withDefault(sizeRate, '100GB/1h'),
+
+  // Unset: no cache.
+  CACHE_REDIS_URL: optional(
+    url(['redis:', 'rediss:'], 'a redis:// or rediss:// URL'),
+  ),
+  CACHE_USERS_ENABLED: withDefault(bool, 'true'),
+  CACHE_USERS_TTL: withDefault(duration, '5m'),
 });
 
 type Env = z.output<typeof schema>;
@@ -583,6 +599,10 @@ export function loadServerConfig(
       uploadBytesPerUser: e.RATE_LIMIT_UPLOAD_BYTES_PER_USER,
       downloadsPerIp: e.RATE_LIMIT_DOWNLOADS_PER_IP,
       downloadBytesPerIp: e.RATE_LIMIT_DOWNLOAD_BYTES_PER_IP,
+    },
+    cache: {
+      redisUrl: e.CACHE_REDIS_URL,
+      users: { enabled: e.CACHE_USERS_ENABLED, ttl: e.CACHE_USERS_TTL },
     },
   };
   return { config, warnings };

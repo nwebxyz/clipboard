@@ -9,8 +9,8 @@
 > reconnect); joining (Lookup, invites, the three steps, Accept, Decline and Remove, and the sweep ending the invites
 > of offline devices); object storage (`BlobStorage` with its three drivers, and the signed URLs of `disk`); items
 > (`PublicItemService`, the item stores on Redis, what a clipboard change means for its items, item events on the stream,
-> the blob sweep, and the close sweep failing uploads whose tab is gone). The `gcs` driver hasn't run against a real
-> bucket yet.
+> the blob sweep, and the close sweep failing uploads whose tab is gone); the user cache on its own Redis
+> (`CACHE_REDIS_URL`). The `gcs` driver hasn't run against a real bucket yet.
 
 ## Purpose
 
@@ -51,6 +51,7 @@ target) only when there's a concrete reason, such as scaling clipboard events on
 | Redis          | Ephemeral: one presence record per stream (TTL), clipboards, members and item metadata (clipboard TTL), codes and their tombstones (`CLIPBOARD_CODE_COOLDOWN`), the close-time index, the account and device indexes, the open-invite index, the item and open-upload indexes, item counts, the blob expiry index (outlives clipboards), event pub/sub, rate limits |
 | Database       | Durable, signed-in users only: users (with `tier`), devices and their long-term public keys. `DATABASE_DRIVER=postgres` (default) or `mongodb`. Not connected with login off                                                                                                                                                                                        |
 | Object storage | Encrypted blobs only. `STORAGE_DRIVER=disk` (default), `s3` (any S3-compatible service) or `gcs`                                                                                                                                                                                                                                                                    |
+| Cache Redis    | Optional (`CACHE_REDIS_URL`), signed-in users only: copies of users, so a signed-in call doesn't read the database each time. Every key expires. Best effort: while it fails, calls read the database                                                                                                                                                               |
 
 Every database record and Redis value is a Protobuf message from `@clipboard/proto`, except plain counters and
 indexes of IDs (rate limits, stream and item counts, the close-time, account, device, open-invite, item and open-upload
@@ -65,6 +66,13 @@ it's good at (a transaction in PostgreSQL, an upsert in MongoDB, a Lua script in
 implementation, and every interface also has an in-memory one for unit tests. Handlers never use a Redis, database
 or storage client directly.
 
+A cache sits in front of a store as a wrapper that implements the same interface (`cachedUserStore`, over a
+`UserCache`), so every backend gets it without changing, and handlers and the pipeline can't tell it's there. With the
+user cache on (`CACHE_REDIS_URL` set, `CACHE_USERS_ENABLED=true`), the user read on every signed-in call is a copy
+kept for `CACHE_USERS_TTL` after the database answered; `invalidate` drops one. A tier the payments system writes
+applies up to `CACHE_USERS_TTL` later. The cache Redis connects in the background, so the API starts without it, and
+a cache call that fails is logged and answered by the database.
+
 The database holds only signed-in users' data. With login off (`AUTH_PROVIDER=none`, or the fallback to `none`), the
 API doesn't connect to one at all.
 
@@ -72,7 +80,7 @@ API doesn't connect to one at all.
 
 | Path                           | What it is                                                                                                                                       |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database (login on only), the server; at shutdown it waits for streams to clean up           |
+| `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database and user cache (login on only), the server; at shutdown, waits for streams' cleanup |
 | `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`)          |
 | `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                                |
 | `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                             |
@@ -87,6 +95,7 @@ API doesn't connect to one at all.
 | `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), joining, member rules, each tab's view, the close sweep        |
 | `src/services/item/`           | `Public_Item`, item rules, each tab's view, joining an upload's parts, how items end (`life.ts`), and the blob sweep                             |
 | `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                         |
+| `src/cache/`                   | The cache Redis (`UserCache` on Redis) and `cachedUserStore`, the `UserStore` that puts it in front of the database                              |
 | `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                            |
 | `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                                      |
 | `src/net/ip.ts`                | The client IP (`ClientIpResolver`), `/64` groups and `BLOCKED_IPS`                                                                               |
@@ -276,6 +285,9 @@ export TypeScript source, so plain `tsc` output can't run on Node as it is.
 | `RATE_LIMIT_AUTH_PER_USER`                                                          | `600/1m`                                                  | Authenticated RPC calls per signed-in user                          |
 | `ANONYMOUS_CREATE_DISABLED`                                                         | `false`                                                   | `true`: anonymous callers can't start clipboards or add items       |
 | `DEFAULT_TIER`                                                                      | `free`                                                    | Tier for new users                                                  |
+| `CACHE_REDIS_URL`                                                                   | —                                                         | The cache Redis. Unset: no cache                                    |
+| `CACHE_USERS_ENABLED`                                                               | `true`                                                    | With `CACHE_REDIS_URL`: cache users                                 |
+| `CACHE_USERS_TTL`                                                                   | `5m`                                                      | How long a cached user is kept                                      |
 
 Tier limits, abuse limits, clipboard timing and the API's own intervals and sizes are listed in
 [`docs/configuration.md`](../../docs/configuration.md).
