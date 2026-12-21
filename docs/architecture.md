@@ -13,6 +13,7 @@ flowchart LR
   end
   R[(Redis<br/>ephemeral)]
   D[(Database<br/>durable, login only)]
+  C[(Cache Redis<br/>optional, copies)]
   S[(Object storage<br/>ciphertext only)]
   F[[Firebase Auth<br/>optional]]
 
@@ -20,6 +21,7 @@ flowchart LR
   M -- ConnectRPC --> A
   A --> R
   A --> D
+  A -.-> C
   A --> S
   W -. login .-> F
   M -. login .-> F
@@ -33,6 +35,7 @@ flowchart LR
 | `services/api` | The one backend: auth, devices, presence, clipboards and membership, items, blob clean-up. |
 | Redis          | Presence (TTL), clipboards and members (idle TTL), clipboard event pub/sub, rate limits.   |
 | Database       | Users (with `tier`), devices and their long-term public keys. PostgreSQL or MongoDB.       |
+| Cache Redis    | Optional. Copies of users and registered devices, so signed-in calls skip the database.    |
 | Object storage | Encrypted item blobs, deleted when their clipboard closes. S3-compatible, GCS or disk.     |
 | Firebase Auth  | Optional login. With `AUTH_PROVIDER=none` the system is anonymous-only.                    |
 | API gateway    | Optional. With `AUTH_VERIFIER=gateway`, a gateway verifies tokens and the API trusts it.   |
@@ -71,6 +74,40 @@ ConnectRPC in browsers supports unary and server-streaming calls only. Each tab 
 `Subscribe` call that carries every real-time flow (presence, clipboard state with its join requests, and item
 events); everything else is a unary call. One stream per tab keeps connections, heartbeats and Redis records to
 one per tab. See [clipboards.md](clipboards.md).
+
+## Caching database reads
+
+Every signed-in call reads two records from the database before its handler runs: the caller's `User`, for its tier,
+and its `DeviceRecord`, for the [device check](devices.md#every-call). A tab sends its calls in bursts: two when the
+page loads, one per click, a few per join, and about one a second for each item it uploads. So with a cache Redis
+(`CACHE_REDIS_URL`), the API keeps copies of both records there, and the database answers only when a copy is
+missing.
+
+```mermaid
+flowchart LR
+  P["Per-call pipeline<br/>and handlers"] --> W["cachedUserStore<br/>cachedDeviceStore"]
+  W -- "a copy answers" --> C[(Cache Redis)]
+  W -- "no copy, or a change" --> DB[(Database)]
+```
+
+- **A wrapper, not another store.** A cached store implements the interface of the store it wraps (`UserStore`,
+  `DeviceStore`), so PostgreSQL and MongoDB get the cache without changing, and nothing that calls the store can tell.
+  Copies are Protobuf messages like every other Redis value (`cache:user:<id>`, `cache:device:<id>`), and every key
+  expires.
+- **Read through.** A read that a copy can answer goes no further. Otherwise the database answers, and the record is
+  kept for its TTL (`CACHE_USERS_TTL`, `CACHE_DEVICES_TTL`, `5m` by default). An unregistered device isn't kept.
+- **A change drops the copy.** Devices change only through the API, and every change to one (registering, renaming,
+  removing, new info, last seen) drops its copy, so the next read sees it. A user's tier is written by the payments
+  system, outside the API, so a new tier applies up to `CACHE_USERS_TTL` later; `invalidate` drops a copy at once.
+- **Best effort.** The cache never decides a call. While it can't be reached, reads go to the database and each
+  failure is logged, and the API starts without waiting for it. A change whose drop fails leaves the old copy for up
+  to its TTL.
+- **Signed-in calls only.** Anonymous calls read neither the database nor the cache. The login token is verified on
+  every call and never cached. Clipboards, presence and items already live in Redis and have no cache.
+
+Each cache has its own switch (`CACHE_USERS_ENABLED`, `CACHE_DEVICES_ENABLED`); without `CACHE_REDIS_URL` there's
+none. To cache another read, wrap its store the same way, in `services/api/src/cache/`. See
+[configuration](configuration.md#api-servicesapi) and [running a cache](self-hosting.md#cache-optional).
 
 ## Device identity
 

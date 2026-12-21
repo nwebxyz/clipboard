@@ -39,6 +39,12 @@ flowchart LR
     U["User<br/>id, tier"]
     D["DeviceRecord<br/>id, user_id, info, signing key, last seen"]
   end
+  subgraph Cache["Cache Redis (optional)"]
+    CU["copy of User"]
+    CD["copy of DeviceRecord"]
+  end
+  U -. "TTL" .-> CU
+  D -. "TTL, dropped on a change" .-> CD
   S -. "hash = device ID" .-> P
   S -. "hash = device ID" .-> D
   K -. "public key only" .-> D
@@ -52,6 +58,8 @@ flowchart LR
 | Redis presence index per device       | Stream IDs open for one device, by expiry. Finds a device's streams (online, renames); not a cap            | The API                              | Entries expire with their record         |
 | Database `User`                       | ID (from the login token), tier                                                                             | The API, on the first logged-in call | Durable                                  |
 | Database `DeviceRecord`               | Device ID, user ID, info, signing public key, last seen                                                     | `AuthDeviceService.CreateDevice`     | Until `DeleteDevice` (logout or removed) |
+| Cache Redis `User` (optional)         | A copy of the `User` record                                                                                 | The API, when it reads the record    | `CACHE_USERS_TTL`                        |
+| Cache Redis `DeviceRecord` (optional) | A copy of a registered device's `DeviceRecord`                                                              | The API, when it reads the record    | `CACHE_DEVICES_TTL`, or the next change  |
 
 The API stores no email, name or picture for a user. The web app reads those from the login provider.
 
