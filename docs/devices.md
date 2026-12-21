@@ -100,7 +100,7 @@ sequenceDiagram
       A->>R: Rate limit for this user
     end
     A->>M: User (tier), DeviceRecord for this ID
-    Note over A,M: With a cache Redis, the User comes from<br/>its copy there, kept for CACHE_USERS_TTL
+    Note over A,M: With a cache Redis, both come from their copies there<br/>(CACHE_USERS_TTL, CACHE_DEVICES_TTL); a change to a device drops its copy
     Note over A: Registered to another user → permission_denied
   else Anonymous
     Note over A: Nothing else. Never reads the database

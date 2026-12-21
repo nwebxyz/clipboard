@@ -157,6 +157,14 @@ export interface ServerConfig {
     readonly redisUrl?: string;
     /** The caller's User, kept `ttl` after it's read. */
     readonly users: { readonly enabled: boolean; readonly ttl: Milliseconds };
+    /**
+     * Registered devices (the per-call device check), kept `ttl` after
+     * they're read, and dropped when one changes.
+     */
+    readonly devices: {
+      readonly enabled: boolean;
+      readonly ttl: Milliseconds;
+    };
   };
 }
 
@@ -481,6 +489,8 @@ const schema = z.object({
   ),
   CACHE_USERS_ENABLED: withDefault(bool, 'true'),
   CACHE_USERS_TTL: withDefault(duration, '5m'),
+  CACHE_DEVICES_ENABLED: withDefault(bool, 'true'),
+  CACHE_DEVICES_TTL: withDefault(duration, '5m'),
 });
 
 type Env = z.output<typeof schema>;
@@ -603,6 +613,7 @@ export function loadServerConfig(
     cache: {
       redisUrl: e.CACHE_REDIS_URL,
       users: { enabled: e.CACHE_USERS_ENABLED, ttl: e.CACHE_USERS_TTL },
+      devices: { enabled: e.CACHE_DEVICES_ENABLED, ttl: e.CACHE_DEVICES_TTL },
     },
   };
   return { config, warnings };

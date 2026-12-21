@@ -1,6 +1,6 @@
-import { errorName, log } from '../log';
-import type { UserCache } from '../stores/userCache';
+import type { UserCache } from '../stores/recordCache';
 import type { UserStore } from '../stores/users';
+import { readThrough } from './readThrough';
 
 /*
  * The user cache (CACHE_USERS_ENABLED): a UserStore that wraps another, so
@@ -29,28 +29,10 @@ export function cachedUserStore(
   options: { readonly ttl: number },
 ): CachedUserStore {
   return {
-    async getOrCreate(userId, defaultTier) {
-      const cached = await attempt('read', () => cache.get(userId));
-      if (cached !== undefined) {
-        return cached;
-      }
-      const user = await inner.getOrCreate(userId, defaultTier);
-      await attempt('write', () => cache.set(user, options.ttl));
-      return user;
-    },
+    getOrCreate: (userId, defaultTier) =>
+      readThrough('user cache', cache, userId, options.ttl, () =>
+        inner.getOrCreate(userId, defaultTier),
+      ),
     invalidate: (userId) => cache.delete(userId),
   };
-}
-
-/** Runs a cache call; a failure is logged and reads as no answer. */
-async function attempt<T>(
-  what: 'read' | 'write',
-  run: () => Promise<T>,
-): Promise<T | undefined> {
-  try {
-    return await run();
-  } catch (err) {
-    log.error(`user cache: ${what} failed`, { error: errorName(err) });
-    return undefined;
-  }
 }

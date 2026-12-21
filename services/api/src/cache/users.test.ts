@@ -4,7 +4,7 @@ import { Tier, type User, UserSchema } from '@clipboard/proto-gen';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { memoryDatabase } from '../db/memory';
 import { log } from '../log';
-import { memoryUserCache, type UserCache } from '../stores/userCache';
+import { memoryUserCache, type UserCache } from '../stores/recordCache';
 import type { UserStore } from '../stores/users';
 import { cachedUserStore } from './users';
 

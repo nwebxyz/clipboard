@@ -1,13 +1,25 @@
 import { fromBinary } from '@bufbuild/protobuf';
-import { Tier, UserSchema } from '@clipboard/proto-gen';
+import { DeviceRecordSchema, Tier, UserSchema } from '@clipboard/proto-gen';
 import { RESP_TYPES, type RedisClientType } from 'redis';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { memoryDatabase } from '../db/memory';
 import { log } from '../log';
+import { openDatabase } from '../db/open';
 import { connectRedis, connectRedisInBackground } from '../redis';
-import { TEST_REDIS_URL, uniqueName } from '../testing/integration';
-import { cachedUser, describeUserCache } from '../testing/userCacheContract';
-import { redisUserCache } from './redis';
+import { describeDeviceStore } from '../testing/deviceStoreContract';
+import {
+  freshPostgres,
+  TEST_REDIS_URL,
+  uniqueName,
+} from '../testing/integration';
+import {
+  cachedUser,
+  describeRecordCache,
+  deviceSample,
+  userSample,
+} from '../testing/recordCacheContract';
+import { cachedDeviceStore } from './devices';
+import { redisDeviceCache, redisUserCache } from './redis';
 import { cachedUserStore } from './users';
 
 const TTL = 5 * 60_000;
@@ -20,10 +32,36 @@ afterAll(async () => {
   await redis.close();
 });
 
-describeUserCache('Redis', async () => ({
+describeRecordCache('users on Redis', userSample, async () => ({
   cache: redisUserCache(redis, { prefix: uniqueName('cache') }),
   close: async () => {},
 }));
+
+describeRecordCache('devices on Redis', deviceSample, async () => ({
+  cache: redisDeviceCache(redis, { prefix: uniqueName('cache') }),
+  close: async () => {},
+}));
+
+// Caching changes nothing a DeviceStore does, on a real database either.
+describeDeviceStore(
+  'PostgreSQL, behind the device cache on Redis',
+  async () => {
+    const fresh = await freshPostgres();
+    const db = await openDatabase({ driver: 'postgres', url: fresh.url });
+    return {
+      devices: cachedDeviceStore(
+        db.devices,
+        redisDeviceCache(redis, { prefix: uniqueName('cache') }),
+        { ttl: TTL },
+      ),
+      users: db.users,
+      close: async () => {
+        await db.close();
+        await fresh.drop();
+      },
+    };
+  },
+);
 
 test('a copy is a binary User under <prefix>:user:<id>, expiring with its TTL', async () => {
   const prefix = uniqueName('cache');
@@ -38,6 +76,21 @@ test('a copy is a binary User under <prefix>:user:<id>, expiring with its TTL', 
   const ttl = await redis.pTTL(key);
   expect(ttl).toBeGreaterThan(TTL - 5_000);
   expect(ttl).toBeLessThanOrEqual(TTL);
+});
+
+test('a device copy is a binary DeviceRecord under <prefix>:device:<id>', async () => {
+  const prefix = uniqueName('cache');
+  const cache = redisDeviceCache(redis, { prefix });
+  const record = deviceSample('d1', 1);
+  await cache.set(record, TTL);
+  const key = `${prefix}:device:d1`;
+  const bytes = (await redis
+    .withTypeMapping({ [RESP_TYPES.BLOB_STRING]: Buffer })
+    .get(key)) as Buffer | null;
+  expect(fromBinary(DeviceRecordSchema, new Uint8Array(bytes!))).toEqual(
+    record,
+  );
+  expect(await redis.pTTL(key)).toBeGreaterThan(TTL - 5_000);
 });
 
 test('a copy that is not a User fails to read (the wrapper reads the database)', async () => {
