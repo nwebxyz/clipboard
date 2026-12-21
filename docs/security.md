@@ -82,6 +82,7 @@ Each of these is a row in the [threat model](#threat-model) below, with what it 
 | A stranger on the same public IP         | See that a fruit-named device is online                                                                                                                                                                                                                                               | Join without the owner inviting them and them accepting                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Someone who knows another device's ID    | Invite it, see it listed                                                                                                                                                                                                                                                              | Act as it: the ID is a hash of a secret only that device has                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Someone flooding with anonymous devices  | Make device secrets for free; open streams, start clipboards, look up codes, ask to join and upload items up to the per-IP, per-stream and per-clipboard limits                                                                                                                       | Make the API store anything per secret, open more than `STREAM_MAX_PER_IP` streams or `LIMIT_ANONYMOUS_MAX_CLIPBOARDS` clipboards per stream, issue more than `RATE_LIMIT_CODES_PER_IP` codes, look up or ask to join past `RATE_LIMIT_LOOKUPS_PER_IP` and `RATE_LIMIT_JOINS_PER_IP`, leave more than `CLIPBOARD_MAX_PENDING` waiting joins on a clipboard, add more than `CLIPBOARD_MAX_ITEMS` items at once or `CLIPBOARD_MAX_UPLOADED_ITEMS` in all to a clipboard, upload past `RATE_LIMIT_UPLOAD_BYTES_PER_IP`, download past `RATE_LIMIT_DOWNLOAD_BYTES_PER_IP`, or reach the database |
+| Someone who goes around the proxy        | Without `TRUSTED_PROXY_SECRET`: call the API at an address that skips its proxy and claim any public IP in `TRUSTED_IP_HEADER`, so get fresh per-IP limits on every call, get past `BLOCKED_IPS`, and list and invite the devices "On this network" of any IP                         | With it: get anything but a plain 403 without the secret, or anything from `GET /health` but a 200 ([going around the proxy](#going-around-the-proxy))                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | A trusted device on the same account     | Join every clipboard the account owns automatically, close any of them                                                                                                                                                                                                                | Join someone else's clipboard that one of my devices joined                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Out of scope: a compromised owner or member device, or a compromised account (anyone logged in to the account is
@@ -207,6 +208,25 @@ Two API variables let an operator react to abuse quickly. Changing either takes 
   `Limits` event tells an anonymous tab up front (`create_disabled`), so the web app says anonymous sharing
   is temporarily unavailable and offers login before anyone picks a file. Presence, joining, downloading and
   clipboards that are already open keep working.
+
+## Going around the proxy
+
+Behind a proxy or CDN, the API takes the caller's public IP from `TRUSTED_IP_HEADER`, which the proxy sets. Every
+per-IP limit, `BLOCKED_IPS` and "On this network" rest on that IP. If the API can also be reached without the proxy,
+for example at a platform's own public URL (Cloud Run's `run.app` address), a caller there can put any IP in the header:
+a new one on every call gets fresh per-IP limits each time, an IP that isn't blocked gets past `BLOCKED_IPS`, and
+another network's IP lists that network's devices under "On this network" and lets the caller invite them.
+
+- **`TRUSTED_PROXY_SECRET`**: the proxy adds a secret to every request it forwards, in `TRUSTED_PROXY_SECRET_HEADER`
+  (`X-Proxy-Secret` by default), and the API refuses every request without it with a plain 403, no body and no CORS
+  headers. The check runs before CORS, the per-call pipeline and reading the body, so such a request costs no Redis or
+  database call. The API compares the value in constant time and never logs it or puts it in an error message
+  (invariant 7). Use at least 32 random characters (the API refuses fewer at startup), and change it if it leaks.
+- **`GET /health`** answers 200 without the secret or a device secret, for a platform's probes and a load balancer's
+  monitor. It reads nothing and returns nothing else.
+- **Unset** (the default), nothing is checked. A server that can be reached only through its proxy, or that has no
+  proxy, needs nothing new; without a proxy, leave `TRUSTED_IP_HEADER` unset too, so the API uses the connection's
+  address.
 
 ## Key handling
 

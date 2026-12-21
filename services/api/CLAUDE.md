@@ -1,16 +1,16 @@
 # @clipboard/api — backend service
 
-> Status: built: the foundation (env config, the HTTP server with CORS, the per-call pipeline,
-> `PublicHandler` / `AuthHandler`, error helpers, and the user and rate-limit stores on Redis, PostgreSQL and
-> MongoDB); devices (`AuthDeviceService`, `PublicDeviceService.UpdatePresence`, the per-call device check, the
-> device store on PostgreSQL and MongoDB); the live stream with presence (`PublicStreamService.Subscribe`, the
-> presence store and the event bus on Redis); clipboards (`PublicClipboardService` Create, Extend, New code, Close and
-> Leave, the clipboard stores on Redis, the close sweep, clipboard events on the stream and the takeover on a
+> Status: built: the foundation (env config, the HTTP server with `GET /health`, the trusted proxy's secret and CORS,
+> the per-call pipeline, `PublicHandler` / `AuthHandler`, error helpers, and the user and rate-limit stores on Redis,
+> PostgreSQL and MongoDB); devices (`AuthDeviceService`, `PublicDeviceService.UpdatePresence`, the per-call device
+> check, the device store on PostgreSQL and MongoDB); the live stream with presence (`PublicStreamService.Subscribe`,
+> the presence store and the event bus on Redis); clipboards (`PublicClipboardService` Create, Extend, New code, Close
+> and Leave, the clipboard stores on Redis, the close sweep, clipboard events on the stream and the takeover on a
 > reconnect); joining (Lookup, invites, the three steps, Accept, Decline and Remove, and the sweep ending the invites
 > of offline devices); object storage (`BlobStorage` with its three drivers, and the signed URLs of `disk`); items
-> (`PublicItemService`, the item stores on Redis, what a clipboard change means for its items, item events on the stream,
-> the blob sweep, and the close sweep failing uploads whose tab is gone); the user and device caches on their own
-> Redis (`CACHE_REDIS_URL`). The `gcs` driver hasn't run against a real bucket yet.
+> (`PublicItemService`, the item stores on Redis, what a clipboard change means for its items, item events on the
+> stream, the blob sweep, and the close sweep failing uploads whose tab is gone); the user and device caches on their
+> own Redis (`CACHE_REDIS_URL`). The `gcs` driver hasn't run against a real bucket yet.
 
 ## Purpose
 
@@ -90,7 +90,7 @@ API doesn't connect to one at all.
 | Path                           | What it is                                                                                                                                       |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/main.ts`                  | Startup and shutdown: config, blocklist, Redis, the database and user cache (login on only), the server; at shutdown, waits for streams' cleanup |
-| `src/server/`                  | The `node:http` server (`app.ts`), CORS, service registration by name (`routes.ts`), unexpected errors as `unavailable` (`failures.ts`)          |
+| `src/server/`                  | The `node:http` server (`app.ts`), `GET /health`, the proxy secret (`proxy.ts`), CORS, services by name (`routes.ts`), failures (`failures.ts`)  |
 | `src/pipeline.ts`              | The per-call pipeline (Connect's request gate), and `CallerCheck` for checks on signed-in callers                                                |
 | `src/auth/`                    | Callers, `PublicHandler` / `AuthHandler`, the device ID, and the login verifiers (firebase, gateway)                                             |
 | `src/services/`                | Every service the API serves (`index.ts`), one `Public_<Domain>.ts` / `Auth_<Domain>.ts` each                                                    |
@@ -136,7 +136,23 @@ the last one, for development. Deployments ship `migrations/` next to `dist/`.
   proxy that sets it. When the header holds a list (`X-Forwarded-For`), the API takes the **last** entry, the one
   the proxy in front of it added; when it's missing or isn't an IP, the socket address. Behind several proxies, use
   a single-value header such as `CF-Connecting-IP`. The choice sits behind a `ClientIpResolver` interface, so
-  another rule can be added later.
+  another rule can be added later. When the API can also be reached without that proxy (a platform's own URL), the
+  header is only trustworthy with `TRUSTED_PROXY_SECRET` set (see [before any call](#before-any-call)).
+- Log, or put in an error, the value of `TRUSTED_PROXY_SECRET` or of the header that carries it.
+
+## Before any call
+
+Two checks run on every request before CORS, the per-call pipeline or reading the body (`src/server/app.ts`), in
+this order:
+
+1. **`GET /health`** (and `HEAD`, with any query) answers 200 `ok`, with no device secret and no proxy secret, for a
+   platform's probes and a load balancer's monitor. It checks nothing else (Redis, the database): restarting an
+   instance wouldn't fix them. Not `/healthz`: Cloud Run reserves paths ending in `z` on its public URL.
+2. **The trusted proxy's secret** (`src/server/proxy.ts`): with `TRUSTED_PROXY_SECRET` set, every other request,
+   `/blobs/` included, whose `TRUSTED_PROXY_SECRET_HEADER` (default `X-Proxy-Secret`) doesn't hold it gets a plain
+   403: no body, no CORS headers, no Redis or database call. The two are compared as SHA-256 hashes with
+   `timingSafeEqual`, so the time taken tells neither the secret nor its length. Unset (the default): no check, so
+   self-hosters need nothing new. Why: [going around the proxy](../../docs/security.md#going-around-the-proxy).
 
 ## Authentication
 
@@ -288,6 +304,8 @@ export TypeScript source, so plain `tsc` output can't run on Node as it is.
 | `AUTH_GATEWAY_HEADER`                                                               | `X-Endpoint-API-UserInfo`                                 | When `gateway`                                                      |
 | `FIREBASE_PROJECT_ID`                                                               | —                                                         | Needed with `firebase` verifier                                     |
 | `TRUSTED_IP_HEADER`                                                                 | —                                                         | e.g. `CF-Connecting-IP`, `X-Forwarded-For`                          |
+| `TRUSTED_PROXY_SECRET`                                                              | —                                                         | At least 32 characters. Set: requests without it get a plain 403    |
+| `TRUSTED_PROXY_SECRET_HEADER`                                                       | `X-Proxy-Secret`                                          | The header carrying it. Not `cf-*` or `x-cf-*` behind Cloudflare    |
 | `BLOCKED_IPS`                                                                       | —                                                         | Comma-separated IPs and CIDR ranges, refused on every call          |
 | `RATE_LIMIT_ENABLED`                                                                | `true`                                                    | `false` turns off the per-call limits below (not the domain limits) |
 | `RATE_LIMIT_PUBLIC_PER_IP`                                                          | `600/1m`                                                  | Public RPC calls per public IP                                      |

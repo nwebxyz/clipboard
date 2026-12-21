@@ -59,6 +59,9 @@ docker build --target web --build-arg VITE_API_URL=https://api.example.com -t cl
 With blobs on disk, also set the API's `API_PUBLIC_URL` to its address as browsers reach it, with the path if there is
 one (`https://example.com/api`).
 
+Point the platform's health checks at the API's `GET /health`: it answers 200 without any credentials, even with
+`TRUSTED_PROXY_SECRET` set.
+
 The Contact page shows `hello@clipboard.now` unless you pass your own address with
 `--build-arg VITE_CONTACT_EMAIL=you@example.com`. Pass it empty for no Contact page. With Compose, set it in `.env`.
 
@@ -138,6 +141,12 @@ can't encrypt or decrypt anything. Put a reverse proxy with a certificate in fro
 
 If a reverse proxy or CDN sits in front of the API, set `TRUSTED_IP_HEADER` to the header it uses for the client
 IP. "On this network" groups devices by public IP, so getting it wrong groups everyone together.
+
+If the API can also be reached without the proxy, for example at a platform's own URL, anyone could call it there and
+put any IP in that header. Have the proxy add a header with a secret of at least 32 random characters to every request
+it sends the API, and set `TRUSTED_PROXY_SECRET` to it (and `TRUSTED_PROXY_SECRET_HEADER`, unless the header is
+`X-Proxy-Secret`): the API then refuses every request without it. See
+[going around the proxy](security.md#going-around-the-proxy).
 
 With blobs on disk, the API also serves the uploads and downloads, under `/blobs/`. A proxy that sends only some paths to
 the API must send that one too, and must accept bodies of `ITEM_PART_SIZE`, 16 MB by default. nginx, for example, takes

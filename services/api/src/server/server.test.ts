@@ -1,12 +1,16 @@
+import { loadServerConfig } from '@clipboard/config/server';
 import { createRouterTransport } from '@connectrpc/connect';
 import { AuthDeviceService, PublicDeviceService } from '@clipboard/proto-gen';
 import { afterEach, describe, expect, test } from 'vitest';
+import { callHeaders, newDevice } from '../testing/callers';
 import { startTestApi, type TestApi } from '../testing/harness';
+import { flexibleRateLimiter, type RateLimiter } from '../stores/rateLimiter';
 import { registerServices } from './routes';
 
 /*
- * CORS (exact origins from CORS_ORIGINS, the device secret header allowed)
- * and service registration by name.
+ * CORS (exact origins from CORS_ORIGINS, the device secret header allowed),
+ * the trusted proxy's secret (TRUSTED_PROXY_SECRET), GET /health and service
+ * registration by name.
  */
 
 let api: TestApi | undefined;
@@ -88,6 +92,166 @@ describe('CORS', () => {
     );
     expect(res.headers.get('vary')).toContain('Origin');
     expect(res.headers.get('access-control-expose-headers')).toBeTruthy();
+  });
+});
+
+const PROXY_SECRET = 'p'.repeat(48);
+
+/** A RateLimiter that counts its calls, over the memory one. */
+function countingLimiter() {
+  const inner = flexibleRateLimiter(
+    loadServerConfig({}).config.rateLimits,
+    'memory',
+  );
+  let calls = 0;
+  const limiter: RateLimiter = {
+    consume(limit, subject, amount) {
+      calls++;
+      return inner.consume(limit, subject, amount);
+    },
+  };
+  return { limiter, calls: () => calls };
+}
+
+describe('the trusted proxy secret', () => {
+  test('a request without it is refused with a plain 403, before CORS and the pipeline', async () => {
+    const { limiter, calls } = countingLimiter();
+    api = await startTestApi({
+      env: { TRUSTED_PROXY_SECRET: PROXY_SECRET },
+      rateLimiter: limiter,
+    });
+    const preflight = await fetch(`${api.url}${PATH}`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': 'POST',
+      },
+    });
+    expect(preflight.status).toBe(403);
+    expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
+    expect(await preflight.text()).toBe('');
+
+    const device = await newDevice();
+    for (const secret of [undefined, 'p'.repeat(47), `${PROXY_SECRET}p`]) {
+      const res = await fetch(`${api.url}${PATH}`, {
+        method: 'POST',
+        headers: {
+          ...callHeaders(device),
+          ...(secret === undefined ? {} : { 'x-proxy-secret': secret }),
+          origin: 'http://localhost:5173',
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      });
+      expect(res.status, String(secret?.length)).toBe(403);
+      expect(res.headers.get('access-control-allow-origin')).toBeNull();
+      expect(await res.text()).toBe('');
+    }
+    expect(calls()).toBe(0);
+    expect(api.callers).toEqual([]);
+  });
+
+  test('a request with it goes on to CORS and the pipeline', async () => {
+    api = await startTestApi({ env: { TRUSTED_PROXY_SECRET: PROXY_SECRET } });
+    const preflight = await fetch(`${api.url}${PATH}`, {
+      method: 'OPTIONS',
+      headers: {
+        'x-proxy-secret': PROXY_SECRET,
+        origin: 'http://localhost:5173',
+        'access-control-request-method': 'POST',
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(
+      'http://localhost:5173',
+    );
+
+    const device = await newDevice();
+    await api
+      .client(PublicDeviceService, {
+        ...callHeaders(device),
+        'x-proxy-secret': PROXY_SECRET,
+      })
+      .updatePresence({});
+    expect(api.callers).toHaveLength(1);
+  });
+
+  test('it comes in TRUSTED_PROXY_SECRET_HEADER', async () => {
+    api = await startTestApi({
+      env: {
+        TRUSTED_PROXY_SECRET: PROXY_SECRET,
+        TRUSTED_PROXY_SECRET_HEADER: 'X-Edge-Secret',
+      },
+    });
+    const status = async (header: string) =>
+      (
+        await fetch(`${api!.url}${PATH}`, {
+          method: 'OPTIONS',
+          headers: {
+            [header]: PROXY_SECRET,
+            origin: 'http://localhost:5173',
+            'access-control-request-method': 'POST',
+          },
+        })
+      ).status;
+    expect(await status('x-proxy-secret')).toBe(403);
+    expect(await status('x-edge-secret')).toBe(204);
+  });
+
+  test('the blob routes of STORAGE_DRIVER=disk need it too', async () => {
+    const served: string[] = [];
+    api = await startTestApi({
+      env: { TRUSTED_PROXY_SECRET: PROXY_SECRET },
+      blobRoutes: (req, res) => {
+        served.push(req.url ?? '');
+        res.writeHead(200, { 'content-length': '0' }).end();
+      },
+    });
+    const without = await fetch(`${api.url}/blobs/x`);
+    expect(without.status).toBe(403);
+    expect(served).toEqual([]);
+    const withIt = await fetch(`${api.url}/blobs/x`, {
+      headers: { 'x-proxy-secret': PROXY_SECRET },
+    });
+    expect(withIt.status).toBe(200);
+    expect(served).toEqual(['/blobs/x']);
+  });
+
+  test('without TRUSTED_PROXY_SECRET, nothing is checked', async () => {
+    api = await startTestApi();
+    const device = await newDevice();
+    await api
+      .client(PublicDeviceService, callHeaders(device))
+      .updatePresence({});
+    expect(api.callers).toHaveLength(1);
+  });
+});
+
+describe('GET /health', () => {
+  test('answers 200 with no device secret', async () => {
+    api = await startTestApi();
+    const res = await fetch(`${api.url}/health`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.text()).toBe('ok');
+  });
+
+  test('needs no proxy secret, for the probes of a platform and a load balancer', async () => {
+    api = await startTestApi({ env: { TRUSTED_PROXY_SECRET: PROXY_SECRET } });
+    expect((await fetch(`${api.url}/health`)).status).toBe(200);
+    expect((await fetch(`${api.url}/health?probe=1`)).status).toBe(200);
+    expect((await fetch(`${api.url}/health`, { method: 'HEAD' })).status).toBe(
+      200,
+    );
+  });
+
+  test('another method or path still needs the proxy secret', async () => {
+    api = await startTestApi({ env: { TRUSTED_PROXY_SECRET: PROXY_SECRET } });
+    expect((await fetch(`${api.url}/health`, { method: 'POST' })).status).toBe(
+      403,
+    );
+    expect((await fetch(`${api.url}/healthz`)).status).toBe(403);
+    expect((await fetch(`${api.url}/health/x`)).status).toBe(403);
   });
 });
 

@@ -123,7 +123,7 @@ Lengths the crypto algorithms fix (32-byte keys) aren't bounds a contract choose
 
 - Read the environment itself. The API passes its env in (`process.env`); config never reads `process`. It does
   read the API's credentials and connection URLs (`S3_SECRET_ACCESS_KEY`, `STORAGE_DISK_SIGNING_SECRET`,
-  `POSTGRES_URL`, `MONGODB_URI`, `REDIS_URL`, `CACHE_REDIS_URL`) to validate them, but never logs one or puts its value in an error
+  `TRUSTED_PROXY_SECRET`, `POSTGRES_URL`, `MONGODB_URI`, `REDIS_URL`, `CACHE_REDIS_URL`) to validate them, but never logs one or puts its value in an error
   message.
 - Contain plan or payment logic. This repo only reads a tier.
 
