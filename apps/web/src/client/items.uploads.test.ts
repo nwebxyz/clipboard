@@ -258,8 +258,13 @@ describe('a cancel that never reached the API', () => {
     // Once `forgotten` names it, the API knows the item no more: CancelItem
     // answers not_found, and no stream sends it.
     const forgotten = { itemId: '' };
+    // The owner tab's streams: asked for, and connected (it got `connected`).
+    const streams = { asked: 0, connected: 0 };
     async function* unforgotten(events: AsyncIterable<Event>) {
       for await (const e of events) {
+        if (e.event.case === 'connected') {
+          streams.connected++;
+        }
         const item = e.event.case === 'item' ? e.event.value : undefined;
         if (item?.id !== forgotten.itemId) {
           yield e;
@@ -272,6 +277,9 @@ describe('a cancel that never reached the API', () => {
         intercept: (next) => async (req) => {
           if (req.method.name === 'CancelItem' && forgotten.itemId !== '') {
             throw new ConnectError('Unknown item.', Code.NotFound);
+          }
+          if (req.method.name === 'Subscribe') {
+            streams.asked++;
           }
           const res = await next(req);
           if (!res.stream) {
@@ -308,6 +316,17 @@ describe('a cancel that never reached the API', () => {
         opened.push(world.clock.now());
       }
       count = now;
+      // A stream connects in no time, next to seconds of back-off. But the
+      // clock gives the tab a real turn only after a timer it runs, so alone
+      // this loop moves time on while a stream connects: the further, the
+      // busier the machine. So time stands still until the tab has every
+      // stream it asked for, and one turn more for what that set off: the
+      // cancel again, its answer and the next check.
+      await vi.waitFor(() => expect(streams.connected).toBe(streams.asked), {
+        interval: 2,
+        timeout: 10 * SECOND,
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
     const gaps = opened.slice(1).map((t, i) => t - opened[i]!);
     expect(gaps.length).toBeGreaterThan(0);
