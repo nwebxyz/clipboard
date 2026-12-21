@@ -52,6 +52,31 @@ export class Person {
     return code.innerText();
   }
 
+  /** The ID of the clipboard this device started, as storage names it. */
+  async clipboardId(): Promise<string> {
+    const id = await this.ownerCard().getAttribute('data-clipboard');
+    if (id === null) {
+      throw new Error('The owner card has no clipboard ID');
+    }
+    return id;
+  }
+
+  /** Sends `text` to everyone in the clipboard this device started. */
+  async sendText(text: string): Promise<void> {
+    await this.ownerCard().getByTitle('Text', { exact: true }).click();
+    const dialog = this.page.getByRole('dialog', { name: 'Send text' });
+    await dialog.getByLabel('Text').fill(text);
+    await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  /** Closes the clipboard this device started. */
+  async closeClipboard(): Promise<void> {
+    await this.ownerCard()
+      .getByRole('button', { name: 'Close clipboard' })
+      .click();
+  }
+
   /** Adds `files` to the clipboard this device started ("Add more"). */
   async addFiles(files: readonly SourceFile[]): Promise<void> {
     await this.ownerCard()
@@ -66,6 +91,14 @@ export class Person {
         this.itemRow(file.name).getByRole('button', { name: 'Delete' }),
       ).toBeVisible({ timeout: UPLOAD_WAIT });
     }
+  }
+
+  /** Waits until this device's `count` items are all uploaded. */
+  async waitAllUploaded(count: number): Promise<void> {
+    await expect(this.items()).toHaveCount(count);
+    await expect(
+      this.items().getByRole('button', { name: 'Delete' }),
+    ).toHaveCount(count, { timeout: UPLOAD_WAIT });
   }
 
   /** The join requests waiting on the owner's card, or the one from `name`. */
@@ -125,6 +158,11 @@ export class Person {
     return this.items().filter({
       has: this.page.locator('.name').getByText(name, { exact: true }),
     });
+  }
+
+  /** Deletes the item named `name` (an own item, or the owner deleting). */
+  async deleteItem(name: string): Promise<void> {
+    await this.itemRow(name).getByRole('button', { name: 'Delete' }).click();
   }
 
   /**
