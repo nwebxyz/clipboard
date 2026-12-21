@@ -7,8 +7,9 @@
 > presence store and the event bus on Redis); clipboards (`PublicClipboardService` Create, Extend, New code, Close and
 > Leave, the clipboard stores on Redis, the close sweep, clipboard events on the stream and the takeover on a
 > reconnect); joining (Lookup, invites, the three steps, Accept, Decline and Remove, and the sweep ending the invites
-> of offline devices); object storage (`BlobStorage` with its three drivers, and the signed URLs of `disk`). Not yet:
-> items, and item events on the stream.
+> of offline devices); object storage (`BlobStorage` with its three drivers, and the signed URLs of `disk`); items
+> (`PublicItemService`, the item stores on Redis, and what a clipboard change means for its items). Not yet: item events
+> on the stream, and the sweeps that delete blobs by their deadline and fail uploads whose tab is gone.
 
 ## Purpose
 
@@ -77,10 +78,12 @@ API doesn't connect to one at all.
 | `src/stores/`                  | Store interfaces and their in-memory versions, and the proto record codec (`records.ts`)                                                  |
 | `src/presence/`, `src/events/` | The presence store and the event bus on Redis                                                                                             |
 | `src/clipboards/`              | The clipboard stores on Redis: clipboards and their members, codes, the account and device indexes, the open-invite index                 |
+| `src/items/`                   | The item stores on Redis: items with their counts and ended records, the open-upload index, the blob expiry index                         |
 | `src/storage/`                 | `BlobStorage` on disk (and the routes that serve its signed URLs), S3 and Google Cloud Storage; `open.ts` picks one                       |
 | `src/services/device/`         | `Auth_Device`, `Public_Device`, the per-call device check, name and key checks                                                            |
 | `src/services/stream/`         | `Public_Stream` (the live stream), presence snapshots, the clipboards on a stream, `Event.Limits`, and the registry shutdown waits for    |
 | `src/services/clipboard/`      | `Public_Clipboard`, the clipboard domain (every change and what follows from it), joining, member rules, each tab's view, the close sweep |
+| `src/services/item/`           | `Public_Item`, item rules, each tab's view, joining an upload's parts, and how items end (`life.ts`)                                      |
 | `src/db/`                      | `Database`: PostgreSQL and MongoDB, plus an in-memory one for unit tests                                                                  |
 | `migrations/postgres/`         | PostgreSQL migrations: one SQL file per change, applied by node-pg-migrate at startup                                                     |
 | `src/paths.ts`                 | Folders read at run time (the migrations), the same from `src/` and `dist/`                                                               |

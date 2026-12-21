@@ -1,5 +1,4 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import type { ServerConfig } from '@clipboard/config/server';
 import {
   type Clipboard,
   Member_Status,
@@ -9,7 +8,7 @@ import {
 import { generateCode } from '@clipboard/protocol';
 import type { PublicCaller } from '../../auth/caller';
 import { rateLimited, unavailable } from '../../errors';
-import { errorName, log } from '../../log';
+import { log } from '../../log';
 import type { ClipboardIndexStore } from '../../stores/clipboardIndexes';
 import {
   type ClipboardStore,
@@ -17,10 +16,12 @@ import {
   type StoredClipboard,
 } from '../../stores/clipboards';
 import type { CodeStore } from '../../stores/codes';
-import { type EventBus, topics } from '../../stores/events';
+import { topics } from '../../stores/events';
 import type { OpenInviteStore } from '../../stores/openInvites';
 import type { PresenceStore } from '../../stores/presence';
 import type { RateLimiter } from '../../stores/rateLimiter';
+import { type ItemDeps, ItemLife } from '../item/life';
+import { settleAll } from '../settle';
 import { isStreamId } from '../stream/streamId';
 import {
   clipboardLimit,
@@ -46,14 +47,12 @@ import { buildView, streamsOf, type Tab, viewerOf } from './views';
  * change to a clipboard goes through `change`: the clipboard is written in one
  * compare-and-set, then everything that follows from it is brought in line
  * (codes, the account and device indexes, the anonymous clipboard slots, the
- * open invites) and every stream that may see it hears.
+ * open invites, its items) and every stream that may see it hears.
  */
 
 /** What the clipboard domain is built from. */
-export interface ClipboardDeps {
-  readonly config: ServerConfig;
+export interface ClipboardDeps extends ItemDeps {
   readonly presence: PresenceStore;
-  readonly events: EventBus;
   readonly clipboards: ClipboardStore;
   readonly codes: CodeStore;
   readonly indexes: ClipboardIndexStore;
@@ -86,7 +85,12 @@ export function tabOf(stream: PresenceRecord): Tab {
 }
 
 export class ClipboardDomain {
-  constructor(readonly deps: ClipboardDeps) {}
+  /** How items end, with the clipboard or on their own. */
+  readonly itemLife: ItemLife;
+
+  constructor(readonly deps: ClipboardDeps) {
+    this.itemLife = new ItemLife(deps);
+  }
 
   get presenceTtl(): number {
     return this.deps.config.presence.ttl;
@@ -161,13 +165,19 @@ export class ClipboardDomain {
    * What follows from a written change, best effort (each index is checked
    * again where it counts): a closed clipboard's code cools down; the users,
    * devices and streams no longer in it leave its indexes and slots; invites
-   * that ended leave the open-invite index; and the streams hear.
+   * that ended leave the open-invite index; items go with the clipboard, or
+   * with the owner or member who left; and the streams hear.
    */
   async settle(before: StoredClipboard, after: StoredClipboard): Promise<void> {
     const { codes, indexes, invites, config } = this.deps;
     const id = after.record.id;
     const now = Date.now();
     const steps: [string, Promise<unknown>][] = [];
+    if (!isOpen(after)) {
+      steps.push(['clean up', this.cleanUp(id)]);
+    } else {
+      steps.push(['settle items', this.itemLife.settle(before, after)]);
+    }
     if (isOpen(before) && !isOpen(after)) {
       steps.push([
         'retire code',
@@ -225,7 +235,17 @@ export class ClipboardDomain {
       ]);
     }
     steps.push(['publish', this.publish(before, after)]);
-    await settleAll(steps);
+    await settleAll('clipboard', steps);
+  }
+
+  /**
+   * A closed clipboard's items and blobs go, and only then does it leave the
+   * close-time index: if this doesn't get that far, the close sweep does it
+   * again. Safe to repeat, also once the clipboard's record has expired.
+   */
+  async cleanUp(id: string): Promise<void> {
+    await this.itemLife.closed(id);
+    await this.deps.clipboards.unindex(id);
   }
 
   /** Tells every stream that may see the clipboard that it changed. */
@@ -481,16 +501,4 @@ export function maxExpiryOf(c: StoredClipboard): number {
 
 function union<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): Set<T> {
   return new Set([...a, ...b]);
-}
-
-/** Runs every step; one that fails is logged, and the others still run. */
-async function settleAll(steps: [string, Promise<unknown>][]): Promise<void> {
-  const results = await Promise.allSettled(steps.map(([, p]) => p));
-  results.forEach((result, i) => {
-    if (result.status === 'rejected') {
-      log.error(`clipboard: ${steps[i]![0]} failed`, {
-        error: errorName(result.reason),
-      });
-    }
-  });
 }

@@ -9,6 +9,7 @@ import type { Database } from '../db/database';
 import { memoryDatabase } from '../db/memory';
 import { callHeaders, newDevice } from '../testing/callers';
 import { createFrom, openTab } from '../testing/clipboardCalls';
+import { addItem, addReady, joinAs, KEY } from '../testing/itemCalls';
 import {
   memoryStores,
   startServicesApi,
@@ -88,6 +89,39 @@ test('anonymous clipboard calls never touch the database', async () => {
     .calls()
     .leaveClipboards({ streamId: owner.id, clipboardIds: [created.id] });
   await owner.close();
+  await api.streams.drain(5000);
+
+  expect(calls).toEqual([]);
+});
+
+test('anonymous item calls never touch the database', async () => {
+  const calls: string[] = [];
+  api = await startServicesApi({
+    stores: { ...memoryStores(), database: untouchable(calls) },
+  });
+  const owner = await openTab(api, await newDevice());
+  const member = await openTab(api, await newDevice());
+  const { id: clipboardId } = await createFrom(owner);
+  const memberId = await joinAs(api, clipboardId, member);
+  const on = (itemId: string) => ({ itemId, streamId: owner.id });
+
+  const ready = await addReady(api, owner, clipboardId);
+  const keys = [{ itemId: ready, wrappedKey: KEY }];
+  await owner
+    .items()
+    .addItemKeys({ clipboardId, streamId: owner.id, memberId, keys });
+  await member.items().getDownloadUrl({ itemId: ready, streamId: member.id });
+  await owner.items().deleteItem(on(ready));
+  const uploading = (await addItem(owner, clipboardId)).item!.id;
+  await owner
+    .items()
+    .getUploadUrls({ ...on(uploading), firstPart: 1, count: 1 });
+  await owner
+    .items()
+    .updateUploadProgress({ ...on(uploading), uploadedSize: 1n });
+  await owner.items().cancelItem(on(uploading));
+  await owner.close();
+  await member.close();
   await api.streams.drain(5000);
 
   expect(calls).toEqual([]);

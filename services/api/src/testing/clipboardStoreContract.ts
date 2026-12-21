@@ -127,7 +127,7 @@ export function describeClipboardStore(
       expect(await dueAt(now + 2000)).toEqual([idle.id, max.id]);
     });
 
-    test('moving the idle close time moves the clipboard in the index; closing takes it out', async () => {
+    test('moving the idle close time moves the clipboard in the index; a closed one is due at its end, until unindexed', async () => {
       const record = clipboardRecord({ id: fresh(), now, idleMs: 1000 });
       await store.create(record);
       const isDue = async (at: number) =>
@@ -142,6 +142,14 @@ export function describeClipboardStore(
         c.record.closedAt = timestampFromMs(at);
       });
       expect(await isDue(now + 3000)).toBe(false);
+      expect(await isDue(now + GRACE - 1)).toBe(false);
+      expect(await isDue(now + GRACE)).toBe(true);
+      // Still found once the record itself has expired.
+      now += GRACE;
+      expect(await store.get(record.id)).toBeUndefined();
+      expect(await isDue(now)).toBe(true);
+      await store.unindex(record.id);
+      expect(await isDue(now)).toBe(false);
     });
 
     test('due respects its limit, soonest first', async () => {

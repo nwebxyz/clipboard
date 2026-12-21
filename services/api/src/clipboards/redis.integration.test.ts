@@ -9,7 +9,7 @@ import {
 } from '../testing/clipboardStoreContract';
 import { describeCodeStore } from '../testing/codeStoreContract';
 import { TEST_REDIS_URL, uniqueName } from '../testing/integration';
-import { describeOpenInviteStore } from '../testing/openInviteStoreContract';
+import { describeSeenIndex } from '../testing/seenIndexContract';
 import { redisCodeStore } from './codes';
 import { redisClipboardIndexStore } from './indexes';
 import { redisOpenInviteStore } from './invites';
@@ -47,10 +47,14 @@ describeClipboardIndexStore('Redis', async (clock) => ({
   close: done,
 }));
 
-describeOpenInviteStore('Redis', async () => ({
-  invites: redisOpenInviteStore(redis, { prefix: uniqueName('clip') }),
-  close: done,
-}));
+describeSeenIndex(
+  'OpenInviteStore: Redis',
+  (n) => ({ clipboardId: `c${n}`, memberId: `m${n}`, deviceId: `d${n}` }),
+  async () => ({
+    index: redisOpenInviteStore(redis, { prefix: uniqueName('clip') }),
+    close: done,
+  }),
+);
 
 test('a clipboard record and its members expire together, on Redis’ own clock', async () => {
   const prefix = uniqueName('clip');
