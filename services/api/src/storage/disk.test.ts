@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -190,6 +190,28 @@ describe('disk', () => {
     expect(res.headers.get('content-disposition')).toBe('attachment');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('cache-control')).toContain('no-store');
+  });
+
+  test("only the API's own user can read what it stores, and none of it runs", async () => {
+    await stored(randomBytes(10));
+    // And an upload still going, with a part in.
+    const upload = await start(20);
+    const url = await t.disk.signPart(upload, 1, soon());
+    expect(await httpTab.put(url, randomBytes(20))).toBe(200);
+    const modes = { folders: new Set<string>(), files: new Set<string>() };
+    for (const entry of await readdir(t.path, {
+      recursive: true,
+      withFileTypes: true,
+    })) {
+      const { mode } = await stat(join(entry.parentPath, entry.name));
+      modes[entry.isDirectory() ? 'folders' : 'files'].add(
+        (mode & 0o777).toString(8),
+      );
+    }
+    expect(modes).toEqual({
+      folders: new Set(['700']),
+      files: new Set(['600']),
+    });
   });
 
   test('a part without a Content-Length is refused', async () => {

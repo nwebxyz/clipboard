@@ -17,13 +17,17 @@ afterEach(() => rm(folder, { recursive: true, force: true }));
 const open = (env: Record<string, string>) =>
   openStorage(loadServerConfig(env).config.storage);
 
-test('disk: makes its folder and serves its own URLs at API_PUBLIC_URL', async () => {
+test('disk: makes its folder, for its own user only, and serves its own URLs at API_PUBLIC_URL', async () => {
   const path = join(folder, 'a/b');
   const { storage, blobRoutes } = await open({
     STORAGE_DISK_PATH: path,
     API_PUBLIC_URL: 'https://x.example/api',
   });
-  expect((await stat(path)).isDirectory()).toBe(true);
+  for (const made of [join(folder, 'a'), path]) {
+    const info = await stat(made);
+    expect(info.isDirectory()).toBe(true);
+    expect((info.mode & 0o777).toString(8)).toBe('700');
+  }
   expect(blobRoutes).toBeDefined();
   const key = blobKey(newId(), newId());
   expect(await storage.signDownload(key, 1)).toMatch(

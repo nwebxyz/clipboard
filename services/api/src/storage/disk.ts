@@ -46,6 +46,13 @@ import {
 /** Where the API serves blobs: `<API_PUBLIC_URL>/blobs/<key>?…`. */
 export const BLOB_ROUTE = '/blobs/';
 
+/**
+ * Everything stored here is bytes someone else chose. Only the API's own user
+ * may read or list it, and none of it can be run: folders 700, files 600.
+ */
+export const DIR_MODE = 0o700;
+const FILE_MODE = 0o600;
+
 const KEY = /^clipboards\/[a-z2-7]{26}\/[a-z2-7]{26}$/;
 const ID = /^[a-z2-7]{26}$/;
 
@@ -89,15 +96,15 @@ export class DiskStorage implements BlobStorage {
   async startUpload(key: string, o: { size: number }): Promise<string> {
     const uploadId = toBase32Lower(randomBytes(16));
     const dir = this.uploadDir(key, uploadId);
-    await mkdir(dir, { recursive: true });
-    const data = await open(join(dir, 'data'), 'w');
+    await mkdir(dir, { recursive: true, mode: DIR_MODE });
+    const data = await open(join(dir, 'data'), 'w', FILE_MODE);
     try {
       await data.truncate(o.size);
     } finally {
       await data.close();
     }
     const started = join(dir, 'started');
-    await writeFile(started, '');
+    await writeFile(started, '', { mode: FILE_MODE });
     const at = new Date(this.clock());
     await utimes(started, at, at);
     return uploadId;
@@ -156,7 +163,7 @@ export class DiskStorage implements BlobStorage {
     const dir = this.uploadDir(upload.key, upload.uploadId);
     const object = this.objectPath(upload.key);
     const { mtime } = await stat(join(dir, 'started'));
-    await mkdir(dirname(object), { recursive: true });
+    await mkdir(dirname(object), { recursive: true, mode: DIR_MODE });
     await utimes(join(dir, 'data'), mtime, mtime);
     await rename(join(dir, 'data'), object);
     await rm(dir, { recursive: true, force: true });
@@ -264,7 +271,7 @@ export class DiskStorage implements BlobStorage {
     } finally {
       await data.close();
     }
-    await writeFile(marker, String(grant.size));
+    await writeFile(marker, String(grant.size), { mode: FILE_MODE });
     return true;
   }
 
