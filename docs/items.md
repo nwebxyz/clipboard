@@ -329,6 +329,9 @@ same address (`S3_ENDPOINT`).
 
 The operator creates the bucket; the API never creates or configures one. It needs:
 
+- **Private.** No public access, no public listing and no static website hosting: devices reach an object only through
+  a URL the API signed, which expires. A public bucket serves a blob to anyone who has its key, and a listable one hands
+  out every key ([security invariant 10](security.md#invariants)).
 - **CORS** for the web app's origins (the ones in `CORS_ORIGINS`): methods `PUT` and `GET`, and the request header
   `Range`. Without it, browsers can't upload or download.
 - **Permissions** for the API on the bucket: create, read, delete and list objects, and list and abort multipart uploads.

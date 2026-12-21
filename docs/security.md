@@ -126,7 +126,9 @@ for the bucket, or "deleted" blobs are kept, as ciphertext, for 7 more days. See
 [items.md](items.md#deleting-blobs-on-time).
 
 With `STORAGE_DRIVER=disk`, the blobs sit on the API's own machine, so the folder must be outside anything a web server
-serves and outside the API's code (invariant 10, and [self-hosting](self-hosting.md#storage)).
+serves and outside the API's code (invariant 10, and [self-hosting](self-hosting.md#storage)). With `s3` or `gcs`, the
+bucket must be private, with no public access or website hosting
+([setting up a bucket](items.md#setting-up-a-bucket)): only a URL the API signed reaches a blob.
 
 ## Key authenticity
 

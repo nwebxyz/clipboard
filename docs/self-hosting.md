@@ -77,8 +77,9 @@ should serve them, and only through its `/blobs/` routes. The folders and files 
 user only (700 and 600) and never executable. If you create `STORAGE_DISK_PATH` yourself, give it to the API's user
 alone too (`chmod 700`).
 
-You run or rent the bucket yourself: Docker Compose doesn't include one. Create it and set its CORS rule, permissions and
-lifecycle rules first ([setting up a bucket](items.md#setting-up-a-bucket)).
+You run or rent the bucket yourself: Docker Compose doesn't include one. Create it private (no public access or website
+hosting), and set its CORS rule, permissions and lifecycle rules first
+([setting up a bucket](items.md#setting-up-a-bucket)).
 
 `s3` or `gcs` is required when you run more than one API instance.
 
