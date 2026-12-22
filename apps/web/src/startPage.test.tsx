@@ -2,7 +2,15 @@
 import '@testing-library/jest-dom/vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { createMemoryDeviceStore, type DeviceStore } from './client/identity';
 import type { AppConfig } from './config';
 import { type PageSetup, startPage } from './startPage';
@@ -168,8 +176,16 @@ describe('a start that fails', () => {
 });
 
 describe('a /#CODE link opened as the page loads', () => {
-  test('the app asks before the engine has started: it joins once it has', async () => {
+  test('the app asks before the engine has started: it joins once it has, and the page goes to it', async () => {
     vi.stubEnv('VITE_API_URL', 'mock');
+    // jsdom has none.
+    const wentTo: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      wentTo.push(this.id);
+    };
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    });
     window.history.replaceState(null, '', '/?user=anonymous#abc-000');
     // The demo's script makes the device first; the engine's own load waits.
     const memory = createMemoryDeviceStore();
@@ -207,6 +223,7 @@ describe('a /#CODE link opened as the page loads', () => {
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => expect(wentTo).toEqual(['ABC-000']));
 
     // The page follows its life until stopped: a reload warns while the
     // join waits, and nothing does once the page and its engine stop.

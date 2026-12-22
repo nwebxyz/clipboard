@@ -112,7 +112,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - A code, link or QR join shows a waiting card ("Waiting for <owner> to let you in", "You appear to them as …",
     and the confirmation code) until the owner approves. The link is the home page with the code in the fragment
     (`/#7Q4-KX9`): it fills in "Receive" and joins, exactly like typing the code, then the page scrolls to the
-    clipboard's card, whose element ID is the code (`7Q4-KX9`). There's no separate receiver page. A code whose clipboard has closed shows "This clipboard has closed. Ask for a new code."
+    clipboard's card, whose element ID is the code (`7Q4-KX9`). There's no separate receiver page. A code whose
+    clipboard has closed shows "This clipboard has closed. Ask for a new code."
   - **Confirmation code** (4 characters, such as `K7Q2`), only while a join waits: on the request line in the
     owner card, in normal weight ("Lychee asks to join · check code 9HXW"), and highlighted on the member's waiting
     card and on invites. A tooltip says the other screen shows the same code and to reject or cancel if it
