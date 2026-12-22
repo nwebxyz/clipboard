@@ -1,21 +1,65 @@
-# clipboard.now
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clipboard-logo-dark.svg" />
+    <img src="docs/assets/clipboard-logo-light.svg" alt="Clipboard" width="300" />
+  </picture>
+</p>
 
-An online clipboard: send a file, a piece of text, a password or an image to another device, whether it's next to
-you or on the other side of the world. **End-to-end encrypted**: the server never sees what you send.
+<p align="center">
+  <strong>Send anything to any device, end-to-end encrypted.</strong><br />
+  Files, text, passwords and images, to the device next to you or across the world. No account, nothing to
+  install, nothing kept.
+</p>
 
-It's made for moving things quickly, not for keeping them. Open the page, drop, send, done: no account and nothing
-to install. **Nothing is kept**: everything is deleted as soon as its clipboard closes, and a clipboard lasts 24
-hours at most. If the server ever misses a deletion, the storage deletes anything left 2 days after it was
-uploaded.
+<p align="center">
+  <a href="https://clipboard.now">Try it on clipboard.now</a> ·
+  <a href="docs/security.md">Security model</a> ·
+  <a href="docs/self-hosting.md">Self-hosting</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-clipboard.now is a product of [NWEB](https://nweb.xyz), built with [Retask](https://retask.work).
+<p align="center">
+  <a href="https://github.com/nwebxyz/clipboard/actions/workflows/ci.yml"><img src="https://github.com/nwebxyz/clipboard/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/end--to--end-encrypted-12a594" alt="End-to-end encrypted" />
+  <img src="https://img.shields.io/badge/self--hostable-yes-0b5d5b" alt="Self-hostable" />
+</p>
+
+---
+
+Clipboard is made for moving things quickly, not for keeping them. Open the page, drop, send, done.
+**The server never sees what you send**, and **nothing is kept**: everything is deleted as soon as its clipboard
+closes, and a clipboard lasts 24 hours at most. If the server ever misses a deletion, the storage deletes anything
+left 2 days after it was uploaded.
+
+## Clipboard and clipboard.now
+
+**Clipboard** is this repository: the web app, mobile app and API. Anyone can read it, audit it and run
+it.
+
+<a href="https://clipboard.now">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg" />
+    <img src="docs/assets/logo-light.svg" alt="clipboard.now" height="28" align="right" />
+  </picture>
+</a>
+
+**[clipboard.now](https://clipboard.now)** is the hosted deployment of Clipboard. It runs the same code you see
+here, with login and the plans in [Limits](#limits). Use it if you don't want to run your own.
 
 > **Status:** early development. The repository is being set up and is not open source yet; a license will be
 > announced when it opens.
 
+## How it works
+
+1. **Drop** a file, text, image or secret on the page. It's encrypted in your browser and starts uploading right
+   away.
+2. **Share** the clipboard: invite a device on your network, or give someone its 6-character code, link or QR code.
+3. **Approve** who joins. Only the devices you approve get the keys to decrypt what you send.
+4. **Close** it when you're done, or let it expire. Everything in it is deleted from storage.
+
 ## End-to-end encrypted
 
-clipboard.now assumes the network, the API and the storage can all be read, or are run by someone you don't know.
+Clipboard assumes the network, the API and the storage can all be read, or are run by someone you don't know.
 Everything is encrypted on your device before it leaves, and only the devices you send to can decrypt it.
 
 |                            | Sees                                       | Never sees                         |
@@ -49,7 +93,7 @@ Details and limits: [Security model](docs/security.md).
 
 ## Limits
 
-All limits are configurable. Suggested values for the hosted service:
+All limits are configurable. Suggested values, used by clipboard.now:
 
 | Tier         | Max item size | Devices per clipboard | Clipboards at once |
 | ------------ | ------------- | --------------------- | ------------------ |
@@ -130,3 +174,9 @@ secret at each start, so download links from before a restart stop working; set 
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities privately, as described in
 [SECURITY.md](SECURITY.md).
+
+---
+
+<p align="center">
+  Built with <a href="https://retask.work">Retask</a>.
+</p>
