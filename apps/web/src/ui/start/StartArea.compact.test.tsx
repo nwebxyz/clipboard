@@ -183,13 +183,24 @@ describe('the boxes', () => {
     },
   );
 
-  test('a box left open when the last clipboard closes is closed for the next one', async () => {
-    const { engine, user } = renderStart({ clipboards: [ownerClipboard()] });
-    await user.click(button('Send'));
-    act(() => engine.set({ clipboards: [] }));
-    expectFullStartArea();
-    act(() => engine.set({ clipboards: [memberClipboard()] }));
-    expectOnlyButtons();
+  test.each(['Send', 'Receive'])(
+    'the %s box left open when the last clipboard closes is closed for the next one',
+    async (name) => {
+      const { engine, user } = renderStart({ clipboards: [ownerClipboard()] });
+      await user.click(button(name));
+      act(() => engine.set({ clipboards: [] }));
+      expectFullStartArea();
+      act(() => engine.set({ clipboards: [memberClipboard()] }));
+      expectOnlyButtons();
+    },
+  );
+
+  test('the Receive box stays open when its code is deleted', async () => {
+    const { user } = renderStart({ clipboards: [ownerClipboard()] });
+    await user.click(button('Receive'));
+    await user.keyboard('a{Backspace}');
+    expect(codeField()).toHaveValue('');
+    expect(codeField()).toHaveFocus();
   });
 
   test('creation disabled: the Send box says so', async () => {
@@ -348,6 +359,13 @@ describe('receiving', () => {
     );
     await waitFor(() => expect(engine.joinByCode).toHaveBeenCalled());
     await act(async () => {});
+    expectOnlyButtons();
+  });
+
+  test('a code typed and deleted opens no box when a clipboard opens by itself', async () => {
+    const { engine, user } = renderStart();
+    await user.type(codeField()!, 'a{Backspace}');
+    act(() => engine.set({ clipboards: [memberClipboard()] }));
     expectOnlyButtons();
   });
 

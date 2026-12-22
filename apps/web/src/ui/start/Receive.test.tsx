@@ -18,7 +18,7 @@ import {
   rateLimited,
   renderStart,
 } from '../testing/renderStart';
-import { useJoinWithCode } from './Receive';
+import { useReceive } from './Receive';
 
 afterEach(cleanup);
 
@@ -30,7 +30,7 @@ const joinButton = () => screen.getByRole('button', { name: 'Join' });
 
 /** What the bootstrap does with a `/#CODE` link: joins with its code once. */
 function OpensLink({ code }: { code: string }) {
-  const joinWithCode = useJoinWithCode();
+  const { joinWithCode } = useReceive();
   useEffect(() => {
     joinWithCode(code);
   }, [joinWithCode, code]);
@@ -39,7 +39,7 @@ function OpensLink({ code }: { code: string }) {
 
 /** A link opened later, when the test presses this. */
 function OpensLinkLater({ code }: { code: string }) {
-  const joinWithCode = useJoinWithCode();
+  const { joinWithCode } = useReceive();
   return (
     <button type="button" onClick={() => joinWithCode(code)}>
       Open link

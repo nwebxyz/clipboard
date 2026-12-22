@@ -4,7 +4,7 @@ import {
   ClipboardErrorSchema,
 } from '@clipboard/proto-gen';
 import { ConnectError } from '@connectrpc/connect';
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { accessReasonOf } from '../../client/access';
 import { clipboardsIn } from '../../client/clipboardsIn';
 import { allTooLarge } from '../../client/starting';
@@ -90,13 +90,25 @@ export function StartArea() {
   // clipboards may still change (one closed to start the next), and the page
   // would jump twice.
   const active = useEngineState((s) => clipboardsIn(s.clipboards).length > 0);
-  const { joining, open: receiveOpen, setOpen: setReceiveOpen } = useReceive();
+  const {
+    value: code,
+    joining,
+    open: receiveOpen,
+    setOpen: setReceiveOpen,
+  } = useReceive();
   const [compact, setCompact] = useState(active);
   const [sendOpen, setSendOpen] = useState(false);
   if (compact !== active && !starting && !joining) {
     setCompact(active);
     setSendOpen(false);
   }
+  // With the whole start area showing, only a code in the field is a reason
+  // for Receive to be open once the buttons show.
+  useEffect(() => {
+    if (!compact && code === '') {
+      setReceiveOpen(false);
+    }
+  }, [compact, code, setReceiveOpen]);
   const boxId = useId();
   const sendButton = useRef<HTMLButtonElement>(null);
   const receiveButton = useRef<HTMLButtonElement>(null);

@@ -54,6 +54,10 @@ interface ReceiveState {
   field: RefObject<HTMLInputElement | null>;
   type(value: string): void;
   join(input: string): Promise<void>;
+  /**
+   * Joins with `code` as if it were typed and Join pressed: for a `/#CODE`
+   * link, on load and on `hashchange`. The field shows the code.
+   */
   joinWithCode(code: string): void;
   /** The code of a link that just joined, until the page goes to its card. */
   arriving: string | null;
@@ -68,14 +72,6 @@ export function useReceive(): ReceiveState {
     throw new Error('No ReceiveProvider above this component');
   }
   return state;
-}
-
-/**
- * Joins with `code` as if it were typed in Receive and Join pressed: for a
- * `/#CODE` link, on load and on `hashchange`. The field shows the code.
- */
-export function useJoinWithCode(): (code: string) => void {
-  return useReceive().joinWithCode;
 }
 
 /** Holds Receive's field, so a link can fill it in from anywhere on the page. */
