@@ -14,7 +14,8 @@ which calls [`.ci/scripts/check.sh`](../.ci/scripts/check.sh). The same script r
 7. `yarn test`
 8. `docker compose up -d --wait redis postgres mongo`, then `yarn test:integration` (the API against real stores)
 
-Docker builds of the `web` and `api` targets are added to CI once those targets have code.
+A second job builds the `api` image and starts it with [`.ci/scripts/docker-smoke.sh`](../.ci/scripts/docker-smoke.sh).
+The `web` target is added once it's more than a skeleton.
 
 ## Images
 

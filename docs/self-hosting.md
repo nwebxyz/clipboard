@@ -1,7 +1,7 @@
 # Self-hosting
 
-> **Status:** the Docker images are skeletons until the web app and the API have code. This page describes the
-> target setup. Until then, `docker compose up` only starts the data stores, for development.
+> **Status:** the API image works. The web image is still a skeleton that prints a message and exits, so
+> `docker compose --profile app up` gives you a working API and no web app yet. This page describes the target setup.
 
 clipboard.now runs anywhere Docker runs. It needs no Firebase, no specific cloud and no Cloudflare.
 
@@ -79,7 +79,8 @@ With `disk`, give the blobs a folder of their own: outside any folder a web serv
 root, for example) and outside the API's code. What's in it are bytes other people uploaded, so nothing but the API
 should serve them, and only through its `/blobs/` routes. The folders and files the API makes there are for its own
 user only (700 and 600) and never executable. If you create `STORAGE_DISK_PATH` yourself, give it to the API's user
-alone too (`chmod 700`).
+alone too (`chmod 700`). In the Docker image that user has ID 1000: a named volume on `/data/blobs` works as it is, and
+a folder of the host mounted there needs `chown 1000:1000`.
 
 You run or rent the bucket yourself: Docker Compose doesn't include one. Create it private (no public access or website
 hosting), and set its CORS rule, permissions and lifecycle rules first
