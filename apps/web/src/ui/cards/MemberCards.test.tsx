@@ -346,7 +346,7 @@ describe('the member card', () => {
     await waitFor(() => expect(document.body).not.toHaveTextContent('hunter2'));
   });
 
-  test('an invite this device accepted keeps its code, highlighted', () => {
+  test('an invite this device accepted shows its code, highlighted, while the engine has it', () => {
     renderCards([
       member({
         members: [selfMember({ via: Member_Via.INVITE })],

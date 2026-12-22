@@ -27,9 +27,9 @@ import {
  * Send something back gives way to a line saying so.
  *
  * The check code stays where the docs keep it: an invite's, highlighted,
- * once this device accepted (the owner still lets it in); an own device's,
- * in normal weight, for as long as the clipboard is open. A code join's
- * went once it joined.
+ * once this device accepted, until an item of the owner's opens here (the
+ * owner has let it in); an own device's, in normal weight, for as long as
+ * the clipboard is open. A code join's went once it joined.
  */
 
 const JOINED: Record<JoinHow, string> = {

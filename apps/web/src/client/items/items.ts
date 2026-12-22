@@ -66,6 +66,8 @@ export interface ItemsDeps {
   records: Records;
   view: ItemsView;
   limits(): Event_Limits | null;
+  /** Someone else's item opened here: a member tab was let in. */
+  opened(clipboardId: string): void;
   /**
    * A bare not_found answered a call that named `streamId`: the stream is
    * reopened, if it's still the open one, to see what's gone.

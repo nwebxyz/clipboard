@@ -3,6 +3,7 @@ import { generateClipboardKeyPair } from '@clipboard/crypto';
 import {
   ClipboardError_Reason,
   ClipboardErrorSchema,
+  Item_State,
   Member_Status,
   Member_Via,
   type RequestJoinRequest,
@@ -11,6 +12,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world';
 import { createMemoryDeviceStore } from './identity';
 import { clipboardOf, rejection } from './testing/engine';
+import { until } from './testing/items';
 import { CHECK_CODE, deviceIdOf, rowOf } from './testing/joining';
 import type { Engine } from './types';
 
@@ -509,6 +511,49 @@ describe("the owner tab's Let in", () => {
       "This device isn't waiting for approval.",
     );
     expect(rowOf(owner, id, kiwi).awaitingLetIn).toBe(false);
+  });
+
+  test("the invited tab's code goes for good once an item of the owner's opens, not before", async () => {
+    const { world, owner, kiwi, id } = await scene();
+    await owner.addItems(id, [{ kind: 'text', text: 'hello' }]);
+    await owner.invite(deviceIdOf(kiwi), id);
+    const shown = await revealedOn(owner, kiwi, id);
+    await kiwi.acceptInvite(id);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).awaitingLetIn).toBe(true),
+    );
+    // The owner still compares it: both screens show it until Let in.
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join).toEqual({
+        phase: 'joined',
+        checkCode: shown,
+        how: 'invite',
+      }),
+    );
+
+    await owner.letIn(id, rowOf(owner, id, kiwi).member.id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).items[0]?.readable).toBe(true),
+    );
+    expect(clipboardOf(kiwi, id).join).toEqual({
+      phase: 'joined',
+      how: 'invite',
+    });
+
+    // Deleting the item doesn't bring it back.
+    const itemId = clipboardOf(owner, id).items[0]!.item.id;
+    await until(world.clock, () =>
+      expect(clipboardOf(owner, id).items[0]?.item.state).toBe(
+        Item_State.READY,
+      ),
+    );
+    await owner.deleteItem(itemId);
+    await until(world.clock, () =>
+      expect(clipboardOf(kiwi, id).items[0]?.item.state).toBe(
+        Item_State.DELETED,
+      ),
+    );
+    expect(clipboardOf(kiwi, id).join?.checkCode).toBeUndefined();
   });
 
   test('never for a key that does not match: the tab removes it', async () => {

@@ -33,6 +33,8 @@ export interface JoinerDeps {
 export interface Joiner {
   decorate(s: ClipboardState): ClipboardState;
   onSnapshot(s: ClipboardState): void;
+  /** An item of the owner's opened here: the owner let this tab in. */
+  onItemOpened(id: string): void;
   forget(id: string): void;
   /** A snapshot of a clipboard the tab left: whether it shows again. */
   reopens(c: Clipboard): boolean;
@@ -84,6 +86,8 @@ export function createJoiner(deps: JoinerDeps): Joiner {
       invites.onSnapshot(s);
       accounts.onSnapshot(s);
     },
+
+    onItemOpened: (id) => attempts.letIn(id),
 
     forget(id) {
       const attempt = attempts.get(id);
