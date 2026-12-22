@@ -8,6 +8,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -176,7 +177,7 @@ describe('header links', () => {
     expect(screen.queryByRole('link', { name: 'GitHub' })).toBeNull();
   });
 
-  test('the menu button opens Home and Contact only: no GitHub link on mobile', async () => {
+  test('the menu button opens Home, Contact and GitHub', async () => {
     renderApp();
     const button = within(header()).getByRole('button', { name: 'Menu' });
     expect(button).toHaveClass('burger');
@@ -186,14 +187,28 @@ describe('header links', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((m) => m.textContent),
-    ).toEqual(['Home', 'Contact']);
+    ).toEqual(['Home', 'Contact', 'GitHub']);
     expect(
       within(menu).getByRole('menuitem', { name: 'Contact' }),
     ).toHaveAttribute('href', '/contact');
   });
 
-  test('without a contact email, the menu has Home only', async () => {
-    renderApp({}, { githubUrl: GITHUB });
+  test("the menu's GitHub opens the configured URL in a new tab, and the menu closes", async () => {
+    renderApp();
+    await userEvent.click(
+      within(header()).getByRole('button', { name: 'Menu' }),
+    );
+    const gh = screen.getByRole('menuitem', { name: 'GitHub' });
+    expect(gh).toHaveAttribute('href', GITHUB);
+    // In this tab, it would end the tab's clipboards.
+    expect(gh).toHaveAttribute('target', '_blank');
+    expect(gh).toHaveAttribute('rel', 'noopener noreferrer');
+    await userEvent.click(gh);
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+
+  test('without a contact email or a GitHub URL, the menu has Home only', async () => {
+    renderApp({}, {});
     await userEvent.click(
       within(header()).getByRole('button', { name: 'Menu' }),
     );
@@ -412,7 +427,39 @@ describe('home.css', () => {
     );
   });
 
-  test('no GitHub link on mobile: its rule outranks .gh', () => {
+  test('Log in stays on mobile, where the nav links go into the menu', () => {
+    renderApp({ loginAvailable: true, user: null });
+    expect(
+      within(header()).getByRole('button', { name: 'Log in' }),
+    ).toHaveClass('btn', 'login-btn');
+    expect(declarationsOf(narrow, 'nav a')).toContain('display: none;');
+    for (const selector of ['nav .btn', '.btn', 'nav .login-btn']) {
+      expect(declarationsOf(narrow, selector).join(' ')).not.toContain(
+        'display: none',
+      );
+    }
+  });
+
+  test("a long name is cut short, so the menu button isn't pushed off the page", () => {
+    renderApp({
+      loginAvailable: true,
+      user: { ...SAM, name: 'Alexandra Johnson-Featherstonehaugh' },
+    });
+    const name = within(header()).getByText(
+      'Alexandra Johnson-Featherstonehaugh',
+    );
+    expect(name).toHaveClass('user-name');
+    expect(declarationsOf(wide, '.user-name').join(' ')).toContain(
+      'text-overflow: ellipsis;',
+    );
+    // What lets it shrink on mobile.
+    expect(declarationsOf(narrow, 'nav').join(' ')).toContain('min-width: 0;');
+    expect(declarationsOf(wide, '.user-chip').join(' ')).toContain(
+      'min-width: 0;',
+    );
+  });
+
+  test('no GitHub icon in the mobile header (it is in the menu): its rule outranks .gh', () => {
     expect(declarationsOf(wide, '.gh').join(' ')).toContain(
       'display: inline-flex;',
     );

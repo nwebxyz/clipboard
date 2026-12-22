@@ -19,8 +19,8 @@ function markOpen(open: boolean) {
  * The page header. On desktop: Home, Contact, GitHub and Log in, or the
  * user's chip with Log out (UserMenu.tsx) once logged in. On mobile
  * (home.css hides the nav links and the demo label, and shows the menu
- * button): a menu with Home and Contact only. Contact shows only with a
- * contact email, GitHub only with its URL.
+ * button): Log in or the chip, and a menu with Home, Contact and GitHub.
+ * Contact shows only with a contact email, GitHub only with its URL.
  */
 export function Header() {
   const logInAsAsked = useLogIn();
@@ -51,6 +51,7 @@ export function Header() {
     <header>
       <div className="wrap">
         <div
+          className="header-brand"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -108,7 +109,7 @@ export function Header() {
               <Icon name="github" size={22} />
             </a>
           )}
-          <span style={{ width: 8 }} />
+          <span className="nav-gap" />
           {loginAvailable && user === null && (
             <button
               type="button"
@@ -154,6 +155,19 @@ export function Header() {
                 onClick={follow(goToContact)}
               >
                 Contact
+              </MenuItem>
+            )}
+            {githubUrl !== undefined && (
+              <MenuItem
+                component="a"
+                href={githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={closeMenu}
+                sx={{ gap: 1 }}
+              >
+                <Icon name="github" size={18} />
+                GitHub
               </MenuItem>
             )}
           </Menu>

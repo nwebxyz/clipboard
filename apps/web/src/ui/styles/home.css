@@ -100,6 +100,21 @@ nav a:hover {
   display: inline-flex;
   padding: 8px !important;
 }
+.nav-gap {
+  width: 8px;
+}
+.user-chip {
+  min-width: 0;
+}
+.user-chip .dot {
+  flex: none;
+}
+.user-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* `nav` outranks .iconbtn, which would show the menu button on desktop */
 nav .burger {
   display: none;
@@ -1446,14 +1461,43 @@ details.clip:not([open]) {
 
 /* ---------- narrow (mobile) ---------- */
 @container (max-width: 760px) {
-  /* nav .gh outranks .gh, which would show the GitHub link on mobile */
+  /* The links are in the menu. nav .gh outranks .gh, which would show the
+     GitHub icon here too. */
   nav a,
   nav .gh,
-  nav .btn {
+  .nav-gap {
     display: none;
   }
   nav .burger {
     display: inline-flex;
+  }
+  /* The logo, Log in or the user, and the menu button share the row: the
+     logo is smaller, and only a long name gives way. */
+  header .wrap {
+    min-height: 64px;
+    gap: 12px;
+  }
+  .header-brand {
+    flex: none;
+  }
+  header .logo svg {
+    width: 28px;
+    height: 28px;
+  }
+  header .wordmark {
+    font-size: 1.25rem;
+  }
+  nav {
+    min-width: 0;
+    gap: 8px;
+  }
+  nav .login-btn,
+  nav .iconbtn {
+    flex: none;
+  }
+  nav .login-btn {
+    padding: 8px 14px;
+    font-size: 13.5px;
   }
   /* the demo label would clip next to the user chip */
   header .demo-label {
@@ -1499,5 +1543,11 @@ details.clip:not([open]) {
   .about h2,
   .faq h2 {
     font-size: 1.5rem;
+  }
+}
+/* The narrowest phones (320px). */
+@container (max-width: 350px) {
+  header .wordmark {
+    font-size: 1.05rem;
   }
 }
