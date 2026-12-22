@@ -1,6 +1,7 @@
 import Dialog from '@mui/material/Dialog';
 import {
   createContext,
+  type FormEvent,
   type ReactNode,
   useCallback,
   useContext,
@@ -13,7 +14,12 @@ import {
 import { LoginError, type LoginProvider } from '../../client/login';
 import { useEngine, useEngineState } from '../EngineContext';
 import { Logo } from '../icons';
-import { loginFailureMessage } from '../messages';
+import { EmailField, isEmailAddress } from '../emailLink/EmailField';
+import {
+  INVALID_EMAIL_MESSAGE,
+  linkFailureMessage,
+  loginFailureMessage,
+} from '../messages';
 import { ProviderLogo } from '../providerLogos';
 
 /*
@@ -27,7 +33,21 @@ import { ProviderLogo } from '../providerLogos';
  * A login that fails says why in the pop-up (opened for it, with one way),
  * whose buttons try again. One the person cancelled (closed the provider's
  * window) says nothing: with a list, it stays open for another choice.
+ *
+ * With the email login (`email` in `VITE_LOGIN_PROVIDERS`) the pop-up always
+ * opens, and under the providers, after a line "or sign in with", has an
+ * email field: Sign in emails a sign-in link. The login then happens on the
+ * link page, in another tab; this one hears of it as a login in another tab,
+ * and the pop-up closes. This tab never leaves its page.
  */
+
+/** Whether Log in opens the pop-up: several ways to log in, or the email field. */
+function listsWays(s: {
+  loginProviders: readonly unknown[];
+  loginEmail: boolean;
+}) {
+  return s.loginProviders.length > 1 || s.loginEmail;
+}
 
 /**
  * Logs in as the person asked. Resolves once logged in; rejects when they
@@ -96,7 +116,7 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
             return;
           }
           const error = loginFailureMessage(err);
-          const listed = engine.getState().loginProviders.length > 1;
+          const listed = listsWays(engine.getState());
           // Closed by the person, with nothing else to choose: given up.
           if (error === null && !listed) {
             settle(request, err);
@@ -115,7 +135,7 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
         // Asked again meanwhile: the newer request takes over.
         pending.current?.reject(cancelled());
         pending.current = { resolve, reject };
-        if (engine.getState().loginProviders.length > 1) {
+        if (listsWays(engine.getState())) {
           setShown({ open: true, busy: false, error: null });
           return;
         }
@@ -182,9 +202,11 @@ function LoginDialog({
   const titleId = useId();
   const textId = useId();
   const providers = useEngineState((s) => s.loginProviders);
-  // The demo's simulated login has no ways to name: one plain button.
+  const email = useEngineState((s) => s.loginEmail);
+  // The demo's simulated login has no ways to name: one plain button. The
+  // email field alone needs none.
   const choices: (LoginProvider | undefined)[] =
-    providers.length > 0 ? [...providers] : [undefined];
+    providers.length > 0 ? [...providers] : email ? [] : [undefined];
   return (
     <Dialog
       open={open}
@@ -215,26 +237,32 @@ function LoginDialog({
           {error}
         </p>
       )}
-      <div className="login-choices">
-        {choices.map((provider) => (
-          <button
-            key={provider ?? 'login'}
-            type="button"
-            className="btn btn-outline btn-provider"
-            disabled={busy}
-            onClick={() => onChoose(provider)}
-          >
-            {provider === undefined ? (
-              'Log in'
-            ) : (
-              <>
-                <ProviderLogo provider={provider} size={18} />
-                {`Sign in with ${PROVIDER_LABELS[provider]}`}
-              </>
-            )}
-          </button>
-        ))}
-      </div>
+      {choices.length > 0 && (
+        <div className="login-choices">
+          {choices.map((provider) => (
+            <button
+              key={provider ?? 'login'}
+              type="button"
+              className="btn btn-outline btn-provider"
+              disabled={busy}
+              onClick={() => onChoose(provider)}
+            >
+              {provider === undefined ? (
+                'Log in'
+              ) : (
+                <>
+                  <ProviderLogo provider={provider} size={18} />
+                  {`Sign in with ${PROVIDER_LABELS[provider]}`}
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {email && choices.length > 0 && (
+        <div className="login-or">or sign in with</div>
+      )}
+      {email && <EmailLogin first={choices.length === 0} />}
       <div className="overlay-actions" style={{ marginTop: 8 }}>
         <button
           type="button"
@@ -246,5 +274,73 @@ function LoginDialog({
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * The pop-up's email field: Sign in emails a sign-in link to the address,
+ * then says where it went; the button sends it again. The login comes from
+ * the link page. Made afresh each time the pop-up opens.
+ */
+function EmailLogin({ first }: { first: boolean }) {
+  const engine = useEngine();
+  const errorId = useId();
+  const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    if (sending) {
+      return;
+    }
+    const to = email.trim();
+    if (!isEmailAddress(to)) {
+      setSentTo(null);
+      setError(INVALID_EMAIL_MESSAGE);
+      return;
+    }
+    setSending(true);
+    setError(null);
+    engine.sendLoginLink(to).then(
+      () => {
+        setSentTo(to);
+        setSending(false);
+      },
+      (err: unknown) => {
+        setSentTo(null);
+        setError(linkFailureMessage(err));
+        setSending(false);
+      },
+    );
+  };
+
+  return (
+    <form
+      className={first ? 'login-email first' : 'login-email'}
+      noValidate
+      onSubmit={send}
+    >
+      {sentTo !== null && (
+        <p className="login-sent" role="status">
+          <b>Check your email for the sign-in link.</b> We sent it to {sentTo}.
+          Open it in this browser, and this tab logs in by itself.
+        </p>
+      )}
+      <EmailField
+        value={email}
+        onChange={setEmail}
+        errorId={error === null ? undefined : errorId}
+      />
+      {error !== null && (
+        <p className="login-error" id={errorId} role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="btn btn-primary" disabled={sending}>
+        {sentTo === null ? 'Sign in' : 'Send the link again'}
+      </button>
+    </form>
   );
 }

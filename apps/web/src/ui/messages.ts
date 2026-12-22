@@ -38,6 +38,9 @@ export const RECONNECTING_MESSAGE = 'Reconnecting…';
 export const LOGIN_REFUSED_MESSAGE =
   'Your login was refused. Log out, then log in again.';
 
+/** An email login's address isn't one, or isn't the sign-in link's. */
+export const INVALID_EMAIL_MESSAGE = 'Enter a valid email address.';
+
 /** Why a login didn't finish, by the login's reason; `cancelled` says nothing. */
 const LOGIN_FAILURES: Record<LoginErrorReason, string | null> = {
   cancelled: null,
@@ -45,7 +48,7 @@ const LOGIN_FAILURES: Record<LoginErrorReason, string | null> = {
     'Your browser blocked the login window. Allow pop-ups for this site, then try again.',
   'account-exists':
     'This email already logs in another way. Log in that way instead.',
-  'invalid-email': 'Enter a valid email address.',
+  'invalid-email': INVALID_EMAIL_MESSAGE,
   'too-many-requests': 'Too many sign-in emails. Try again later.',
   failed: "Couldn't log in. Try again.",
 };
@@ -60,6 +63,22 @@ export function loginFailureMessage(err: unknown): string | null {
   }
   return LOGIN_FAILURES.failed;
 }
+
+/**
+ * What to say when a sign-in link didn't go: the address, too many links,
+ * or try again.
+ */
+export function linkFailureMessage(err: unknown): string {
+  if (
+    err instanceof LoginError &&
+    (err.reason === 'invalid-email' || err.reason === 'too-many-requests')
+  ) {
+    return LOGIN_FAILURES[err.reason] ?? LINK_NOT_SENT_MESSAGE;
+  }
+  return LINK_NOT_SENT_MESSAGE;
+}
+
+const LINK_NOT_SENT_MESSAGE = "Couldn't send the link. Try again.";
 
 /** The page couldn't start: it has no app to show (startPage). */
 export const START_FAILED_MESSAGE =

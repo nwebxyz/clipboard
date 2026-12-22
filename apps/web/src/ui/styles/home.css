@@ -1315,6 +1315,79 @@ details.clip:not([open]) {
   background: var(--tint2);
   color: var(--deep);
 }
+/* The email login under the providers (LoginDialog.tsx, and the link page,
+   ui/emailLink): a line "or sign in with", then the field and Sign in. */
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 14px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.login-or::before,
+.login-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.login-email {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.login-email.first {
+  margin-top: 18px;
+}
+.login-email .btn {
+  width: 100%;
+  padding: 12px 20px;
+}
+.login-input {
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--tint2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: left;
+}
+.login-input::placeholder {
+  color: var(--muted);
+}
+.login-input:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.login-input[aria-invalid='true'] {
+  border-color: var(--warn);
+}
+.login-sent {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--deep);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+.login-error {
+  margin: -2px 0 0;
+  color: var(--warn);
+  font-size: 13px;
+  text-align: left;
+}
+/* 16px or more: phones don't zoom into the field. */
+@media (max-width: 600px) {
+  .login-input {
+    font-size: 16px;
+  }
+}
 
 /* ---------- narrow (mobile) ---------- */
 @container (max-width: 760px) {
