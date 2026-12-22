@@ -15,10 +15,8 @@ only call these scripts, so CI behavior never lives only in YAML.
                     redis, postgres and mongo, so it needs Docker)
     docker-smoke.sh  starts an API image with only Redis and a new blob volume, and checks it: /health, not root,
                     blobs writable, migrations present, stops cleanly (needs Docker)
-    image-exists.sh  whether an image is in the registry (image.yml)
-    newest-on-main.sh  whether this run's commit is still the newest on main (image.yml)
-    release.sh      gives the image of a tagged commit its version, and makes the GitHub release (release.yml)
-    test/           tests of the three scripts above, with fake docker and gh commands: test/run.sh
+    deploy-dev.sh   puts an image on our development instance, without printing where that is (image.yml).
+                    deploy-dev.test.sh tests it with a fake gcloud
     proto-breaking.sh  buf breaking against origin/main (or main); skips until main has .proto files,
                        with PROTO_BREAKING_ALLOWED=true (proto-breaking-allowed label) it lists
                        breaking changes without failing
@@ -27,11 +25,10 @@ only call these scripts, so CI behavior never lives only in YAML.
 
 Workflows:
 
-| Workflow                        | Trigger                    | Does                                                                                             |
-| ------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
-| `.github/workflows/ci.yml`      | pull requests, push `main` | `check.sh`, `proto-breaking.sh` on PRs, builds and smoke tests the API image                     |
-| `.github/workflows/image.yml`   | push `main`                | publishes `ghcr.io/nwebxyz/clipboard-api:sha-<commit>`, moves the tag `main` to it, announces it |
-| `.github/workflows/release.yml` | tag `v*.*.*`               | gives the commit's image the tag `X.Y.Z` (`release.sh`), without building                        |
+| Workflow                      | Trigger                    | Does                                                                                                     |
+| ----------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/ci.yml`    | pull requests, push `main` | `check.sh`, `proto-breaking.sh` on PRs, builds and smoke tests the API image                             |
+| `.github/workflows/image.yml` | push `main`, tag `v*.*.*`  | builds, smoke tests and publishes `ghcr.io/nwebxyz/clipboard-api`; merges go to our development instance |
 
 ## Rules
 
@@ -45,10 +42,10 @@ Workflows:
   change needs a new `v2` package instead.
 - No secrets in this folder or the workflows. Use GitHub secrets, and only `GITHUB_TOKEN` for GHCR.
 - Hosted deployment (Cloud Run, Cloudflare Pages) is configured outside this repo. Don't add deploy steps for it.
-  The one exception is the `announce` job in `image.yml`, which tells the private repo that there is a new image. What it
-  calls is in GitHub secrets: never write those names here.
-- **An image is built once per commit** and never replaced. Of its tags, only `main` moves.
-- Pin the actions of workflows that publish (`image.yml`, `release.yml`) to a commit.
+  The one exception is the `deploy-dev` job in `image.yml`. Its settings are the repository secrets `GCP_DEPLOY_*`:
+  never write their values here, and never print them or an address. It runs only when the repository variable
+  `DEPLOY_DEV` is `true`, and signs in without a stored key.
+- Pin the actions of `image.yml` to a commit: it publishes and deploys.
 
 ## Commands
 

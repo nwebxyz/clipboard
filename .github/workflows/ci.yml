@@ -11,9 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  # A push replaces its pull request's last run. Every commit on main keeps its
-  # own: a release needs its check.
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
