@@ -46,8 +46,10 @@ function HomePage() {
     <>
       <main id="home">
         <div className="wrap">
-          <Hero />
-          <StartArea />
+          <div className="start-top">
+            <Hero />
+            <StartArea />
+          </div>
           <ConnectionNotice />
           <LoginRefusedNotice />
           <Clipboards />

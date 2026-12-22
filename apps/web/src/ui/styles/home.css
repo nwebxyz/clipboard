@@ -1152,12 +1152,54 @@ svg.ico:not([stroke]):not([style]) {
 svg.ico:not([stroke-width]) {
   stroke-width: 2;
 }
+/* The hero, then the start area under it. While this tab is in a clipboard,
+   the start area is two buttons at the hero's end, and the box one of them
+   opens under both (ui/start/StartActions.tsx). */
+.start-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 32px;
+}
+.start-top .hero {
+  flex: 1 1 560px;
+  min-width: 0;
+}
 .start {
+  flex: 0 0 100%;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 24px;
   margin-bottom: 24px;
   align-items: stretch;
+}
+.start.box {
+  grid-template-columns: minmax(0, 1fr);
+}
+.start.box .receive .sec-head {
+  margin-bottom: 0;
+}
+.start.box .receive .link {
+  width: 100%;
+  max-width: 460px;
+}
+.start-actions {
+  display: flex;
+  gap: 10px;
+  padding-bottom: 20px;
+}
+.start-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.start-actions .btn.hover {
+  box-shadow: 0 0 0 4px var(--line2);
 }
 .receive {
   display: flex;
@@ -1530,6 +1572,13 @@ details.clip:not([open]) {
   .clip .cbody,
   .devgrid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .start-top .hero,
+  .start-actions {
+    flex: 0 0 100%;
+  }
+  .start-actions .btn {
+    flex: 1;
   }
   .drop.compact .quick {
     display: none;

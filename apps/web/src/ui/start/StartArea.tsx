@@ -4,8 +4,9 @@ import {
   ClipboardErrorSchema,
 } from '@clipboard/proto-gen';
 import { ConnectError } from '@connectrpc/connect';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { accessReasonOf } from '../../client/access';
+import { clipboardsIn } from '../../client/clipboardsIn';
 import { allTooLarge } from '../../client/starting';
 import { type EngineState, type NewItem, StartError } from '../../client/types';
 import {
@@ -25,9 +26,10 @@ import {
 } from '../messages';
 import { newItemOf, usePasteAndDrop } from '../paste';
 import { CreationDisabled } from './CreationDisabled';
-import { Receive } from './Receive';
+import { Receive, useReceive } from './Receive';
 import { SecretDialog } from './SecretDialog';
 import type { SendOutcome } from './SendDialog';
+import { BoxHead, StartActions, type StartBox } from './StartActions';
 import { TextDialog } from './TextDialog';
 
 /*
@@ -35,6 +37,12 @@ import { TextDialog } from './TextDialog';
  * clipboard (drop, ⌘V / Ctrl+V, Choose files, Paste clipboard, Text,
  * Secret), and Receive. It also routes every paste and drop on the page
  * (paste.ts): over a card that takes items, to that clipboard.
+ *
+ * While this tab is in a clipboard (`clipboardsIn`), both give way to two
+ * buttons, Send and Receive (StartActions.tsx), which open them as boxes,
+ * one at a time. A box closes by itself once a start or a join goes out, and
+ * opens by itself when it has a failure to show. Pastes and drops work the
+ * same with no box open.
  */
 
 function isClipboardLimit(err: unknown): boolean {
@@ -77,6 +85,40 @@ export function StartArea() {
   const reading = useRef(false);
   const [busyReading, setBusyReading] = useState(false);
 
+  // The two buttons show while this tab is in a clipboard. They come and go
+  // only with no start or join on its way: until its call returns, the
+  // clipboards may still change (one closed to start the next), and the page
+  // would jump twice.
+  const active = useEngineState((s) => clipboardsIn(s.clipboards).length > 0);
+  const { joining, open: receiveOpen, setOpen: setReceiveOpen } = useReceive();
+  const [compact, setCompact] = useState(active);
+  const [sendOpen, setSendOpen] = useState(false);
+  if (compact !== active && !starting && !joining) {
+    setCompact(active);
+    setSendOpen(false);
+  }
+  const boxId = useId();
+  const sendButton = useRef<HTMLButtonElement>(null);
+  const receiveButton = useRef<HTMLButtonElement>(null);
+
+  /** Opens one box and closes the other, or closes both. */
+  const showBox = useCallback(
+    (box: StartBox | null) => {
+      setSendOpen(box === 'send');
+      setReceiveOpen(box === 'receive');
+    },
+    [setReceiveOpen],
+  );
+
+  /** What went wrong, under the drop zone: its box opens to show it. */
+  const fail = useCallback(
+    (why: string) => {
+      setError(why);
+      showBox('send');
+    },
+    [showBox],
+  );
+
   /** Runs `work` unless a start is running; `undefined` when one was. */
   const once = useCallback(async <T,>(work: () => Promise<T>) => {
     if (running.current) {
@@ -108,12 +150,15 @@ export function StartArea() {
       }
       try {
         const sent = await withRoom(() => engine.startClipboard(items));
+        if (sent) {
+          showBox(null);
+        }
         return { sent };
       } catch (err) {
         return { sent: false, error: startFailure(err, engine.getState()) };
       }
     },
-    [engine, withRoom],
+    [engine, withRoom, showBox],
   );
 
   /** A start from the drop zone: what goes wrong shows under it. */
@@ -122,10 +167,10 @@ export function StartArea() {
       setError(null);
       const outcome = await start(items);
       if (!outcome.sent && outcome.error !== undefined) {
-        setError(outcome.error);
+        fail(outcome.error);
       }
     },
-    [start],
+    [start, fail],
   );
 
   const addTo = useAddToClipboard();
@@ -163,16 +208,14 @@ export function StartArea() {
     try {
       items = await readSystemClipboard();
     } catch {
-      setError(
-        `Couldn't read your clipboard. Press ${pasteShortcut()} instead.`,
-      );
+      fail(`Couldn't read your clipboard. Press ${pasteShortcut()} instead.`);
       return;
     } finally {
       reading.current = false;
       setBusyReading(false);
     }
     if (items.length === 0) {
-      setError('Your clipboard is empty.');
+      fail('Your clipboard is empty.');
       return;
     }
     await once(() => startHere(items));
@@ -198,95 +241,139 @@ export function StartArea() {
     );
   }
 
-  return (
-    <div className="start">
-      <div className="paper">
-        {createDisabled ? (
-          <CreationDisabled />
-        ) : (
-          <>
-            <div className={over === 'new' ? 'drop hover' : 'drop'}>
-              <span className="ic">
-                <Icon
-                  name="upload"
-                  size={28}
-                  strokeWidth={2.2}
-                  stroke="var(--brand)"
-                />
-              </span>
-              <h3>Drop anything</h3>
-              <p>
-                Files, text, a secret or your clipboard. Or press{' '}
-                {pasteShortcut()}.
-              </p>
-              <div className="quick">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={starting}
-                  onClick={() => files.current?.click()}
-                >
-                  Choose files
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  disabled={starting || busyReading}
-                  onClick={() => void pasteSystemClipboard()}
-                >
-                  Paste clipboard
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  disabled={starting}
-                  onClick={() => setDialog('text')}
-                >
-                  Text
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  disabled={starting}
-                  onClick={() => setDialog('secret')}
-                >
-                  Secret
-                </button>
-              </div>
-              <input
-                ref={files}
-                type="file"
-                multiple
-                hidden
-                aria-label="Choose files"
-                onChange={(e) => {
-                  const chosen = Array.from(e.target.files ?? []);
-                  // So choosing the same files again is a change too.
-                  e.target.value = '';
-                  if (chosen.length > 0) {
-                    void once(() => startHere(chosen.map(newItemOf)));
-                  }
-                }}
-              />
-            </div>
-            <div className="note">
-              <Icon name="lock" size={13} strokeWidth={2.2} />
-              Starts a new clipboard. Encrypted on this device before it&apos;s
-              uploaded.
-            </div>
-            {error !== null && (
-              <div
-                className="note"
-                role="alert"
-                style={{ color: 'var(--warn)' }}
-              >
-                {error}
-              </div>
-            )}
-          </>
-        )}
+  const box: StartBox | null = receiveOpen
+    ? 'receive'
+    : sendOpen
+      ? 'send'
+      : null;
+
+  function toggleBox(which: StartBox) {
+    setError(null);
+    showBox(box === which ? null : which);
+  }
+
+  /** Close, in a box: the button that opened it gets the focus back. */
+  function closeBox() {
+    (box === 'receive' ? receiveButton : sendButton).current?.focus();
+    setError(null);
+    showBox(null);
+  }
+
+  const dropZone = createDisabled ? (
+    <CreationDisabled />
+  ) : (
+    <>
+      <div className={over === 'new' ? 'drop hover' : 'drop'}>
+        <span className="ic">
+          <Icon
+            name="upload"
+            size={28}
+            strokeWidth={2.2}
+            stroke="var(--brand)"
+          />
+        </span>
+        <h3>Drop anything</h3>
+        <p>
+          Files, text, a secret or your clipboard. Or press {pasteShortcut()}.
+        </p>
+        <div className="quick">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={starting}
+            onClick={() => files.current?.click()}
+          >
+            Choose files
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            disabled={starting || busyReading}
+            onClick={() => void pasteSystemClipboard()}
+          >
+            Paste clipboard
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            disabled={starting}
+            onClick={() => setDialog('text')}
+          >
+            Text
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            disabled={starting}
+            onClick={() => setDialog('secret')}
+          >
+            Secret
+          </button>
+        </div>
       </div>
-      <Receive />
+      <div className="note">
+        <Icon name="lock" size={13} strokeWidth={2.2} />
+        Starts a new clipboard. Encrypted on this device before it&apos;s
+        uploaded.
+      </div>
+      {error !== null && (
+        <div className="note" role="alert" style={{ color: 'var(--warn)' }}>
+          {error}
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      {compact ? (
+        <>
+          <StartActions
+            open={box}
+            boxId={boxId}
+            dragOver={over === 'new'}
+            onToggle={toggleBox}
+            sendRef={sendButton}
+            receiveRef={receiveButton}
+          />
+          {box !== null && (
+            <div className="start box" id={boxId}>
+              {box === 'send' ? (
+                <div className="paper">
+                  <BoxHead title="Send something new" onClose={closeBox} />
+                  {dropZone}
+                </div>
+              ) : (
+                <Receive onClose={closeBox} />
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="start">
+          <div className="paper">{dropZone}</div>
+          <Receive />
+        </div>
+      )}
+      {/* The file input and the pop-ups stay when the start area changes
+          under them: a picker or a pop-up open then still sends. */}
+      {!createDisabled && (
+        <input
+          ref={files}
+          type="file"
+          multiple
+          hidden
+          aria-label="Choose files"
+          onChange={(e) => {
+            const chosen = Array.from(e.target.files ?? []);
+            // So choosing the same files again is a change too.
+            e.target.value = '';
+            if (chosen.length > 0) {
+              void once(() => startHere(chosen.map(newItemOf)));
+            }
+          }}
+        />
+      )}
       <TextDialog
         open={dialog === 'text'}
         onClose={() => setDialog(null)}
@@ -297,6 +384,6 @@ export function StartArea() {
         onClose={() => setDialog(null)}
         onSend={(text) => send({ kind: 'secret', text })}
       />
-    </div>
+    </>
   );
 }

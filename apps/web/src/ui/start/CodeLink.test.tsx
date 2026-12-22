@@ -75,7 +75,7 @@ describe('a /#CODE link', () => {
     await waitFor(() => expect(engine.joinByCode).toHaveBeenCalledTimes(2));
   });
 
-  test('anonymous and in a clipboard: the one-clipboard pop-up first, with the code filled in', async () => {
+  test('anonymous and in a clipboard: the one-clipboard pop-up first', async () => {
     const { engine, user } = renderStart(
       { limits: limitsOf(1), clipboards: [memberClipboard()] },
       <CodeLink />,
@@ -84,7 +84,6 @@ describe('a /#CODE link', () => {
     const dialog = await screen.findByRole('dialog', {
       name: "You're already in a clipboard",
     });
-    expect(codeField()).toHaveValue('7Q4-KX9');
     expect(engine.joinByCode).not.toHaveBeenCalled();
     await user.click(
       within(dialog).getByRole('button', {

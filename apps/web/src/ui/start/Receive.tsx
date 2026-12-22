@@ -16,6 +16,7 @@ import { useOneClipboard } from '../dialogs/OneClipboardProvider';
 import { useEngine } from '../EngineContext';
 import { failureMessage } from '../messages';
 import { editCode } from './codeTyping';
+import { BoxHead } from './StartActions';
 
 /*
  * Receive: a code field and Join. A typed code and the code of a `/#CODE`
@@ -24,6 +25,11 @@ import { editCode } from './codeTyping';
  * What the join becomes (waiting, refused, closed) shows on its card. One
  * join at a time: a code asked for meanwhile joins after it, the latest if
  * several.
+ *
+ * While this tab is in a clipboard, Receive is a box that opens and closes
+ * (StartArea.tsx). It's open while the person uses it: once they open it or
+ * type a code, until they close it or the join goes out. A join that fails,
+ * a link's too, opens it to say why.
  */
 
 const INVALID = "This isn't a clipboard code.";
@@ -42,6 +48,9 @@ interface ReceiveState {
   value: string;
   error: string | null;
   joining: boolean;
+  /** Whether its box is open, where Receive is one. */
+  open: boolean;
+  setOpen(open: boolean): void;
   field: RefObject<HTMLInputElement | null>;
   type(value: string): void;
   join(input: string): Promise<void>;
@@ -50,7 +59,7 @@ interface ReceiveState {
 
 const ReceiveContext = createContext<ReceiveState | null>(null);
 
-function useReceive(): ReceiveState {
+export function useReceive(): ReceiveState {
   const state = useContext(ReceiveContext);
   if (state === null) {
     throw new Error('No ReceiveProvider above this component');
@@ -73,6 +82,7 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [open, setOpen] = useState(false);
   /** The code of the join running, if one is. */
   const running = useRef<string | null>(null);
   /** The latest other code asked for while a join ran: it joins after. */
@@ -111,8 +121,10 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
           return;
         }
         setValue((now) => (now === input ? '' : now));
+        setOpen(false);
       } catch (err) {
         setError(joinFailure(err));
+        setOpen(true);
       } finally {
         running.current = null;
         setJoining(false);
@@ -139,22 +151,40 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
   const type = useCallback((next: string) => {
     setValue(next);
     setError(null);
+    setOpen(true);
   }, []);
 
   const state = useMemo(
-    () => ({ value, error, joining, field, type, join, joinWithCode }),
-    [value, error, joining, type, join, joinWithCode],
+    () => ({
+      value,
+      error,
+      joining,
+      open,
+      setOpen,
+      field,
+      type,
+      join,
+      joinWithCode,
+    }),
+    [value, error, joining, open, type, join, joinWithCode],
   );
   return <ReceiveContext value={state}>{children}</ReceiveContext>;
 }
 
-/** The Receive card of the start area. */
-export function Receive() {
+/**
+ * The Receive card of the start area. With `onClose` it's a box that opened
+ * (StartArea.tsx): it has Close, and its field takes the focus.
+ */
+export function Receive({ onClose }: { onClose?: () => void }) {
   const { value, error, joining, field, type, join } = useReceive();
   const errorId = useId();
   return (
     <div className="paper receive">
-      <h2 className="sec">Receive</h2>
+      {onClose === undefined ? (
+        <h2 className="sec">Receive</h2>
+      ) : (
+        <BoxHead title="Receive" onClose={onClose} />
+      )}
       <p className="sub">
         Enter the code shown on the other device. Its owner lets you in.
       </p>
@@ -169,6 +199,7 @@ export function Receive() {
         <div className="url">
           <input
             ref={field}
+            autoFocus={onClose !== undefined}
             className="code-input"
             placeholder="ABC-123"
             aria-label="Clipboard code"

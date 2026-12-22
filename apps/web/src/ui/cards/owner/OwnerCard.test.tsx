@@ -497,10 +497,9 @@ describe('Add more', () => {
     const dataTransfer = transferOf([pdf]);
     fireEvent.dragOver(addMore(), { dataTransfer });
     expect(addMore()).toHaveClass('hover');
-    const start = screen
-      .getByRole('heading', { name: 'Drop anything' })
-      .closest('.drop');
-    expect(start).not.toHaveClass('hover');
+    expect(screen.getByRole('button', { name: 'Send' })).not.toHaveClass(
+      'hover',
+    );
     fireEvent.drop(addMore(), { dataTransfer });
     expect(addMore()).not.toHaveClass('hover');
     expect(engine.addItems).toHaveBeenCalledWith(OWNER_CLIPBOARD_ID, [

@@ -167,6 +167,7 @@ describe('one clipboard at a time', () => {
 
   test('Text while a member asks on Send; Cancel goes back to the text', async () => {
     const { engine, user } = renderStart(inOne([memberClipboard()]));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     await user.click(screen.getByRole('button', { name: 'Text' }));
     const text = await screen.findByRole('dialog', { name: 'Send text' });
     await user.type(within(text).getByRole('textbox'), 'hello');
@@ -200,6 +201,7 @@ describe('one clipboard at a time', () => {
 
   test('Join while in a clipboard asks first', async () => {
     const { engine, user } = renderStart(inOne([ownerClipboard()]));
+    await user.click(screen.getByRole('button', { name: 'Receive' }));
     await user.type(
       screen.getByRole('textbox', { name: 'Clipboard code' }),
       'M2P-8RT',
