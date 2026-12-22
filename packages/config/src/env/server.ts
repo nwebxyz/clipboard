@@ -16,8 +16,8 @@ import { parseDuration, parseRate, parseSize, type RateLimit } from './formats';
  *
  * A message about a bad value names the variable and the expected form, never
  * the value: some variables hold credentials (S3_SECRET_ACCESS_KEY,
- * STORAGE_DISK_SIGNING_SECRET, and the passwords that POSTGRES_URL,
- * MONGODB_URI, REDIS_URL and CACHE_REDIS_URL can carry).
+ * STORAGE_DISK_SIGNING_SECRET, TRUSTED_PROXY_SECRET, and the passwords that
+ * POSTGRES_URL, MONGODB_URI, REDIS_URL and CACHE_REDIS_URL can carry).
  */
 
 export type RateLimitName =
@@ -102,6 +102,14 @@ export interface ServerConfig {
   readonly storage: StorageConfig;
   readonly auth: AuthConfig;
   readonly trustedIpHeader?: string;
+  /**
+   * The proxy in front of the API sends `secret` in `header` on every
+   * request, and the API refuses requests without it. Undefined: no check.
+   */
+  readonly trustedProxy?: {
+    readonly secret: string;
+    readonly header: string;
+  };
   /** Addresses and CIDR ranges, as written. The API parses them. */
   readonly blockedIps: readonly string[];
   readonly anonymousCreateDisabled: boolean;
@@ -352,6 +360,9 @@ const publicUrl: Field<string> = textField((text) => {
 /** As long as the HMAC-SHA-256 key it becomes. */
 const SIGNING_SECRET_MIN_LENGTH = 32;
 
+/** Long enough that no one guesses it by trying, as a signing secret. */
+const PROXY_SECRET_MIN_LENGTH = 32;
+
 /**
  * "<random>" isn't a secret: it asks for a new random one at each start (null
  * here). Some tools that read .env files keep the quotes around it.
@@ -364,6 +375,18 @@ const signingSecret: Field<string | null> = textField(
         ? text
         : undefined,
   `at least ${SIGNING_SECRET_MIN_LENGTH} characters, or "<random>" for a new one at each start`,
+);
+
+/**
+ * Visible ASCII only: a header carries those bytes as they are, while Node
+ * reads any other byte as Latin-1, so a secret with one would never match.
+ */
+const proxySecret: Field<string> = textField(
+  (text) =>
+    text.length >= PROXY_SECRET_MIN_LENGTH && /^[\x21-\x7E]+$/.test(text)
+      ? text
+      : undefined,
+  `at least ${PROXY_SECRET_MIN_LENGTH} visible ASCII characters (no spaces)`,
 );
 
 /** An HTTP header name (RFC 9110 token). */
@@ -421,6 +444,9 @@ const schema = z.object({
   FIREBASE_PROJECT_ID: optional(text),
 
   TRUSTED_IP_HEADER: optional(headerName),
+  // Unset: no check.
+  TRUSTED_PROXY_SECRET: optional(proxySecret),
+  TRUSTED_PROXY_SECRET_HEADER: withDefault(headerName, 'X-Proxy-Secret'),
   BLOCKED_IPS: optional(
     list(() => true, 'comma-separated IPs and CIDR ranges'),
   ),
@@ -546,6 +572,14 @@ export function loadServerConfig(
     storage: storage!,
     auth,
     trustedIpHeader: e.TRUSTED_IP_HEADER,
+    ...(e.TRUSTED_PROXY_SECRET === undefined
+      ? {}
+      : {
+          trustedProxy: {
+            secret: e.TRUSTED_PROXY_SECRET,
+            header: e.TRUSTED_PROXY_SECRET_HEADER,
+          },
+        }),
     blockedIps: e.BLOCKED_IPS ?? [],
     anonymousCreateDisabled: e.ANONYMOUS_CREATE_DISABLED,
     defaultTier: e.DEFAULT_TIER,

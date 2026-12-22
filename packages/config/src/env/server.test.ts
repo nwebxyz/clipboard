@@ -57,6 +57,7 @@ describe('defaults (open-source)', () => {
     });
     expect(config.auth).toEqual({ provider: 'none' });
     expect(config.trustedIpHeader).toBeUndefined();
+    expect(config.trustedProxy).toBeUndefined();
     expect(config.blockedIps).toEqual([]);
     expect(config.anonymousCreateDisabled).toBe(false);
     expect(config.defaultTier).toBe('free');
@@ -245,6 +246,24 @@ describe('values', () => {
     // Some tools that read .env files keep the quotes.
     expect(secret('"<random>"')).toBeUndefined();
     expect(secret('s'.repeat(32))).toBe('s'.repeat(32));
+  });
+
+  test('TRUSTED_PROXY_SECRET turns on the trusted proxy check, in X-Proxy-Secret unless another header is named', () => {
+    const secret = 'p'.repeat(48);
+    expect(
+      loadServerConfig({ TRUSTED_PROXY_SECRET: secret }).config.trustedProxy,
+    ).toEqual({ secret, header: 'X-Proxy-Secret' });
+    expect(
+      loadServerConfig({
+        TRUSTED_PROXY_SECRET: ` ${secret} `,
+        TRUSTED_PROXY_SECRET_HEADER: 'X-Edge-Secret',
+      }).config.trustedProxy,
+    ).toEqual({ secret, header: 'X-Edge-Secret' });
+    // The header alone turns nothing on.
+    expect(
+      loadServerConfig({ TRUSTED_PROXY_SECRET_HEADER: 'X-Edge-Secret' }).config
+        .trustedProxy,
+    ).toBeUndefined();
   });
 
   test('disk without API_PUBLIC_URL warns when the web app is on another machine', () => {
@@ -457,6 +476,35 @@ describe('startup fails', () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('STORAGE_DISK_SIGNING_SECRET');
     expect(problems[0]).not.toContain(value);
+  });
+
+  test('a proxy secret is too short, and stays out of the message', () => {
+    const value = 'p'.repeat(31);
+    const problems = problemsOf({ TRUSTED_PROXY_SECRET: value });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('TRUSTED_PROXY_SECRET');
+    expect(problems[0]).not.toContain(value);
+  });
+
+  test('a proxy secret is more than visible ASCII, which a header can carry as it is', () => {
+    for (const value of [
+      'ä'.repeat(32),
+      `${'p'.repeat(16)} ${'p'.repeat(16)}`,
+    ]) {
+      const problems = problemsOf({ TRUSTED_PROXY_SECRET: value });
+      expect(problems, value).toHaveLength(1);
+      expect(problems[0]).toContain('TRUSTED_PROXY_SECRET');
+      expect(problems[0]).not.toContain(value);
+    }
+  });
+
+  test('TRUSTED_PROXY_SECRET_HEADER is not a header name', () => {
+    const problems = problemsOf({
+      TRUSTED_PROXY_SECRET: 'p'.repeat(32),
+      TRUSTED_PROXY_SECRET_HEADER: 'X Proxy: Secret',
+    });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('TRUSTED_PROXY_SECRET_HEADER');
   });
 
   test('every bad variable is reported at once', () => {
