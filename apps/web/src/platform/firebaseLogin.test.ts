@@ -383,6 +383,31 @@ describe('finishing a sign-in link (the link page)', () => {
     await expect(asked.confirm('sam@example.com')).resolves.toBe('expired');
   });
 
+  test('a used link opened again where it logged in (the email forgotten): done, not asking for the email', async () => {
+    const storage = memoryStorage();
+    const { href } = await sent(storage);
+    expect((await finishEmailLink(CONFIG, href, storage)).state).toBe('done');
+    expect(storage.values.size).toBe(0);
+    expect((await finishEmailLink(CONFIG, href, storage)).state).toBe('done');
+  });
+
+  test('a link for someone else, opened while logged in, no email kept: asks for the email', async () => {
+    const { href } = await sent(memoryStorage());
+    firebase.signInElsewhere({ uid: 'kim', email: 'kim@example.com' });
+    const finish = await finishEmailLink(CONFIG, href, memoryStorage());
+    expect(finish.state).toBe('needs-email');
+    expect(firebase.loggedIn?.email).toBe('kim@example.com');
+  });
+
+  test('a link that couldn’t be tried (the network): fails, rather than saying it was opened elsewhere', async () => {
+    const storage = memoryStorage();
+    const { href } = await sent(storage);
+    firebase.nextLinkSignInFailure = 'auth/network-request-failed';
+    await expect(finishEmailLink(CONFIG, href, storage)).rejects.toThrow();
+    // The link wasn't used: a reload tries it again.
+    expect((await finishEmailLink(CONFIG, href, storage)).state).toBe('done');
+  });
+
   test('no link in the address (a reload after use): done when logged in, else expired, trying nothing', async () => {
     const plain = `${ORIGIN}/login/email`;
     expect((await finishEmailLink(CONFIG, plain, memoryStorage())).state).toBe(

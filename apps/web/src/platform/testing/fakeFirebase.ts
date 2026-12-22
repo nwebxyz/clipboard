@@ -104,6 +104,8 @@ export class FakeFirebase {
   sentLinks: SentLink[] = [];
   /** Set: the next `sendSignInLinkToEmail` fails with this code, then it's cleared. */
   nextLinkFailure: string | null = null;
+  /** Set: the next `signInWithEmailLink` fails with this code, then it's cleared. */
+  nextLinkSignInFailure: string | null = null;
   /** `signInWithEmailLink` calls. */
   linkSignIns = 0;
 
@@ -128,6 +130,7 @@ export class FakeFirebase {
     this.ready = Promise.resolve();
     this.sentLinks = [];
     this.nextLinkFailure = null;
+    this.nextLinkSignInFailure = null;
     this.linkSignIns = 0;
     this.links = new Map();
     this.opts = { ...defaults(), ...opts };
@@ -241,7 +244,12 @@ export class FakeFirebase {
     this.linkSignIns++;
     const code = new URL(href).searchParams.get('oobCode') ?? '';
     const link = this.links.get(code);
+    const failure = this.nextLinkSignInFailure;
+    this.nextLinkSignInFailure = null;
     return Promise.resolve().then(() => {
+      if (failure !== null) {
+        throw firebaseError(failure);
+      }
       if (link === undefined || link.used) {
         throw firebaseError('auth/invalid-action-code');
       }

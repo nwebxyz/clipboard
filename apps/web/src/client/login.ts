@@ -142,8 +142,10 @@ export function createAnonymousLogin(): Login {
 }
 
 /**
- * Where the link page stands. `done`: logged in. `needs-email`: the link was
- * opened in a browser that didn't ask for it (or a newer one was asked for):
+ * Where the link page stands. `done`: logged in (also by a link used
+ * already, opened again where it logged in). `needs-email`: the link was
+ * opened in a browser that didn't ask for it, or isn't for the email this
+ * browser has (a newer one was asked for, or another account is logged in):
  * ask for the email, then `confirm` it. `expired`: the link can't log in
  * (used, expired, or no link at all, logged out).
  */

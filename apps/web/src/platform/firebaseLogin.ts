@@ -271,7 +271,8 @@ export async function createFirebaseLogin(
  * the email kept in `storage` when this browser asked for it. Only
  * `href`s that are a sign-in link are tried, each once: a reload after it
  * is `done` (logged in) or `expired`. The login it makes reaches every tab of
- * this browser, the one that asked included.
+ * this browser, the one that asked included. Rejects when the link couldn't
+ * be tried (the network, say): it isn't used, so a reload tries it again.
  */
 export async function finishEmailLink(
   config: FirebaseConfig,
@@ -303,14 +304,26 @@ export async function finishEmailLink(
     return 'done';
   };
 
-  const kept = keptEmail(storage);
-  if (kept === null) {
+  // The email to try: the one this browser asked with, or else the login's
+  // own (a link opened again where it logged in, its email forgotten).
+  const email = keptEmail(storage) ?? auth.currentUser?.email ?? null;
+  if (email === null) {
     return { state: 'needs-email', confirm };
   }
   try {
-    return { state: await confirm(kept), confirm };
-  } catch {
-    // Not the link's email, or it didn't go through: the person says.
-    return { state: 'needs-email', confirm };
+    const state = await confirm(email);
+    // Used already, and this browser is logged in: done.
+    return {
+      state: state === 'expired' && auth.currentUser !== null ? 'done' : state,
+      confirm,
+    };
+  } catch (err) {
+    // Not the link's email (asked for again since, or another account's):
+    // the person says. Anything else didn't go through: the page says so,
+    // and a reload tries the link again.
+    if (err instanceof LoginError && err.reason === 'invalid-email') {
+      return { state: 'needs-email', confirm };
+    }
+    throw err;
   }
 }

@@ -28,7 +28,8 @@ import '../styles/home.css';
 
 type Shown =
   | { kind: 'finishing' }
-  | { kind: 'done' }
+  /** `here`: logged in with the email asked for, in a browser that didn't ask. */
+  | { kind: 'done'; here?: boolean }
   | { kind: 'expired' }
   | { kind: 'needs-email'; confirm: EmailLinkFinish['confirm'] }
   | { kind: 'failed' };
@@ -115,10 +116,18 @@ function card(shown: Shown, setShown: (next: Shown) => void): ReactNode {
         <>
           <Badge icon="check" />
           <h1>You&apos;re logged in</h1>
-          <p className="link-text">
-            Your other clipboard.now tab is logged in too. Go back to it to
-            carry on with your clipboards.
-          </p>
+          {shown.here === true ? (
+            // The browser that asked shares no login with this one.
+            <p className="link-text">
+              This browser is logged in. To log in on the other device too,
+              choose Log in there and open the new link on that device.
+            </p>
+          ) : (
+            <p className="link-text">
+              Your other clipboard.now tab is logged in too. Go back to it to
+              carry on with your clipboards.
+            </p>
+          )}
           <StartNew />
         </>
       );
@@ -145,7 +154,13 @@ function card(shown: Shown, setShown: (next: Shown) => void): ReactNode {
           </p>
           <ConfirmEmail
             confirm={shown.confirm}
-            onSettled={(state) => setShown({ kind: state })}
+            onSettled={(state) =>
+              setShown(
+                state === 'done'
+                  ? { kind: 'done', here: true }
+                  : { kind: state },
+              )
+            }
           />
           <p className="link-note">
             To log in on the other device instead, open the link there.

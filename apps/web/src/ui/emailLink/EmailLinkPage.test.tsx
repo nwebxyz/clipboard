@@ -89,6 +89,16 @@ describe('the link page', () => {
     await user.click(screen.getByRole('button', { name: 'Log in' }));
     expect(confirm).toHaveBeenCalledWith('sam@example.com');
     expect(await heading("You're logged in")).toBeInTheDocument();
+    // Only this browser: the one that asked shares no login with it.
+    expect(
+      screen.getByText(
+        'This browser is logged in. To log in on the other device too, choose Log in there and open the new link on that device.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Your other clipboard.now tab/)).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Start a new clipboard' }),
+    ).toHaveAttribute('href', '/');
   });
 
   test('asked for the email, given none that is one: says so, and tries nothing', async () => {

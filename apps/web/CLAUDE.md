@@ -214,10 +214,15 @@ with the email login only (otherwise the home page). It finishes the login in it
 stream or clipboard; the tab that asked follows the login by itself.
 
 - "Logging you in…", then one card: _You're logged in_ ("Your other clipboard.now tab is logged in too. Go back to
-  it to carry on with your clipboards."); _Finish logging in_, when the link was opened in another browser (no email
-  kept), with the email field and _Log in_ (an email that isn't the link's: "Enter the email this link was sent
-  to."); or _This link has expired_ (used, too old, or no link). Logged in or expired, _Start a new clipboard_ loads
-  the home page in this tab, and the link leaves the address, so a reload doesn't try it again.
+  it to carry on with your clipboards."; also for a used link opened again where it logged in); _Finish logging
+  in_, when the link was opened in another browser (no email kept, or not the link's), with the email field and
+  _Log in_ (an email that isn't the link's: "Enter the email this link was sent to."), then _You're logged in_ for
+  this browser only ("This browser is logged in. To log in on the other device too, choose Log in there and open
+  the new link on that device."); or _This link has expired_ (used, too old, or no link). Logged in or expired,
+  _Start a new clipboard_ loads the home page in this tab, and the link leaves the address, so a reload doesn't try
+  it again. A link that couldn't be tried (the network) says to reload, which tries it again.
+- The tab that asked shows the login at once, but what waits on it (the one-clipboard pop-up's _Log in_, say) goes
+  on only once the engine has followed it (`followingLogin`): registered, and the stream taken over with the token.
 - The web server must answer `/login/email` with `index.html`, as it does `/contact`.
 
 ## Owns
