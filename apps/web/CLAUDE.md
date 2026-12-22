@@ -18,7 +18,8 @@ nearby and registered devices, and sends files, text, images or secrets to them.
 Vite + React + TypeScript. MUI for the pop-ups and menus, themed with the mockup's design tokens
 (`src/ui/theme.ts`); everything else is the mockup's own markup and CSS (`src/ui/styles/home.css`). No router
 library: `src/ui/page.ts` goes between the two pages, Home (`/`) and Contact (`/contact`), and a `/#CODE` link is
-read from the fragment. Vitest + Testing Library (jsdom for the UI tests).
+read from the fragment. An email's sign-in link opens `/login/email`, a page of its own with no engine
+([below](#the-email-link-page)). Vitest + Testing Library (jsdom for the UI tests).
 ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
 
 ## Code layout
@@ -41,14 +42,16 @@ mock too, so no real build has it. The demo keeps its device in an IndexedDB sto
 browser's real one. Engine tests reach the mock only through `src/mock/testing`.
 
 **The Firebase login's boundary.** Only `src/platform/firebaseLogin.ts` imports Firebase, and only `src/bootstrap.ts`
-reaches it, by a dynamic `import()` behind `import.meta.env.BUILT_WITH_LOGIN`, which `vite.config.ts` defines as
+reaches it (`createApp`, and `emailLinkPage` for the link page), by a dynamic `import()` behind
+`import.meta.env.BUILT_WITH_LOGIN`, which `vite.config.ts` defines as
 `readConfig` decides it (`firebase` only with all four values). So a build without login has no Firebase code in
 it; ESLint refuses any other import of either (tests may import the login, over the fake SDK). The bootstrap
 waits for Firebase to read the login it kept before it makes the engine, so the first stream opens logged in or
 out as the browser is. The engine sees only its `Login`: `providers`, `login(provider)` (a pop-up, opened in the
-click's turn), `token()` (Firebase's ID token, renewed when it's within five minutes of expiring) and `onChange`,
-which also tells of a login or logout in another tab, or one Firebase ended; the engine follows those
-(`devices.ts`).
+click's turn), `emailLink` and `sendLoginLink(email)` (the email login's sign-in link, the email kept in
+`localStorage` for the link page), `token()` (Firebase's ID token, renewed when it's within five minutes of
+expiring) and `onChange`, which also tells of a login or logout in another tab, or one Firebase ended; the engine
+follows those (`devices.ts`). A login from the link page reaches the tab that asked that way.
 
 ## Home page (MVP)
 
@@ -162,6 +165,13 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   login, its window opens at once. A login that fails says why in that pop-up (the browser blocked the window; the
   email logs in another way; anything else: "Couldn't log in. Try again."), whose buttons try again; one the person
   closed says nothing.
+- **Email login** (`email` in `VITE_LOGIN_PROVIDERS`): the "Log in" pop-up always opens, and under the providers,
+  after a line "or sign in with", has an email field ("Email address") and _Sign in_. It emails a sign-in link (no
+  password) and says "Check your email for the sign-in link. We sent it to <email>. Open it in this browser, and
+  this tab logs in by itself.", the button now _Send the link again_. Not an address: "Enter a valid email
+  address."; too many links: "Too many sign-in emails. Try again later."; anything else: "Couldn't send the link.
+  Try again." The login comes from the [link page](#the-email-link-page), in another tab: this one follows it
+  without reloading, and the pop-up closes. Email alone: the field right under the heading, with no line.
 - **Other tabs share the login**: a login or logout in one tab reaches the others, which follow it (see
   [logging in and out](../../docs/devices.md#logging-in-and-out)).
 - **A login token the API refuses** (a bare `unauthenticated`, though the token was renewed before it went): the
@@ -197,6 +207,19 @@ such page: its links are hidden and `/contact` shows the home page.
   file dropped on Contact is refused, or the browser would open it in place of the app.
 - The web server must answer `/contact` with `index.html`. Vite and Cloudflare Pages do.
 
+## The email link page
+
+`/login/email` (`src/ui/emailLink/EmailLinkPage.tsx`, from `startPage.tsx`): where an email's sign-in link opens,
+with the email login only (otherwise the home page). It finishes the login in its own tab and starts no engine,
+stream or clipboard; the tab that asked follows the login by itself.
+
+- "Logging you in…", then one card: _You're logged in_ ("Your other clipboard.now tab is logged in too. Go back to
+  it to carry on with your clipboards."); _Finish logging in_, when the link was opened in another browser (no email
+  kept), with the email field and _Log in_ (an email that isn't the link's: "Enter the email this link was sent
+  to."); or _This link has expired_ (used, too old, or no link). Logged in or expired, _Start a new clipboard_ loads
+  the home page in this tab, and the link leaves the address, so a reload doesn't try it again.
+- The web server must answer `/login/email` with `index.html`, as it does `/contact`.
+
 ## Owns
 
 - UI, routing, client state, and the browser adapters for `@clipboard/protocol` and `@clipboard/crypto` (IndexedDB
@@ -227,17 +250,17 @@ yarn workspace @clipboard/web typecheck
 
 ## Env vars
 
-| Var                         | Notes                                                                                                                                                                                                             |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_API_URL`              | No default. The URL of `services/api`, a path on the page's own origin (`/`, resolved there, so one build works behind any hostname), or `mock` for the in-tab demo. Unset: the demo in `vite` dev; a build fails |
-| `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it                                                                                                                  |
-| `VITE_CONTACT_EMAIL`        | The address on the Contact page; default `hello@clipboard.now`. Empty: no Contact page, and no link to it in the header and footer                                                                                |
-| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`. `firebase` turns login on only with all four `VITE_FIREBASE_*` values; without one, the app runs anonymous-only and logs one warning naming it   |
-| `VITE_LOGIN_PROVIDERS`      | The ways to log in, comma-separated, in order: `google`, `github`, `microsoft`, `apple`, `facebook`, `twitter`. Default `google`. Another name fails the build. Read only when login is on                        |
-| `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
-| `VITE_FIREBASE_PROJECT_ID`  | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
-| `VITE_FIREBASE_APP_ID`      | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                         |
+| Var                         | Notes                                                                                                                                                                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`              | No default. The URL of `services/api`, a path on the page's own origin (`/`, resolved there, so one build works behind any hostname), or `mock` for the in-tab demo. Unset: the demo in `vite` dev; a build fails                      |
+| `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it                                                                                                                                       |
+| `VITE_CONTACT_EMAIL`        | The address on the Contact page; default `hello@clipboard.now`. Empty: no Contact page, and no link to it in the header and footer                                                                                                     |
+| `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`. `firebase` turns login on only with all four `VITE_FIREBASE_*` values; without one, the app runs anonymous-only and logs one warning naming it                        |
+| `VITE_LOGIN_PROVIDERS`      | The ways to log in, comma-separated, in order: `google`, `github`, `microsoft`, `apple`, `facebook`, `twitter`, and `email` (the email field, always last). Default `google`. Another name fails the build. Read only when login is on |
+| `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                                              |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                                              |
+| `VITE_FIREBASE_PROJECT_ID`  | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                                              |
+| `VITE_FIREBASE_APP_ID`      | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                                              |
 
 ## Conventions
 

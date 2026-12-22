@@ -94,8 +94,9 @@ Blobs are always end-to-end encrypted before upload. Expired items are removed b
 Login is off by default (`AUTH_PROVIDER=none`), giving an anonymous-only instance. To turn it on:
 
 1. Create a Firebase project, add a web app to it, and enable the sign-in providers you want under
-   Authentication (Google, GitHub, Microsoft, Apple, Facebook or X). Add the web app's domain to the authorized
-   domains.
+   Authentication (Google, GitHub, Microsoft, Apple, Facebook or X). For email login, enable Email/Password with
+   Email link (passwordless sign-in). Add the web app's domain to the authorized domains: email sign-in links open
+   there.
 2. Set `AUTH_PROVIDER=firebase` and `FIREBASE_PROJECT_ID` for the API.
 3. Build the web app with `VITE_AUTH_PROVIDER=firebase` and all four `VITE_FIREBASE_*` values from the Firebase web
    app's settings, and `VITE_LOGIN_PROVIDERS` listing the providers you enabled (default `google`). Without one of
@@ -105,12 +106,14 @@ Login is off by default (`AUTH_PROVIDER=none`), giving an anonymous-only instanc
    docker build --target web --build-arg VITE_AUTH_PROVIDER=firebase \
      --build-arg VITE_FIREBASE_API_KEY=… --build-arg VITE_FIREBASE_AUTH_DOMAIN=… \
      --build-arg VITE_FIREBASE_PROJECT_ID=… --build-arg VITE_FIREBASE_APP_ID=… \
-     --build-arg VITE_LOGIN_PROVIDERS=google,github -t clipboard-web .
+     --build-arg VITE_LOGIN_PROVIDERS=google,github,email -t clipboard-web .
    ```
 
    Compose passes them from `.env`.
 
-Login opens the provider in a pop-up window, so the browser must allow pop-ups from the web app.
+Login opens the provider in a pop-up window, so the browser must allow pop-ups from the web app. Email login sends a
+sign-in link that opens `/login/email`, a page of the app with no file of its own: the web server must answer it
+with `index.html`, as it does `/contact`.
 
 Login needs a database for the signed-in users and their devices: PostgreSQL by default (`POSTGRES_URL`; with
 Compose, add `--profile postgres`), or MongoDB (`DATABASE_DRIVER=mongodb`, `MONGODB_URI`, `--profile mongodb`). The
