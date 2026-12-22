@@ -33,6 +33,7 @@ void startPage(createRoot(rootElement), async () => ({
     window.location.origin,
   ),
   page: {
+    href: window.location.href,
     search: window.location.search,
     origin: window.location.origin,
     storage: pageStorage,

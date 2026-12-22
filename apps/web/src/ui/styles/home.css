@@ -1382,10 +1382,65 @@ details.clip:not([open]) {
   font-size: 13px;
   text-align: left;
 }
+/* The page a sign-in link opens (ui/emailLink/EmailLinkPage.tsx): one card. */
+.link-page {
+  padding: 72px 24px;
+}
+.link-card {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 36px 32px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  text-align: center;
+}
+.link-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 18px;
+  border-radius: 999px;
+  background: var(--tint);
+}
+.link-card h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.link-text {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.link-action {
+  display: block;
+  margin-top: 24px;
+  padding: 13px 20px;
+  text-decoration: none;
+}
+.link-form {
+  margin-top: 24px;
+}
+.link-note {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
 /* 16px or more: phones don't zoom into the field. */
 @media (max-width: 600px) {
   .login-input {
     font-size: 16px;
+  }
+  .link-page {
+    padding: 40px 16px;
+  }
+  .link-card {
+    padding: 28px 20px;
   }
 }
 

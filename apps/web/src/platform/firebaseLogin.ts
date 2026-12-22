@@ -18,6 +18,7 @@ import {
 } from 'firebase/auth';
 import {
   EMAIL_LINK_PATH,
+  type EmailLinkFinish,
   type Login,
   LoginError,
   type LoginErrorReason,
@@ -263,22 +264,6 @@ export async function createFirebaseLogin(
       };
     },
   };
-}
-
-/**
- * Where the link page stands. `done`: logged in. `needs-email`: the link was
- * opened in a browser that didn't ask for it (or a newer one was asked for):
- * ask for the email, then `confirm` it. `expired`: the link can't log in
- * (used, expired, or no link at all, logged out).
- */
-export interface EmailLinkFinish {
-  readonly state: 'done' | 'needs-email' | 'expired';
-  /**
-   * Logs in with the link and `email`, trimmed. `expired` when the link
-   * can't log in any more; rejects with a `LoginError` otherwise
-   * (`invalid-email`: not the link's email).
-   */
-  confirm(email: string): Promise<'done' | 'expired'>;
 }
 
 /**
