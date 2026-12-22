@@ -34,7 +34,10 @@ function setup(
   return async () => ({
     config,
     page: {
+      href: window.location.href,
       search: window.location.search,
+      origin: window.location.origin,
+      storage: window.localStorage,
       device: { userAgent: DESKTOP_UA },
       deviceStore: () => store,
     },
@@ -84,6 +87,56 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+describe('the link page (/login/email)', () => {
+  const withEmail: AppConfig = {
+    ...real,
+    auth: {
+      provider: 'firebase',
+      firebase: {
+        apiKey: 'key',
+        authDomain: 'example.firebaseapp.com',
+        projectId: 'example',
+        appId: '1:2:web:3',
+      },
+      providers: ['google'],
+      emailLink: true,
+    },
+  };
+
+  test('built with the email login: finishes the link, and starts no app, engine or stream', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
+    vi.doMock('./platform/firebaseLogin', () => ({
+      finishEmailLink: async () => ({
+        state: 'done',
+        confirm: async () => 'done',
+      }),
+    }));
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal('fetch', fetch);
+    window.history.replaceState(
+      null,
+      '',
+      '/login/email?apiKey=key&oobCode=c&mode=signIn',
+    );
+    const store = createMemoryDeviceStore();
+    const load = vi.spyOn(store, 'load');
+    await start(setup(withEmail, store));
+    expect(
+      await screen.findByRole('heading', { name: "You're logged in" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Drop anything')).not.toBeInTheDocument();
+    expect(load).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    vi.doUnmock('./platform/firebaseLogin');
+  });
+
+  test('without the email login: /login/email is the home page', async () => {
+    window.history.replaceState(null, '', '/login/email');
+    await start(setup(demo, createMemoryDeviceStore()));
+    expect(await screen.findAllByText('Drop anything')).not.toHaveLength(0);
+  });
 });
 
 describe('a start that fails', () => {

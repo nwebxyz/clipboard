@@ -8,7 +8,12 @@ import { clipboardsIn } from './client/clipboardsIn';
 import { realClock } from './client/clock';
 import { createEngine } from './client/engine';
 import type { DeviceStore } from './client/identity';
-import { createAnonymousLogin, type Login } from './client/login';
+import {
+  createAnonymousLogin,
+  EMAIL_LINK_PATH,
+  type EmailLinkFinish,
+  type Login,
+} from './client/login';
 import { createHttpTransport } from './client/transport';
 import type { Engine, EngineDeps } from './client/types';
 import { type AppConfig, type AuthConfig, authWarning } from './config';
@@ -24,8 +29,17 @@ import { makeImagePreview } from './platform/imagePreview';
 
 /** What the page gives the app. */
 export interface PageEnv {
+  /** The page's address (`location.href`): an email's sign-in link, on its page. */
+  href: string;
   /** The page's query (`location.search`): the demo reads its parameters there. */
   search: string;
+  /** The page's origin (`location.origin`): an email's sign-in link opens there. */
+  origin: string;
+  /**
+   * The page's storage (`localStorage`), where the email login keeps the
+   * email a link was sent to. Its calls may throw (storage blocked).
+   */
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   /** What the browser says about itself (`platform/deviceInput.ts`). */
   device: DeviceInfoInput;
   /**
@@ -74,7 +88,7 @@ export async function createApp(
     return createDemo(page, device);
   }
 
-  const login = await createLogin(config.auth);
+  const login = await createLogin(config.auth, page);
   const { url } = config.api;
   const engine = createEngine({
     makeTransport: (interceptors, opts) =>
@@ -94,7 +108,10 @@ export async function createApp(
  * The login `auth` configures. Firebase's module is loaded only for it, and
  * Firebase has read the login it kept before this resolves.
  */
-async function createLogin(auth: AuthConfig): Promise<Login> {
+async function createLogin(
+  auth: AuthConfig,
+  page: Pick<PageEnv, 'origin' | 'storage'>,
+): Promise<Login> {
   if (auth.provider === 'none') {
     const warning = authWarning(auth);
     if (warning !== undefined) {
@@ -107,10 +124,46 @@ async function createLogin(auth: AuthConfig): Promise<Login> {
   // so a build without login has no Firebase code in it.
   if (import.meta.env.BUILT_WITH_LOGIN === 'firebase') {
     const { createFirebaseLogin } = await import('./platform/firebaseLogin');
-    return createFirebaseLogin(auth.firebase, auth.providers);
+    return createFirebaseLogin(
+      auth.firebase,
+      auth.providers,
+      auth.emailLink
+        ? { origin: page.origin, storage: page.storage }
+        : undefined,
+    );
   }
   console.warn(NO_LOGIN);
   return createAnonymousLogin();
+}
+
+/**
+ * The page an email's sign-in link opens (`/login/email`, a trailing slash
+ * ignored), or null when `page` is any other page or there's no email login
+ * (the demo's, a build without login, or `email` not listed). What it
+ * returns finishes the link's login: Firebase's module is loaded only then.
+ * The page starts no engine: the tab that asked follows the login by itself.
+ */
+export function emailLinkPage(
+  config: AppConfig,
+  page: Pick<PageEnv, 'href' | 'storage'>,
+): (() => Promise<EmailLinkFinish>) | null {
+  const { auth } = config;
+  if (
+    config.api.kind === 'mock' ||
+    auth.provider !== 'firebase' ||
+    !auth.emailLink ||
+    new URL(page.href).pathname.replace(/\/+$/, '') !== EMAIL_LINK_PATH
+  ) {
+    return null;
+  }
+  // Settled by Vite when it builds, as for the login (createLogin).
+  if (import.meta.env.BUILT_WITH_LOGIN === 'firebase') {
+    return async () => {
+      const { finishEmailLink } = await import('./platform/firebaseLogin');
+      return finishEmailLink(auth.firebase, page.href, page.storage);
+    };
+  }
+  return null;
 }
 
 async function createDemo(

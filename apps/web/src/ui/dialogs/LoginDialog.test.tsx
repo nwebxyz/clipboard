@@ -253,3 +253,167 @@ describe('a login token the API refused', () => {
     expect(screen.queryByText(REFUSED)).toBeNull();
   });
 });
+
+describe('Log in with email (a sign-in link)', () => {
+  const SENT =
+    'Check your email for the sign-in link. We sent it to sam@example.com. Open it in this browser, and this tab logs in by itself.';
+  const emailField = () =>
+    within(chooser()).getByRole('textbox', { name: 'Email address' });
+  const buttonTexts = () =>
+    within(chooser())
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+
+  test('the providers, then “or sign in with”, then the email field and Sign in: the pop-up opens even with one provider', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: ['google'],
+      loginEmail: true,
+    });
+    await user.click(headerLogIn());
+    expect(engine.login).not.toHaveBeenCalled();
+    expect(buttonTexts()).toEqual(['Sign in with Google', 'Sign in', 'Cancel']);
+    expect(chooser()).toHaveTextContent('or sign in with');
+    expect(emailField()).toHaveAttribute('type', 'email');
+    expect(emailField()).toHaveAttribute('placeholder', 'Email address');
+    expect(emailField()).toHaveAttribute('autocomplete', 'email');
+  });
+
+  test('email only: the field under the heading, with no line and no provider', async () => {
+    const { user } = renderApp({ loginProviders: [], loginEmail: true });
+    await user.click(headerLogIn());
+    expect(buttonTexts()).toEqual(['Sign in', 'Cancel']);
+    expect(chooser()).not.toHaveTextContent('or sign in with');
+  });
+
+  test('not an email address: says so, and sends nothing', async () => {
+    const { engine, user } = renderApp({ loginEmail: true });
+    await user.click(headerLogIn());
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Sign in' }),
+    );
+    expect(within(chooser()).getByRole('alert')).toHaveTextContent(
+      'Enter a valid email address.',
+    );
+    await user.type(emailField(), 'sam@');
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Sign in' }),
+    );
+    expect(within(chooser()).getByRole('alert')).toHaveTextContent(
+      'Enter a valid email address.',
+    );
+    expect(engine.sendLoginLink).not.toHaveBeenCalled();
+  });
+
+  test('sends the link to the trimmed email, says where it went, and can send it again', async () => {
+    const { engine, user } = renderApp({ loginEmail: true });
+    await user.click(headerLogIn());
+    await user.type(emailField(), '  sam@example.com ');
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Sign in' }),
+    );
+    expect(engine.sendLoginLink).toHaveBeenCalledWith('sam@example.com');
+    expect(await within(chooser()).findByRole('status')).toHaveTextContent(
+      SENT,
+    );
+    expect(within(chooser()).queryByRole('alert')).toBeNull();
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Send the link again' }),
+    );
+    expect(engine.sendLoginLink).toHaveBeenCalledTimes(2);
+  });
+
+  test('Enter in the field sends it too', async () => {
+    const { engine, user } = renderApp({ loginEmail: true });
+    await user.click(headerLogIn());
+    await user.type(emailField(), 'sam@example.com{Enter}');
+    expect(engine.sendLoginLink).toHaveBeenCalledWith('sam@example.com');
+  });
+
+  test('while it sends, Sign in waits: a second press sends nothing', async () => {
+    const { engine, user } = renderApp({ loginEmail: true });
+    engine.sendLoginLink.mockImplementationOnce(() => new Promise(() => {}));
+    await user.click(headerLogIn());
+    await user.type(emailField(), 'sam@example.com');
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Sign in' }),
+    );
+    expect(
+      within(chooser()).getByRole('button', { name: 'Sign in' }),
+    ).toBeDisabled();
+    expect(engine.sendLoginLink).toHaveBeenCalledTimes(1);
+  });
+
+  test('a link that didn’t go: why, under the field', async () => {
+    const { engine, user } = renderApp({ loginEmail: true });
+    await user.click(headerLogIn());
+    await user.type(emailField(), 'sam@example.com');
+    for (const [err, text] of [
+      [new LoginError('invalid-email'), 'Enter a valid email address.'],
+      [
+        new LoginError('too-many-requests'),
+        'Too many sign-in emails. Try again later.',
+      ],
+      [new LoginError('failed'), "Couldn't send the link. Try again."],
+      [new Error('offline'), "Couldn't send the link. Try again."],
+    ] as const) {
+      engine.sendLoginLink.mockRejectedValueOnce(err);
+      await user.click(
+        within(chooser()).getByRole('button', { name: 'Sign in' }),
+      );
+      expect(await within(chooser()).findByRole('alert')).toHaveTextContent(
+        text,
+      );
+      expect(within(chooser()).queryByRole('status')).toBeNull();
+    }
+  });
+
+  test('the login from the link page closes the pop-up', async () => {
+    const { engine, user } = renderApp({ loginEmail: true });
+    await user.click(headerLogIn());
+    await user.type(emailField(), 'sam@example.com{Enter}');
+    await within(chooser()).findByRole('status');
+    act(() => engine.set({ user: SAM }));
+    await waitFor(() => expect(noChooser()).toBeNull());
+  });
+
+  test('cancelled after sending, then the link logs in: nothing comes back', async () => {
+    const { engine, user } = renderApp({ loginEmail: true });
+    await user.click(headerLogIn());
+    await user.type(emailField(), 'sam@example.com{Enter}');
+    await within(chooser()).findByRole('status');
+    await user.click(within(chooser()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(noChooser()).toBeNull());
+    act(() => engine.set({ user: SAM }));
+    expect(noChooser()).toBeNull();
+  });
+
+  test('opened again: an empty field, nothing said', async () => {
+    const { user } = renderApp({ loginEmail: true });
+    await user.click(headerLogIn());
+    await user.type(emailField(), 'sam@example.com{Enter}');
+    await within(chooser()).findByRole('status');
+    await user.click(within(chooser()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(noChooser()).toBeNull());
+    await user.click(headerLogIn());
+    expect(emailField()).toHaveValue('');
+    expect(within(chooser()).queryByRole('status')).toBeNull();
+  });
+
+  test('a provider window closed with the email field there: the pop-up stays open', async () => {
+    const { engine, user } = renderApp({
+      loginProviders: ['google'],
+      loginEmail: true,
+    });
+    engine.login.mockRejectedValueOnce(new LoginError('cancelled'));
+    await user.click(headerLogIn());
+    await user.click(
+      within(chooser()).getByRole('button', { name: 'Sign in with Google' }),
+    );
+    await waitFor(() =>
+      expect(
+        within(chooser()).getByRole('button', { name: 'Sign in with Google' }),
+      ).toBeEnabled(),
+    );
+    expect(emailField()).toBeInTheDocument();
+  });
+});

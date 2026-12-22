@@ -25,6 +25,13 @@ export interface FakeAccount {
 /** What the next pop-up does: log in as `account`, or fail with Firebase's `code`. */
 export type PopupOutcome = { account: FakeAccount } | { code: string };
 
+/** A sign-in link Firebase was asked to email (`sendSignInLinkToEmail`). */
+export interface SentLink {
+  email: string;
+  url: string;
+  handleCodeInApp: boolean;
+}
+
 export interface FakeFirebaseOptions {
   /** Makes an ID token for `account` (the test world's server should know it). */
   issueToken?: (account: FakeAccount) => string;
@@ -93,6 +100,17 @@ export class FakeFirebase {
   disabled = false;
   /** Resolves when Firebase has read the login it kept. */
   ready: Promise<void> = Promise.resolve();
+  /** The sign-in links emailed, in order. */
+  sentLinks: SentLink[] = [];
+  /** Set: the next `sendSignInLinkToEmail` fails with this code, then it's cleared. */
+  nextLinkFailure: string | null = null;
+  /** Set: the next `signInWithEmailLink` fails with this code, then it's cleared. */
+  nextLinkSignInFailure: string | null = null;
+  /** `signInWithEmailLink` calls. */
+  linkSignIns = 0;
+
+  /** Each link's one-time code, by code: its email, and whether it was used. */
+  private links = new Map<string, { email: string; used: boolean }>();
 
   private account: FakeAccount | null = null;
   private token: { value: string; expiresAt: number } | null = null;
@@ -110,6 +128,11 @@ export class FakeFirebase {
     this.nextPopup = { account: { uid: 'sam', displayName: 'Sam' } };
     this.disabled = false;
     this.ready = Promise.resolve();
+    this.sentLinks = [];
+    this.nextLinkFailure = null;
+    this.nextLinkSignInFailure = null;
+    this.linkSignIns = 0;
+    this.links = new Map();
     this.opts = { ...defaults(), ...opts };
     this.setAccount(kept, false);
   }
@@ -176,6 +199,65 @@ export class FakeFirebase {
         throw firebaseError(outcome.code);
       }
       this.setAccount(outcome.account, true);
+      return { user: this.current };
+    });
+  }
+
+  sendSignInLinkToEmail(
+    _auth: FakeAuth,
+    email: string,
+    settings: { url: string; handleCodeInApp?: boolean },
+  ) {
+    const failure = this.nextLinkFailure;
+    this.nextLinkFailure = null;
+    if (failure !== null) {
+      return Promise.reject(firebaseError(failure));
+    }
+    this.sentLinks.push({
+      email,
+      url: settings.url,
+      handleCodeInApp: settings.handleCodeInApp ?? false,
+    });
+    this.links.set(`code-${this.links.size + 1}`, { email, used: false });
+    return Promise.resolve();
+  }
+
+  /**
+   * The link in the last email sent to `email`, as the page it opens sees
+   * it: the continue URL with Firebase's query.
+   */
+  linkFor(email: string): string {
+    const sent = this.sentLinks.findLastIndex((l) => l.email === email);
+    if (sent < 0) {
+      throw new Error(`No link was sent to ${email}`);
+    }
+    const code = [...this.links.keys()][sent];
+    return `${this.sentLinks[sent]!.url}?apiKey=key&oobCode=${code}&mode=signIn&lang=en`;
+  }
+
+  isSignInWithEmailLink(_auth: FakeAuth, href: string): boolean {
+    const query = new URL(href).searchParams;
+    return query.get('mode') === 'signIn' && query.has('oobCode');
+  }
+
+  signInWithEmailLink(_auth: FakeAuth, email: string, href: string) {
+    this.linkSignIns++;
+    const code = new URL(href).searchParams.get('oobCode') ?? '';
+    const link = this.links.get(code);
+    const failure = this.nextLinkSignInFailure;
+    this.nextLinkSignInFailure = null;
+    return Promise.resolve().then(() => {
+      if (failure !== null) {
+        throw firebaseError(failure);
+      }
+      if (link === undefined || link.used) {
+        throw firebaseError('auth/invalid-action-code');
+      }
+      if (link.email.toLowerCase() !== email.toLowerCase()) {
+        throw firebaseError('auth/invalid-email');
+      }
+      link.used = true;
+      this.setAccount({ uid: `email-${link.email}`, email: link.email }, true);
       return { user: this.current };
     });
   }
@@ -278,6 +360,15 @@ export const fakeAuthModule = {
   signInWithPopup: (auth: FakeAuth, provider: FakeProvider) =>
     firebase.signInWithPopup(auth, provider),
   signInWithRedirect: () => firebase.signInWithRedirect(),
+  sendSignInLinkToEmail: (
+    auth: FakeAuth,
+    email: string,
+    settings: { url: string; handleCodeInApp?: boolean },
+  ) => firebase.sendSignInLinkToEmail(auth, email, settings),
+  isSignInWithEmailLink: (auth: FakeAuth, href: string) =>
+    firebase.isSignInWithEmailLink(auth, href),
+  signInWithEmailLink: (auth: FakeAuth, email: string, href: string) =>
+    firebase.signInWithEmailLink(auth, email, href),
   signOut: () => firebase.signOut(),
   GoogleAuthProvider: class extends FakeProvider {
     constructor() {

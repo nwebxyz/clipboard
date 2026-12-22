@@ -6,14 +6,19 @@ import {
   getAuth,
   GithubAuthProvider,
   GoogleAuthProvider,
+  isSignInWithEmailLink,
   OAuthProvider,
   onAuthStateChanged,
+  sendSignInLinkToEmail,
+  signInWithEmailLink,
   signInWithPopup,
   signOut,
   TwitterAuthProvider,
   type User,
 } from 'firebase/auth';
 import {
+  EMAIL_LINK_PATH,
+  type EmailLinkFinish,
   type Login,
   LoginError,
   type LoginErrorReason,
@@ -36,6 +41,12 @@ import type { FirebaseConfig } from '../config';
  * - `token()` is the Firebase ID token, renewed by Firebase before every call
  *   that needs it once it's within five minutes of expiring.
  *
+ * - With the email login, `sendLoginLink` has Firebase email a sign-in
+ *   link to the link page (`EMAIL_LINK_PATH`), and keeps the email in the
+ *   page's storage for it. The link page (`finishEmailLink`) logs in in its
+ *   own tab, and the tab that asked hears of it as a login in another tab:
+ *   it never leaves its page.
+ *
  * The API stores no name or email (docs/devices.md): the name the header
  * shows comes from the provider here, and stays in the tab.
  */
@@ -57,7 +68,58 @@ const REASONS: Record<string, LoginErrorReason> = {
   'auth/user-cancelled': 'cancelled',
   'auth/popup-blocked': 'popup-blocked',
   'auth/account-exists-with-different-credential': 'account-exists',
+  'auth/invalid-email': 'invalid-email',
+  'auth/missing-email': 'invalid-email',
+  'auth/too-many-requests': 'too-many-requests',
+  'auth/quota-exceeded': 'too-many-requests',
 };
+
+/** Firebase's codes for a sign-in link that can't log in any more. */
+const LINK_EXPIRED = new Set([
+  'auth/invalid-action-code',
+  'auth/expired-action-code',
+]);
+
+/** The page's storage (`localStorage`): where the email waits for its link. */
+export type EmailStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** What the email login needs from the page. */
+export interface EmailLinkOptions {
+  /** The page's origin: the link opens `EMAIL_LINK_PATH` there. */
+  origin: string;
+  storage: EmailStorage;
+}
+
+/**
+ * Where the email a link was sent to waits, so the link page in this
+ * browser logs in without asking for it again. Only in this browser.
+ */
+export const EMAIL_FOR_SIGN_IN_KEY = 'clipboard.now emailForSignIn';
+
+// Storage may be off (a blocked or private page): then the link page asks.
+function keepEmail(storage: EmailStorage, email: string) {
+  try {
+    storage.setItem(EMAIL_FOR_SIGN_IN_KEY, email);
+  } catch {
+    // The link page asks for the email instead.
+  }
+}
+
+function keptEmail(storage: EmailStorage): string | null {
+  try {
+    return storage.getItem(EMAIL_FOR_SIGN_IN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function forgetEmail(storage: EmailStorage) {
+  try {
+    storage.removeItem(EMAIL_FOR_SIGN_IN_KEY);
+  } catch {
+    // Nothing kept, or nothing to do about it.
+  }
+}
 
 /** The name the header shows when the provider gives none. */
 const NO_NAME = 'Your account';
@@ -67,11 +129,13 @@ const NO_NAME = 'Your account';
  * isn't kept: it may hold the person's email.
  */
 function loginErrorOf(err: unknown): LoginError {
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err
-      ? String(err.code)
-      : '';
-  return new LoginError(REASONS[code] ?? 'failed');
+  return new LoginError(REASONS[codeOf(err)] ?? 'failed');
+}
+
+function codeOf(err: unknown): string {
+  return typeof err === 'object' && err !== null && 'code' in err
+    ? String(err.code)
+    : '';
 }
 
 function nameOf(user: User): string {
@@ -99,19 +163,27 @@ function sameUser(a: LoginUser | null, b: LoginUser | null): boolean {
   return a?.id === b?.id && a?.name === b?.name;
 }
 
+/** Firebase for `config`, once it has read the login it kept. */
+async function startAuth(config: FirebaseConfig) {
+  const auth = getAuth(initializeApp(config));
+  // The provider's pages, and the emails, in the browser's language.
+  auth.useDeviceLanguage();
+  await auth.authStateReady();
+  return auth;
+}
+
 /**
- * The login for `config`, offering `providers` in that order. Resolves once
- * Firebase has read the login it kept, so `current()` is right from the
- * start and the engine opens its first stream logged in or out as it is.
+ * The login for `config`, offering `providers` in that order, and the email
+ * field with `email`. Resolves once Firebase has read the login it kept, so
+ * `current()` is right from the start and the engine opens its first stream
+ * logged in or out as it is.
  */
 export async function createFirebaseLogin(
   config: FirebaseConfig,
   providers: readonly LoginProvider[],
+  email?: EmailLinkOptions,
 ): Promise<Login> {
-  const auth = getAuth(initializeApp(config));
-  // The provider's pages in the browser's language.
-  auth.useDeviceLanguage();
-  await auth.authStateReady();
+  const auth = await startAuth(config);
 
   let user = userOf(auth.currentUser);
   const listeners = new Set<() => void>();
@@ -132,8 +204,9 @@ export async function createFirebaseLogin(
   onAuthStateChanged(auth, (u) => show(userOf(u)));
 
   return {
-    available: providers.length > 0,
+    available: providers.length > 0 || email !== undefined,
     providers,
+    emailLink: email !== undefined,
     current: () => user,
 
     login(provider = providers[0]) {
@@ -155,6 +228,23 @@ export async function createFirebaseLogin(
       );
     },
 
+    async sendLoginLink(address) {
+      if (email === undefined) {
+        throw new LoginError('failed');
+      }
+      const to = address.trim();
+      try {
+        await sendSignInLinkToEmail(auth, to, {
+          url: `${email.origin}${EMAIL_LINK_PATH}`,
+          // The link opens the app's page, which finishes the login.
+          handleCodeInApp: true,
+        });
+      } catch (err) {
+        throw loginErrorOf(err);
+      }
+      keepEmail(email.storage, to);
+    },
+
     async logout() {
       await signOut(auth);
       show(null);
@@ -174,4 +264,66 @@ export async function createFirebaseLogin(
       };
     },
   };
+}
+
+/**
+ * The link page: finishes the login the sign-in link at `href` is for, with
+ * the email kept in `storage` when this browser asked for it. Only
+ * `href`s that are a sign-in link are tried, each once: a reload after it
+ * is `done` (logged in) or `expired`. The login it makes reaches every tab of
+ * this browser, the one that asked included. Rejects when the link couldn't
+ * be tried (the network, say): it isn't used, so a reload tries it again.
+ */
+export async function finishEmailLink(
+  config: FirebaseConfig,
+  href: string,
+  storage: EmailStorage,
+): Promise<EmailLinkFinish> {
+  const auth = await startAuth(config);
+  if (!isSignInWithEmailLink(auth, href)) {
+    const state = auth.currentUser === null ? 'expired' : 'done';
+    return { state, confirm: () => Promise.resolve(state) };
+  }
+
+  let finished: Promise<'done' | 'expired'> | undefined;
+  const confirm = async (address: string): Promise<'done' | 'expired'> => {
+    // Once logged in with the link, it's used: done is done.
+    if (finished !== undefined) {
+      return finished;
+    }
+    try {
+      await signInWithEmailLink(auth, address.trim(), href);
+    } catch (err) {
+      if (LINK_EXPIRED.has(codeOf(err))) {
+        return 'expired';
+      }
+      throw loginErrorOf(err);
+    }
+    forgetEmail(storage);
+    finished = Promise.resolve('done');
+    return 'done';
+  };
+
+  // The email to try: the one this browser asked with, or else the login's
+  // own (a link opened again where it logged in, its email forgotten).
+  const email = keptEmail(storage) ?? auth.currentUser?.email ?? null;
+  if (email === null) {
+    return { state: 'needs-email', confirm };
+  }
+  try {
+    const state = await confirm(email);
+    // Used already, and this browser is logged in: done.
+    return {
+      state: state === 'expired' && auth.currentUser !== null ? 'done' : state,
+      confirm,
+    };
+  } catch (err) {
+    // Not the link's email (asked for again since, or another account's):
+    // the person says. Anything else didn't go through: the page says so,
+    // and a reload tries the link again.
+    if (err instanceof LoginError && err.reason === 'invalid-email') {
+      return { state: 'needs-email', confirm };
+    }
+    throw err;
+  }
 }

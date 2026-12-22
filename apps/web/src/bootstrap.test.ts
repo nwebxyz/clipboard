@@ -34,6 +34,7 @@ const notHere = () => {
 const firebaseLogin = {
   imported: vi.fn(),
   created: vi.fn(),
+  finished: vi.fn(),
 };
 
 /** A stand-in for the Firebase login's module (`src/platform/firebaseLogin.ts`). */
@@ -43,22 +44,39 @@ function firebaseLoginModule() {
     async createFirebaseLogin(
       config: FirebaseConfig,
       providers: readonly LoginProvider[],
+      email?: unknown,
     ) {
-      firebaseLogin.created(config, providers);
-      return { ...createAnonymousLogin(), available: true, providers };
+      firebaseLogin.created(config, providers, email);
+      return {
+        ...createAnonymousLogin(),
+        available: true,
+        providers,
+        emailLink: email !== undefined,
+      };
+    },
+    async finishEmailLink(
+      config: FirebaseConfig,
+      href: string,
+      storage: unknown,
+    ) {
+      firebaseLogin.finished(config, href, storage);
+      return { state: 'done', confirm: async () => 'done' };
     },
   };
 }
 
+const FIREBASE_CONFIG: FirebaseConfig = {
+  apiKey: 'key',
+  authDomain: 'example.firebaseapp.com',
+  projectId: 'example',
+  appId: '1:2:web:3',
+};
+
 const FIREBASE: AuthConfig = {
   provider: 'firebase',
-  firebase: {
-    apiKey: 'key',
-    authDomain: 'example.firebaseapp.com',
-    projectId: 'example',
-    appId: '1:2:web:3',
-  },
+  firebase: FIREBASE_CONFIG,
   providers: ['github', 'google'],
+  emailLink: false,
 };
 
 /** A stand-in for the demo's module (`src/mock/index.ts`). */
@@ -99,9 +117,19 @@ const mock = (o: Partial<AppConfig> = {}): AppConfig => ({
   ...o,
 });
 
+/** The page's storage, as main.tsx hands it over. */
+const STORAGE = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+
 function page() {
   return {
+    href: 'https://app.example/?user=anonymous',
     search: '?user=anonymous',
+    origin: 'https://app.example',
+    storage: STORAGE,
     device: { userAgent: ANDROID_PHONE_UA },
     deviceStore: vi.fn((_name: string) => createMemoryDeviceStore()),
   };
@@ -124,6 +152,7 @@ beforeEach(() => {
   demo.started.mockClear();
   firebaseLogin.imported.mockClear();
   firebaseLogin.created.mockClear();
+  firebaseLogin.finished.mockClear();
   // As built without login, whatever the developer's own .env says.
   vi.stubEnv('BUILT_WITH_LOGIN', 'none');
 });
@@ -171,6 +200,21 @@ describe('createApp with a real API', () => {
     );
   });
 
+  test('the email login: Firebase gets the page’s origin and storage for its links', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
+    const { createApp } = await bootstrap();
+    const auth: AuthConfig = {
+      ...FIREBASE,
+      ...(FIREBASE.provider === 'firebase' && { emailLink: true }),
+    } as AuthConfig;
+    await createApp(real({ auth }), page());
+    expect(firebaseLogin.created).toHaveBeenCalledWith(
+      FIREBASE.provider === 'firebase' && FIREBASE.firebase,
+      ['github', 'google'],
+      { origin: 'https://app.example', storage: STORAGE },
+    );
+  });
+
   test('login off: no Firebase code is loaded', async () => {
     const { createApp } = await bootstrap();
     await createApp(real(), page());
@@ -186,6 +230,7 @@ describe('createApp with a real API', () => {
     expect(firebaseLogin.created).toHaveBeenCalledWith(
       FIREBASE.provider === 'firebase' && FIREBASE.firebase,
       ['github', 'google'],
+      undefined,
     );
     expect(engine.getState().loginAvailable).toBe(true);
     expect(engine.getState().loginProviders).toEqual(['github', 'google']);
@@ -223,6 +268,63 @@ describe('createApp with a real API', () => {
     const { createApp } = await bootstrap();
     await createApp(real(), page());
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('emailLinkPage', () => {
+  const LINK =
+    'https://app.example/login/email?apiKey=key&oobCode=c&mode=signIn';
+  const EMAIL: AuthConfig = {
+    provider: 'firebase',
+    firebase: FIREBASE_CONFIG,
+    providers: ['google'],
+    emailLink: true,
+  };
+  const at = (href: string) => ({ ...page(), href });
+
+  test('the link page, built with the email login: finishes the link there, Firebase loaded only then', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
+    const { emailLinkPage } = await bootstrap();
+    const start = emailLinkPage(real({ auth: EMAIL }), at(LINK));
+    expect(start).not.toBeNull();
+    expect(firebaseLogin.imported).not.toHaveBeenCalled();
+    await expect(start?.()).resolves.toMatchObject({ state: 'done' });
+    expect(firebaseLogin.finished).toHaveBeenCalledWith(
+      FIREBASE_CONFIG,
+      LINK,
+      STORAGE,
+    );
+  });
+
+  test('a trailing slash is the same page', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
+    const { emailLinkPage } = await bootstrap();
+    expect(
+      emailLinkPage(
+        real({ auth: EMAIL }),
+        at('https://app.example/login/email/'),
+      ),
+    ).not.toBeNull();
+  });
+
+  test('the demo: no link page, whatever the login says', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
+    const { emailLinkPage } = await bootstrap();
+    expect(emailLinkPage(mock({ auth: EMAIL }), at(LINK))).toBeNull();
+  });
+
+  test('anywhere else, without the email login, or in a build without login: no link page', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
+    const { emailLinkPage } = await bootstrap();
+    expect(
+      emailLinkPage(real({ auth: EMAIL }), at('https://app.example/')),
+    ).toBeNull();
+    expect(emailLinkPage(real({ auth: FIREBASE }), at(LINK))).toBeNull();
+    expect(emailLinkPage(real(), at(LINK))).toBeNull();
+    vi.stubEnv('BUILT_WITH_LOGIN', 'none');
+    const again = await bootstrap();
+    expect(again.emailLinkPage(real({ auth: EMAIL }), at(LINK))).toBeNull();
+    expect(firebaseLogin.imported).not.toHaveBeenCalled();
   });
 });
 

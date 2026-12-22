@@ -315,6 +315,28 @@ describe('one clipboard at a time', () => {
     expect(engine.close).not.toHaveBeenCalled();
   });
 
+  test('with the email login: the link page’s login carries on only once the engine has followed it (registered, the stream taken over)', async () => {
+    const { engine, user } = renderStart(
+      inOne([ownerClipboard()], { loginEmail: true }),
+    );
+    dropFile();
+    const dialog = await popUp();
+    await user.click(within(dialog).getByRole('button', { name: 'Log in' }));
+    const list = await screen.findByRole('dialog', { name: 'Log in' });
+    await user.type(
+      within(list).getByRole('textbox', { name: 'Email address' }),
+      'sam@example.com{Enter}',
+    );
+    await within(list).findByRole('status');
+    // The link page logged in: shown at once, still being followed.
+    await act(async () => engine.set({ user: SAM, followingLogin: true }));
+    expect(engine.startClipboard).not.toHaveBeenCalled();
+    await act(async () => engine.set({ followingLogin: false }));
+    await waitFor(() => expect(engine.startClipboard).toHaveBeenCalled());
+    expect(engine.login).not.toHaveBeenCalled();
+    expect(engine.close).not.toHaveBeenCalled();
+  });
+
   test('with several ways to log in, cancelling their list leaves this pop-up open', async () => {
     const { engine, user } = renderStart(
       inOne([ownerClipboard()], { loginProviders: ['google', 'github'] }),

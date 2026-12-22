@@ -1,9 +1,15 @@
 import { StrictMode } from 'react';
 import type { Root } from 'react-dom/client';
-import { createApp, followPage, type PageEnv } from './bootstrap';
+import {
+  createApp,
+  emailLinkPage,
+  followPage,
+  type PageEnv,
+} from './bootstrap';
 import type { Engine } from './client/types';
 import type { AppConfig } from './config';
 import { App } from './ui/App';
+import { EmailLinkPage } from './ui/emailLink/EmailLinkPage';
 import { EngineProvider } from './ui/EngineContext';
 import { StartFailed } from './ui/StartFailed';
 
@@ -23,6 +29,9 @@ export interface PageSetup {
  * browser can't keep the device), the page says so in place of the app, and
  * the engine stops. Nothing is logged.
  *
+ * An email's sign-in link (`/login/email`, with the email login) gets its
+ * page in place of the app: it finishes the login there, with no engine.
+ *
  * Resolves once the engine has started, or the page says it couldn't, with
  * the function that stops the engine and its following the page. The page
  * itself runs until it goes; tests stop it.
@@ -40,6 +49,18 @@ export async function startPage(
   };
   try {
     const { config, page } = await setup();
+    const finishLink = emailLinkPage(config, page);
+    if (finishLink !== null) {
+      const finishing = finishLink();
+      // The page says when it fails: handled here, before its effect listens.
+      finishing.catch(() => {});
+      root.render(
+        <StrictMode>
+          <EmailLinkPage finishing={finishing} />
+        </StrictMode>,
+      );
+      return stop;
+    }
     const app = await createApp(config, page);
     engine = app.engine;
     unfollow = followPage(engine);

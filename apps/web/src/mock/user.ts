@@ -34,6 +34,8 @@ export function createMockLogin(
     available: true,
     // A simulated login with no provider: Log in goes straight to it.
     providers: [],
+    // No email field: the demo sends no email.
+    emailLink: false,
     current: () => user,
     login() {
       if (user !== null) {
@@ -50,6 +52,8 @@ export function createMockLogin(
       });
       return pending;
     },
+    sendLoginLink: () =>
+      Promise.reject(new Error('The demo has no email login.')),
     logout() {
       if (user !== null) {
         user = null;

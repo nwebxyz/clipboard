@@ -276,7 +276,10 @@ sequenceDiagram
 
 Login happens in a pop-up, so the tab keeps its device secret, its clipboards and their keys. With several ways to
 log in (`VITE_LOGIN_PROVIDERS`), _Log in_ first lists them ("Sign in with Google", …, each with its logo); with one,
-its window opens at once.
+its window opens at once. With the email login (`email`), the list always opens, with an email field under the
+providers: _Sign in_ emails a sign-in link (no password). The link opens `/login/email` in a new tab, which logs in
+there and starts nothing else; the tab that asked hears of the login as one in another tab (below), so it keeps its
+clipboards and never reloads. A link opened in another browser asks for the email first.
 
 ```mermaid
 sequenceDiagram

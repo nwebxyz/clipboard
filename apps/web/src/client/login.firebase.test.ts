@@ -4,7 +4,10 @@ import { Tier } from '@clipboard/proto-gen';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from '../mock/testing/world';
 import type { FirebaseConfig } from '../config';
-import { createFirebaseLogin } from '../platform/firebaseLogin';
+import {
+  createFirebaseLogin,
+  finishEmailLink,
+} from '../platform/firebaseLogin';
 import { type FakeAccount, firebase } from '../platform/testing/fakeFirebase';
 import { createMemoryDeviceStore, type DeviceStore } from './identity';
 import { LoginError } from './login';
@@ -98,6 +101,7 @@ describe('logging in with Firebase', () => {
     expect(mango.getState()).toMatchObject({
       loginAvailable: true,
       loginProviders: ['google', 'github'],
+      loginEmail: false,
       user: null,
     });
     const id = await mango.startClipboard([]);
@@ -143,6 +147,44 @@ describe('logging in with Firebase', () => {
     expect((err as LoginError).reason).toBe('cancelled');
     expect(mango.getState().user).toBeNull();
     expect(world.server.debug.calls('CreateDevice')).toBe(0);
+  });
+});
+
+describe('logging in with an email link', () => {
+  test('the tab sends the link, the link page logs in, and the tab follows without leaving its page, keeping its clipboard', async () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => values.get(k) ?? null,
+      setItem: (k: string, v: string) => void values.set(k, v),
+      removeItem: (k: string) => void values.delete(k),
+    };
+    const login = await createFirebaseLogin(CONFIG, ['google'], {
+      origin: 'https://app.example',
+      storage,
+    });
+    const mango = await world.device({ name: 'Mango', login });
+    const deviceId = deviceIdOf(mango);
+    expect(mango.getState()).toMatchObject({
+      loginEmail: true,
+      loginProviders: ['google'],
+    });
+    const id = await mango.startClipboard([]);
+
+    await mango.sendLoginLink('sam@example.com');
+    expect(firebase.sentLinks).toHaveLength(1);
+    expect(mango.getState().user).toBeNull();
+
+    const finish = await finishEmailLink(
+      CONFIG,
+      firebase.linkFor('sam@example.com'),
+      storage,
+    );
+    expect(finish.state).toBe('done');
+    await vi.waitFor(() =>
+      expect(mango.getState().user?.name).toBe('sam@example.com'),
+    );
+    await vi.waitFor(() => expect(listed(mango, deviceId)).toBe(true));
+    expect(clipboardOf(mango, id)).toMatchObject({ localOnly: true });
   });
 });
 
@@ -366,6 +408,30 @@ describe('another tab', () => {
     expect(after?.previousStreamId).toBe(before?.id);
     expect(clipboardOf(mango, id)).toMatchObject({ localOnly: true });
     expect(tokens.at(-1)).toBe(firebase.currentToken);
+  });
+
+  test('logs in: shown at once, and followed until registered and the stream taken over, which is what a login waits for', async () => {
+    const mango = await tab();
+    const seen: { following: boolean; created: number }[] = [];
+    const unsubscribe = mango.subscribe(() => {
+      const s = mango.getState();
+      if (s.user !== null) {
+        seen.push({
+          following: s.followingLogin,
+          created: world.server.debug.calls('CreateDevice'),
+        });
+      }
+    });
+    firebase.signInElsewhere(SAM);
+    await vi.waitFor(() =>
+      expect(mango.getState()).toMatchObject({
+        user: { id: 'sam' },
+        followingLogin: false,
+      }),
+    );
+    unsubscribe();
+    expect(seen[0]).toEqual({ following: true, created: 0 });
+    expect(seen.find((x) => !x.following)?.created).toBe(1);
   });
 
   test('logs in to another account: this tab logs out, then in as that one', async () => {

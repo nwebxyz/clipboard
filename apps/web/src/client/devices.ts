@@ -265,7 +265,9 @@ export function createDevices(deps: DevicesDeps): Devices {
    */
   function showUser(
     user: LoginUser | null,
-    with_: Partial<Pick<EngineState, 'unregistered' | 'notRemoved'>> = {},
+    with_: Partial<
+      Pick<EngineState, 'unregistered' | 'notRemoved' | 'followingLogin'>
+    > = {},
   ) {
     const before = store.get().user;
     store.update((s) => ({ ...s, ...with_, user, loginRefused: false }));
@@ -575,12 +577,17 @@ export function createDevices(deps: DevicesDeps): Devices {
    * taken over with the token.
    */
   async function loggedInNow() {
-    // "My devices" lists a device a logout couldn't remove.
-    showUser(login.current(), { notRemoved: null });
-    const { renewed } = await register().catch(() => ({ renewed: false }));
-    // The same stream, now with the token; a new device opened its own.
-    if (!renewed) {
-      deps.reopen(false);
+    // "My devices" lists a device a logout couldn't remove. Followed until
+    // registered and the stream taken over (`followingLogin`).
+    showUser(login.current(), { notRemoved: null, followingLogin: true });
+    try {
+      const { renewed } = await register().catch(() => ({ renewed: false }));
+      // The same stream, now with the token; a new device opened its own.
+      if (!renewed) {
+        deps.reopen(false);
+      }
+    } finally {
+      store.update((s) => ({ ...s, followingLogin: false }));
     }
   }
 

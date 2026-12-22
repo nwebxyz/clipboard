@@ -48,6 +48,8 @@ export function emptyState(): EngineState {
     notRemoved: null,
     loginAvailable: false,
     loginProviders: [],
+    loginEmail: false,
+    followingLogin: false,
     loginRefused: false,
     limits: null,
     nearby: [],
@@ -118,6 +120,7 @@ export function createFakeEngine(state: Partial<EngineState> = {}): FakeEngine {
     renameDevice: vi.fn<Engine['renameDevice']>(done),
     removeDevice: vi.fn<Engine['removeDevice']>(done),
     login: vi.fn<Engine['login']>(done),
+    sendLoginLink: vi.fn<Engine['sendLoginLink']>(done),
     logout: vi.fn<Engine['logout']>(done),
   };
 }

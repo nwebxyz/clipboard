@@ -159,6 +159,7 @@ describe('readConfig', () => {
           appId: '1:2:web:3',
         },
         providers: ['google'],
+        emailLink: false,
       });
     });
 
@@ -222,8 +223,39 @@ describe('readConfig', () => {
       ]);
     });
 
+    test('email: the email field, apart from the pop-up providers, wherever it is listed', () => {
+      const auth = (value: string | undefined) => {
+        const read = readConfig(
+          { ...FIREBASE, VITE_LOGIN_PROVIDERS: value },
+          'build',
+        ).auth;
+        return read.provider === 'firebase'
+          ? { providers: read.providers, emailLink: read.emailLink }
+          : undefined;
+      };
+      expect(auth(undefined)).toEqual({
+        providers: ['google'],
+        emailLink: false,
+      });
+      expect(auth('google,email,github')).toEqual({
+        providers: ['google', 'github'],
+        emailLink: true,
+      });
+      expect(auth(' email ')).toEqual({ providers: [], emailLink: true });
+      expect(auth('email,email,google')).toEqual({
+        providers: ['google'],
+        emailLink: true,
+      });
+    });
+
     test('a name that is not a way to log in fails, without echoing it', () => {
-      for (const value of ['email', 'Google', 'google;github', 'secret-ish']) {
+      for (const value of [
+        'e-mail',
+        'Email',
+        'Google',
+        'google;github',
+        'secret-ish',
+      ]) {
         let message = '';
         try {
           readConfig({ ...FIREBASE, VITE_LOGIN_PROVIDERS: value }, 'build');
