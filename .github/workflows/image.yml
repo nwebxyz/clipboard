@@ -1,0 +1,90 @@
+# Publishes the API image to the GitHub Container Registry, once it has passed the smoke test:
+#   merge to main   ghcr.io/nwebxyz/clipboard-api:sha-<commit> and :main, then our development instance gets it
+#   tag v0.1.0      ghcr.io/nwebxyz/clipboard-api:0.1.0
+name: Image
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+# One build of main at a time, so the newest merge ends up on :main. Of the merges that wait, GitHub keeps the newest.
+# Re-running an old run puts its commit back on :main and on the development instance, until the next merge.
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/nwebxyz/clipboard-api
+
+jobs:
+  image:
+    if: github.repository == 'nwebxyz/clipboard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=sha,format=long,enable={{is_default_branch}}
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: api
+          platforms: linux/amd64
+          provenance: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test
+        env:
+          TAG: ${{ steps.meta.outputs.version }}
+        run: .ci/scripts/docker-smoke.sh "$IMAGE:$TAG"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Pushes the image that was tested, with all its tags.
+      - name: Push
+        run: docker push --all-tags "$IMAGE"
+
+  # Signs in to Google without a stored key: Google trusts only this file on main. Off until DEPLOY_DEV is true, so it
+  # never runs in a fork.
+  deploy-dev:
+    needs: image
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_DEV == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_DEPLOY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Deploy
+        env:
+          GCP_DEPLOY_PROJECT: ${{ secrets.GCP_DEPLOY_PROJECT }}
+          GCP_DEPLOY_REGION: ${{ secrets.GCP_DEPLOY_REGION }}
+          GCP_DEPLOY_SERVICE: ${{ secrets.GCP_DEPLOY_SERVICE }}
+          GCP_DEPLOY_IMAGE: ${{ secrets.GCP_DEPLOY_IMAGE }}
+        run: .ci/scripts/deploy-dev.sh "sha-$GITHUB_SHA"

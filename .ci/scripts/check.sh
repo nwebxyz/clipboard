@@ -9,6 +9,9 @@ step() { printf '\n==> %s\n' "$*"; }
 step "Install (immutable lockfile)"
 yarn install --immutable
 
+step "Script tests"
+.ci/scripts/deploy-dev.test.sh
+
 step "Protobuf lint"
 yarn workspace @clipboard/proto lint
 

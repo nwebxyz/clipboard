@@ -70,8 +70,9 @@ session started outside this folder doesn't load the repo's skills, so read the 
 4. **Self-hostable.** Nothing may require Firebase, a specific cloud or Cloudflare to run. Every external
    dependency sits behind an interface with a self-hostable option.
 5. **Nothing internal.** No secrets, internal hostnames, internal infrastructure code or internal service names.
-   Hosted deployment config lives outside this repo. There's no automated check for this; authors and
-   reviewers own it.
+   Hosted deployment config lives outside this repo. The one exception is the `deploy-dev` job in
+   `.github/workflows/image.yml`, which gets every name from repository secrets and prints none. There's no
+   automated check for this; authors and reviewers own it.
 6. **Every new app, service or package ships a `CLAUDE.md`** (purpose, owns, must not, may depend on,
    commands, env vars, conventions) and a short README, and gets a row in the table above.
 7. Workspace packages use the `@clipboard/*` scope and stay `"private": true`.

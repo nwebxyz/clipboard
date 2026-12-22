@@ -37,19 +37,25 @@ jobs:
         run: .ci/scripts/proto-breaking.sh
 
   docker:
-    # Off until the web and api Dockerfile targets have real code. Turn it on by
-    # setting the repository variable ENABLE_DOCKER_BUILD=true.
-    if: vars.ENABLE_DOCKER_BUILD == 'true'
+    # On main, image.yml does the same before it publishes the image.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    needs: check
-    strategy:
-      matrix:
-        target: [web, api]
     steps:
       - uses: actions/checkout@v7
+
       - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
+
+      - name: Build the API image
+        uses: docker/build-push-action@v7
         with:
           context: .
-          target: ${{ matrix.target }}
-          push: false
+          target: api
+          platforms: linux/amd64
+          provenance: false
+          load: true
+          tags: clipboard-api:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: .ci/scripts/docker-smoke.sh clipboard-api:smoke
