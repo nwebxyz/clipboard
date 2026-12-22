@@ -26,6 +26,13 @@ import { makeImagePreview } from './platform/imagePreview';
 export interface PageEnv {
   /** The page's query (`location.search`): the demo reads its parameters there. */
   search: string;
+  /** The page's origin (`location.origin`): an email's sign-in link opens there. */
+  origin: string;
+  /**
+   * The page's storage (`localStorage`), where the email login keeps the
+   * email a link was sent to. Its calls may throw (storage blocked).
+   */
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   /** What the browser says about itself (`platform/deviceInput.ts`). */
   device: DeviceInfoInput;
   /**
@@ -74,7 +81,7 @@ export async function createApp(
     return createDemo(page, device);
   }
 
-  const login = await createLogin(config.auth);
+  const login = await createLogin(config.auth, page);
   const { url } = config.api;
   const engine = createEngine({
     makeTransport: (interceptors, opts) =>
@@ -94,7 +101,10 @@ export async function createApp(
  * The login `auth` configures. Firebase's module is loaded only for it, and
  * Firebase has read the login it kept before this resolves.
  */
-async function createLogin(auth: AuthConfig): Promise<Login> {
+async function createLogin(
+  auth: AuthConfig,
+  page: Pick<PageEnv, 'origin' | 'storage'>,
+): Promise<Login> {
   if (auth.provider === 'none') {
     const warning = authWarning(auth);
     if (warning !== undefined) {
@@ -107,7 +117,13 @@ async function createLogin(auth: AuthConfig): Promise<Login> {
   // so a build without login has no Firebase code in it.
   if (import.meta.env.BUILT_WITH_LOGIN === 'firebase') {
     const { createFirebaseLogin } = await import('./platform/firebaseLogin');
-    return createFirebaseLogin(auth.firebase, auth.providers);
+    return createFirebaseLogin(
+      auth.firebase,
+      auth.providers,
+      auth.emailLink
+        ? { origin: page.origin, storage: page.storage }
+        : undefined,
+    );
   }
   console.warn(NO_LOGIN);
   return createAnonymousLogin();

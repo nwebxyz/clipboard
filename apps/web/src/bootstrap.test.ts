@@ -43,9 +43,15 @@ function firebaseLoginModule() {
     async createFirebaseLogin(
       config: FirebaseConfig,
       providers: readonly LoginProvider[],
+      email?: unknown,
     ) {
-      firebaseLogin.created(config, providers);
-      return { ...createAnonymousLogin(), available: true, providers };
+      firebaseLogin.created(config, providers, email);
+      return {
+        ...createAnonymousLogin(),
+        available: true,
+        providers,
+        emailLink: email !== undefined,
+      };
     },
   };
 }
@@ -100,9 +106,18 @@ const mock = (o: Partial<AppConfig> = {}): AppConfig => ({
   ...o,
 });
 
+/** The page's storage, as main.tsx hands it over. */
+const STORAGE = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+
 function page() {
   return {
     search: '?user=anonymous',
+    origin: 'https://app.example',
+    storage: STORAGE,
     device: { userAgent: ANDROID_PHONE_UA },
     deviceStore: vi.fn((_name: string) => createMemoryDeviceStore()),
   };
@@ -172,6 +187,21 @@ describe('createApp with a real API', () => {
     );
   });
 
+  test('the email login: Firebase gets the page’s origin and storage for its links', async () => {
+    vi.stubEnv('BUILT_WITH_LOGIN', 'firebase');
+    const { createApp } = await bootstrap();
+    const auth: AuthConfig = {
+      ...FIREBASE,
+      ...(FIREBASE.provider === 'firebase' && { emailLink: true }),
+    } as AuthConfig;
+    await createApp(real({ auth }), page());
+    expect(firebaseLogin.created).toHaveBeenCalledWith(
+      FIREBASE.provider === 'firebase' && FIREBASE.firebase,
+      ['github', 'google'],
+      { origin: 'https://app.example', storage: STORAGE },
+    );
+  });
+
   test('login off: no Firebase code is loaded', async () => {
     const { createApp } = await bootstrap();
     await createApp(real(), page());
@@ -187,6 +217,7 @@ describe('createApp with a real API', () => {
     expect(firebaseLogin.created).toHaveBeenCalledWith(
       FIREBASE.provider === 'firebase' && FIREBASE.firebase,
       ['github', 'google'],
+      undefined,
     );
     expect(engine.getState().loginAvailable).toBe(true);
     expect(engine.getState().loginProviders).toEqual(['github', 'google']);

@@ -10,6 +10,17 @@ import { startPage } from './startPage';
  * what it says about the device, and IndexedDB to keep the device in.
  */
 
+/**
+ * localStorage, reached on each call: reaching it can throw (storage
+ * blocked), and its user catches what a call throws.
+ */
+const pageStorage = {
+  getItem: (key: string) => window.localStorage.getItem(key),
+  setItem: (key: string, value: string) =>
+    window.localStorage.setItem(key, value),
+  removeItem: (key: string) => window.localStorage.removeItem(key),
+};
+
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error('Missing #root element');
@@ -23,6 +34,8 @@ void startPage(createRoot(rootElement), async () => ({
   ),
   page: {
     search: window.location.search,
+    origin: window.location.origin,
+    storage: pageStorage,
     device: await readDeviceInput(navigator),
     deviceStore: createIndexedDbDeviceStore,
   },

@@ -35,6 +35,8 @@ function setup(
     config,
     page: {
       search: window.location.search,
+      origin: window.location.origin,
+      storage: window.localStorage,
       device: { userAgent: DESKTOP_UA },
       deviceStore: () => store,
     },
