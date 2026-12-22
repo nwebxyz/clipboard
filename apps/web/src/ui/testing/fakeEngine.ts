@@ -49,6 +49,7 @@ export function emptyState(): EngineState {
     loginAvailable: false,
     loginProviders: [],
     loginEmail: false,
+    followingLogin: false,
     loginRefused: false,
     limits: null,
     nearby: [],

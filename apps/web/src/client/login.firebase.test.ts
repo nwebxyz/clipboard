@@ -410,6 +410,30 @@ describe('another tab', () => {
     expect(tokens.at(-1)).toBe(firebase.currentToken);
   });
 
+  test('logs in: shown at once, and followed until registered and the stream taken over, which is what a login waits for', async () => {
+    const mango = await tab();
+    const seen: { following: boolean; created: number }[] = [];
+    const unsubscribe = mango.subscribe(() => {
+      const s = mango.getState();
+      if (s.user !== null) {
+        seen.push({
+          following: s.followingLogin,
+          created: world.server.debug.calls('CreateDevice'),
+        });
+      }
+    });
+    firebase.signInElsewhere(SAM);
+    await vi.waitFor(() =>
+      expect(mango.getState()).toMatchObject({
+        user: { id: 'sam' },
+        followingLogin: false,
+      }),
+    );
+    unsubscribe();
+    expect(seen[0]).toEqual({ following: true, created: 0 });
+    expect(seen.find((x) => !x.following)?.created).toBe(1);
+  });
+
   test('logs in to another account: this tab logs out, then in as that one', async () => {
     setup(SAM);
     const mango = await tab();

@@ -87,7 +87,8 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
   const engine = useEngine();
   const [shown, setShown] = useState<Shown>(CLOSED);
   const pending = useRef<Request | null>(null);
-  const loggedIn = useEngineState((s) => s.user !== null);
+  // A login from outside this tab counts once the engine has followed it.
+  const loggedIn = useEngineState((s) => s.user !== null && !s.followingLogin);
 
   /** Ends `request` with `err`, or logged in: nothing if a newer one took over. */
   const settle = useCallback((request: Request | null, err?: unknown) => {
@@ -151,8 +152,9 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
     }
   };
 
-  // Logged in meanwhile (in another tab, say), with no login of this tab's
-  // on its way: the list has nothing left to do. A login of this tab's
+  // Logged in meanwhile (in another tab, or the email link page), with no
+  // login of this tab's on its way: the list has nothing left to do, once
+  // the engine has followed it (`followingLogin`). A login of this tab's
   // settles when the engine is done with it (registered), not before.
   useEffect(() => {
     if (loggedIn && !shown.busy) {

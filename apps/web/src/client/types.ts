@@ -90,6 +90,14 @@ export interface EngineState {
    */
   loginEmail: boolean;
   /**
+   * A login from outside this tab (another tab, or the email link page) is
+   * shown in `user` but not yet followed through: this device registered and
+   * its stream taken over with the token. Until then a call would go with the
+   * token on the anonymous stream, which the API refuses, so what waits on a
+   * login waits for this to clear too.
+   */
+  followingLogin: boolean;
+  /**
    * The API refused this tab's login token (a bare `unauthenticated`,
    * docs/devices.md), though the token was renewed before it went: the UI
    * says so. Cleared when the login changes, or a stream connects again.

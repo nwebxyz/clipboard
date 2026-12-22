@@ -49,6 +49,7 @@ export function createEngine(deps: EngineDeps): Engine {
     loginAvailable: deps.login.available,
     loginProviders: deps.login.providers,
     loginEmail: deps.login.emailLink,
+    followingLogin: false,
     loginRefused: false,
     limits: null,
     nearby: [],
