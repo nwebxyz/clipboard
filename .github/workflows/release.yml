@@ -1,5 +1,5 @@
-# Releases the API image of a tagged commit on main. Builds nothing: image.yml did, and ci.yml tested it.
-#   gh release create v0.1.0 --generate-notes
+# Releases the API image that image.yml built for a tagged commit on main, once ci.yml has passed on it. Builds nothing.
+#   gh release create v0.1.0 --target <commit> --generate-notes
 name: Release
 
 on:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Releases the API image of a tagged commit: gives the image CI built for it the version as a second tag.
 #   release.sh <tag, e.g. v0.1.0>
-# Never builds, so a release is the image that was tested, and never moves a version. Safe to run again.
+# Never builds: a release is the image made when its commit reached main. Never moves a version. Safe to run again.
 # Needs the repo with its history, IMAGE, GITHUB_REPOSITORY, gh with GH_TOKEN, and docker logged in to the registry.
 set -euo pipefail
 

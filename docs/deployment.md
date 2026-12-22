@@ -35,11 +35,13 @@ There is no image of the web app yet: its Dockerfile target is a skeleton.
 A maintainer tags a commit on `main`:
 
 ```bash
-gh release create v0.1.0 --generate-notes
+gh release create v0.1.0 --target <commit> --generate-notes
 ```
 
+Without `--target`, GitHub tags the newest commit.
+
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) then gives the image of that commit the version as a
-second tag. It builds nothing, so a release is exactly the image that was tested. It stops if CI hasn't passed on the
+second tag. It builds nothing, so a release is exactly the image made when that commit reached `main`. It stops if CI hasn't passed on the
 commit or its image is missing: fix that and re-run it. Release tags can't be moved or deleted, so a mistake gets a new
 version.
 
