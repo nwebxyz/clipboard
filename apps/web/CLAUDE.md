@@ -117,7 +117,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **Confirmation code** (4 characters, such as `K7Q2`), only while a join waits: on the request line in the
     owner card, in normal weight ("Lychee asks to join · check code 9HXW"), and highlighted on the member's waiting
     card and on invites. A tooltip says the other screen shows the same code and to reject or cancel if it
-    doesn't. For an invite it stays on the owner's row until _Let in_, and on the invited device after _Accept_. A
+    doesn't. For an invite it stays on the owner's row until _Let in_, and on the invited device after _Accept_ until the
+    first of the owner's items opens there (only a device let in gets keys). A
     refused _Accept_ (full, owner inactive, clipboard limit) shows on the invite's card. Not shown once the member
     has joined, except for one of the account's own devices: there it's on the owner's row for that device and on
     the device's card, in normal weight, for as long as the clipboard is open, also after joining and when the

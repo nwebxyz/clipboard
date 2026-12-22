@@ -24,6 +24,8 @@ export interface ReadingDeps {
   fetch: typeof fetch;
   view: ItemsView;
   keys: ItemKeys;
+  /** Someone else's item opened here, with the keys this tab kept. */
+  opened(clipboardId: string): void;
   /** Something about the clipboard's items changed: show it. */
   changed(clipboardId: string): void;
 }
@@ -38,7 +40,7 @@ export interface Reading {
 }
 
 export function createReading(deps: ReadingDeps): Reading {
-  const { clock, view, keys, changed } = deps;
+  const { clock, view, keys, opened, changed } = deps;
   /** Items this member tab logged its own download of. */
   const downloaded = new Set<string>();
 
@@ -70,6 +72,7 @@ export function createReading(deps: ReadingDeps): Reading {
       key.fill(0);
       return;
     }
+    opened(k.clipboardId);
     changed(k.clipboardId);
   }
 

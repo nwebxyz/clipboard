@@ -263,6 +263,8 @@ export function createEngine(deps: EngineDeps): Engine {
       records,
       view: clipboards,
       limits: () => store.get().limits,
+      // The owner wraps keys only to a member it let in.
+      opened: (id) => joiner?.onItemOpened(id),
       recheck,
     });
     const heldItems = items;

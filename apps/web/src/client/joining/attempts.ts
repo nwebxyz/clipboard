@@ -24,7 +24,8 @@ import type { Account } from './trust';
  * the JoinRecord never change during the attempt; the code comes from them.
  *
  * The code shows while the join waits. A code join's goes once joined; an
- * invite keeps it (the owner still has to let it in). An own device signs the
+ * invite keeps it until an item of the owner's opens (the owner still has to
+ * let it in, and wraps no key to it before that). An own device signs the
  * key it reveals, and its code covers both long-term signing keys. It shows
  * the code for as long as the clipboard is open, once joined too, as the
  * owner device does (docs/joining.md, "My devices").
@@ -80,6 +81,8 @@ export interface Attempts {
   end(id: string, attempt: Attempt): void;
   /** This tab's entry in a snapshot: the one with its commitment. */
   ownEntry(c: Clipboard, attempt: Attempt): Member | undefined;
+  /** The owner let this tab in: an accepted invite's check code goes. */
+  letIn(id: string): void;
   /** Moves running attempts on with each snapshot. */
   onSnapshot(s: ClipboardState): void;
 }
@@ -221,6 +224,20 @@ export function createAttempts(deps: AttemptsDeps): Attempts {
       records.startJoin(record);
       attempts.set(id, attempt);
       view.setMemberKeyPair(id, record.keyPair);
+    },
+
+    letIn(id) {
+      const attempt = attempts.get(id);
+      if (
+        attempt?.kind !== 'invite' ||
+        attempt.view.phase !== 'joined' ||
+        attempt.view.checkCode === undefined
+      ) {
+        return;
+      }
+      const next = { ...attempt.view };
+      delete next.checkCode;
+      setView(id, attempt, next);
     },
 
     async commit(id, attempt, code) {

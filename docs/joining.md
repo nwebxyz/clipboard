@@ -200,8 +200,9 @@ sequenceDiagram
 - **The owner lets an accepted device in.** Only the invited device calls `AcceptJoin`, so the API alone decides that
   it accepted. The owner tab wraps no key to it until its user presses _Let in_ on "Kiwi accepted · check code K7Q2".
   That's the owner's side of the check; without it, a dishonest server could report a fake acceptance. _Let in_ is
-  not an API call. The check code stays shown on the owner's row until _Let in_, and the invited device keeps it
-  after _Accept_.
+  not an API call. The check code stays shown on the owner's row until _Let in_. The invited device keeps it
+  after _Accept_ until the first of the owner's items opens there: the owner tab wraps keys only to a device it let
+  in, so that's how the invited tab knows. While the owner has shared nothing, the code stays.
 - **A refused _Accept_** (the clipboard is full, the owner is inactive, or the invited tab is at its clipboard limit)
   shows on the invite's card, with the code still shown, and _Accept_ can be pressed again.
 - **The API's checks in the diagrams' notes are a list, not an order.** Inviting a device already in the clipboard
