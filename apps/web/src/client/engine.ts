@@ -48,6 +48,7 @@ export function createEngine(deps: EngineDeps): Engine {
     notRemoved: null,
     loginAvailable: deps.login.available,
     loginProviders: deps.login.providers,
+    loginEmail: deps.login.emailLink,
     loginRefused: false,
     limits: null,
     nearby: [],
@@ -347,6 +348,9 @@ export function createEngine(deps: EngineDeps): Engine {
       visible = next;
       joiner?.setVisible(next);
     },
+    // Only the email goes: the login comes later, from the link page, and
+    // the engine follows it as one from another tab (onLoginChange).
+    sendLoginLink: (email) => deps.login.sendLoginLink(email),
 
     ...engineActions(
       () => ({ clipboards, items, actions, owner, joiner, devices }),

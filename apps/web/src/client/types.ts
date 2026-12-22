@@ -85,6 +85,11 @@ export interface EngineState {
    */
   loginProviders: readonly LoginProvider[];
   /**
+   * Whether the login pop-up offers the email field (`Login.emailLink`):
+   * a sign-in link, which logs in on the link page.
+   */
+  loginEmail: boolean;
+  /**
    * The API refused this tab's login token (a bare `unauthenticated`,
    * docs/devices.md), though the token was renewed before it went: the UI
    * says so. Cleared when the login changes, or a stream connects again.
@@ -277,5 +282,11 @@ export interface Engine {
    * the login's `LoginError` when it didn't log in.
    */
   login(provider?: LoginProvider): Promise<void>;
+  /**
+   * Emails a sign-in link to `email` (when `loginEmail`). Resolves once it's
+   * sent; the login then comes from the link page, as a login in another
+   * tab, which the engine follows. Rejects with the login's `LoginError`.
+   */
+  sendLoginLink(email: string): Promise<void>;
   logout(): Promise<void>;
 }
