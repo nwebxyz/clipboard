@@ -292,8 +292,8 @@ anonymous owner has only one, so _Invite_ adds to it or starts it.
 
 The code, the link and the QR are the same way in, with one flow. The link is the home page with the code in the
 fragment, `https://<host>/#<code>` (`clipboard.now/#7Q4-KX9`), and the QR encodes the link. Opening the link fills
-in the code, exactly as if it had been typed in "Receive". There's no secret in it: anyone with the code can ask to
-join, and the owner decides.
+in the code, exactly as if it had been typed in "Receive", and the page then goes to that clipboard. There's no
+secret in it: anyone with the code can ask to join, and the owner decides.
 
 ```mermaid
 sequenceDiagram

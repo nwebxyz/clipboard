@@ -1117,7 +1117,48 @@
       svg.ico:not([stroke-width]) {
         stroke-width: 2;
       }
+      /* in a clipboard: Send and Receive at the hero's end, and the box one of
+         them opens under both */
+      .start-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        column-gap: 32px;
+      }
+      .start-top .hero {
+        flex: 1 1 560px;
+        min-width: 0;
+      }
+      .start-actions {
+        display: flex;
+        gap: 10px;
+        padding-bottom: 20px;
+      }
+      .start-actions .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 46px;
+        border-radius: 12px;
+        font-size: 15px;
+      }
+      .start-actions .btn.hover {
+        box-shadow: 0 0 0 4px var(--line2);
+      }
+      .start.box {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .start.box .receive .sec-head {
+        margin-bottom: 0;
+      }
+      .start.box .receive .link {
+        width: 100%;
+        max-width: 460px;
+      }
       .start {
+        flex: 0 0 100%;
+        min-width: 0;
         display: grid;
         grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
         gap: 24px;
@@ -1270,11 +1311,46 @@
       /* ---------- narrow (mobile) ---------- */
       @container (max-width: 760px) {
         nav a,
-        nav .btn {
+        .nav-gap {
           display: none;
         }
         .burger {
           display: inline-flex;
+        }
+        /* Log in or the user stays: the logo is smaller, and a long name is
+           cut short */
+        header .wrap {
+          min-height: 64px;
+          gap: 12px;
+        }
+        header .logo {
+          flex: none;
+        }
+        header .logo svg {
+          width: 28px;
+          height: 28px;
+        }
+        header .wordmark {
+          font-size: 1.25rem;
+        }
+        nav {
+          min-width: 0;
+          gap: 8px;
+        }
+        nav .login-btn,
+        nav .iconbtn {
+          flex: none;
+        }
+        nav .login-btn {
+          padding: 8px 14px;
+          font-size: 13.5px;
+        }
+        .start-top .hero,
+        .start-actions {
+          flex: 0 0 100%;
+        }
+        .start-actions .btn {
+          flex: 1;
         }
         .hero h1 {
           font-size: 1.6rem;
@@ -1378,7 +1454,7 @@
                 />
               </svg>
             </a>
-            <span style="width: 8px"></span>
+            <span class="nav-gap" style="width: 8px"></span>
             <button class="btn btn-primary login-btn">Log in</button>
             <span class="user-chip hide pill" style="padding: 6px 12px 6px 6px"
               ><span class="dot">S</span>Sam</span
@@ -1403,154 +1479,186 @@
       <!-- ================= HOME ================= -->
       <main id="home">
         <div class="wrap">
-          <div class="hero">
-            <h1>
-              <span class="kw">Online clipboard</span>: send anything to any
-              device
-            </h1>
-            <p>
-              Drop files, text, secrets or your clipboard, then choose who gets
-              them.
-            </p>
-            <span class="lock">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
+          <div class="start-top">
+            <div class="hero">
+              <h1>
+                <span class="kw">Online clipboard</span>: send anything to any
+                device
+              </h1>
+              <p>
+                Drop files, text, secrets or your clipboard, then choose who
+                gets them.
+              </p>
+              <span class="lock">
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+                End-to-end encrypted. We can't read what you send.
+              </span>
+            </div>
+
+            <!-- ================= CLIPBOARDS ================= -->
+            <svg
+              width="0"
+              height="0"
+              style="position: absolute"
+              aria-hidden="true"
+            >
+              <symbol id="i-file" viewBox="0 0 24 24">
+                <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+                <path
+                  d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"
+                />
+              </symbol>
+              <symbol id="i-clip" viewBox="0 0 24 24">
+                <path
+                  d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"
+                />
+                <rect x="9" y="3" width="6" height="4" rx="2" />
+              </symbol>
+              <symbol id="i-text" viewBox="0 0 24 24">
+                <path d="M4 7V5h16v2M9 19h6M12 5v14" />
+              </symbol>
+              <symbol id="i-secret" viewBox="0 0 24 24">
+                <circle cx="8" cy="15" r="4" />
+                <path d="M10.85 12.15L19 4M18 5l2 2M15 8l2 2" />
+              </symbol>
+              <symbol id="i-image" viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <circle cx="9" cy="10" r="2" />
+                <path d="M21 15l-5-5L5 19" />
+              </symbol>
+              <symbol id="i-upload" viewBox="0 0 24 24">
+                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                <path d="M7 9l5-5 5 5M12 4v12" />
+              </symbol>
+              <symbol id="i-download" viewBox="0 0 24 24">
+                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                <path d="M7 11l5 5 5-5M12 4v12" />
+              </symbol>
+              <symbol id="i-plus" viewBox="0 0 24 24">
+                <path d="M12 5v14M5 12h14" />
+              </symbol>
+              <symbol id="i-lock" viewBox="0 0 24 24">
                 <rect x="5" y="11" width="14" height="10" rx="2" />
                 <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-              </svg>
-              End-to-end encrypted. We can't read what you send.
-            </span>
-          </div>
+              </symbol>
+              <symbol id="i-clock" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </symbol>
+              <symbol id="i-check" viewBox="0 0 24 24">
+                <path d="M5 12l5 5L20 7" />
+              </symbol>
+              <symbol id="i-trash" viewBox="0 0 24 24">
+                <path
+                  d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"
+                />
+              </symbol>
+              <symbol id="i-chev" viewBox="0 0 24 24">
+                <path d="M6 9l6 6 6-6" />
+              </symbol>
+              <symbol id="i-laptop" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="12" rx="1" />
+                <path d="M2 20h20" />
+              </symbol>
+              <symbol id="i-desktop" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="12" rx="1" />
+                <path d="M7 20h10M9 16v4M15 16v4" />
+              </symbol>
+              <symbol id="i-phone" viewBox="0 0 24 24">
+                <rect x="7" y="3" width="10" height="18" rx="2" />
+                <path d="M11 18h2" />
+              </symbol>
+            </svg>
 
-          <!-- ================= CLIPBOARDS ================= -->
-          <svg
-            width="0"
-            height="0"
-            style="position: absolute"
-            aria-hidden="true"
-          >
-            <symbol id="i-file" viewBox="0 0 24 24">
-              <path d="M14 3v4a1 1 0 0 0 1 1h4" />
-              <path
-                d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"
-              />
-            </symbol>
-            <symbol id="i-clip" viewBox="0 0 24 24">
-              <path
-                d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"
-              />
-              <rect x="9" y="3" width="6" height="4" rx="2" />
-            </symbol>
-            <symbol id="i-text" viewBox="0 0 24 24">
-              <path d="M4 7V5h16v2M9 19h6M12 5v14" />
-            </symbol>
-            <symbol id="i-secret" viewBox="0 0 24 24">
-              <circle cx="8" cy="15" r="4" />
-              <path d="M10.85 12.15L19 4M18 5l2 2M15 8l2 2" />
-            </symbol>
-            <symbol id="i-image" viewBox="0 0 24 24">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <circle cx="9" cy="10" r="2" />
-              <path d="M21 15l-5-5L5 19" />
-            </symbol>
-            <symbol id="i-upload" viewBox="0 0 24 24">
-              <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-              <path d="M7 9l5-5 5 5M12 4v12" />
-            </symbol>
-            <symbol id="i-plus" viewBox="0 0 24 24">
-              <path d="M12 5v14M5 12h14" />
-            </symbol>
-            <symbol id="i-lock" viewBox="0 0 24 24">
-              <rect x="5" y="11" width="14" height="10" rx="2" />
-              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-            </symbol>
-            <symbol id="i-clock" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </symbol>
-            <symbol id="i-check" viewBox="0 0 24 24">
-              <path d="M5 12l5 5L20 7" />
-            </symbol>
-            <symbol id="i-trash" viewBox="0 0 24 24">
-              <path
-                d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"
-              />
-            </symbol>
-            <symbol id="i-chev" viewBox="0 0 24 24">
-              <path d="M6 9l6 6 6-6" />
-            </symbol>
-            <symbol id="i-laptop" viewBox="0 0 24 24">
-              <rect x="3" y="4" width="18" height="12" rx="1" />
-              <path d="M2 20h20" />
-            </symbol>
-            <symbol id="i-desktop" viewBox="0 0 24 24">
-              <rect x="3" y="4" width="18" height="12" rx="1" />
-              <path d="M7 20h10M9 16v4M15 16v4" />
-            </symbol>
-            <symbol id="i-phone" viewBox="0 0 24 24">
-              <rect x="7" y="3" width="10" height="18" rx="2" />
-              <path d="M11 18h2" />
-            </symbol>
-          </svg>
-
-          <!-- start: drop to start a clipboard, or receive with a code -->
-          <div class="start">
-            <div class="paper">
-              <div class="drop" id="dz">
-                <span class="ic"
-                  ><svg
-                    class="ico"
-                    width="28"
-                    height="28"
-                    style="stroke: var(--brand)"
-                    stroke-width="2.2"
-                  >
-                    <use href="#i-upload" /></svg
-                ></span>
-                <h3>Drop anything</h3>
-                <p>Files, text, a secret or your clipboard. Or press ⌘V.</p>
-                <div class="quick">
-                  <button class="btn btn-primary btn-sm">Choose files</button>
-                  <button class="btn btn-outline btn-sm">
-                    Paste clipboard
-                  </button>
-                  <button class="btn btn-outline btn-sm">Text</button>
-                  <button class="btn btn-outline btn-sm">Secret</button>
-                </div>
-              </div>
-              <div class="note">
-                <svg class="ico" width="13" height="13" stroke-width="2.2">
-                  <use href="#i-lock" />
-                </svg>
-                Starts a new clipboard. Encrypted on this device before it's
-                uploaded.
-              </div>
+            <!-- in a clipboard: two buttons in place of the start area -->
+            <div class="start-actions hide">
+              <button class="btn btn-primary" data-box="send">
+                <svg class="ico" width="18" height="18" stroke-width="2.2">
+                  <use href="#i-upload" /></svg
+                >Send
+              </button>
+              <button class="btn btn-outline" data-box="receive">
+                <svg class="ico" width="18" height="18" stroke-width="2.2">
+                  <use href="#i-download" /></svg
+                >Receive
+              </button>
             </div>
-            <div class="paper receive">
-              <h2 class="sec">Receive</h2>
-              <p class="sub">
-                Enter the code shown on the other device. Its owner lets you in.
-              </p>
-              <div class="link">
-                <div class="url">
-                  <input
-                    class="code-input"
-                    maxlength="7"
-                    placeholder="ABC-123"
-                    aria-label="Clipboard code"
-                  /><button class="btn btn-primary btn-sm" id="join">
-                    Join
+
+            <!-- start: drop to start a clipboard, or receive with a code -->
+            <div class="start">
+              <div class="paper send">
+                <div class="sec-head box-head hide">
+                  <h2 class="sec">Send something new</h2>
+                  <button class="btn btn-text btn-sm box-close">Close</button>
+                </div>
+                <div class="drop" id="dz">
+                  <span class="ic"
+                    ><svg
+                      class="ico"
+                      width="28"
+                      height="28"
+                      style="stroke: var(--brand)"
+                      stroke-width="2.2"
+                    >
+                      <use href="#i-upload" /></svg
+                  ></span>
+                  <h3>Drop anything</h3>
+                  <p>Files, text, a secret or your clipboard. Or press ⌘V.</p>
+                  <div class="quick">
+                    <button class="btn btn-primary btn-sm">Choose files</button>
+                    <button class="btn btn-outline btn-sm">
+                      Paste clipboard
+                    </button>
+                    <button class="btn btn-outline btn-sm">Text</button>
+                    <button class="btn btn-outline btn-sm">Secret</button>
+                  </div>
+                </div>
+                <div class="note">
+                  <svg class="ico" width="13" height="13" stroke-width="2.2">
+                    <use href="#i-lock" />
+                  </svg>
+                  Starts a new clipboard. Encrypted on this device before it's
+                  uploaded.
+                </div>
+              </div>
+              <div class="paper receive">
+                <div class="sec-head">
+                  <h2 class="sec">Receive</h2>
+                  <button class="btn btn-text btn-sm box-close hide">
+                    Close
                   </button>
                 </div>
-                <small>Or open the link or scan the QR code they share.</small>
+                <p class="sub">
+                  Enter the code shown on the other device. Its owner lets you
+                  in.
+                </p>
+                <div class="link">
+                  <div class="url">
+                    <input
+                      class="code-input"
+                      maxlength="7"
+                      placeholder="ABC-123"
+                      aria-label="Clipboard code"
+                    /><button class="btn btn-primary btn-sm" id="join">
+                      Join
+                    </button>
+                  </div>
+                  <small
+                    >Or open the link or scan the QR code they share.</small
+                  >
+                </div>
               </div>
             </div>
           </div>
@@ -2897,9 +3005,46 @@
     <script>
       let current = 'empty';
       let authed = false;
-      const IN_CLIPBOARD = ['open', 'warn', 'hard', 'recv', 'popup'];
+      const IN_CLIPBOARD = [
+        'open',
+        'warn',
+        'hard',
+        'rwait',
+        'recv',
+        'popup',
+        'multi',
+      ];
+      // in a clipboard, the start area is two buttons, each opening its box
+      const start = document.querySelector('.start');
+      const boxButtons = document.querySelectorAll('.start-actions .btn');
+      let box = null;
+      function showBox(which) {
+        box = which;
+        const compact = IN_CLIPBOARD.includes(current);
+        document
+          .querySelector('.start-actions')
+          .classList.toggle('hide', !compact);
+        start.classList.toggle('box', compact);
+        start.classList.toggle('hide', compact && box === null);
+        for (const name of ['send', 'receive'])
+          start
+            .querySelector(`.${name}`)
+            .classList.toggle('hide', compact && box !== name);
+        start
+          .querySelectorAll('.box-head, .box-close')
+          .forEach((e) => e.classList.toggle('hide', !compact));
+      }
+      boxButtons.forEach(
+        (b) =>
+          (b.onclick = () =>
+            showBox(box === b.dataset.box ? null : b.dataset.box)),
+      );
+      document
+        .querySelectorAll('.box-close')
+        .forEach((b) => (b.onclick = () => showBox(null)));
       function setState(s) {
         current = s;
+        showBox(null);
         document
           .querySelectorAll('.demo [data-s]')
           .forEach((b) => b.classList.toggle('on', b.dataset.s === s));
@@ -2985,14 +3130,17 @@
           ev.target.closest && ev.target.closest('details.clip[open]');
         return (clip && clip.querySelector('.drop')) || dz;
       };
+      // with the Send box closed, its button lights up in place of the drop zone
+      const lit = (t) =>
+        t === dz && dz.offsetParent === null ? boxButtons[0] : t;
       const unhover = () =>
         document
-          .querySelectorAll('.drop.hover')
+          .querySelectorAll('.hover')
           .forEach((d) => d.classList.remove('hover'));
       window.addEventListener('dragover', (ev) => {
         ev.preventDefault();
         unhover();
-        target(ev).classList.add('hover');
+        lit(target(ev)).classList.add('hover');
       });
       window.addEventListener('dragleave', unhover);
       window.addEventListener('drop', (ev) => {
