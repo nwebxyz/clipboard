@@ -45,6 +45,8 @@ const LOGIN_FAILURES: Record<LoginErrorReason, string | null> = {
     'Your browser blocked the login window. Allow pop-ups for this site, then try again.',
   'account-exists':
     'This email already logs in another way. Log in that way instead.',
+  'invalid-email': 'Enter a valid email address.',
+  'too-many-requests': 'Too many sign-in emails. Try again later.',
   failed: "Couldn't log in. Try again.",
 };
 

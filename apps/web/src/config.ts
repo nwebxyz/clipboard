@@ -1,4 +1,8 @@
-import { LOGIN_PROVIDERS, type LoginProvider } from './client/login';
+import {
+  LOGIN_METHODS,
+  type LoginMethod,
+  type LoginProvider,
+} from './client/login';
 
 /**
  * Build-time configuration, read once from `VITE_*` env vars. The web app never
@@ -45,8 +49,16 @@ export type AuthConfig =
   | {
       provider: 'firebase';
       firebase: FirebaseConfig;
-      /** The ways to log in the pop-up offers (`VITE_LOGIN_PROVIDERS`), in order. */
+      /**
+       * The pop-up providers the login pop-up offers (`VITE_LOGIN_PROVIDERS`),
+       * in order.
+       */
       providers: readonly LoginProvider[];
+      /**
+       * Whether `VITE_LOGIN_PROVIDERS` lists `email`: the pop-up's email
+       * field, under the providers.
+       */
+      emailLink: boolean;
     };
 
 /** Firebase's values, by the env var each comes from. */
@@ -68,7 +80,7 @@ const BUILD_NEEDS_API_URL =
   'VITE_API_URL is required for a build. Set it to your API\'s URL, or to "mock" for a demo.';
 const BAD_API_URL =
   'VITE_API_URL must be "mock", an absolute http(s) URL such as https://api.example.com, or a path on the web app\'s own origin such as /api.';
-const BAD_LOGIN_PROVIDERS = `VITE_LOGIN_PROVIDERS must list ways to log in, separated by commas, from: ${LOGIN_PROVIDERS.join(', ')}.`;
+const BAD_LOGIN_PROVIDERS = `VITE_LOGIN_PROVIDERS must list ways to log in, separated by commas, from: ${LOGIN_METHODS.join(', ')}.`;
 
 /** Stands in for the page's origin when there's no page (the build's check). */
 const NO_PAGE_ORIGIN = 'https://page.invalid';
@@ -145,33 +157,42 @@ function readApiTarget(
   return { kind: 'url', url: value.replace(/\/+$/, '') };
 }
 
-function isLoginProvider(value: string): value is LoginProvider {
-  return (LOGIN_PROVIDERS as readonly string[]).includes(value);
+function isLoginMethod(value: string): value is LoginMethod {
+  return (LOGIN_METHODS as readonly string[]).includes(value);
 }
 
 /**
  * `VITE_LOGIN_PROVIDERS`: a comma-separated list, in the order the pop-up
- * shows it, repeats dropped. Unset or empty: Google. A name that isn't a
- * way to log in fails the build.
+ * shows it, repeats dropped. `email` is the email field, which goes under
+ * the providers wherever it's listed. Unset or empty: Google. A name that
+ * isn't a way to log in fails the build.
  */
-function readLoginProviders(raw: string | undefined): LoginProvider[] {
+function readLoginProviders(
+  raw: string | undefined,
+): Pick<
+  Extract<AuthConfig, { provider: 'firebase' }>,
+  'providers' | 'emailLink'
+> {
   const names = (raw ?? '')
     .split(',')
     .map((name) => name.trim())
     .filter((name) => name !== '');
   if (names.length === 0) {
-    return [...DEFAULT_LOGIN_PROVIDERS];
+    return { providers: [...DEFAULT_LOGIN_PROVIDERS], emailLink: false };
   }
   const providers: LoginProvider[] = [];
+  let emailLink = false;
   for (const name of names) {
-    if (!isLoginProvider(name)) {
+    if (!isLoginMethod(name)) {
       throw new Error(BAD_LOGIN_PROVIDERS);
     }
-    if (!providers.includes(name)) {
+    if (name === 'email') {
+      emailLink = true;
+    } else if (!providers.includes(name)) {
       providers.push(name);
     }
   }
-  return providers;
+  return { providers, emailLink };
 }
 
 function readAuth(env: Record<string, string | undefined>): AuthConfig {
@@ -197,7 +218,7 @@ function readAuth(env: Record<string, string | undefined>): AuthConfig {
   return {
     provider: 'firebase',
     firebase: firebase as FirebaseConfig,
-    providers: readLoginProviders(env['VITE_LOGIN_PROVIDERS']),
+    ...readLoginProviders(env['VITE_LOGIN_PROVIDERS']),
   };
 }
 

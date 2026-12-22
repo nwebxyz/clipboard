@@ -134,6 +134,7 @@ export async function createFirebaseLogin(
   return {
     available: providers.length > 0,
     providers,
+    emailLink: false,
     current: () => user,
 
     login(provider = providers[0]) {
@@ -154,6 +155,8 @@ export async function createFirebaseLogin(
         },
       );
     },
+
+    sendLoginLink: () => Promise.reject(new LoginError('failed')),
 
     async logout() {
       await signOut(auth);

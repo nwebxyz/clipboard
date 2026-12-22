@@ -17,6 +17,14 @@ describe('createAnonymousLogin', () => {
     expect(login.current()).toBeNull();
   });
 
+  test('offers no email login, and sending a link rejects', async () => {
+    const login = createAnonymousLogin();
+    expect(login.emailLink).toBe(false);
+    await expect(login.sendLoginLink('sam@example.com')).rejects.toThrow(
+      LOGIN_UNAVAILABLE_MESSAGE,
+    );
+  });
+
   test('onChange returns an unsubscribe and never fires', async () => {
     const login = createAnonymousLogin();
     const fn = vi.fn();

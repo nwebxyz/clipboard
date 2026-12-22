@@ -59,6 +59,7 @@ const FIREBASE: AuthConfig = {
     appId: '1:2:web:3',
   },
   providers: ['github', 'google'],
+  emailLink: false,
 };
 
 /** A stand-in for the demo's module (`src/mock/index.ts`). */
