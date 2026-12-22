@@ -37,6 +37,8 @@ jobs:
         run: .ci/scripts/proto-breaking.sh
 
   docker:
+    # On main, image.yml does the same before it publishes the image.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -27,7 +27,7 @@ Workflows:
 
 | Workflow                      | Trigger                    | Does                                                                                                     |
 | ----------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/ci.yml`    | pull requests, push `main` | `check.sh`, `proto-breaking.sh` on PRs, builds and smoke tests the API image                             |
+| `.github/workflows/ci.yml`    | pull requests, push `main` | `check.sh`; on PRs also `proto-breaking.sh`, and builds and smoke tests the API image                    |
 | `.github/workflows/image.yml` | push `main`, tag `v*.*.*`  | builds, smoke tests and publishes `ghcr.io/nwebxyz/clipboard-api`; merges go to our development instance |
 
 ## Rules
@@ -43,7 +43,7 @@ Workflows:
 - No secrets in this folder or the workflows. Use GitHub secrets, and only `GITHUB_TOKEN` for GHCR.
 - Hosted deployment (Cloud Run, Cloudflare Pages) is configured outside this repo. Don't add deploy steps for it.
   The one exception is the `deploy-dev` job in `image.yml`. Its settings are the repository secrets `GCP_DEPLOY_*`:
-  never write their values here, and never print them or an address. It runs only when the repository variable
+  never write their values here, and never print them, an address or gcloud's own output. It runs only when the repository variable
   `DEPLOY_DEV` is `true`, and signs in without a stored key.
 - Pin the actions of `image.yml` to a commit: it publishes and deploys.
 

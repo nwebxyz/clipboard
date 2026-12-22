@@ -14,7 +14,7 @@ which calls [`.ci/scripts/check.sh`](../.ci/scripts/check.sh). The same script r
 7. `yarn test`, and before that the tests of the scripts in `.ci/scripts`
 8. `docker compose up -d --wait redis postgres mongo`, then `yarn test:integration` (the API against real stores)
 
-A second job builds the `api` image and starts it with [`.ci/scripts/docker-smoke.sh`](../.ci/scripts/docker-smoke.sh).
+On pull requests, a second job builds the `api` image and starts it with [`.ci/scripts/docker-smoke.sh`](../.ci/scripts/docker-smoke.sh).
 The `web` target is added once it's more than a skeleton.
 
 ## Images
@@ -41,6 +41,9 @@ gh release create v0.1.0 --generate-notes
 
 `image.yml` then builds that commit and publishes it as `0.1.0`. Release tags can't be moved or deleted, so a mistake gets
 a new version.
+
+Don't re-run an old run of `image.yml` on `main`: it puts that commit back on `:main` and on the development instance until
+the next merge.
 
 ## The hosted clipboard.now
 

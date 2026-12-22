@@ -33,14 +33,11 @@ deploy sha-abc
 check deploys_that_image '[ $code = 0 ] && [ "$(cat "$CALLS")" = "run services update dev-api --project example-dev --region us-central1 --image registry.example.com/api:sha-abc --quiet" ]'
 check prints_no_address '! says run.app && ! says dev-api'
 
-gcloud 1 "Deploying to https://dev-api-abc123-uc.a.run.app" "ERROR: The revision isn't ready. Logs: https://console.example.com/logs?x=dev-api-abc123 for details"
+# GitHub hides a secret only as a whole, so gcloud's reasons would show other project, account and repository names.
+gcloud 1 "Deploying to https://dev-api-abc123-uc.a.run.app" "ERROR: service-123@robot.example.com can't read projects/example-images/repositories/mirror"
 deploy sha-abc
-check fails_when_gcloud_fails '[ $code = 1 ]'
-check prints_the_error_without_addresses 'says "The revision isn" && says "for details" && ! says https:// && ! says abc123'
-
-gcloud 1 "Killed"
-deploy sha-abc
-check says_so_when_gcloud_gives_no_reason '[ $code = 1 ] && says "gcloud gave no reason"'
+check fails_when_gcloud_fails '[ $code = 1 ] && says "the deploy failed"'
+check prints_no_reason '! says example && ! says abc123 && ! says ERROR'
 
 gcloud 0
 GCP_DEPLOY_SERVICE="" deploy sha-abc

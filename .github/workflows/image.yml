@@ -8,8 +8,8 @@ on:
     branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
-# One build of main at a time, so the newest merge always ends up on :main. Of the merges that wait, GitHub keeps the
-# newest.
+# One build of main at a time, so the newest merge ends up on :main. Of the merges that wait, GitHub keeps the newest.
+# Re-running an old run puts its commit back on :main and on the development instance, until the next merge.
 concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: false
@@ -50,6 +50,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+          cache-to: type=gha,mode=max
       - name: Smoke test
         env:
           TAG: ${{ steps.meta.outputs.version }}
