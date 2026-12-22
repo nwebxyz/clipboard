@@ -46,8 +46,7 @@ it.
 **[clipboard.now](https://clipboard.now)** is the hosted deployment of Clipboard. It runs the same code you see
 here, with login and the plans in [Limits](#limits). Use it if you don't want to run your own.
 
-> **Status:** early development. The repository is being set up and is not open source yet; a license will be
-> announced when it opens.
+> **Status:** early development. Expect breaking changes until the first release.
 
 ## How it works
 
@@ -174,6 +173,11 @@ secret at each start, so download links from before a restart stop working; set 
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities privately, as described in
 [SECURITY.md](SECURITY.md).
+
+## License
+
+Clipboard is open source under the [Apache License 2.0](LICENSE). The license doesn't cover the clipboard.now name
+and logo: if you run your own copy, give it your own name. See [TRADEMARKS.md](TRADEMARKS.md).
 
 ---
 

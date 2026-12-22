@@ -2,6 +2,7 @@
   "name": "@clipboard/proto",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Protobuf contracts (source of truth) for clipboard.now",
   "scripts": {
     "lint": "scripts/buf.sh lint",

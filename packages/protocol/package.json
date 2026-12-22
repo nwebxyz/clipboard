@@ -2,6 +2,7 @@
   "name": "@clipboard/protocol",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Pure transfer protocol logic for clipboard.now: codes, links and state machines.",
   "type": "module",
   "exports": {

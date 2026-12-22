@@ -2,6 +2,7 @@
   "name": "@clipboard/web",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "The clipboard.now web app: send files, text and secrets to any device.",
   "type": "module",
   "scripts": {

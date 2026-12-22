@@ -2,6 +2,7 @@
   "name": "@clipboard/proto-gen",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "TypeScript code generated from @clipboard/proto. Never hand-edit src/gen.",
   "type": "module",
   "exports": {

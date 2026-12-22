@@ -2,6 +2,7 @@
   "name": "@clipboard/config",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Typed configuration for clipboard.now: limits, lifetimes and TTLs, and the browser's own values.",
   "type": "module",
   "exports": {
