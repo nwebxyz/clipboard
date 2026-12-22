@@ -46,6 +46,12 @@ const PATHS = {
       <path d="M7 9l5-5 5 5M12 4v12" />
     </>
   ),
+  download: (
+    <>
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+      <path d="M7 11l5 5 5-5M12 4v12" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   lock: (
     <>

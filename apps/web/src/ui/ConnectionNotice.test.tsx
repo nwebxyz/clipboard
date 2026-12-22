@@ -44,7 +44,7 @@ describe('the connection notice', () => {
     expect(
       notice.compareDocumentPosition(band!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    const start = container.querySelector('.start');
+    const start = container.querySelector('.start-actions');
     expect(
       start!.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

@@ -100,6 +100,21 @@ nav a:hover {
   display: inline-flex;
   padding: 8px !important;
 }
+.nav-gap {
+  width: 8px;
+}
+.user-chip {
+  min-width: 0;
+}
+.user-chip .dot {
+  flex: none;
+}
+.user-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* `nav` outranks .iconbtn, which would show the menu button on desktop */
 nav .burger {
   display: none;
@@ -1137,12 +1152,54 @@ svg.ico:not([stroke]):not([style]) {
 svg.ico:not([stroke-width]) {
   stroke-width: 2;
 }
+/* The hero, then the start area under it. While this tab is in a clipboard,
+   the start area is two buttons at the hero's end, and the box one of them
+   opens under both (ui/start/StartActions.tsx). */
+.start-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 32px;
+}
+.start-top .hero {
+  flex: 1 1 560px;
+  min-width: 0;
+}
 .start {
+  flex: 0 0 100%;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 24px;
   margin-bottom: 24px;
   align-items: stretch;
+}
+.start.box {
+  grid-template-columns: minmax(0, 1fr);
+}
+.start.box .receive .sec-head {
+  margin-bottom: 0;
+}
+.start.box .receive .link {
+  width: 100%;
+  max-width: 460px;
+}
+.start-actions {
+  display: flex;
+  gap: 10px;
+  padding-bottom: 20px;
+}
+.start-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.start-actions .btn.hover {
+  box-shadow: 0 0 0 4px var(--line2);
 }
 .receive {
   display: flex;
@@ -1175,6 +1232,10 @@ svg.ico:not([stroke-width]) {
   background: #eef2f1;
   box-shadow: 0 0 0 100vmax #eef2f1;
   clip-path: inset(0 -100vmax);
+}
+/* A link goes to its card (ui/start/CodeLink.tsx): not right at the edge. */
+details.clip {
+  scroll-margin-top: 16px;
 }
 details.clip > summary,
 details.activity > summary {
@@ -1446,14 +1507,43 @@ details.clip:not([open]) {
 
 /* ---------- narrow (mobile) ---------- */
 @container (max-width: 760px) {
-  /* nav .gh outranks .gh, which would show the GitHub link on mobile */
+  /* The links are in the menu. nav .gh outranks .gh, which would show the
+     GitHub icon here too. */
   nav a,
   nav .gh,
-  nav .btn {
+  .nav-gap {
     display: none;
   }
   nav .burger {
     display: inline-flex;
+  }
+  /* The logo, Log in or the user, and the menu button share the row: the
+     logo is smaller, and only a long name gives way. */
+  header .wrap {
+    min-height: 64px;
+    gap: 12px;
+  }
+  .header-brand {
+    flex: none;
+  }
+  header .logo svg {
+    width: 28px;
+    height: 28px;
+  }
+  header .wordmark {
+    font-size: 1.25rem;
+  }
+  nav {
+    min-width: 0;
+    gap: 8px;
+  }
+  nav .login-btn,
+  nav .iconbtn {
+    flex: none;
+  }
+  nav .login-btn {
+    padding: 8px 14px;
+    font-size: 13.5px;
   }
   /* the demo label would clip next to the user chip */
   header .demo-label {
@@ -1487,6 +1577,13 @@ details.clip:not([open]) {
   .devgrid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .start-top .hero,
+  .start-actions {
+    flex: 0 0 100%;
+  }
+  .start-actions .btn {
+    flex: 1;
+  }
   .drop.compact .quick {
     display: none;
   }
@@ -1499,5 +1596,11 @@ details.clip:not([open]) {
   .about h2,
   .faq h2 {
     font-size: 1.5rem;
+  }
+}
+/* The narrowest phones (320px). */
+@container (max-width: 350px) {
+  header .wordmark {
+    font-size: 1.05rem;
   }
 }

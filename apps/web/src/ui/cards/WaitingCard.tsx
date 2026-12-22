@@ -49,6 +49,7 @@ function CodeJoinWaiting({ state }: { state: ClipboardState }) {
   return (
     <ClipboardCard
       id={c.id}
+      code={c.code}
       heading={<OwnerHeading clipboard={c} />}
       chip={WAITING}
     >
@@ -112,6 +113,7 @@ function OwnDeviceWaiting({ state }: { state: ClipboardState }) {
   return (
     <ClipboardCard
       id={c.id}
+      code={c.code}
       heading={
         <OwnerHeading
           clipboard={c}

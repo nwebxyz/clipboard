@@ -12,6 +12,7 @@ import { type CardButton, SessionActions } from './SessionActions';
 
 export interface NoticeCardProps {
   id: string;
+  code: string;
   heading: ReactNode;
   chip?: ReactNode;
   folded?: boolean;
@@ -24,6 +25,7 @@ export interface NoticeCardProps {
 
 export function NoticeCard({
   id,
+  code,
   heading,
   chip,
   folded = false,
@@ -32,7 +34,13 @@ export function NoticeCard({
   buttons,
 }: NoticeCardProps) {
   return (
-    <ClipboardCard id={id} heading={heading} chip={chip} folded={folded}>
+    <ClipboardCard
+      id={id}
+      code={code}
+      heading={heading}
+      chip={chip}
+      folded={folded}
+    >
       <div className="timer warn">
         {icon !== undefined && (
           <Icon name={icon} size={18} stroke="var(--warn)" />

@@ -88,6 +88,12 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   always **starts a new clipboard** (see [transfer protocol](../../docs/transfer-protocol.md)) and starts
   encrypting and uploading. Several files chosen or dropped at once become one item each; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
   start area is how you start or join one.
+- **In a clipboard, the start area is two buttons**, _Send_ and _Receive_, beside the hero (under it on mobile), so
+  the clipboard is near the top of the page. "In one" is `clipboardsIn`: owned, joined (an own device that joined by
+  itself too) or asking to join. With none, it's the whole start area again. Each button opens its box under them
+  ("Send something new", the drop zone; "Receive", the code field), one at a time, with _Close_. A box closes by
+  itself once the start or join went out, and opens by itself to show why one failed. Pasting and dropping
+  anywhere on the page work the same with no box open; a drag lights up _Send_.
 - **Clipboards**: every clipboard this device is in, on a full-width grey band, each a folding card. Signed in,
   also every open clipboard of the account, whichever device started it. Newest first, by when each clipboard
   started. Live ones open on their own; waiting ones whose owner is inactive, and those started before login
@@ -105,8 +111,9 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     device can join", and _Close clipboard_.
   - A code, link or QR join shows a waiting card ("Waiting for <owner> to let you in", "You appear to them as …",
     and the confirmation code) until the owner approves. The link is the home page with the code in the fragment
-    (`/#7Q4-KX9`): it fills in "Receive" and joins, exactly like typing the code. There's no separate receiver
-    page. A code whose clipboard has closed shows "This clipboard has closed. Ask for a new code."
+    (`/#7Q4-KX9`): it fills in "Receive" and joins, exactly like typing the code, then the page scrolls to the
+    clipboard's card, whose element ID is the code (`7Q4-KX9`). There's no separate receiver page. A code whose
+    clipboard has closed shows "This clipboard has closed. Ask for a new code."
   - **Confirmation code** (4 characters, such as `K7Q2`), only while a join waits: on the request line in the
     owner card, in normal weight ("Lychee asks to join · check code 9HXW"), and highlighted on the member's waiting
     card and on invites. A tooltip says the other screen shows the same code and to reject or cancel if it
@@ -154,7 +161,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   this device. Still on your account." (the busy message when it's rate limited).
 - **About and Q&A** below, then the footer. The header menu is Home, Contact (the
   [Contact page](#contact-page); hidden without `VITE_CONTACT_EMAIL`) and a GitHub link (`VITE_GITHUB_URL`; hidden
-  when empty, and on mobile, where the menu is Home and Contact only).
+  when empty). On mobile the three are in the ☰ menu, and _Log in_, or the user chip, stays beside it; a long name is
+  cut short.
 - **Anonymous users are in one clipboard at a time.** Dropping, pasting, entering a code or accepting an invite
   while in one opens a pop-up: _Log in_ / _Leave (or close) and continue_ / _Cancel_.
 - **Login opens in a pop-up window**, never a redirect, so the tab's clipboards and keys survive it. A clipboard

@@ -23,7 +23,7 @@ import { theme } from './theme';
  * What every part of the page shares, inside an EngineProvider: the theme,
  * logging in (`useLogIn`, and its pop-up), the one-clipboard pop-up
  * (`useOneClipboard`), Receive's field
- * (`useJoinWithCode`, for a `/#CODE` link) and the drop zones' shared state
+ * (`useReceive`, for a `/#CODE` link too) and the drop zones' shared state
  * (`useDraggedOver`, `useAddToClipboard`).
  */
 export function AppProviders({ children }: { children?: ReactNode }) {
@@ -46,8 +46,10 @@ function HomePage() {
     <>
       <main id="home">
         <div className="wrap">
-          <Hero />
-          <StartArea />
+          <div className="start-top">
+            <Hero />
+            <StartArea />
+          </div>
           <ConnectionNotice />
           <LoginRefusedNotice />
           <Clipboards />

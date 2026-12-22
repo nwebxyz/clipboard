@@ -104,7 +104,7 @@ describe('the clipboards band', () => {
     );
     const band = document.querySelector('main .wrap > .clips');
     expect(band).not.toBeNull();
-    expect(band!.previousElementSibling).toHaveClass('start');
+    expect(band!.previousElementSibling).toHaveClass('start-top');
     expect(
       screen.getByRole('heading', { name: 'Clipboard 7Q4-KX9' }),
     ).toBeInTheDocument();

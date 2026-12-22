@@ -115,6 +115,7 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
   return (
     <ClipboardCard
       id={c.id}
+      code={c.code}
       folded={local}
       takesItems={!createDisabled}
       heading={

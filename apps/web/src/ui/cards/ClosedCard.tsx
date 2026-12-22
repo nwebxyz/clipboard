@@ -27,6 +27,7 @@ export function ClosedCard({ state }: { state: ClipboardState }) {
   return (
     <NoticeCard
       id={c.id}
+      code={c.code}
       heading={
         c.owner === undefined ? (
           <div>

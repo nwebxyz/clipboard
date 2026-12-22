@@ -18,7 +18,7 @@ import {
   rateLimited,
   renderStart,
 } from '../testing/renderStart';
-import { useJoinWithCode } from './Receive';
+import { useReceive } from './Receive';
 
 afterEach(cleanup);
 
@@ -30,7 +30,7 @@ const joinButton = () => screen.getByRole('button', { name: 'Join' });
 
 /** What the bootstrap does with a `/#CODE` link: joins with its code once. */
 function OpensLink({ code }: { code: string }) {
-  const joinWithCode = useJoinWithCode();
+  const { joinWithCode } = useReceive();
   useEffect(() => {
     joinWithCode(code);
   }, [joinWithCode, code]);
@@ -39,7 +39,7 @@ function OpensLink({ code }: { code: string }) {
 
 /** A link opened later, when the test presses this. */
 function OpensLinkLater({ code }: { code: string }) {
-  const joinWithCode = useJoinWithCode();
+  const { joinWithCode } = useReceive();
   return (
     <button type="button" onClick={() => joinWithCode(code)}>
       Open link
@@ -181,7 +181,7 @@ describe('joinWithCode (a /#CODE link)', () => {
     );
   });
 
-  test('anonymous and in a clipboard: fills in the field and asks first', async () => {
+  test('anonymous and in a clipboard: asks first', async () => {
     const { engine, user } = renderStart(
       { limits: limitsOf(1), clipboards: [memberClipboard()] },
       <OpensLink code="7Q4-KX9" />,
@@ -189,10 +189,6 @@ describe('joinWithCode (a /#CODE link)', () => {
     const dialog = await screen.findByRole('dialog', {
       name: "You're already in a clipboard",
     });
-    // The pop-up hides the page from assistive technology meanwhile.
-    expect(
-      screen.getByRole('textbox', { name: 'Clipboard code', hidden: true }),
-    ).toHaveValue('7Q4-KX9');
     expect(engine.joinByCode).not.toHaveBeenCalled();
     await user.click(
       within(dialog).getByRole('button', {
@@ -206,6 +202,19 @@ describe('joinWithCode (a /#CODE link)', () => {
     expect(engine.leave.mock.invocationCallOrder[0]).toBeLessThan(
       engine.joinByCode.mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  test('Cancel there joins nothing, and Receive still has the code', async () => {
+    const { engine, user } = renderStart(
+      { limits: limitsOf(1), clipboards: [memberClipboard()] },
+      <OpensLink code="7Q4-KX9" />,
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(engine.joinByCode).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Receive' }));
+    expect(codeField()).toHaveValue('7Q4-KX9');
   });
 
   test('the code of the clipboard this tab is in joins without asking', async () => {

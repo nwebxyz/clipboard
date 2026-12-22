@@ -17,6 +17,7 @@ export function OtherTabCard({ state }: { state: ClipboardState }) {
   return (
     <ClipboardCard
       id={c.id}
+      code={c.code}
       folded
       heading={
         ownedHere ? (

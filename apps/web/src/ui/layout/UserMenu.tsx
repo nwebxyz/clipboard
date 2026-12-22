@@ -6,8 +6,8 @@ import { useLogout } from '../dialogs/LogoutDialog';
 
 /*
  * The logged-in user's chip in the header (the mockup's `.user-chip`): the
- * initial and the name. It opens a menu with Log out. It isn't a `.btn`, so
- * it stays on narrow screens, where the header's buttons hide.
+ * initial and the name, cut short where there's no room for it (home.css).
+ * It opens a menu with Log out.
  */
 
 export function UserMenu({ user }: { user: LoginUser }) {
@@ -32,7 +32,7 @@ export function UserMenu({ user }: { user: LoginUser }) {
         <span className="dot" aria-hidden="true">
           {[...user.name][0]?.toUpperCase()}
         </span>
-        {user.name}
+        <span className="user-name">{user.name}</span>
       </button>
       <Menu
         id={menuId}

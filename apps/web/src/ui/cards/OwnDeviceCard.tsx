@@ -62,6 +62,7 @@ export function OwnDeviceCard({ state }: { state: ClipboardState }) {
   return (
     <NoticeCard
       id={c.id}
+      code={c.code}
       folded={inactive}
       heading={<OwnerHeading clipboard={c} />}
       chip={inactive ? <span className="chip warn">Waiting</span> : undefined}
