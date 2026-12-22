@@ -13,6 +13,7 @@ import {
   linkLoginFailureMessage,
   START_FAILED_MESSAGE,
 } from '../messages';
+import { PAGE_PATHS } from '../page';
 import { theme } from '../theme';
 import { EmailField, isEmailAddress } from './EmailField';
 import '../styles/home.css';
@@ -168,11 +169,14 @@ function Badge({ icon }: { icon: IconName }) {
   );
 }
 
-/** A new clipboard: the home page, loaded in this tab. */
+/**
+ * A new clipboard: the home page, loaded in this tab (a page load, unlike
+ * the app's own links: this page has no clipboards to keep).
+ */
 function StartNew() {
   return (
     <>
-      <a className="btn btn-primary link-action" href="/">
+      <a className="btn btn-primary link-action" href={PAGE_PATHS.home}>
         Start a new clipboard
       </a>
       <p className="link-note">Opens clipboard.now in this tab.</p>
