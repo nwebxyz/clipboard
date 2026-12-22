@@ -2,6 +2,7 @@
 
 > **Status:** the API image works. The web image is still a skeleton that prints a message and exits, so
 > `docker compose --profile app up` gives you a working API and no web app yet. This page describes the target setup.
+> Released API images are at `ghcr.io/nwebxyz/clipboard-api:<version>`.
 
 clipboard.now runs anywhere Docker runs. It needs no Firebase, no specific cloud and no Cloudflare.
 

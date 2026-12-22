@@ -1,0 +1,89 @@
+# Publishes the API image of every commit on main as sha-<commit>, then announces it to the private repo that runs
+# clipboard.now. release.yml later gives one of these images a version.
+name: Image
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/nwebxyz/clipboard-api
+
+jobs:
+  image:
+    if: github.repository == 'nwebxyz/clipboard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # A re-run must not replace an image that may be released already.
+      - id: published
+        run: .ci/scripts/image-exists.sh "$IMAGE:sha-$GITHUB_SHA"
+      - name: Build and push
+        if: steps.published.outputs.exists == 'false'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: api
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/nwebxyz/clipboard
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+          cache-from: type=gha
+
+  # Signs in as a GitHub App that can only start workflows, and trusts only this file on main. No key is stored.
+  announce:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .ci/scripts/newest-on-main.sh
+      - if: steps.main.outputs.newest == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: steps.main.outputs.newest == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Point the tag main at this image
+        if: steps.main.outputs.newest == 'true'
+        run: docker buildx imagetools create --prefer-index=false -t "$IMAGE:main" "$IMAGE:sha-$GITHUB_SHA"
+      - id: app
+        if: steps.main.outputs.newest == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.DEPLOY_APP_CLIENT_ID }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ secrets.DEPLOY_REPOSITORY }}
+          permission-actions: write
+      - name: Announce it
+        if: steps.main.outputs.newest == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ github.repository_owner }}/${{ secrets.DEPLOY_REPOSITORY }}
+          WORKFLOW: ${{ secrets.DEPLOY_WORKFLOW }}
+        run: gh api -X POST "repos/$REPOSITORY/actions/workflows/$WORKFLOW/dispatches" -f ref=main -f "inputs[image_tag]=sha-$GITHUB_SHA"

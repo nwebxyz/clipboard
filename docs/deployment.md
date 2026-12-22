@@ -11,7 +11,7 @@ which calls [`.ci/scripts/check.sh`](../.ci/scripts/check.sh). The same script r
 4. `yarn typecheck`
 5. `yarn lint`
 6. `yarn format:check`
-7. `yarn test`
+7. `yarn test`, and before that the tests of the scripts in `.ci/scripts`
 8. `docker compose up -d --wait redis postgres mongo`, then `yarn test:integration` (the API against real stores)
 
 A second job builds the `api` image and starts it with [`.ci/scripts/docker-smoke.sh`](../.ci/scripts/docker-smoke.sh).
@@ -19,22 +19,38 @@ The `web` target is added once it's more than a skeleton.
 
 ## Images
 
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) builds and publishes images to the GitHub
-Container Registry:
+[`.github/workflows/image.yml`](../.github/workflows/image.yml) builds the Dockerfile's `api` target once for every
+commit on `main` and publishes it to the GitHub Container Registry, for `linux/amd64`:
 
-| Image                           | Dockerfile target | Contents                                 |
-| ------------------------------- | ----------------- | ---------------------------------------- |
-| `ghcr.io/nwebxyz/clipboard-web` | `web`             | Static web app behind a small web server |
-| `ghcr.io/nwebxyz/clipboard-api` | `api`             | ConnectRPC backend                       |
+| `ghcr.io/nwebxyz/clipboard-api` | Is                          | Moves            |
+| ------------------------------- | --------------------------- | ---------------- |
+| `:0.1.0`                        | a release                   | never            |
+| `:sha-<commit>`                 | one commit on `main`        | never            |
+| `:main`                         | the newest commit on `main` | with every merge |
 
-The release workflow is a skeleton for now and only runs on manual dispatch.
+There is no image of the web app yet: its Dockerfile target is a skeleton.
+
+## Releases
+
+A maintainer tags a commit on `main`:
+
+```bash
+gh release create v0.1.0 --generate-notes
+```
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) then gives the image of that commit the version as a
+second tag. It builds nothing, so a release is exactly the image that was tested. It stops if CI hasn't passed on the
+commit or its image is missing: fix that and re-run it. Release tags can't be moved or deleted, so a mistake gets a new
+version.
 
 ## The hosted clipboard.now
 
 The hosted service runs on NWEB's own infrastructure:
 
-- `apps/web` is built and served by **Cloudflare Pages**, which builds from this repo.
+- `apps/web` is built from this repo and served by **Cloudflare Pages**.
 - `services/api` runs on **Google Cloud Run** from the `api` image.
+
+`main` runs on a development instance, and clipboard.now runs a release.
 
 That deployment configuration is maintained privately, outside this repository. Nothing here depends on it,
 and changes here must not assume it.
