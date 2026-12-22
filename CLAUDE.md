@@ -1,8 +1,8 @@
 # clipboard.now
 
 TypeScript monorepo for clipboard.now: end-to-end encrypted sending of files, text, secrets and clipboards
-between devices, locally or remotely. It will be **open source** (private for now), so everything committed
-here must be fit for the public.
+between devices, locally or remotely. It's **open source** under the [Apache License 2.0](LICENSE)
+and the repo will be public (private for now), so everything committed here must be fit for the public.
 
 ## Layout
 
@@ -78,7 +78,9 @@ session started outside this folder doesn't load the repo's skills, so read the 
 8. UI text uses sentence case. Users share through **clipboards** (never "sessions"); the device groups on the
    home page are "My devices" and "On this network".
 9. New env vars go in `.env.sample` and [`docs/configuration.md`](docs/configuration.md) in the same change.
-10. No `LICENSE` file yet. The license will be chosen when the repo opens; don't add one.
+10. **Apache 2.0, the whole repo.** Every `package.json` says `"license": "Apache-2.0"`. Never add code, assets or
+    dependencies under a license that's incompatible with Apache 2.0 (GPL, AGPL, SSPL, non-commercial…). The
+    clipboard.now name and logo aren't covered by the license ([TRADEMARKS.md](TRADEMARKS.md)).
 11. **Anonymous use stays cheap and bounded.** Anyone can make unlimited anonymous devices, and the API can protect
     itself far less against them than against logged-in users. Pick the design that stores, streams and connects
     the least per anonymous caller: nothing stored per device secret, one stream per tab, no new record or

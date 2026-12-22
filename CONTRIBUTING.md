@@ -1,8 +1,7 @@
 # Contributing to clipboard.now
 
 Thanks for your interest! The repository is private while the foundation is built. **External contributions
-open when the repository goes public**, together with the license announcement. Until then, this guide is for
-the core team.
+open when the repository goes public.** Until then, this guide is for the core team.
 
 ## Setup
 
@@ -33,6 +32,12 @@ Before pushing, run what CI runs:
   reviewer.
 - Commits: short imperative subject with a type prefix (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`).
 - One topic per pull request. Update the docs in the same PR when behavior or config changes.
+
+## License
+
+Clipboard is licensed under the [Apache License 2.0](LICENSE). By contributing, you agree that your contributions
+are licensed under it too (section 5 of the license). Only add code or assets whose license is compatible with
+Apache 2.0: no GPL, AGPL or other copyleft code.
 
 ## Security
 

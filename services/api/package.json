@@ -2,6 +2,7 @@
   "name": "@clipboard/api",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "The clipboard.now API: ConnectRPC over Redis, a database and object storage. Stores and relays ciphertext only.",
   "type": "module",
   "scripts": {
