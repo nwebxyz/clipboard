@@ -1233,6 +1233,10 @@ svg.ico:not([stroke-width]) {
   box-shadow: 0 0 0 100vmax #eef2f1;
   clip-path: inset(0 -100vmax);
 }
+/* A link goes to its card (ui/start/CodeLink.tsx): not right at the edge. */
+details.clip {
+  scroll-margin-top: 16px;
+}
 details.clip > summary,
 details.activity > summary {
   list-style: none;

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { Tier } from '@clipboard/proto-gen';
 import {
   act,
   cleanup,
@@ -8,12 +9,23 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../App';
 import { EngineProvider } from '../EngineContext';
 import { createFakeEngine } from '../testing/fakeEngine';
-import { memberClipboard } from '../testing/fixtures';
-import { limitsOf, renderStart } from '../testing/renderStart';
+import {
+  accountClipboard,
+  joinView,
+  memberClipboard,
+  ownerClipboard,
+} from '../testing/fixtures';
+import {
+  deferred,
+  limitsOf,
+  rateLimited,
+  renderStart,
+} from '../testing/renderStart';
 import { CodeLink } from './CodeLink';
 
 /*
@@ -116,5 +128,110 @@ describe('a /#CODE link', () => {
     await waitFor(() =>
       expect(engine.joinByCode).toHaveBeenCalledWith('ABC-000'),
     );
+  });
+});
+
+describe('going to the clipboard a link joined', () => {
+  /** The cards scrolled to, by ID, and whether the start area was still open. */
+  let scrolled: { id: string; startAreaOpen: boolean }[];
+
+  beforeEach(() => {
+    scrolled = [];
+    // jsdom has none.
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push({
+        id: this.id,
+        startAreaOpen:
+          screen.queryByRole('heading', { name: 'Drop anything' }) !== null,
+      });
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  function renderPage(engine = createFakeEngine()) {
+    render(
+      <EngineProvider engine={engine}>
+        <App />
+      </EngineProvider>,
+    );
+    return engine;
+  }
+
+  /** R8F-2ZD while the join waits for its owner. */
+  const waiting = () =>
+    memberClipboard({ join: joinView({ phase: 'waiting-answer' }) });
+
+  test("each card's element ID is its code, as in its link", () => {
+    renderPage(
+      createFakeEngine({ clipboards: [ownerClipboard(), memberClipboard()] }),
+    );
+    expect(document.getElementById('7Q4-KX9')).toHaveClass('clip');
+    expect(document.getElementById('R8F-2ZD')).toHaveClass('clip');
+  });
+
+  test('a card with no code yet has no element ID', () => {
+    renderPage(
+      createFakeEngine({
+        clipboards: [ownerClipboard({ clipboard: { code: '' } })],
+      }),
+    );
+    expect(document.querySelector('details.clip')).not.toHaveAttribute('id');
+  });
+
+  test('scrolls to it once, after the start area has closed: not before the join went out', async () => {
+    window.history.replaceState(null, '', '/#r8f-2zd');
+    const engine = createFakeEngine();
+    const joined = deferred<string>();
+    engine.joinByCode.mockReturnValueOnce(joined.promise);
+    renderPage(engine);
+    await waitFor(() => expect(engine.joinByCode).toHaveBeenCalled());
+    act(() => engine.set({ clipboards: [waiting()] }));
+    expect(scrolled).toEqual([]);
+    await act(async () => joined.resolve('clipboard-r8f2zd'));
+    expect(scrolled).toEqual([{ id: 'R8F-2ZD', startAreaOpen: false }]);
+    // The owner lets it in: the page stays where the person is by then.
+    act(() => engine.set({ clipboards: [memberClipboard()] }));
+    expect(scrolled).toHaveLength(1);
+  });
+
+  test('a card that comes after the join went out is scrolled to then', async () => {
+    window.history.replaceState(null, '', '/#R8F-2ZD');
+    const engine = renderPage();
+    await waitFor(() => expect(engine.joinByCode).toHaveBeenCalled());
+    await act(async () => {});
+    expect(scrolled).toEqual([]);
+    act(() => engine.set({ clipboards: [waiting()] }));
+    expect(scrolled.map((s) => s.id)).toEqual(['R8F-2ZD']);
+  });
+
+  test('a link to a clipboard this tab is in already goes to it, past the others', async () => {
+    renderPage(
+      createFakeEngine({
+        user: { id: 'user-sam', name: 'Sam', tier: Tier.FREE },
+        clipboards: [accountClipboard(), ownerClipboard(), memberClipboard()],
+      }),
+    );
+    await follow('#R8F-2ZD');
+    await waitFor(() => expect(scrolled.map((s) => s.id)).toEqual(['R8F-2ZD']));
+  });
+
+  test('a link whose join fails scrolls nowhere: the Receive box says why', async () => {
+    window.history.replaceState(null, '', '/#R8F-2ZD');
+    const engine = createFakeEngine({ clipboards: [ownerClipboard()] });
+    engine.joinByCode.mockRejectedValueOnce(rateLimited());
+    renderPage(engine);
+    await screen.findByText('Too busy right now. Try again in a moment.');
+    expect(scrolled).toEqual([]);
+  });
+
+  test('clipboards that open any other way, a typed code included, scroll nowhere', async () => {
+    const engine = renderPage();
+    const user = userEvent.setup();
+    await user.type(codeField(), 'R8F-2ZD{Enter}');
+    await waitFor(() => expect(engine.joinByCode).toHaveBeenCalled());
+    act(() => engine.set({ clipboards: [waiting(), ownerClipboard()] }));
+    expect(scrolled).toEqual([]);
   });
 });

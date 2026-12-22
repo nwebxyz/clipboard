@@ -74,6 +74,7 @@ export function MemberCard({ state }: { state: ClipboardState }) {
   return (
     <ClipboardCard
       id={id}
+      code={c.code}
       takesItems={!gone && !createDisabled}
       heading={
         <OwnerHeading

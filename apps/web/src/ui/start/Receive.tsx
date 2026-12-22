@@ -55,6 +55,9 @@ interface ReceiveState {
   type(value: string): void;
   join(input: string): Promise<void>;
   joinWithCode(code: string): void;
+  /** The code of a link that just joined, until the page goes to its card. */
+  arriving: string | null;
+  arrived(): void;
 }
 
 const ReceiveContext = createContext<ReceiveState | null>(null);
@@ -83,6 +86,9 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [open, setOpen] = useState(false);
+  const [arriving, setArriving] = useState<string | null>(null);
+  /** The code of the latest link opened. */
+  const linked = useRef<string | null>(null);
   /** The code of the join running, if one is. */
   const running = useRef<string | null>(null);
   /** The latest other code asked for while a join ran: it joins after. */
@@ -122,6 +128,10 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
         }
         setValue((now) => (now === input ? '' : now));
         setOpen(false);
+        if (linked.current === code) {
+          linked.current = null;
+          setArriving(code);
+        }
       } catch (err) {
         setError(joinFailure(err));
         setOpen(true);
@@ -142,6 +152,7 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
     (code: string) => {
       const parsed = parseCodeInput(code);
       const shown = parsed === null ? code : formatCode(parsed);
+      linked.current = parsed;
       setValue(shown);
       void join(shown);
     },
@@ -154,6 +165,8 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
     setOpen(true);
   }, []);
 
+  const arrived = useCallback(() => setArriving(null), []);
+
   const state = useMemo(
     () => ({
       value,
@@ -165,8 +178,10 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
       type,
       join,
       joinWithCode,
+      arriving,
+      arrived,
     }),
-    [value, error, joining, open, type, join, joinWithCode],
+    [value, error, joining, open, type, join, joinWithCode, arriving, arrived],
   );
   return <ReceiveContext value={state}>{children}</ReceiveContext>;
 }

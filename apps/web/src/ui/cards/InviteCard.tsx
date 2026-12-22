@@ -71,7 +71,11 @@ export function InviteCard({ state }: { state: ClipboardState }) {
     );
 
   return (
-    <ClipboardCard id={id} heading={<OwnerHeading clipboard={c} />}>
+    <ClipboardCard
+      id={id}
+      code={c.code}
+      heading={<OwnerHeading clipboard={c} />}
+    >
       <div className="wait">
         <h2 className="sec" style={BIG}>
           {owner} invites you to a clipboard

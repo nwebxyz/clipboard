@@ -1,3 +1,4 @@
+import { formatCode } from '@clipboard/protocol';
 import type { ReactNode } from 'react';
 import { Icon } from '../icons';
 
@@ -8,10 +9,15 @@ import { Icon } from '../icons';
  * that takes items is a drop target (`data-drop-clipboard`): pastes and
  * drops over it go to its clipboard (paste.ts). Any other card refuses them
  * (`data-no-drop`): they start no new clipboard either.
+ *
+ * Its element ID is the clipboard's code as in its link (`/#7Q4-KX9`), so a
+ * link that joins can go to it (start/CodeLink.tsx).
  */
 
 export interface ClipboardCardProps {
   id: string;
+  /** The clipboard's code, or '' while it has none. */
+  code: string;
   /** The summary's left side: the title and the line under it. */
   heading: ReactNode;
   /** The chip at the summary's end ("Open", "Closing soon", …). */
@@ -25,6 +31,7 @@ export interface ClipboardCardProps {
 
 export function ClipboardCard({
   id,
+  code,
   heading,
   chip,
   folded = false,
@@ -33,6 +40,7 @@ export function ClipboardCard({
 }: ClipboardCardProps) {
   return (
     <details
+      id={code === '' ? undefined : formatCode(code)}
       className="paper clip"
       open={!folded}
       data-clipboard={id}
