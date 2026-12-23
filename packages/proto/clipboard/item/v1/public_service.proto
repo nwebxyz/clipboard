@@ -59,12 +59,17 @@ service PublicItemService {
   rpc AddItemKeys(AddItemKeysRequest) returns (AddItemKeysResponse);
   // A short-lived URL to download a READY item, with byte ranges allowed so a large download can resume with a
   // fresh URL. Only for a tab holding a key for it (the owner for members' items, a JOINED member for the owner's),
-  // while the clipboard is open; the owner being gone doesn't matter. The first call sets that reader's
-  // downloaded_at. Not activity. A signed URL can't be single-use: it can be fetched again until it expires, so
+  // while the clipboard is open; the owner being gone doesn't matter. Until that reader has downloaded it once, the
+  // call sets its downloading_since. Not activity. A signed URL can't be single-use: it can be fetched again until it expires, so
   // each URL issued is charged the item's full size against RATE_LIMIT_DOWNLOAD_BYTES_PER_IP (anonymous).
   // Errors: failed_precondition on an UPLOADING item; bare resource_exhausted past RATE_LIMIT_DOWNLOADS_PER_IP or
   // the download bytes limit.
   rpc GetDownloadUrl(DownloadUrlRequest) returns (DownloadUrl);
+  // The reader's tab says how its download ended: it has the whole item, decrypted (downloaded_at is set, the first
+  // time only), or it gave up (downloading_since is cleared). Its own code calls this, with no click. For a tab holding
+  // a key for a READY item, as GetDownloadUrl. The API takes the tab's word: it's for the uploader to see, and nothing
+  // else depends on it. Not activity.
+  rpc EndDownload(EndDownloadRequest) returns (EndDownloadResponse);
 }
 
 message CreateItemRequest {
@@ -181,3 +186,13 @@ message DownloadUrl {
   // ITEM_DOWNLOAD_URL_TTL after it was signed. A download that started before then may finish.
   google.protobuf.Timestamp expires_at = 2;
 }
+
+message EndDownloadRequest {
+  string item_id = 1;
+  // The calling tab's stream: one holding a key for the item.
+  string stream_id = 2;
+  // True: it has the whole item, decrypted. False: the download failed or was cancelled.
+  bool completed = 3;
+}
+
+message EndDownloadResponse {}

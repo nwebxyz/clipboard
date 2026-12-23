@@ -152,6 +152,11 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     check icon for a moment once it's uploaded, then a _Delete_ (trash) icon. The owner can also _Delete_ what a
     member sent. See [items](../../docs/items.md#cancelling-and-deleting). An upload stopped because the file
     changed on disk says "This file changed while it was sending. Send it again."
+  - **Who has downloaded them** (`ui/cards/downloads.ts`): the info line of your own items says "Kiwi is
+    downloading", then "Downloaded by Kiwi" with a check icon ("Kiwi and Plum", "Kiwi and 2 more"), in place of
+    "uploaded". On the owner card it's the members, on the member card's "Sent to <owner>" the owner. Downloaded
+    means that device has all of it: a file saved, a text copied, a secret revealed or copied. Its tab reports it
+    (`client/items/reports.ts`), and Activity logs it on both sides. See [items](../../docs/items.md#downloading).
   - **Big downloads**: a _Download_ larger than `DOWNLOAD_IN_MEMORY_MAX` opens the browser's save picker on the
     click and streams to the chosen file. A browser without one doesn't start it, and the item says "This file is too
     big to download in this browser. Try desktop Chrome or Edge."

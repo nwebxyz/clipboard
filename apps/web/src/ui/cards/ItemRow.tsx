@@ -6,15 +6,16 @@ import { useEngineState } from '../EngineContext';
 import { formatSize, formatTime } from '../format';
 import { Icon, type IconName } from '../icons';
 import { BUSY_MESSAGE, tooLargeMessage } from '../messages';
+import { type Downloads, namesOf } from './downloads';
 import { useHideWhenFolded, useJustUploaded } from './itemRowHooks';
 import { ReceivedActions } from './ReceivedActions';
 import { useAction } from './useAction';
 
 /*
  * One item on a card (docs/items.md): its icon or image preview, its name
- * or text preview, and what can be done with it. This tab's own show "You"
- * and one action that changes with the upload (Cancel, a check icon for a
- * moment, then Delete); what others sent has Download, Copy or Reveal. Names,
+ * or text preview, and what can be done with it. This tab's own show "You",
+ * who has downloaded them, and one action that changes with the upload
+ * (Cancel, a check icon for a moment, then Delete); what others sent has Download, Copy or Reveal. Names,
  * previews and secrets are decrypted in this tab and shown only here.
  */
 
@@ -31,6 +32,8 @@ export interface ItemRowProps {
    * is still uploading (64%)" on a member's card.
    */
   uploader?: string;
+  /** Who has downloaded it, or is about to: one of this tab's own. */
+  downloads?: Downloads;
 }
 
 const ENDED = new Set([
@@ -106,8 +109,16 @@ function uploadFailure(
   }
 }
 
-/** Its info line: size or length, then progress, the time or "uploaded". */
-function infoOf(i: ItemState, showTime: boolean, uploader?: string): string {
+/**
+ * Its info line: size or length, then progress, the time or "uploaded", which
+ * gives way to who downloaded it (`downloads`).
+ */
+function infoOf(
+  i: ItemState,
+  showTime: boolean,
+  uploader?: string,
+  downloads?: Downloads,
+): string {
   const { item, header } = i;
   let what: string;
   if (item.kind === Item_Kind.SECRET) {
@@ -136,7 +147,12 @@ function infoOf(i: ItemState, showTime: boolean, uploader?: string): string {
     return `${what} · ${formatTime(timestampMs(item.readyAt))}`;
   }
   const isFile = item.kind === Item_Kind.FILE || item.kind === Item_Kind.IMAGE;
-  if (i.mine && isFile && item.state === Item_State.READY) {
+  if (
+    i.mine &&
+    isFile &&
+    item.state === Item_State.READY &&
+    downloads === undefined
+  ) {
     return `${what} · uploaded`;
   }
   return what;
@@ -153,12 +169,32 @@ function progressOf(i: ItemState): number | undefined {
   return percent(Number(i.item.uploadedSize), Number(i.item.size));
 }
 
+/** " · ✓ Downloaded by Kiwi · Plum is downloading", after its info line. */
+function DownloadedBy({ done, running }: Downloads) {
+  return (
+    <>
+      {done.length > 0 && (
+        <>
+          {' · '}
+          <span className="downloaded">
+            <Icon name="check" size={13} strokeWidth={2.6} />
+            Downloaded by {namesOf(done)}
+          </span>
+        </>
+      )}
+      {running.length > 0 &&
+        ` · ${namesOf(running)} ${running.length === 1 ? 'is' : 'are'} downloading`}
+    </>
+  );
+}
+
 export function ItemRow({
   item: i,
   compact = false,
   canDelete = false,
   showTime = compact,
   uploader,
+  downloads,
 }: ItemRowProps) {
   const failed = i.upload?.failed;
   const failure = useEngineState((s) =>
@@ -238,7 +274,10 @@ export function ItemRow({
         <div className="name">{itemName(i)}</div>
         <div className="info">
           {revealed === null ? (
-            infoOf(i, showTime, uploader)
+            <>
+              {infoOf(i, showTime, uploader, downloads)}
+              {downloads && <DownloadedBy {...downloads} />}
+            </>
           ) : (
             <code>{revealed}</code>
           )}

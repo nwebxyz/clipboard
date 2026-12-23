@@ -278,6 +278,7 @@ export function createItems(deps: ItemsDeps): Items {
         return publish(id);
       }
       keys.fill(id, known);
+      reading.onSnapshot(id);
       for (const k of known) {
         void open(k);
       }

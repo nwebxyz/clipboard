@@ -5,8 +5,8 @@ import { isUploader, readerOf, type Role } from './rules';
 /*
  * Each tab's own view of an item (docs/items.md, "Who sees what"): the owner
  * tab sees its own items with their readers, and every member's with its key;
- * a joined member the owner's items it holds a key for, and its own. Nobody
- * learns of another member's items.
+ * a joined member the owner's items it holds a key for, and its own, whose one
+ * reader is the owner. Nobody learns of another member's items.
  */
 
 /** What every view has, the final one too. */
@@ -35,16 +35,18 @@ export function itemView(record: ItemRecord, role: Role): Item | undefined {
     ...common(record),
     encryptedHeader: record.encryptedHeader,
     ...(key === undefined ? {} : { wrappedKey: key.wrappedKey }),
-    // Who holds a key, and who downloaded it, is the owner's to see.
-    readers:
-      uploader && role.memberId === undefined
-        ? record.readers.map((r) => ({
-            memberId: r.memberId ?? '',
-            ...(r.downloadedAt === undefined
-              ? {}
-              : { downloadedAt: r.downloadedAt }),
-          }))
-        : [],
+    // Who holds a key, and who downloaded it, is the uploader's to see.
+    readers: uploader
+      ? record.readers.map((r) => ({
+          memberId: r.memberId ?? '',
+          ...(r.downloadedAt === undefined
+            ? {}
+            : { downloadedAt: r.downloadedAt }),
+          ...(r.downloadingSince === undefined
+            ? {}
+            : { downloadingSince: r.downloadingSince }),
+        }))
+      : [],
   });
 }
 

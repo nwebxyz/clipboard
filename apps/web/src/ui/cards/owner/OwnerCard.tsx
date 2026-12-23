@@ -9,6 +9,7 @@ import { ActivityLog } from '../ActivityLog';
 import { AddItems } from '../AddItems';
 import { ClipboardCard } from '../ClipboardCard';
 import { Countdown, CountdownChip } from '../Countdown';
+import { downloadsOf } from '../downloads';
 import { isListed, ItemRow } from '../ItemRow';
 import { useAction } from '../useAction';
 import { CodeShare } from './CodeShare';
@@ -152,7 +153,11 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
           {own.length > 0 && (
             <ul className="items">
               {own.map((i) => (
-                <ItemRow key={i.item.id} item={i} />
+                <ItemRow
+                  key={i.item.id}
+                  item={i}
+                  downloads={downloadsOf(state, i)}
+                />
               ))}
             </ul>
           )}

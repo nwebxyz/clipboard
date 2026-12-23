@@ -281,3 +281,19 @@ export function readerOf(
   }
   return rec.readers.find((r) => r.memberId === m.id);
 }
+
+/** The same, for a tab that may read the item now: it holds a key, and the item is ready. */
+export function readerOfReady(
+  entry: ClipboardEntry,
+  stream: OpenStream,
+  rec: ItemRecord,
+): ItemRecord_Reader {
+  const reader = readerOf(entry, stream, rec);
+  if (reader === undefined) {
+    throw denied('No key for this item.');
+  }
+  if (rec.state !== Item_State.READY) {
+    throw outOfTurn('Not ready yet.');
+  }
+  return reader;
+}

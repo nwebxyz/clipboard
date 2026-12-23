@@ -425,6 +425,15 @@
         font-size: 12px;
         color: var(--muted);
       }
+      .info .downloaded {
+        color: var(--deep);
+        font-weight: 600;
+      }
+      .info .downloaded .ico {
+        vertical-align: -2px;
+        margin-right: 3px;
+        stroke: var(--brand);
+      }
       .bar {
         height: 4px;
         background: var(--track);
@@ -1913,7 +1922,19 @@
                       ></span>
                       <div class="meta">
                         <div class="name">quarterly-report.pdf</div>
-                        <div class="info">2.1 MB · uploaded</div>
+                        <div class="info">
+                          2.1 MB ·
+                          <span class="downloaded"
+                            ><svg
+                              class="ico"
+                              width="13"
+                              height="13"
+                              stroke-width="2.6"
+                            >
+                              <use href="#i-check" /></svg
+                            >Downloaded by Kiwi</span
+                          >
+                        </div>
                       </div>
                       <span class="from me">You</span
                       ><button class="del" title="Delete">
