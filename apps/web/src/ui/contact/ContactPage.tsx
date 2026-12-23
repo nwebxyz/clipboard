@@ -1,30 +1,7 @@
-import { type ReactNode, useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { useAppInfo } from '../EngineContext';
 import { Icon, type IconName } from '../icons';
 import { useRefuseFileDrops } from '../paste';
-
-const TITLE = 'Contact · clipboard.now';
-const DESCRIPTION = 'Get in touch with the clipboard.now team.';
-
-/** The page's title and description, while it's open. */
-function useContactMeta(): void {
-  useEffect(() => {
-    const meta = document.querySelector<HTMLMetaElement>(
-      'meta[name="description"]',
-    );
-    const before = { title: document.title, description: meta?.content ?? '' };
-    document.title = TITLE;
-    if (meta !== null) {
-      meta.content = DESCRIPTION;
-    }
-    return () => {
-      document.title = before.title;
-      if (meta !== null) {
-        meta.content = before.description;
-      }
-    };
-  }, []);
-}
 
 interface ChannelProps {
   label: string;
@@ -58,7 +35,6 @@ function Channel({ label, title, text, icon, children }: ChannelProps) {
  */
 export function ContactPage() {
   const { githubUrl, contactEmail } = useAppInfo();
-  useContactMeta();
   useRefuseFileDrops();
   return (
     <main id="contact">

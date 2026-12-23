@@ -3,8 +3,7 @@ import { describe, expect, test } from 'vitest';
 
 /*
  * The page's icon is the mockup's own logo (design/home.html, the header's
- * `.logo` mark), so the browser doesn't ask for a /favicon.ico that isn't
- * there. A favicon can't read the page's CSS variables, so its colours are
+ * `.logo` mark). The other icons in public/ are drawn from it. A favicon can't read the page's CSS variables, so its colours are
  * the mockup's token values.
  */
 
@@ -30,8 +29,9 @@ describe('the favicon', () => {
   const mockup = read('../../../design/home.html');
 
   test('index.html names it, as an SVG served from public/', () => {
-    const link = /<link\b[^>]*\brel="icon"[^>]*>/.exec(html)?.[0] ?? '';
-    expect(link).toContain('type="image/svg+xml"');
+    const link =
+      /<link\b[^>]*\btype="image\/svg\+xml"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(link).toContain('rel="icon"');
     expect(link).toContain('href="/favicon.svg"');
   });
 

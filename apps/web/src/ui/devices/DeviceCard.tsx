@@ -40,7 +40,10 @@ export function DeviceCard({
           <Icon name={deviceIcon(info)} size={22} />
         </span>
         <div>
-          <div className="dn">{deviceName(info)}</div>
+          {/* This device's name is on its way: a line with nothing in it. */}
+          <div className="dn">
+            {self && !info?.name ? '\u00a0' : deviceName(info)}
+          </div>
           <div className="dm">{deviceKind(info)}</div>
         </div>
       </div>

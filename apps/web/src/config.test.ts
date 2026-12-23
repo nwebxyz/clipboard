@@ -279,4 +279,57 @@ describe('readConfig', () => {
       ).toEqual({ provider: 'none' });
     });
   });
+
+  describe('VITE_SITE_URL', () => {
+    const site = (value?: string) =>
+      readConfig({ VITE_API_URL: 'mock', VITE_SITE_URL: value }, 'build')
+        .siteUrl;
+
+    test('unset or blank: the build has no address of its own', () => {
+      expect(site()).toBeUndefined();
+      expect(site('  ')).toBeUndefined();
+    });
+
+    test('is the origin the app is served from, without a trailing slash', () => {
+      expect(site(' https://clip.example.test/ ')).toBe(
+        'https://clip.example.test',
+      );
+      expect(site('http://localhost:5173')).toBe('http://localhost:5173');
+    });
+
+    test.each([
+      'clip.example.test',
+      'ftp://clip.example.test',
+      'https://clip.example.test/app',
+      'https://clip.example.test/?a=1',
+      'https://clip.example.test/#a',
+      'https://user:pw@clip.example.test',
+    ])('%s fails, without echoing it', (value) => {
+      let message = '';
+      try {
+        site(value);
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).toContain('VITE_SITE_URL');
+      expect(message).not.toContain(value);
+    });
+  });
+
+  describe('VITE_PRERENDER', () => {
+    const prerender = (value?: string) =>
+      readConfig({ VITE_API_URL: 'mock', VITE_PRERENDER: value }, 'build')
+        .prerender;
+
+    test('is off unless it is "true"', () => {
+      expect(prerender()).toBe(false);
+      expect(prerender('')).toBe(false);
+      expect(prerender(' false ')).toBe(false);
+      expect(prerender(' true ')).toBe(true);
+    });
+
+    test('anything else fails: a typo must not turn it off unseen', () => {
+      expect(() => prerender('yes')).toThrow('VITE_PRERENDER');
+    });
+  });
 });
