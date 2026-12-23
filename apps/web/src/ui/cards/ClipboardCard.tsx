@@ -18,7 +18,10 @@ export interface ClipboardCardProps {
   id: string;
   /** The clipboard's code, or '' while it has none. */
   code: string;
-  /** The summary's left side: the title and the line under it. */
+  /**
+   * The summary's left side: the title and the line under it, in one `div`.
+   * On phones home.css lays them out in a grid with the chip.
+   */
   heading: ReactNode;
   /** The chip at the summary's end ("Open", "Closing soon", …). */
   chip?: ReactNode;

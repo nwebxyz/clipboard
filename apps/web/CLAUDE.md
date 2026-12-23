@@ -98,6 +98,9 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   also every open clipboard of the account, whichever device started it. Newest first, by when each clipboard
   started. Live ones open on their own; waiting ones whose owner is inactive, and those started before login
   ("This device only"), are folded.
+  - **A card's headings on a phone**: the chip ("Open", "Waiting") shares the first line with the clipboard's code (and
+    the owner device's icon, on another device's clipboard), and the line under it has the card's full width. The
+    headings in its body do the same with theirs ("3 items", "2 of 10 devices").
   - **Adding to a card** (_Add more_, _Send something back_): four buttons, Files, Paste clipboard, Text and Secret.
     On a phone (`useNarrow`), a tap anywhere on the zone opens a menu of the same four instead, so a phone can send
     everything a desktop can.
