@@ -1,6 +1,6 @@
 import { durationMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
-import { PRESENCE_TTL } from '@clipboard/config';
+import { PRESENCE_TTL, SUGGESTED_HOSTED_TIER_LIMITS } from '@clipboard/config';
 import {
   Clipboard_CloseReason,
   Clipboard_State,
@@ -13,6 +13,7 @@ import {
 } from '@clipboard/proto-gen';
 import { describe, expect, test, vi } from 'vitest';
 import { rejection, setup } from '../testing/raw';
+import { SAM } from '../user';
 
 const MINUTE = 60_000;
 
@@ -62,6 +63,22 @@ describe('the mock server', () => {
     expect(closed.findDetails(ClipboardErrorSchema)[0]?.reason).toBe(
       ClipboardError_Reason.CLOSED,
     );
+  });
+
+  test('Limits says what a login would allow, to an anonymous tab only', async () => {
+    const { server, device } = setup();
+    const limitsOf = (events: Event[]) => {
+      const e = events[1]?.event;
+      return e?.case === 'limits' ? e.value : undefined;
+    };
+    const { anonymous, free } = SUGGESTED_HOSTED_TIER_LIMITS;
+    const out = limitsOf((await device().tab()).events);
+    expect(out?.maxItemSize).toBe(BigInt(anonymous.maxItemSize));
+    expect(out?.loginMaxItemSize).toBe(BigInt(free.maxItemSize));
+    const sam = device(undefined, undefined, server.users.add(SAM));
+    const loggedIn = limitsOf((await sam.tab()).events);
+    expect(loggedIn?.maxItemSize).toBe(BigInt(free.maxItemSize));
+    expect(loggedIn?.loginMaxItemSize).toBeUndefined();
   });
 
   test('Limits carries the presence TTL, and a heartbeat comes after a third of it', async () => {

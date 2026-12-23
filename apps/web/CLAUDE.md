@@ -86,7 +86,11 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   term the page is built around.
 - **Start area**: a drop zone (drop, ⌘V / Ctrl+V, _Choose files_ or the upload icon, _Paste clipboard_, _Text_,
   _Secret_) that always **starts a new clipboard** (see [transfer protocol](../../docs/transfer-protocol.md)) and starts
-  encrypting and uploading. Several files chosen or dropped at once become one item each; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
+  encrypting and uploading. The drop zone says how large a file may be: "Up to 10 MB per file, or 100 MB with a free
+  login" (_free login_ logs in), or only "Up to 100 MB per file" when a login wouldn't raise it. Both numbers come from
+  the stream's `Limits`; until those arrive, the line is kept empty. A start with only files over the limit starts
+  nothing and says so: "holiday-video.mp4 is 11 MB. Without a login, files can be up to 10 MB.", with _Log in to send
+  it_ when that would send it. Several files chosen or dropped at once become one item each; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
   start area is how you start or join one.
 - **In a clipboard, the start area is two buttons**, _Send_ and _Receive_, beside the hero (under it on mobile), so
   the clipboard is near the top of the page. "In one" is `clipboardsIn`: owned, joined (an own device that joined by
@@ -101,7 +105,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **A card's headings on a phone**: the chip ("Open", "Waiting") shares the first line with the clipboard's code (and
     the owner device's icon, on another device's clipboard), and the line under it has the card's full width. The
     headings in its body do the same with theirs ("3 items", "2 of 10 devices").
-  - **Adding to a card** (_Add more_, _Send something back_): four buttons, Files, Paste clipboard, Text and Secret.
+  - **Adding to a card** (_Add more_, _Send something back_): four buttons, Files, Paste clipboard, Text and Secret,
+    and how large a file may be ("up to 10 MB per file").
     On a phone (`useNarrow`), a tap anywhere on the zone opens a menu of the same four instead, so a phone can send
     everything a desktop can.
   - **Owner card** — left: _Add more_ (a drop target of its own), the items, the code with link and QR (_Copy_,
@@ -249,7 +254,8 @@ stream or clipboard; the tab that asked follows the login by itself.
 
 - Send plaintext content or keys to the API. Everything goes through `@clipboard/crypto` first.
 - Talk to anything but `services/api` and the storage URLs the API signs (plus Firebase Auth when login is on).
-- Hard-code limits. The API enforces them and returns a clear error, which the app shows.
+- Hard-code limits, or read them from an env var. They come from the stream's `Limits`, what a login would allow
+  included; the API enforces them and returns a clear error, which the app shows.
 - Fetch its configuration from the API. Configuration comes only from `VITE_*` env vars at build time.
 - Show login UI unless `VITE_AUTH_PROVIDER=firebase` and all `VITE_FIREBASE_*` values are set. The demo
   (`VITE_API_URL=mock`) simulates login with no provider.

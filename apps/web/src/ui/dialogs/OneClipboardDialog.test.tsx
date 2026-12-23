@@ -123,14 +123,15 @@ describe('one clipboard at a time', () => {
         limits: create(Event_LimitsSchema, {
           maxClipboards: 1,
           maxItemSize: 1024n,
+          loginMaxItemSize: 4096n,
         }),
       }),
     );
     const big = new File([new Uint8Array(2048)], 'big.bin');
     fireEvent.drop(document.body, { dataTransfer: transferOf([big]) });
-    expect(
-      await screen.findByText('Files over 1 KB need an account'),
-    ).toBeVisible();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'big.bin is 2 KB. Without a login, files can be up to 1 KB.',
+    );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(engine.startClipboard).not.toHaveBeenCalled();
     expect(engine.close).not.toHaveBeenCalled();

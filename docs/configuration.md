@@ -115,6 +115,10 @@ See [docs/devices.md](devices.md#keeping-anonymous-devices-from-flooding-the-api
 
 Sizes, durations and `unlimited` as in [value formats](#value-formats).
 
+The web app has no setting of its own for these: the API sends each tab its limits when it connects. A logged-out visitor
+also sees the largest file a login would allow ("Up to 10 MB per file, or 100 MB with a free login"), from the
+`DEFAULT_TIER`'s `LIMIT_<TIER>_MAX_ITEM_SIZE`, when login is on and it's higher than `LIMIT_ANONYMOUS_MAX_ITEM_SIZE`.
+
 | Variable                                | Open-source default | Suggested hosted value |
 | --------------------------------------- | ------------------- | ---------------------- |
 | `DEFAULT_TIER`                          | `free`              | `free`                 |

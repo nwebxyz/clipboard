@@ -327,6 +327,22 @@
         gap: 8px;
         justify-content: center;
       }
+      .drop .size-limit {
+        margin: 14px 0 0;
+        min-height: 1.5em;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .inline-link {
+        border: 0;
+        padding: 0;
+        background: none;
+        font: inherit;
+        font-weight: 600;
+        color: var(--deep);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
       .drop.compact {
         position: relative;
         padding: 14px;
@@ -1798,6 +1814,10 @@
                     <button class="btn btn-outline btn-sm">Text</button>
                     <button class="btn btn-outline btn-sm">Secret</button>
                   </div>
+                  <p class="size-limit">
+                    Up to <b>10 MB</b> per file, or <b>100 MB</b> with a
+                    <button class="inline-link">free login</button>
+                  </p>
                 </div>
                 <div class="note">
                   <svg class="ico" width="13" height="13" stroke-width="2.2">
@@ -1879,7 +1899,7 @@
                     ></span>
                     <div>
                       <h3>Add more</h3>
-                      <p>Drop here, paste or choose</p>
+                      <p>Drop here, paste or choose · up to 10 MB per file</p>
                     </div>
                     <div class="quick">
                       <button class="iconbtn" title="Files">
@@ -2392,7 +2412,7 @@
                     ></span>
                     <div>
                       <h3>Send something back</h3>
-                      <p>Drop here, paste or choose</p>
+                      <p>Drop here, paste or choose · up to 10 MB per file</p>
                     </div>
                     <div class="quick">
                       <button class="iconbtn" title="Files">
@@ -2625,7 +2645,7 @@
                     ></span>
                     <div>
                       <h3>Send something back</h3>
-                      <p>Drop here, paste or choose</p>
+                      <p>Drop here, paste or choose · up to 10 MB per file</p>
                     </div>
                     <div class="quick">
                       <button class="iconbtn" title="Files">

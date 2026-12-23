@@ -5,10 +5,8 @@ import {
   AccessErrorSchema,
   ClipboardError_Reason,
   ClipboardErrorSchema,
-  Event_LimitsSchema,
   Tier,
 } from '@clipboard/proto-gen';
-import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
   cleanup,
@@ -19,7 +17,6 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { StartError } from '../../client/types';
 import { App } from '../App';
 import { EngineProvider } from '../EngineContext';
 import { createFakeEngine } from '../testing/fakeEngine';
@@ -337,39 +334,6 @@ describe('a start that fails', () => {
     await user.upload(fileInput(), [pdf]);
     expect(await screen.findByText(CREATE_DISABLED)).toBeVisible();
   });
-
-  test.each([
-    [
-      'anonymous, with login',
-      { loginAvailable: true },
-      'Files over 10 MB need an account',
-    ],
-    ['anonymous, login off', {}, "Files over 10 MB can't be sent."],
-    [
-      'signed in',
-      { loginAvailable: true, user: SAM },
-      "Files over 10 MB can't be sent.",
-    ],
-  ])(
-    "every item too large (%s): the cards' too-large words, in the start area",
-    async (_, state, words) => {
-      const { engine, user } = renderStart({
-        ...state,
-        limits: create(Event_LimitsSchema, {
-          maxItemSize: 10n * 1024n * 1024n,
-        }),
-      });
-      engine.startClipboard.mockRejectedValueOnce(new StartError('too-large'));
-      await user.upload(fileInput(), [pdf]);
-      const note = await screen.findByText(words);
-      expect(note).toBeVisible();
-      expect(note).toHaveAttribute('role', 'alert');
-      expect(dropZone().closest('.paper')).toContainElement(note);
-      expect(
-        screen.getByRole('button', { name: 'Choose files' }),
-      ).toBeEnabled();
-    },
-  );
 
   test('anything else: try again', async () => {
     const { engine, user } = renderStart();
