@@ -751,6 +751,18 @@ h2.sec {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
+}
+.connected > div {
+  min-width: 0;
+}
+/* A long device name with no spaces breaks, rather than widening the page. */
+.connected h2.sec,
+.clip :is(.cbody, .wait) :is(.sec, .sub),
+.clip .timer .t,
+.clip .mmeta .dn,
+.clip .log span {
+  overflow-wrap: anywhere;
 }
 .wait {
   text-align: center;
@@ -1047,6 +1059,7 @@ footer a {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.04em;
   color: var(--deep);
+  white-space: nowrap;
 }
 .mlist {
   display: flex;
@@ -1691,9 +1704,73 @@ details.clip:not([open]) {
     font-size: 1.5rem;
   }
 }
+/* ---------- a clipboard card's heading on phones ---------- */
+/* No room for the icon, the text and the chip side by side: the chip and the
+   chevron share the first line, and the line under it has the card's full
+   width. The heading's boxes give way (`contents`) to one grid. */
+@container (max-width: 560px) {
+  details.clip > summary {
+    display: grid;
+    grid-template-columns: auto minmax(min-content, 1fr) auto;
+    gap: 2px 12px;
+  }
+  details.clip > summary > div,
+  .connected > div {
+    display: contents;
+  }
+  details.clip > summary h2.sec {
+    grid-area: 1 / 1 / auto / 3;
+    font-size: 1rem;
+  }
+  details.clip > summary .sub {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  details.clip > summary .sum-end {
+    grid-area: 1 / 3;
+  }
+  /* Another device's: its icon and the clipboard's code, then its name. */
+  .connected .dic {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+  details.clip > summary .connected .sub {
+    grid-area: 1 / 2;
+  }
+  details.clip > summary .connected h2.sec {
+    grid-area: 2 / 1 / auto / -1;
+    margin-top: 8px;
+  }
+  /* The headings in its body too ("From Papaya", "3 items"). */
+  .clip .cbody > div > .sec-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+  }
+  .clip .cbody > div > .sec-head > div {
+    display: contents;
+  }
+  .clip .cbody > div > .sec-head .sub {
+    grid-area: 2 / 1 / auto / -1;
+    margin-top: 0;
+  }
+  .clip .cbody > div > .sec-head .chip {
+    grid-area: 1 / 2;
+  }
+}
 /* The narrowest phones (320px). */
 @container (max-width: 350px) {
   header .wordmark {
     font-size: 1.05rem;
+  }
+  details.clip > summary {
+    column-gap: 8px;
+  }
+  details.clip > summary .chip,
+  details.clip > summary .check {
+    white-space: normal;
+  }
+  details.clip > summary .chip {
+    text-align: center;
   }
 }
