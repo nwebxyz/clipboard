@@ -84,8 +84,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 - **Hero**: "**Online clipboard**: send anything to any device" ("Online clipboard" in `--brand`), the subline
   and the end-to-end line. The page title and meta description lead with "Online clipboard" too: it's the search
   term the page is built around.
-- **Start area**: a drop zone (drop, ⌘V / Ctrl+V, _Choose files_, _Paste clipboard_, _Text_, _Secret_) that
-  always **starts a new clipboard** (see [transfer protocol](../../docs/transfer-protocol.md)) and starts
+- **Start area**: a drop zone (drop, ⌘V / Ctrl+V, _Choose files_ or the upload icon, _Paste clipboard_, _Text_,
+  _Secret_) that always **starts a new clipboard** (see [transfer protocol](../../docs/transfer-protocol.md)) and starts
   encrypting and uploading. Several files chosen or dropped at once become one item each; and **Receive**: a code field and _Join_. There's no "+ New clipboard" button: the
   start area is how you start or join one.
 - **In a clipboard, the start area is two buttons**, _Send_ and _Receive_, beside the hero (under it on mobile), so
@@ -98,9 +98,12 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   also every open clipboard of the account, whichever device started it. Newest first, by when each clipboard
   started. Live ones open on their own; waiting ones whose owner is inactive, and those started before login
   ("This device only"), are folded.
-  - **Owner card** — left: _Add more_ (a drop target of its own, "goes to everyone"), the items, the code with
-    link and QR (_Copy_, _New code_), the idle countdown with _Extend_. Right: "In this clipboard", one collapsible
-    row per member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
+  - **Adding to a card** (_Add more_, _Send something back_): four buttons, Files, Paste clipboard, Text and Secret.
+    On a phone (`useNarrow`), a tap anywhere on the zone opens a menu of the same four instead, so a phone can send
+    everything a desktop can.
+  - **Owner card** — left: _Add more_ (a drop target of its own), the items, the code with link and QR (_Copy_,
+    _New code_; hovering, clicking or tapping the QR shows it 3× as big, "Scan to join"), the idle countdown with
+    _Extend_. Right: "In this clipboard", one collapsible row per member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
     progress); join requests with _Approve_ / _Reject_; the device count against the owner's limit; Activity
     (folded); _Close clipboard_.
   - **Member card** — left: "From <owner>", the owner's items with _Download_, or _Reveal_ and _Copy_ for a
