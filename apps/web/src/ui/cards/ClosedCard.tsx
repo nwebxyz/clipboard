@@ -1,3 +1,4 @@
+import { Clipboard_State, MemberState } from '@clipboard/proto-gen';
 import type { ClipboardState } from '../../client/types';
 import { useEngineState } from '../EngineContext';
 import { joinHow } from './cardKind';
@@ -9,7 +10,8 @@ import { dismissButton } from './SessionActions';
 /*
  * A code join or an invite that's over (docs/joining.md, "Errors the client
  * acts on"): a code whose clipboard has closed ("This clipboard has closed.
- * Ask for a new code.") or that found nothing, a refusal (full, the
+ * Ask for a new code.") or that found nothing, one that closed before the
+ * owner let this device in, a refusal (full, the
  * clipboard limit, too many requests), or a join that ended (rejected,
  * cancelled). It never starts again by itself: the code joins again. Dismiss
  * takes the card away.
@@ -22,6 +24,7 @@ export function ClosedCard({ state }: { state: ClipboardState }) {
   const message = joinMessage(state.join?.error, {
     owner: ownerName(c),
     how: joinHow(state),
+    ownerGone: c.ownerState === MemberState.GONE,
     state: { user, limits },
   });
   return (
@@ -37,6 +40,11 @@ export function ClosedCard({ state }: { state: ClipboardState }) {
           </div>
         ) : (
           <OwnerHeading clipboard={c} />
+        )
+      }
+      chip={
+        c.state === Clipboard_State.CLOSED && (
+          <span className="chip grey">Closed</span>
         )
       }
       buttons={[dismissButton(c.id)]}

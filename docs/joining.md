@@ -137,8 +137,9 @@ stateDiagram-v2
   When another tab of the device asks to join and the holding stream is no longer open, the old entry ends (left, or
   cancelled if it was waiting) and the new request goes on. While the holding stream is open, the answer is "Open
   in another tab".
-- **The clipboard closes:** every entry goes with it. A tab that was waiting shows "expired" because the clipboard
-  is closed, not from a status of its own.
+- **The clipboard closes:** every entry goes with it. A tab that was waiting shows "This clipboard closed before
+  Mango let you in. Ask for a new code." because the clipboard is closed, not from a status of its own. The card stays
+  until its user dismisses it.
 
 ## Who sees what
 
@@ -202,7 +203,9 @@ sequenceDiagram
   That's the owner's side of the check; without it, a dishonest server could report a fake acceptance. _Let in_ is
   not an API call. The check code stays shown on the owner's row until _Let in_. The invited device keeps it
   after _Accept_ until the first of the owner's items opens there: the owner tab wraps keys only to a device it let
-  in, so that's how the invited tab knows. While the owner has shared nothing, the code stays.
+  in, so that's how the invited tab knows. While the owner has shared nothing, the code stays, and the card says
+  "You accepted. Waiting for Mango to let you in". It can send something back meanwhile: a device let into a clipboard
+  with nothing in it can't tell that it's in, and the owner tab shows what a device sent only once it let it in.
 - **A refused _Accept_** (the clipboard is full, the owner is inactive, or the invited tab is at its clipboard limit)
   shows on the invite's card, with the code still shown, and _Accept_ can be pressed again.
 - **The API's checks in the diagrams' notes are a list, not an order.** Inviting a device already in the clipboard

@@ -3,25 +3,21 @@ import { useAppInfo } from '../EngineContext';
 import { Icon, type IconName } from '../icons';
 import { useRefuseFileDrops } from '../paste';
 
-const TITLE = 'Contact · clipboard.now';
 const DESCRIPTION = 'Get in touch with the clipboard.now team.';
 
-/** The page's title and description, while it's open. */
+/** The page's description, while it's open. Its title is title.ts's. */
 function useContactMeta(): void {
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>(
       'meta[name="description"]',
     );
-    const before = { title: document.title, description: meta?.content ?? '' };
-    document.title = TITLE;
-    if (meta !== null) {
-      meta.content = DESCRIPTION;
+    if (meta === null) {
+      return;
     }
+    const before = meta.content;
+    meta.content = DESCRIPTION;
     return () => {
-      document.title = before.title;
-      if (meta !== null) {
-        meta.content = before.description;
-      }
+      meta.content = before;
     };
   }, []);
 }

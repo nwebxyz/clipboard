@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import {
+  Clipboard_State,
   Clipboard_Viewer,
   DeviceInfo_Client,
   DeviceInfo_Os,
@@ -372,17 +373,75 @@ describe('the member card', () => {
     await waitFor(() => expect(document.body).not.toHaveTextContent('hunter2'));
   });
 
-  test('an invite this device accepted shows its code, highlighted, while the engine has it', () => {
+  /** An invite from Papaya this device accepted, before any item opened. */
+  const accepted = (o: Parameters<typeof memberClipboard>[0] = {}) =>
+    member({
+      members: [selfMember({ via: Member_Via.INVITE })],
+      join: { phase: 'joined', checkCode: 'K7Q2', how: 'invite' },
+      items: [],
+      ...o,
+    });
+
+  test('an invite this device accepted waits for the owner, with its code highlighted; it can send already', async () => {
+    const { engine, user } = renderCards([accepted()]);
+    const c = card();
+    expect(c.querySelector('summary .sub')).toHaveTextContent(
+      'Clipboard R8F-2ZD · invited you',
+    );
+    expect(c.querySelector('.sum-end .chip')).toHaveTextContent('Waiting');
+    expect(
+      within(c).getByRole('heading', {
+        name: 'You accepted. Waiting for Papaya to let you in',
+      }),
+    ).toBeVisible();
+    expect(
+      within(c).getByText("You'll see what they've shared once they do."),
+    ).toBeVisible();
+    expect(within(c).queryByText('From Papaya')).toBeNull();
+    // Let into a clipboard with nothing in it, it couldn't tell.
+    expect(
+      within(c).getByRole('heading', { name: 'Send something back' }),
+    ).toBeVisible();
+    await user.click(
+      within(c).getByRole('button', { name: 'Leave clipboard' }),
+    );
+    expect(engine.leave).toHaveBeenCalledWith(MEMBER_CLIPBOARD_ID);
+  });
+
+  test('once an item of the owner’s opened, it is in', () => {
     renderCards([
-      member({
-        members: [selfMember({ via: Member_Via.INVITE })],
-        join: { phase: 'joined', checkCode: 'K7Q2', how: 'invite' },
+      accepted({
+        items: fromPapaya(),
+        join: { phase: 'joined', how: 'invite' },
       }),
     ]);
     const c = card();
+    expect(c).not.toHaveTextContent('Waiting');
     expect(c.querySelector('summary .sub')).toHaveTextContent(
       'Clipboard R8F-2ZD · joined with an invite',
     );
+    expect(c.querySelector('.sum-end .chip')).toHaveTextContent('Open');
+    expect(
+      within(c).getByRole('heading', { name: 'From Papaya' }),
+    ).toBeVisible();
+  });
+
+  test('the owner left before anything opened: it says so, and waits no more', () => {
+    renderCards([accepted({ clipboard: { ownerState: MemberState.GONE } })]);
+    const c = card();
+    expect(c).not.toHaveTextContent('Waiting');
+    expect(
+      within(c).getByText(
+        'They left before sharing anything with this device. Ask for a new invite.',
+      ),
+    ).toBeVisible();
+    expect(within(c).getByText('Papaya has left.')).toBeVisible();
+    expect(c.querySelector('.check-big')).toBeNull();
+  });
+
+  test('an accepted invite’s code, and its tip', () => {
+    renderCards([accepted()]);
+    const c = card();
     const code = c.querySelector('.check-big .check');
     expect(code).toHaveTextContent('Check code K7Q2');
     expect(code).toHaveAttribute(
@@ -628,6 +687,61 @@ describe('a code that found a closed clipboard', () => {
     ).toBeInTheDocument();
     await user.click(within(c).getByRole('button', { name: 'Dismiss' }));
     expect(engine.cancelJoin).toHaveBeenCalledWith('code:7Q4KX9');
+  });
+});
+
+describe('a clipboard that closed before the owner let this device in', () => {
+  const closed = (how: 'code' | 'invite') =>
+    memberClipboard({
+      role: 'none',
+      members: [],
+      clipboard: {
+        id: 'code:R8F2ZD',
+        state: Clipboard_State.CLOSED,
+        ownerState: MemberState.UNKNOWN,
+      },
+      join: { phase: 'ended', error: 'not-let-in', how },
+    });
+
+  test('asked with the code: who closed it, "Closed", and Dismiss', async () => {
+    const { engine, user } = renderCards([closed('code')]);
+    const c = cardOf('code:R8F2ZD');
+    expect(c).toHaveAttribute('open');
+    expect(c.querySelector('.sum-end .chip')).toHaveTextContent('Closed');
+    expect(
+      within(c).getByRole('heading', { name: 'From Papaya · iOS · Safari' }),
+    ).toBeVisible();
+    expect(
+      within(c).getByText(
+        'This clipboard closed before Papaya let you in. Ask for a new code.',
+      ),
+    ).toBeVisible();
+    await user.click(within(c).getByRole('button', { name: 'Dismiss' }));
+    expect(engine.cancelJoin).toHaveBeenCalledWith('code:R8F2ZD');
+  });
+
+  test('an accepted invite: it can’t tell whether it was let in, so it doesn’t say', () => {
+    renderCards([closed('invite')]);
+    expect(
+      within(cardOf('code:R8F2ZD')).getByText(
+        'This clipboard has closed. Ask for a new invite.',
+      ),
+    ).toBeVisible();
+  });
+
+  test('others are still in it: the owner left', () => {
+    renderCards([
+      memberClipboard({
+        members: [selfMember({ status: Member_Status.CANCELLED })],
+        clipboard: { ownerState: MemberState.GONE },
+        join: { phase: 'ended', error: 'cancelled', how: 'code' },
+      }),
+    ]);
+    expect(
+      within(card()).getByText(
+        'Papaya left before letting you in. Ask for a new code.',
+      ),
+    ).toBeVisible();
   });
 });
 

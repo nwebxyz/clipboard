@@ -38,6 +38,7 @@ export interface Joiner {
   forget(id: string): void;
   /** A snapshot of a clipboard the tab left: whether it shows again. */
   reopens(c: Clipboard): boolean;
+  closedWaiting(s: ClipboardState): void;
   setVisible(visible: boolean): void;
   joinByCode(input: string): Promise<string>;
   cancelJoin(id: string): Promise<void>;
@@ -100,6 +101,7 @@ export function createJoiner(deps: JoinerDeps): Joiner {
     },
 
     reopens: (c) => invites.reopens(c),
+    closedWaiting: (s) => codes.closedWaiting(s),
     setVisible: (visible) => invites.onVisible(visible),
     joinByCode: (input) => codes.joinByCode(input),
     reconsider: () => accounts.reconsider(),

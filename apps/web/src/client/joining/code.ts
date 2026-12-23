@@ -10,8 +10,10 @@ import {
 import { parseCodeInput } from '@clipboard/protocol';
 import type { ClipboardsView } from '../clipboardsView';
 import type { StreamReady } from '../ready';
+import type { ClipboardState } from '../types';
 import type { AccountJoins } from './account';
 import type { Attempt, Attempts } from './attempts';
+import { noticeId } from './notices';
 import { joinErrorOf } from './outcomes';
 import type { JoinRecord } from './records';
 
@@ -19,7 +21,8 @@ import type { JoinRecord } from './records';
  * Joining with the code, link or QR (docs/joining.md): look the code up, make
  * a fresh key pair after the owner key arrived, and commit to it. A code join
  * starts with a click and is never retried by itself. A code that finds
- * nothing open gets a card of its own (`code:<CODE>`).
+ * nothing open gets a card of its own (notices.ts), and so does a clipboard
+ * that closed while this tab waited for its owner.
  *
  * A clipboard this tab's stream shows as the account's, owned by another of
  * its devices, goes the own-device way instead (account.ts): signed, with
@@ -31,6 +34,12 @@ type ClipboardClient = Client<typeof PublicClipboardService>;
 
 const KEY_BYTES = 32;
 
+/** How the join a notice is about started, and whose clipboard it was. */
+interface NoticeAbout {
+  kind?: Attempt['kind'];
+  owner?: Clipboard['owner'];
+}
+
 export interface CodeJoinsDeps {
   client: ClipboardClient;
   ready: StreamReady;
@@ -39,17 +48,18 @@ export interface CodeJoinsDeps {
   accounts: AccountJoins;
 }
 
-/** The card for a code that found nothing open. */
-const failedCardId = (code: string) => `code:${code}`;
-
 export function createCodeJoins(deps: CodeJoinsDeps) {
   const { client, ready, view, attempts, accounts } = deps;
 
-  /** A code that found nothing open: a card of its own, with the error. */
-  function showFailure(code: string, error: 'not-found' | 'closed'): string {
-    const id = failedCardId(code);
+  /** A notice: a card of its own, with the error (notices.ts). */
+  function showNotice(
+    code: string,
+    error: 'not-found' | 'closed' | 'not-let-in',
+    { kind = 'code', owner }: NoticeAbout = {},
+  ): string {
+    const id = noticeId(code);
     attempts.set(id, {
-      kind: 'code',
+      kind,
       commitment: new Uint8Array(),
       view: { phase: 'ended', error },
       reveal: 'idle',
@@ -59,7 +69,8 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
       create(ClipboardSchema, {
         id,
         code,
-        ...(error === 'closed' ? { state: Clipboard_State.CLOSED } : {}),
+        ...(owner && { owner }),
+        ...(error === 'not-found' ? {} : { state: Clipboard_State.CLOSED }),
       }),
     );
     return id;
@@ -72,6 +83,13 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
   }
 
   return {
+    /** A clipboard that closed while this tab waited for its owner. */
+    closedWaiting({ clipboard: { code, owner }, join }: ClipboardState) {
+      if (join !== undefined) {
+        showNotice(code, 'not-let-in', { kind: join.how, owner });
+      }
+    },
+
     async joinByCode(input: string): Promise<string> {
       const code = parseCodeInput(input);
       if (code === null) {
@@ -88,11 +106,11 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
         if (error !== 'not-found' && error !== 'closed') {
           throw err;
         }
-        return showFailure(code, error);
+        return showNotice(code, error);
       }
       const id = found.id;
-      if (view.find(failedCardId(code))) {
-        view.dismiss(failedCardId(code));
+      if (view.find(noticeId(code))) {
+        view.dismiss(noticeId(code));
       }
       if (isIn(id)) {
         return id;
@@ -114,7 +132,7 @@ export function createCodeJoins(deps: CodeJoinsDeps) {
       // The card shows who it asks until the stream sends this tab's view.
       // It refuses a clipboard that closed on this tab: closing is final.
       if (!view.show(found)) {
-        return view.find(id) ? id : showFailure(code, 'closed');
+        return view.find(id) ? id : showNotice(code, 'closed');
       }
       const record: JoinRecord = {
         clipboardId: id,

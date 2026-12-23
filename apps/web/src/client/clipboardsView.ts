@@ -22,6 +22,11 @@ export interface JoiningHooks {
    */
   reopens(c: Clipboard): boolean;
   /**
+   * The clipboard closed and left the state while this tab waited for its
+   * owner (`s`, as it was before): a card says so.
+   */
+  closedWaiting(s: ClipboardState): void;
+  /**
    * Resolves once the downloads running in the clipboard have ended (items/),
    * undefined when none runs: a closed clipboard leaves the state only then.
    */
@@ -57,6 +62,7 @@ export function joiningHooks(parts: () => SnapshotParts): JoiningHooks {
       items?.forget(id);
     },
     reopens: (c) => parts().joiner?.reopens(c) ?? false,
+    closedWaiting: (s) => parts().joiner?.closedWaiting(s),
     downloadsDone: (id) => parts().items?.downloadsDone(id),
   };
 }

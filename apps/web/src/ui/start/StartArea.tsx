@@ -10,6 +10,7 @@ import { clipboardsIn } from '../../client/clipboardsIn';
 import { allTooLarge } from '../../client/starting';
 import { type EngineState, type NewItem, StartError } from '../../client/types';
 import {
+  hasPasteShortcut,
   pasteShortcut,
   readSystemClipboard,
 } from '../../platform/systemClipboard';
@@ -291,7 +292,8 @@ export function StartArea() {
         </span>
         <h3>Drop anything</h3>
         <p>
-          Files, text, a secret or your clipboard. Or press {pasteShortcut()}.
+          Files, text, a secret or your clipboard.
+          {hasPasteShortcut() && ` Or press ${pasteShortcut()}.`}
         </p>
         <div className="quick">
           <button
