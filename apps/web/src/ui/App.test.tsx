@@ -315,7 +315,58 @@ describe('about and questions', () => {
     }
   });
 
-  test('with login on, the login and account parts are there', () => {
+  const questions = () =>
+    [...sectionOf('Common questions').querySelectorAll('summary')].map(
+      (x) => x.textContent,
+    );
+
+  test('the FAQ opens with security and ends with open source', () => {
+    renderApp({ loginAvailable: true });
+    expect(questions()).toEqual([
+      'Can clipboard.now read what I send?',
+      'What if someone else gets my code or link?',
+      'How long are my files kept?',
+      'Is it free?',
+      'Is it anonymous?',
+      'Do I need to install anything or log in?',
+      'What can I send?',
+      'Who can see my device under "On this network"?',
+      'Is it open source?',
+    ]);
+  });
+
+  test('every answer is short: about two lines on desktop', () => {
+    for (const loginAvailable of [true, false]) {
+      renderApp({ loginAvailable });
+      const answers = sectionOf('Common questions').querySelectorAll('p');
+      expect(answers).toHaveLength(9);
+      for (const answer of answers) {
+        expect(answer.textContent.length).toBeLessThanOrEqual(210);
+      }
+      cleanup();
+    }
+  });
+
+  test('the first answer links to the security model, which has its limits', () => {
+    for (const githubUrl of [GITHUB, `${GITHUB}/`]) {
+      renderApp({}, { githubUrl });
+      expect(
+        within(sectionOf('Common questions')).getByRole('link', {
+          name: 'How it works, and its limits',
+        }),
+      ).toHaveAttribute('href', `${GITHUB}/blob/HEAD/docs/security.md`);
+      cleanup();
+    }
+  });
+
+  test('with no GitHub URL, the FAQ has no link', () => {
+    renderApp({}, {});
+    expect(
+      within(sectionOf('Common questions')).queryByRole('link'),
+    ).not.toBeInTheDocument();
+  });
+
+  test('with login on, the login and paid plan parts are there', () => {
     renderApp({ loginAvailable: true });
     expect(
       within(sectionOf('What is clipboard.now?')).getByText(
@@ -323,43 +374,40 @@ describe('about and questions', () => {
       ),
     ).toBeInTheDocument();
     const faq = within(sectionOf('Common questions'));
-    expect(faq.getByText('Do I need an account?')).toBeInTheDocument();
     expect(
-      faq.getByText('What\'s the difference between "My devices" and a link?'),
-    ).toBeInTheDocument();
-    // Your own devices join trusting the server (docs/security.md).
-    expect(
-      faq.getByText(/your devices join your own clipboards by themselves/),
+      faq.getByText(/Paid plans .* will come later, alongside the free one\.$/),
     ).toBeInTheDocument();
     expect(
-      faq.getByText(/which can be higher when you're logged in/),
+      faq.getByText(/^Yes, unless you choose to log in: /),
     ).toBeInTheDocument();
     expect(
-      faq.getByText(/if you're logged in, your account/),
+      faq.getByText(/Log in only if you want to reach your own devices/),
+    ).toBeInTheDocument();
+    expect(
+      faq.getByText(/can be higher when you're logged in\.$/),
     ).toBeInTheDocument();
   });
 
-  test('with login off, About says nothing of logging in (its "No account needed" card stays) and the FAQ nothing of logging in or accounts', () => {
+  test('with login off, About says nothing of logging in (its "No account needed" card stays) and the FAQ nothing of logging in, accounts or paid plans', () => {
     renderApp({ loginAvailable: false });
     const about = sectionOf('What is clipboard.now?');
     const faq = sectionOf('Common questions');
     expect(about.textContent).not.toMatch(/log(ged|ging)? ?in/i);
     expect(within(about).getByText('No account needed')).toBeInTheDocument();
     expect(faq.textContent).not.toMatch(
-      /log(ged|ging)? ?in|account|my devices/i,
+      /log(ged|ging)? ?in|account|my devices|paid/i,
     );
     // The rest stays as written.
     expect(
       within(about).getByText('Open the page and send.'),
     ).toBeInTheDocument();
-    expect(within(faq).getAllByRole('group')).toHaveLength(6);
+    expect(questions()).toHaveLength(9);
+    expect(questions()).toContain('Do I need to install anything?');
     expect(
-      within(faq).getByText(/^That depends on the server's limits\. When/),
+      within(faq).getByText('Yes, free to use, with no sign-up.'),
     ).toBeInTheDocument();
     expect(
-      within(faq).getByText(
-        /when it was sent and downloaded, and which devices and IP addresses are involved\. Never file names or content\. Don't take/,
-      ),
+      within(faq).getByText(/^Yes: no name, no email\. To deliver/),
     ).toBeInTheDocument();
   });
 });
