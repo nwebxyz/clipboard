@@ -2,7 +2,6 @@ import { useId, useState } from 'react';
 import {
   errorProps,
   type FieldProps,
-  fieldStyle,
   SendDialog,
   type SendDialogProps,
 } from './SendDialog';
@@ -29,7 +28,7 @@ function SecretField({ value, onChange, errorId }: FieldProps) {
         spellCheck={false}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        style={fieldStyle}
+        className="field-input"
       />
       <button
         type="button"

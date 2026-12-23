@@ -29,6 +29,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { create as createQr } from 'qrcode';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { ActivityEntry } from '@clipboard/protocol';
@@ -43,6 +44,7 @@ import {
   renderCards,
   setSystemClipboard,
 } from '../../testing/renderCards';
+import { resetMedia, setNarrowWindow, setPhone } from '../../testing/media';
 import { rateLimited, transferOf } from '../../testing/renderStart';
 
 const BUSY = 'Too busy right now. Try again in a moment.';
@@ -53,6 +55,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  resetMedia();
   Reflect.deleteProperty(navigator, 'clipboard');
 });
 
@@ -113,7 +116,7 @@ describe('the owner card', () => {
       within(card).getByRole('heading', { name: 'Add more' }),
     ).toBeInTheDocument();
     expect(
-      within(card).getByText('Drop here, paste or choose · goes to everyone'),
+      within(card).getByText('Drop here, paste or choose'),
     ).toBeInTheDocument();
     for (const title of ['Files', 'Paste clipboard', 'Text', 'Secret']) {
       expect(within(card).getByTitle(title)).toHaveClass('iconbtn');
@@ -176,6 +179,81 @@ describe('code sharing', () => {
     const path = qr.querySelector('path')!;
     expect(path.getAttribute('d')).toMatch(/^M0 0h7v1h-7z/);
     expect(path).toHaveAttribute('style', 'fill: var(--ink);');
+  });
+
+  describe('the bigger QR code', () => {
+    const small = () =>
+      screen.getByRole('button', { name: 'Show a bigger QR code' });
+    const big = () => screen.queryByRole('dialog', { name: 'QR code' });
+    const modules = (el: Element) =>
+      el.querySelector('svg.qr path')!.getAttribute('d');
+
+    test('a mouse over the code opens it, with the same link', async () => {
+      const { user } = renderCards([ownerClipboard()]);
+      expect(big()).toBeNull();
+      await user.hover(small());
+      expect(big()).toBeVisible();
+      expect(modules(big()!)).toBe(modules(small()));
+    });
+
+    /**
+     * A mouse goes from one element to another as a browser reports it:
+     * each event names the other element, which user-event leaves out.
+     */
+    const moveMouse = (from: Element, to: Element) => {
+      fireEvent.pointerOut(from, { relatedTarget: to, pointerType: 'mouse' });
+      fireEvent.pointerOver(to, { relatedTarget: from, pointerType: 'mouse' });
+    };
+
+    test('it stays while the mouse is on it, and goes when the mouse leaves', () => {
+      renderCards([ownerClipboard()]);
+      const title = screen.getByRole('heading', { name: 'Add more' });
+      moveMouse(title, small());
+      moveMouse(small(), big()!);
+      expect(big()).toBeVisible();
+      moveMouse(big()!, title);
+      expect(big()).toBeNull();
+    });
+
+    test('a tap opens it, and it stays when the finger lifts', async () => {
+      const { user } = renderCards([ownerClipboard()]);
+      await user.pointer([
+        { keys: '[TouchA>]', target: small() },
+        { keys: '[/TouchA]' },
+      ]);
+      expect(big()).toBeVisible();
+    });
+
+    test('Close closes it, and the focus goes back to the code', async () => {
+      const { user } = renderCards([ownerClipboard()]);
+      await user.click(small());
+      await user.click(within(big()!).getByRole('button', { name: 'Close' }));
+      expect(big()).toBeNull();
+      expect(small()).toHaveFocus();
+    });
+
+    test('Enter opens it and Escape closes it', async () => {
+      const { user } = renderCards([ownerClipboard()]);
+      small().focus();
+      await user.keyboard('{Enter}');
+      expect(big()).toBeVisible();
+      expect(small()).toHaveAttribute('aria-expanded', 'true');
+      await user.keyboard('{Escape}');
+      expect(big()).toBeNull();
+      expect(small()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    test('a tap elsewhere closes it, a tap on it does not', async () => {
+      const { user } = renderCards([ownerClipboard()]);
+      await user.pointer({ keys: '[TouchA]', target: small() });
+      await user.pointer({ keys: '[TouchA]', target: big()! });
+      expect(big()).toBeVisible();
+      await user.pointer({
+        keys: '[TouchA]',
+        target: screen.getByText('In this clipboard'),
+      });
+      expect(big()).toBeNull();
+    });
   });
 
   test('New code calls newCode; rate limited, it says busy and stays usable', async () => {
@@ -514,9 +592,7 @@ describe('Add more', () => {
     const button = screen.getByRole('button', { name: 'Add more' });
     expect(heading).toContainElement(button);
     expect(button.tagName).toBe('BUTTON');
-    expect(button).toHaveAccessibleDescription(
-      'Drop here, paste or choose · goes to everyone',
-    );
+    expect(button).toHaveAccessibleDescription('Drop here, paste or choose');
     const picked: string[] = [];
     vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
       this: HTMLInputElement,
@@ -530,14 +606,122 @@ describe('Add more', () => {
     await user.click(button);
     expect(picked).toHaveLength(3);
     // The line under it is part of the zone's title too.
-    await user.click(
-      screen.getByText('Drop here, paste or choose · goes to everyone'),
-    );
+    await user.click(screen.getByText('Drop here, paste or choose'));
     expect(picked).toHaveLength(4);
+    // So is the icon.
+    await user.click(addMore().querySelector('.ic')!);
+    expect(picked).toHaveLength(5);
     fireEvent.paste(button, { clipboardData: transferOf([], 'hello') });
     expect(engine.addItems).toHaveBeenCalledWith(OWNER_CLIPBOARD_ID, [
       { kind: 'text', text: 'hello' },
     ]);
+  });
+
+  describe('on a phone', () => {
+    const openMenu = async (user: UserEvent) => {
+      await user.click(addMore());
+      return screen.findByRole('menu', { name: 'Add more' });
+    };
+    const choose = async (user: UserEvent, name: string) =>
+      user.click(within(await openMenu(user)).getByRole('menuitem', { name }));
+
+    test('a tap anywhere on the zone opens a menu of everything it takes, in place of the buttons', async () => {
+      setPhone();
+      const { user } = renderCards([ownerClipboard()]);
+      const picker = vi.spyOn(HTMLInputElement.prototype, 'click');
+      expect(within(addMore() as HTMLElement).queryByTitle('Files')).toBeNull();
+      const menu = await openMenu(user);
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .map((item) => item.textContent),
+      ).toEqual(['Choose files', 'Paste clipboard', 'Text', 'Secret']);
+      expect(picker).not.toHaveBeenCalled();
+    });
+
+    test('Enter on the title opens the menu, and it says so', async () => {
+      setPhone();
+      const { user } = renderCards([ownerClipboard()]);
+      const button = screen.getByRole('button', { name: 'Add more' });
+      expect(button).toHaveAttribute('aria-haspopup', 'menu');
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      button.focus();
+      await user.keyboard('{Enter}');
+      expect(await screen.findByRole('menu')).toBeVisible();
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    test('Choose files opens the file picker and closes the menu', async () => {
+      setPhone();
+      const { engine, user } = renderCards([ownerClipboard()]);
+      const picker = vi
+        .spyOn(HTMLInputElement.prototype, 'click')
+        .mockImplementation(() => {});
+      await choose(user, 'Choose files');
+      expect(picker).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      await user.upload(screen.getByLabelText('Add files'), [pdf]);
+      expect(engine.addItems).toHaveBeenCalledExactlyOnceWith(
+        OWNER_CLIPBOARD_ID,
+        [{ kind: 'file', file: pdf }],
+      );
+    });
+
+    test('Paste clipboard adds what the system clipboard holds', async () => {
+      setPhone();
+      const { engine, user } = renderCards([ownerClipboard()]);
+      setSystemClipboard({ readText: vi.fn(async () => 'copied') });
+      await choose(user, 'Paste clipboard');
+      await waitFor(() =>
+        expect(engine.addItems).toHaveBeenCalledWith(OWNER_CLIPBOARD_ID, [
+          { kind: 'text', text: 'copied' },
+        ]),
+      );
+    });
+
+    test.each([
+      ['Text', 'Send text', 'text'],
+      ['Secret', 'Send a secret', 'secret'],
+    ] as const)(
+      '%s opens its pop-up, ready to type in, and sends to this clipboard',
+      async (name, dialogName, kind) => {
+        setPhone();
+        const { engine, user } = renderCards([ownerClipboard()]);
+        await choose(user, name);
+        const dialog = await screen.findByRole('dialog', { name: dialogName });
+        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+        expect(within(dialog).getByLabelText(name)).toHaveFocus();
+        await user.keyboard('hello');
+        await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+        expect(engine.addItems).toHaveBeenCalledExactlyOnceWith(
+          OWNER_CLIPBOARD_ID,
+          [{ kind, text: 'hello' }],
+        );
+      },
+    );
+
+    test.each([
+      [
+        'a phone, with no shortcut to press, points to Text',
+        setPhone,
+        "Couldn't read your clipboard. Choose Text and paste it there.",
+      ],
+      [
+        'a narrow desktop window points to the shortcut',
+        setNarrowWindow,
+        "Couldn't read your clipboard. Press Ctrl+V instead.",
+      ],
+    ])('a system clipboard it may not read: %s', async (_, screenOf, says) => {
+      screenOf();
+      const { user } = renderCards([ownerClipboard()]);
+      setSystemClipboard({
+        readText: vi.fn(async () => Promise.reject(new Error('Denied.'))),
+      });
+      await choose(user, 'Paste clipboard');
+      expect(
+        await within(cardOf(OWNER_CLIPBOARD_ID)).findByRole('alert'),
+      ).toHaveTextContent(says);
+    });
   });
 
   test('the newest message shows: a refusal after a read error replaces it', async () => {

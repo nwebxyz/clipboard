@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /*
  * The mockup's icons (design/home.html): its symbol set, plus the icons it
- * draws inline (menu, GitHub, the About features), and the Contact page's
+ * draws inline (menu, close, GitHub, the About features), and the Contact page's
  * mail, drawn to match. All are 24×24 line icons,
  * stroked in the current colour by home.css's `svg.ico` rules, so the
  * mockup's sizes and stroke widths carry over as props.
@@ -95,6 +95,7 @@ const PATHS = {
     </>
   ),
   code: <path d="M7 8l-4 4 4 4M17 8l4 4-4 4M14 4l-4 16" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   mail: (
     <>

@@ -1,7 +1,6 @@
 import Dialog from '@mui/material/Dialog';
 import {
   type ComponentType,
-  type CSSProperties,
   type RefObject,
   useId,
   useRef,
@@ -40,21 +39,6 @@ export function errorProps(errorId: string | undefined) {
     ? {}
     : { 'aria-invalid': true, 'aria-describedby': errorId };
 }
-
-/**
- * A field inside the mockup's `.link .url` box, reset like its code field
- * (`.code-input`): no border, background or outline of its own.
- */
-export const fieldStyle: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  border: 0,
-  background: 'transparent',
-  outline: 0,
-  font: 'inherit',
-  fontSize: 14.5,
-  color: 'var(--ink)',
-};
 
 interface Props extends SendDialogProps {
   title: string;

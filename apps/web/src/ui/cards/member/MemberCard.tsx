@@ -155,7 +155,6 @@ export function MemberCard({ state }: { state: ClipboardState }) {
             <AddItems
               clipboardId={id}
               title="Send something back"
-              hint="Drop here, paste or choose"
               icon="upload"
             />
           )}

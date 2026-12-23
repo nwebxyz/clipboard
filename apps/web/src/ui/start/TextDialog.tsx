@@ -1,7 +1,6 @@
 import {
   errorProps,
   type FieldProps,
-  fieldStyle,
   SendDialog,
   type SendDialogProps,
 } from './SendDialog';
@@ -29,7 +28,8 @@ function TextField({ value, onChange, onSubmit, errorId }: FieldProps) {
           onSubmit();
         }
       }}
-      style={{ ...fieldStyle, resize: 'vertical' }}
+      className="field-input"
+      style={{ resize: 'vertical' }}
     />
   );
 }

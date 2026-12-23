@@ -264,6 +264,16 @@ h2.sec {
   justify-content: center;
   box-shadow: 0 1px 0 var(--line);
 }
+/* What a click or a tap chooses files with, or opens the menu. */
+.drop.pick,
+.drop .pick {
+  cursor: pointer;
+}
+.drop .ic.pick {
+  box-shadow:
+    0 1px 0 var(--line),
+    0 0 0 1.5px var(--btnline);
+}
 .drop h3 {
   margin: 14px 0 4px;
   font-size: 1.15rem;
@@ -285,6 +295,15 @@ h2.sec {
   align-items: center;
   gap: 12px;
   text-align: left;
+}
+.drop.compact .pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.drop.compact .chev {
+  margin-left: auto;
 }
 .drop.compact .ic {
   width: 40px;
@@ -486,6 +505,59 @@ h2.sec {
   padding: 6px;
   flex: none;
   background: #fff;
+}
+/* The code's button, and the pop-up with a 3x one (ui/cards/owner/QrCode.tsx).
+   Its padding, border and heading are what QrCode.tsx offsets it by. */
+.qr-zone {
+  flex: none;
+}
+.qr-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: zoom-in;
+}
+.qr-open .qr,
+.qr.big {
+  display: block;
+}
+.qr.big {
+  width: min(276px, 100vw - 46px);
+  height: min(276px, 100vw - 46px);
+  padding: 18px;
+  border-radius: 16px;
+}
+.qr-pop {
+  z-index: 1300;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(14, 42, 42, 0.22);
+}
+.qr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.qr-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: #f1f5f4;
+  color: var(--muted);
 }
 .link {
   flex: 1;
@@ -1210,6 +1282,17 @@ svg.ico:not([stroke-width]) {
 .receive .sub {
   margin: 0;
 }
+/* A pop-up's field, inside a `.link .url` box: none of its own look. */
+.field-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: 0;
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--ink);
+}
 .code-input {
   flex: 1;
   min-width: 0;
@@ -1346,6 +1429,15 @@ details.clip:not([open]) {
   flex-direction: column;
   gap: 8px;
   margin-top: 18px;
+}
+/* Add more's menu on a phone (ui/cards/AddItems.tsx): rows for a finger. */
+.add-menu .MuiMenu-paper {
+  margin-top: 6px;
+}
+.add-menu .MuiMenuItem-root {
+  gap: 12px;
+  min-height: 48px;
+  font-size: 14.5px;
 }
 /* The login pop-up (ui/dialogs/LoginDialog.tsx): the logo on top, then each
    way to log in with the provider's logo, two to a row when there's room.
@@ -1494,7 +1586,8 @@ details.clip:not([open]) {
 }
 /* 16px or more: phones don't zoom into the field. */
 @media (max-width: 600px) {
-  .login-input {
+  .login-input,
+  .field-input {
     font-size: 16px;
   }
   .link-page {
@@ -1583,9 +1676,6 @@ details.clip:not([open]) {
   }
   .start-actions .btn {
     flex: 1;
-  }
-  .drop.compact .quick {
-    display: none;
   }
   .wrap {
     padding: 0 16px;
