@@ -302,6 +302,16 @@
         justify-content: center;
         box-shadow: 0 1px 0 var(--line);
       }
+      /* what a click or a tap chooses files with, or opens the menu */
+      .drop .pick,
+      .drop.compact {
+        cursor: pointer;
+      }
+      .drop .ic.pick {
+        box-shadow:
+          0 1px 0 var(--line),
+          0 0 0 1.5px var(--btnline);
+      }
       .drop h3 {
         margin: 14px 0 4px;
         font-size: 1.15rem;
@@ -318,11 +328,18 @@
         justify-content: center;
       }
       .drop.compact {
+        position: relative;
         padding: 14px;
         display: flex;
         align-items: center;
         gap: 12px;
         text-align: left;
+      }
+      .drop.compact > .chev {
+        display: none;
+        margin-left: auto;
+        color: var(--muted);
+        flex: none;
       }
       .drop.compact .ic {
         width: 40px;
@@ -524,6 +541,61 @@
         padding: 6px;
         flex: none;
         background: #fff;
+      }
+      .qr-zone {
+        position: relative;
+        flex: none;
+      }
+      .qr-open {
+        display: block;
+        padding: 0;
+        border: 0;
+        border-radius: 12px;
+        background: none;
+        cursor: zoom-in;
+      }
+      .qr-open .qr,
+      .qr.big {
+        display: block;
+      }
+      .qr.big {
+        width: 276px;
+        height: 276px;
+        padding: 18px;
+        border-radius: 16px;
+      }
+      /* a popover, so .clips doesn't cut it off; the script places it */
+      .qr-pop {
+        position: absolute;
+        inset: auto;
+        margin: 0;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: #fff;
+        box-shadow: 0 12px 32px rgba(14, 42, 42, 0.22);
+      }
+      .qr-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 32px;
+        margin-bottom: 8px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .qr-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        margin-right: -6px;
+        padding: 0;
+        border: 0;
+        border-radius: 9px;
+        background: #f1f5f4;
+        color: var(--muted);
       }
       .link {
         flex: 1;
@@ -1284,6 +1356,18 @@
       .menu .btn {
         text-align: left;
       }
+      .menu.add {
+        left: -2px;
+        right: -2px;
+        top: calc(100% + 8px);
+      }
+      .menu.add .btn {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 48px;
+        font-size: 14.5px;
+      }
       .viewport {
         position: relative;
       }
@@ -1364,8 +1448,12 @@
         .devgrid {
           grid-template-columns: minmax(0, 1fr);
         }
+        /* no room for the buttons: a tap opens a menu of the same four */
         .drop.compact .quick {
           display: none;
+        }
+        .drop.compact > .chev {
+          display: block;
         }
         .wrap {
           padding: 0 16px;
@@ -1568,6 +1656,9 @@
               <symbol id="i-chev" viewBox="0 0 24 24">
                 <path d="M6 9l6 6 6-6" />
               </symbol>
+              <symbol id="i-close" viewBox="0 0 24 24">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </symbol>
               <symbol id="i-laptop" viewBox="0 0 24 24">
                 <rect x="3" y="4" width="18" height="12" rx="1" />
                 <path d="M2 20h20" />
@@ -1604,7 +1695,7 @@
                   <button class="btn btn-text btn-sm box-close">Close</button>
                 </div>
                 <div class="drop" id="dz">
-                  <span class="ic"
+                  <span class="ic pick"
                     ><svg
                       class="ico"
                       width="28"
@@ -1705,7 +1796,7 @@
                     ></span>
                     <div>
                       <h3>Add more</h3>
-                      <p>Drop here, paste or choose · goes to everyone</p>
+                      <p>Drop here, paste or choose</p>
                     </div>
                     <div class="quick">
                       <button class="iconbtn" title="Files">
@@ -1782,16 +1873,38 @@
                   <div class="divider"></div>
 
                   <div class="share">
-                    <svg
-                      class="qr"
-                      viewBox="0 0 29 29"
-                      shape-rendering="crispEdges"
-                    >
-                      <path
-                        style="fill: var(--ink)"
-                        d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM22 0h7v7h-7zM23 1v5h5V1zM24 2h3v3h-3zM0 22h7v7H0zM1 23v5h5v-5zM2 24h3v3H2zM9 0h2v2H9zM12 1h3v1h-3zM16 0h2v3h-2zM9 3h1v3H9zM11 4h3v2h-3zM15 4h4v1h-4zM19 2h1v4h-1zM8 8h3v1H8zM12 8h2v3h-2zM15 7h2v2h-2zM18 8h3v1h-3zM22 8h2v2h-2zM25 9h3v1h-3zM0 9h2v2H0zM3 10h3v1H3zM8 10h1v3H8zM10 11h1v2h-1zM16 10h3v3h-3zM20 10h1v4h-1zM23 11h2v2h-2zM26 11h3v1h-3zM1 13h3v1H1zM5 12h2v3H5zM12 13h3v1h-3zM22 14h4v1h-4zM27 13h1v3h-1zM0 16h2v2H0zM3 16h4v1H3zM9 15h2v3H9zM13 16h2v2h-2zM17 15h3v1h-3zM21 16h1v3h-1zM24 16h2v2h-2zM8 19h4v1H8zM14 19h3v2h-3zM18 18h2v2h-2zM23 19h1v2h-1zM26 18h3v1h-3zM9 21h2v3H9zM12 22h3v1h-3zM16 22h1v3h-1zM18 21h4v1h-4zM24 22h4v1h-4zM8 25h3v1H8zM12 25h2v4h-2zM15 26h3v1h-3zM19 24h3v3h-3zM23 25h1v4h-1zM25 26h3v3h-3zM9 27h2v2H9zM16 28h4v1h-4z"
-                      />
-                    </svg>
+                    <div class="qr-zone">
+                      <button
+                        class="qr-open"
+                        aria-label="Show a bigger QR code"
+                      >
+                        <svg
+                          class="qr"
+                          viewBox="0 0 29 29"
+                          shape-rendering="crispEdges"
+                        >
+                          <path
+                            style="fill: var(--ink)"
+                            d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM22 0h7v7h-7zM23 1v5h5V1zM24 2h3v3h-3zM0 22h7v7H0zM1 23v5h5v-5zM2 24h3v3H2zM9 0h2v2H9zM12 1h3v1h-3zM16 0h2v3h-2zM9 3h1v3H9zM11 4h3v2h-3zM15 4h4v1h-4zM19 2h1v4h-1zM8 8h3v1H8zM12 8h2v3h-2zM15 7h2v2h-2zM18 8h3v1h-3zM22 8h2v2h-2zM25 9h3v1h-3zM0 9h2v2H0zM3 10h3v1H3zM8 10h1v3H8zM10 11h1v2h-1zM16 10h3v3h-3zM20 10h1v4h-1zM23 11h2v2h-2zM26 11h3v1h-3zM1 13h3v1H1zM5 12h2v3H5zM12 13h3v1h-3zM22 14h4v1h-4zM27 13h1v3h-1zM0 16h2v2H0zM3 16h4v1H3zM9 15h2v3H9zM13 16h2v2h-2zM17 15h3v1h-3zM21 16h1v3h-1zM24 16h2v2h-2zM8 19h4v1H8zM14 19h3v2h-3zM18 18h2v2h-2zM23 19h1v2h-1zM26 18h3v1h-3zM9 21h2v3H9zM12 22h3v1h-3zM16 22h1v3h-1zM18 21h4v1h-4zM24 22h4v1h-4zM8 25h3v1H8zM12 25h2v4h-2zM15 26h3v1h-3zM19 24h3v3h-3zM23 25h1v4h-1zM25 26h3v3h-3zM9 27h2v2H9zM16 28h4v1h-4z"
+                          />
+                        </svg>
+                      </button>
+                      <div class="qr-pop" popover="manual">
+                        <div class="qr-head">
+                          Scan to join
+                          <button class="qr-close" aria-label="Close">
+                            <svg
+                              class="ico"
+                              width="16"
+                              height="16"
+                              stroke-width="2.2"
+                            >
+                              <use href="#i-close" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                     <div class="link">
                       <div class="label">Invite with the code, link or QR</div>
                       <div class="url">
@@ -3002,6 +3115,30 @@
       </footer>
     </div>
 
+    <template id="add-menu">
+      <svg class="ico chev" width="16" height="16" stroke-width="2.2">
+        <use href="#i-chev" />
+      </svg>
+      <div class="menu add paper hide">
+        <button class="btn btn-text">
+          <svg class="ico" width="18" height="18"><use href="#i-file" /></svg>
+          Choose files
+        </button>
+        <button class="btn btn-text">
+          <svg class="ico" width="18" height="18"><use href="#i-clip" /></svg>
+          Paste clipboard
+        </button>
+        <button class="btn btn-text">
+          <svg class="ico" width="18" height="18"><use href="#i-text" /></svg>
+          Text
+        </button>
+        <button class="btn btn-text">
+          <svg class="ico" width="18" height="18"><use href="#i-secret" /></svg>
+          Secret
+        </button>
+      </div>
+    </template>
+
     <script>
       let current = 'empty';
       let authed = false;
@@ -3109,6 +3246,42 @@
           document
             .querySelectorAll('.menu')
             .forEach((m) => m.classList.add('hide'));
+      });
+      // on a phone, a tap on Add more or Send something back opens a menu
+      document.querySelectorAll('.drop.compact').forEach((zone) => {
+        zone.append(
+          document.getElementById('add-menu').content.cloneNode(true),
+        );
+        const menu = zone.querySelector('.menu');
+        zone.onclick = (ev) => {
+          ev.stopPropagation();
+          const phone = zone.querySelector('.quick').offsetParent === null;
+          menu.classList.toggle(
+            'hide',
+            !phone || !menu.classList.contains('hide'),
+          );
+        };
+      });
+      // the QR code, 3x: a mouse over it, or a click or a tap
+      document.querySelectorAll('.qr-zone').forEach((zone) => {
+        const pop = zone.querySelector('.qr-pop');
+        const big = zone.querySelector('.qr').cloneNode(true);
+        big.classList.add('big');
+        pop.append(big);
+        const show = (on) => {
+          const at = zone.getBoundingClientRect();
+          pop.style.left = `${Math.max(8, at.left - 15) + scrollX}px`;
+          pop.style.top = `${Math.max(8, at.top - 55) + scrollY}px`;
+          pop.togglePopover(on);
+        };
+        const hover = (on) => (ev) => ev.pointerType !== 'touch' && show(on);
+        zone.onpointerenter = hover(true);
+        zone.onpointerleave = hover(false);
+        zone.querySelector('.qr-open').onclick = () => show(true);
+        zone.querySelector('.qr-close').onclick = () => show(false);
+        document.addEventListener('click', (ev) => {
+          if (!zone.contains(ev.target)) show(false);
+        });
       });
       document.getElementById('join').onclick = () =>
         setState(blockedAnon() ? 'popup' : 'rwait');

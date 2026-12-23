@@ -18,12 +18,14 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { StartError } from '../../client/types';
 import { App } from '../App';
 import { EngineProvider } from '../EngineContext';
 import { createFakeEngine } from '../testing/fakeEngine';
+import { resetMedia, setPhone } from '../testing/media';
 import {
+  deferred,
   limitsOf,
   rateLimited,
   renderStart,
@@ -41,6 +43,8 @@ const png = new File(['png'], 'photo.png', { type: 'image/png' });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  resetMedia();
   // Undo the navigator stand-ins some tests put in.
   Reflect.deleteProperty(navigator, 'platform');
   Reflect.deleteProperty(navigator, 'clipboard');
@@ -201,6 +205,23 @@ describe('files and the system clipboard', () => {
     expect(opened).toBe(1);
   });
 
+  test('the upload icon opens the file picker, but not while a start is on its way', async () => {
+    const { engine, user } = renderStart();
+    const picker = vi
+      .spyOn(HTMLInputElement.prototype, 'click')
+      .mockImplementation(() => {});
+    const icon = dropZone().querySelector('.ic')!;
+    await user.click(icon);
+    expect(picker).toHaveBeenCalledTimes(1);
+    const start = deferred<string>();
+    engine.startClipboard.mockReturnValueOnce(start.promise);
+    await user.upload(fileInput(), [pdf]);
+    picker.mockClear();
+    await user.click(icon);
+    expect(picker).not.toHaveBeenCalled();
+    start.resolve('');
+  });
+
   test('Paste clipboard starts a clipboard with what the system clipboard holds', async () => {
     const { engine, user } = renderStart();
     setSystemClipboard({
@@ -230,6 +251,22 @@ describe('files and the system clipboard', () => {
       ),
     ).toBeVisible();
     expect(engine.startClipboard).not.toHaveBeenCalled();
+  });
+
+  test('on a phone, with no shortcut to press, it points to Text instead', async () => {
+    setPhone();
+    const { user } = renderStart();
+    setSystemClipboard({
+      read: async () => {
+        throw new DOMException('Denied', 'NotAllowedError');
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Paste clipboard' }));
+    expect(
+      await screen.findByText(
+        "Couldn't read your clipboard. Choose Text and paste it there.",
+      ),
+    ).toBeVisible();
   });
 
   test('an empty system clipboard: says so', async () => {

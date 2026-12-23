@@ -56,6 +56,14 @@ export async function writeSystemClipboard(text: string): Promise<void> {
   await api().writeText(text);
 }
 
+/**
+ * Whether this device has a paste shortcut to press. A phone or a tablet
+ * (its main pointer is a finger) has no keyboard for one.
+ */
+export function hasPasteShortcut(): boolean {
+  return !(window.matchMedia?.('(pointer: coarse)').matches ?? false);
+}
+
 /** The paste shortcut on this device: ⌘V on Apple devices, else Ctrl+V. */
 export function pasteShortcut(): string {
   const nav = navigator as Navigator & {

@@ -35,6 +35,7 @@ import {
   renderCards,
   setSystemClipboard,
 } from '../testing/renderCards';
+import { resetMedia, setPhone } from '../testing/media';
 import { rateLimited } from '../testing/renderStart';
 
 const BUSY = 'Too busy right now. Try again in a moment.';
@@ -43,6 +44,7 @@ const SAM = { id: 'user-sam', name: 'Sam', tier: Tier.FREE };
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  resetMedia();
   Reflect.deleteProperty(navigator, 'clipboard');
 });
 
@@ -259,6 +261,30 @@ describe('the member card', () => {
       expect(engine.startClipboard).not.toHaveBeenCalled();
     },
   );
+
+  test('on a phone, Send something back opens the same menu, and sends to the owner’s clipboard only', async () => {
+    setPhone();
+    const { engine, user } = renderCards([ownerClipboard(), member()]);
+    await user.click(
+      within(card()).getByRole('button', { name: 'Send something back' }),
+    );
+    const menu = await screen.findByRole('menu', {
+      name: 'Send something back',
+    });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Choose files', 'Paste clipboard', 'Text', 'Secret']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Text' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Send text' });
+    await user.type(within(dialog).getByRole('textbox'), 'hello');
+    await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+    expect(engine.addItems).toHaveBeenCalledExactlyOnceWith(
+      MEMBER_CLIPBOARD_ID,
+      [{ kind: 'text', text: 'hello' }],
+    );
+  });
 
   test('Leave rate limited: the busy message, and Leave stays usable', async () => {
     const { engine, user } = renderCards([member()]);

@@ -1,6 +1,7 @@
 import { LoginError, type LoginErrorReason } from '../client/login';
 import { isRateLimited } from '../client/rateLimit';
 import type { EngineState } from '../client/types';
+import { hasPasteShortcut, pasteShortcut } from '../platform/systemClipboard';
 import { formatSize } from './format';
 
 /*
@@ -40,6 +41,14 @@ export const LOGIN_REFUSED_MESSAGE =
 
 /** An email login's address isn't one, or isn't the sign-in link's. */
 export const INVALID_EMAIL_MESSAGE = 'Enter a valid email address.';
+
+/** Paste clipboard couldn't read the system clipboard: another way to paste. */
+export function readFailedMessage(): string {
+  const instead = hasPasteShortcut()
+    ? `Press ${pasteShortcut()} instead.`
+    : 'Choose Text and paste it there.';
+  return `Couldn't read your clipboard. ${instead}`;
+}
 
 const LOGIN_FAILED_MESSAGE = "Couldn't log in. Try again.";
 

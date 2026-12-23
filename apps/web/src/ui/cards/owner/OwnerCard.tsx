@@ -147,12 +147,7 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
           {createDisabled ? (
             <CreationDisabled compact />
           ) : (
-            <AddItems
-              clipboardId={c.id}
-              title="Add more"
-              hint="Drop here, paste or choose · goes to everyone"
-              icon="plus"
-            />
+            <AddItems clipboardId={c.id} title="Add more" icon="plus" />
           )}
           {own.length > 0 && (
             <ul className="items">

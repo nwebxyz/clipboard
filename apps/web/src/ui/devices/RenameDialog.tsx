@@ -5,7 +5,7 @@ import {
 import Dialog from '@mui/material/Dialog';
 import { useId, useState } from 'react';
 import { useAction } from '../cards/useAction';
-import { errorProps, fieldStyle } from '../start/SendDialog';
+import { errorProps } from '../start/SendDialog';
 
 /*
  * Rename (docs/devices.md, "Renaming"): this device, or one of the account's
@@ -108,7 +108,7 @@ export function RenameDialog({ deviceId, name, onClose }: RenameDialogProps) {
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onFocus={(e) => e.target.select()}
-              style={fieldStyle}
+              className="field-input"
             />
           </div>
         </div>

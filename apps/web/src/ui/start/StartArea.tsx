@@ -22,6 +22,7 @@ import {
   clipboardLimitMessage,
   CREATE_DISABLED_MESSAGE,
   failureMessage,
+  readFailedMessage,
   tooLargeMessage,
 } from '../messages';
 import { newItemOf, usePasteAndDrop } from '../paste';
@@ -34,8 +35,8 @@ import { TextDialog } from './TextDialog';
 
 /*
  * The start area (apps/web/CLAUDE.md): a drop zone that always starts a new
- * clipboard (drop, ⌘V / Ctrl+V, Choose files, Paste clipboard, Text,
- * Secret), and Receive. It also routes every paste and drop on the page
+ * clipboard (drop, ⌘V / Ctrl+V, Choose files or the icon, Paste clipboard,
+ * Text, Secret), and Receive. It also routes every paste and drop on the page
  * (paste.ts): over a card that takes items, to that clipboard.
  *
  * While this tab is in a clipboard (`clipboardsIn`), both give way to two
@@ -220,7 +221,7 @@ export function StartArea() {
     try {
       items = await readSystemClipboard();
     } catch {
-      fail(`Couldn't read your clipboard. Press ${pasteShortcut()} instead.`);
+      fail(readFailedMessage());
       return;
     } finally {
       reading.current = false;
@@ -276,7 +277,11 @@ export function StartArea() {
   ) : (
     <>
       <div className={over === 'new' ? 'drop hover' : 'drop'}>
-        <span className="ic">
+        {/* For a mouse or a finger: Choose files, under it, is the button. */}
+        <span
+          className="ic pick"
+          onClick={starting ? undefined : () => files.current?.click()}
+        >
           <Icon
             name="upload"
             size={28}
