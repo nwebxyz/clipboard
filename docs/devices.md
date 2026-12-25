@@ -200,6 +200,32 @@ sequenceDiagram
   the `RECONNECT_BACKOFF` steps, see [reconnecting](clipboards.md#reconnecting)), and others see no change if it's
   back within `PRESENCE_TTL`.
 
+### Renaming
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant A as API
+  participant R as Redis
+  participant M as Database
+  alt Not registered: rename this device
+    Note over C: Saves the new name locally
+    C->>A: UpdatePresence(info)
+    A->>R: Update PresenceRecord, publish "presence changed"
+  else Registered: rename any of my devices
+    C->>A: UpdateDevice(id, name)
+    A->>M: Update DeviceRecord
+    A->>R: Update its PresenceRecord if online, publish
+    A-->>C: Device
+  end
+```
+
+Device names are 1 to 64 characters, counted after trimming spaces, and the API stores the trimmed name. A name
+outside that is `invalid_argument` on `Subscribe`, `UpdatePresence`, `CreateDevice` and `UpdateDevice`. For a registered device, the name in the database wins: the API uses it in
+presence, whatever the stream request says. Type, OS and client are different: the API refreshes them in the database
+from each `CreateDevice` and each stream open when they've changed (after a browser update, say). So
+`UpdateDevice` only renames.
+
 ### Pings
 
 The API can't count on seeing a tab's connection close. A host may keep the API's side open after the client went
@@ -231,32 +257,6 @@ sequenceDiagram
 - Each open tab makes one call per interval, which counts toward `RATE_LIMIT_PUBLIC_PER_IP`. It stores nothing new. A
   refused answer is a missing one, so with more tabs on one public IP than that limit allows, raise the limit or the
   interval.
-
-### Renaming
-
-```mermaid
-sequenceDiagram
-  participant C as Client
-  participant A as API
-  participant R as Redis
-  participant M as Database
-  alt Not registered: rename this device
-    Note over C: Saves the new name locally
-    C->>A: UpdatePresence(info)
-    A->>R: Update PresenceRecord, publish "presence changed"
-  else Registered: rename any of my devices
-    C->>A: UpdateDevice(id, name)
-    A->>M: Update DeviceRecord
-    A->>R: Update its PresenceRecord if online, publish
-    A-->>C: Device
-  end
-```
-
-Device names are 1 to 64 characters, counted after trimming spaces, and the API stores the trimmed name. A name
-outside that is `invalid_argument` on `Subscribe`, `UpdatePresence`, `CreateDevice` and `UpdateDevice`. For a registered device, the name in the database wins: the API uses it in
-presence, whatever the stream request says. Type, OS and client are different: the API refreshes them in the database
-from each `CreateDevice` and each stream open when they've changed (after a browser update, say). So
-`UpdateDevice` only renames.
 
 ### A new device's name
 
