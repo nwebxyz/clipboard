@@ -145,13 +145,15 @@ export function createClipboardActions(
 
     leaveAllOnUnload() {
       const streamId = deps.streamId();
-      const clipboardIds = clipboards.heldIds();
-      if (streamId === undefined || clipboardIds.length === 0) {
+      if (streamId === undefined) {
         return;
       }
+      const clipboardIds = clipboards.heldIds();
       // Best effort: the page is going away, so nobody waits for the answer.
+      // Sent in no clipboard too: the API may never see the stream close, and
+      // would keep the device online.
       void deps.keepaliveClient
-        .leaveClipboards({ streamId, clipboardIds })
+        .leaveClipboards({ streamId, clipboardIds, tabClosing: true })
         .catch(() => undefined);
     },
 

@@ -212,7 +212,8 @@ stateDiagram-v2
   whether the stream is still open or not, so an inactive tab can leave too. For each listed clipboard whose owner
   stream is that `stream_id`: with no members it closes at once; with members its owner becomes gone and members
   can only download until it closes. If that call is lost, the owner just looks inactive until the clipboard
-  closes on time.
+  closes on time. The call has `tab_closing` set, and a tab in no clipboard sends it too: the API also deletes the
+  tab's `PresenceRecord` ([going offline](devices.md#going-offline)).
 - With members, the owner leaving makes it gone instead of closing it; see [joining.md](joining.md).
 - How others notice an inactive owner without any message: each stream holding a clipboard checks the owner's
   `PresenceRecord` at least once per `PRESENCE_TTL`, the same way presence lists drop expired devices. It rebuilds

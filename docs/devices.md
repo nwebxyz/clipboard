@@ -168,7 +168,8 @@ sequenceDiagram
       A->>R: Refresh the TTL
     end
   end
-  Note over C: Tab closes or the network drops
+  Note over C: Tab closes
+  C->>A: LeaveClipboards(stream_id, tab_closing)
   A->>R: Delete the record, publish "presence changed"
   Note over R: If the instance died instead, the record<br/>expires after PRESENCE_TTL
 ```
@@ -199,6 +200,14 @@ sequenceDiagram
   reconnects at once if the stream stayed open at least one heartbeat interval (`PRESENCE_TTL / 3`; otherwise after
   the `RECONNECT_BACKOFF` steps, see [reconnecting](clipboards.md#reconnecting)), and others see no change if it's
   back within `PRESENCE_TTL`.
+
+### Going offline
+
+- **A tab that closes or reloads says so:** it calls `LeaveClipboards` with `tab_closing`, best effort (a `fetch` with
+  `keepalive`), whether or not it's in a clipboard. The API deletes the tab's `PresenceRecord` and tells the devices
+  that list it.
+- **When the API sees the connection close,** it deletes the record too. It can't count on that: a host may keep the
+  API's side open after the client went (Cloud Run does over HTTP/1.1), and the API goes on refreshing the record.
 
 ### Renaming
 

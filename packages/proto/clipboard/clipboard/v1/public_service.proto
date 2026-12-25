@@ -39,8 +39,8 @@ service PublicClipboardService {
   // For each listed clipboard whose owner stream is stream_id: with no members it closes (CLOSE_REASON_OWNER_LEFT);
   // with members its owner is gone, waiting entries are cancelled, and members can only download until it closes.
   // For each listed clipboard where stream_id holds an entry: JOINED becomes LEFT and PENDING becomes CANCELLED; if
-  // the owner was gone and that was the last member, the clipboard closes (CLOSE_REASON_OWNER_LEFT). If this call is
-  // lost, the tab just looks inactive.
+  // the owner was gone and that was the last member, the clipboard closes (CLOSE_REASON_OWNER_LEFT). With tab_closing
+  // the tab's stream goes too, also when it lists no clipboard. If this call is lost, the tab just looks inactive.
   rpc LeaveClipboards(LeaveClipboardsRequest) returns (LeaveClipboardsResponse);
 
   // Joining (docs/joining.md). Every joining RPC returns the clipboard as the calling tab sees it afterwards, and
@@ -137,6 +137,10 @@ message LeaveClipboardsRequest {
   string stream_id = 1;
   // The clipboards this tab holds keys for, at most the caller's clipboard limit.
   repeated string clipboard_ids = 2;
+  // The tab itself is closing or reloading, not only leaving clipboards: its stream is over, so the API deletes its
+  // PresenceRecord at once. A host may never tell the API that a tab's connection closed, and the tab would look
+  // online until the stream times out.
+  bool tab_closing = 3;
 }
 
 message LeaveClipboardsResponse {}
