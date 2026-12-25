@@ -1,5 +1,12 @@
-import { type MouseEvent, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  type MouseEvent,
+  useContext,
+  useEffect,
+  useSyncExternalStore,
+} from 'react';
 import { useAppInfo } from './EngineContext';
+import { type Page, PAGE_META, PAGE_PATHS } from './pageMeta';
 
 /*
  * The app's pages, by path, and going between them in this tab. A page load
@@ -7,12 +14,10 @@ import { useAppInfo } from './EngineContext';
  * link to a page changes the address and what's shown, and loads nothing.
  */
 
-export type Page = 'home' | 'contact';
+export { type Page, PAGE_PATHS };
 
-export const PAGE_PATHS = {
-  home: '/',
-  contact: '/contact',
-} as const satisfies Record<Page, string>;
+/** The page a build writes the HTML of (`src/prerender.tsx`): it has no address. */
+export const PrerenderedPage = createContext<Page>('home');
 
 /** The page at this tab's address: any other path is the home page. */
 function currentPage(): Page {
@@ -36,8 +41,31 @@ function subscribe(onChange: () => void): () => void {
 /** The page to show. Without a contact email there is no Contact page. */
 export function usePage(): Page {
   const { contactEmail } = useAppInfo();
-  const page = useSyncExternalStore(subscribe, currentPage);
+  const prerendered = useContext(PrerenderedPage);
+  const page = useSyncExternalStore(subscribe, currentPage, () => prerendered);
   return contactEmail === undefined ? 'home' : page;
+}
+
+/**
+ * Keeps the document's title, description and address those of `page`. Each
+ * page's HTML has its own (site/plugin.ts); going to another loads nothing.
+ * `title`, when there is one, takes the place of the page's own (title.ts).
+ */
+export function usePageMeta(page: Page, title?: string): void {
+  useEffect(() => {
+    document.title = title ?? PAGE_META[page].title;
+  }, [page, title]);
+  useEffect(() => {
+    document
+      .querySelector('meta[name="description"]')
+      ?.setAttribute('content', PAGE_META[page].description);
+    const address = document.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]',
+    );
+    if (address !== null) {
+      address.href = new URL(PAGE_PATHS[page], address.href).href;
+    }
+  }, [page]);
 }
 
 /** Shows `page` from its top. The open page only goes back to its top. */

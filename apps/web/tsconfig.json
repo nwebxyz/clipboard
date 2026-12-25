@@ -6,5 +6,5 @@
     "jsx": "react-jsx",
     "noEmit": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "site", "vite.config.ts"]
 }

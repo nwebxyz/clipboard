@@ -76,6 +76,9 @@ services:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
         # The address on the Contact page, from .env; empty for no Contact page.
         VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL-hello@clipboard.now}
+        # For search engines, from .env: the web app's address, and prerendering.
+        VITE_SITE_URL: ${VITE_SITE_URL:-}
+        VITE_PRERENDER: ${VITE_PRERENDER:-}
         # Login, from .env: off unless firebase with all four values.
         VITE_AUTH_PROVIDER: ${VITE_AUTH_PROVIDER:-none}
         VITE_LOGIN_PROVIDERS: ${VITE_LOGIN_PROVIDERS:-}

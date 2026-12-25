@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { Member_Status, Member_Via } from '@clipboard/proto-gen';
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import type { MemberView } from '../client/types';
 import { App } from './App';
 import { EngineProvider } from './EngineContext';
+import { PAGE_META } from './pageMeta';
 import { createFakeEngine } from './testing/fakeEngine';
 import {
   memberClipboard,
@@ -15,11 +16,8 @@ import {
 
 /* The browser tab says who waits for this device's user (title.ts). */
 
-const HOME = 'Online clipboard · clipboard.now';
+const HOME = PAGE_META.home.title;
 
-beforeEach(() => {
-  document.title = HOME;
-});
 afterEach(() => {
   cleanup();
   document.title = '';
@@ -115,6 +113,6 @@ describe('the browser tab’s title', () => {
     const engine = renderApp(owned(device('Currant')));
     expect(document.title).toBe('(1) Currant asks to join · clipboard.now');
     act(() => engine.set(owned()));
-    expect(document.title).toBe('Contact · clipboard.now');
+    expect(document.title).toBe(PAGE_META.contact.title);
   });
 });

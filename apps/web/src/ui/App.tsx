@@ -13,12 +13,12 @@ import { Faq } from './layout/Faq';
 import { Footer } from './layout/Footer';
 import { Header } from './layout/Header';
 import { Hero } from './layout/Hero';
-import { usePage } from './page';
+import { usePage, usePageMeta } from './page';
 import { CodeLink } from './start/CodeLink';
 import { ReceiveProvider } from './start/Receive';
 import { StartArea } from './start/StartArea';
 import { theme } from './theme';
-import { useTitle } from './title';
+import { useWaitingTitle } from './title';
 
 /**
  * What every part of the page shares, inside an EngineProvider: the theme,
@@ -75,7 +75,7 @@ function HomePage() {
  */
 export function App() {
   const page = usePage();
-  useTitle(page);
+  usePageMeta(page, useWaitingTitle());
   return (
     <AppProviders>
       <div className="viewport">

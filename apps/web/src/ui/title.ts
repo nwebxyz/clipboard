@@ -1,10 +1,8 @@
 import { Member_Status } from '@clipboard/proto-gen';
-import { useEffect, useState } from 'react';
 import type { ClipboardState } from '../client/types';
 import { needsAnswer } from './cards/owner/needsAnswer';
 import { deviceName } from './deviceInfo';
 import { useEngineState } from './EngineContext';
-import type { Page } from './page';
 
 /*
  * The browser tab's title: the page's own, or, while a device waits for this
@@ -14,7 +12,6 @@ import type { Page } from './page';
  */
 
 const SITE = 'clipboard.now';
-const CONTACT = `Contact · ${SITE}`;
 
 /** Who waits for this device's user, or undefined when nobody does. */
 export function waitingTitle(
@@ -37,15 +34,7 @@ export function waitingTitle(
   return `(1) ${deviceName(first.member.info)} ${does} · ${SITE}`;
 }
 
-/** Keeps the browser tab's title. The home page's is the one it loaded with. */
-export function useTitle(page: Page): void {
-  const [home] = useState(() => document.title);
-  const waiting = useEngineState((s) => waitingTitle(s.clipboards));
-  const title = waiting ?? (page === 'contact' ? CONTACT : home);
-  useEffect(() => {
-    document.title = title;
-    return () => {
-      document.title = home;
-    };
-  }, [title, home]);
+/** `waitingTitle` of this tab's clipboards. `usePageMeta` puts it in place. */
+export function useWaitingTitle(): string | undefined {
+  return useEngineState((s) => waitingTitle(s.clipboards));
 }

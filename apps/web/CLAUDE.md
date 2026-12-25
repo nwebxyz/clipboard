@@ -30,6 +30,7 @@ ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
 | `src/platform/`                                         | The browser's parts: the IndexedDB device store, the system clipboard, image previews, saving downloads, what the browser says about the device, and the Firebase login (`firebaseLogin.ts`, the engine's `Login`; `testing/fakeFirebase.ts` stands in for the SDK in tests).                                                    |
 | `src/ui/`                                               | The home page in React, from the mockup: the start area, the clipboard cards, the device lists, the pop-ups, the header, About and the FAQ. It reads the engine's state and calls its actions; it never calls the API itself.                                                                                                    |
 | `src/mock/`                                             | The in-tab demo: a mock of the API and its storage (`server/`, `storage.ts`), a simulated login (`user.ts`), the fake devices and what they do (`script.ts`, `script/`), and its URL parameters (`params.ts`). See the [README](README.md#the-demo).                                                                             |
+| `site/`                                                 | The build's own part: the pages' HTML files and what crawlers ask for ([below](#pages-for-crawlers)). It never ships.                                                                                                                                                                                                            |
 | `src/config.ts`                                         | `readConfig`: the `VITE_*` values, checked. `vite.config.ts` runs it too, so a bad build fails before anything is bundled.                                                                                                                                                                                                       |
 | `src/main.tsx`, `src/startPage.tsx`, `src/bootstrap.ts` | The start: the configuration and the browser's parts, the engine for the API or the demo, the page's life it follows (visibility, the warning before a reload or close, leaving as the page goes), then the app and the engine's start.                                                                                          |
 
@@ -52,6 +53,29 @@ click's turn), `emailLink` and `sendLoginLink(email)` (the email login's sign-in
 `localStorage` for the link page), `token()` (Firebase's ID token, renewed when it's within five minutes of
 expiring) and `onChange`, which also tells of a login or logout in another tab, or one Firebase ended; the engine
 follows those (`devices.ts`). A login from the link page reaches the tab that asked that way.
+
+## Pages for crawlers
+
+`site/plugin.ts`, a Vite plugin, writes the files around the app, in every build:
+
+- **An HTML file for each page**: `index.html`, `contact.html` (with a contact email) and `login/email.html` (with the
+  email login), each with its own title. **A new page needs its file here**: the 404 page stops static hosts such as
+  Cloudflare Pages from answering an address without one with `index.html`.
+- **`404.html`**: "Page not found", with no script. It and the email link page are `noindex`.
+- **`robots.txt`**: every crawler may read everything, AI ones too.
+- With `VITE_SITE_URL` only, what needs a full URL: canonical URLs, the share image, structured data, `sitemap.xml` and
+  `llms.txt` (`site/files.ts`; its text is About's and the FAQ's, from `aboutText.ts` and `questions.ts`).
+
+**Prerendering** (`VITE_PRERENDER=true`, for the hosted app): the build renders `<App />` with `react-dom/server`
+(`src/prerender.tsx`), as it is before its engine starts, into `#root`, for crawlers that run no JavaScript. In a
+browser, `createRoot` draws the page again in its place: nothing is hydrated. So what `ui` renders first must also
+render in Node: give what only the browser knows a server value (`usePasteShortcut`, `usePage`), never read `window`
+or `navigator` while rendering. `site/build.test.ts` runs real builds and fails when that HTML and React's first render
+differ.
+
+Titles and descriptions are in `src/ui/pageMeta.ts`. The icons in `public/` are `favicon.svg` on white (`favicon.ico`:
+on nothing). `site.webmanifest` says `"display": "browser"` on purpose: an installed window has no tabs for the login
+pop-up and the email link to come back to.
 
 ## Home page (MVP)
 
@@ -162,7 +186,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     big to download in this browser. Try desktop Chrome or Edge."
 - **The browser tab's title** (`ui/title.ts`) says who waits for this device's user, for someone who went to another
   tab after sending the code: "(1) Currant asks to join · clipboard.now", "(1) Kiwi accepted your invite · …", or how
-  many when there are more. It goes back once nobody waits.
+  many when there are more. It goes back to the page's own once nobody waits. `usePageMeta` (`ui/page.ts`) is the one
+  place that sets `document.title`.
 - **Paste shortcut**: the page names ⌘V or Ctrl+V only on a device with a keyboard (`hasPasteShortcut`).
 - **On this network**: other devices online from the same public IP, each with its status and _Invite_.
   Signed in, _Invite_ opens a menu of the clipboards this device owns plus "+ New clipboard". This device's own
@@ -222,19 +247,20 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
 
 `/contact` (`src/ui/contact/ContactPage.tsx`): how to reach us. A card with the contact email (`VITE_CONTACT_EMAIL`)
 and one with the source code's GitHub page (`VITE_GITHUB_URL`; hidden when empty). Without a contact email there's no
-such page: its links are hidden and `/contact` shows the home page.
+such page: its links are hidden, and the build has no `contact.html`.
 
 - **Going between pages never loads one**: a page load would end the tab's clipboards. Link to a page with
   `followLink` and `PAGE_PATHS` (`src/ui/page.ts`), never a bare `href`.
 - **The home page stays, hidden**, while Contact is open (React's `Activity`), so its cards are as they were on the
   way back. Its effects are off meanwhile: a paste or drop on Contact starts nothing, and a revealed secret hides. A
   file dropped on Contact is refused, or the browser would open it in place of the app.
-- The web server must answer `/contact` with `index.html`. Vite and Cloudflare Pages do.
+- The web server must answer `/contact` with `contact.html`. Cloudflare Pages does; Vite's dev server sends
+  `index.html`, which works too.
 
 ## The email link page
 
 `/login/email` (`src/ui/emailLink/EmailLinkPage.tsx`, from `startPage.tsx`): where an email's sign-in link opens,
-with the email login only (otherwise the home page). It finishes the login in its own tab and starts no engine,
+with the email login only (otherwise the build has no such page). It finishes the login in its own tab and starts no engine,
 stream or clipboard; the tab that asked follows the login by itself.
 
 - "Logging you in…", then one card: _You're logged in_ ("Your other clipboard.now tab is logged in too. Go back to
@@ -247,7 +273,7 @@ stream or clipboard; the tab that asked follows the login by itself.
   it again. A link that couldn't be tried (the network) says to reload, which tries it again.
 - The tab that asked shows the login at once, but what waits on it (the one-clipboard pop-up's _Log in_, say) goes
   on only once the engine has followed it (`followingLogin`): registered, and the stream taken over with the token.
-- The web server must answer `/login/email` with `index.html`, as it does `/contact`.
+- The web server must answer `/login/email` with `login/email.html`, query and all: without it, no email login works.
 
 ## Owns
 
@@ -284,6 +310,8 @@ yarn workspace @clipboard/web typecheck
 | `VITE_API_URL`              | No default. The URL of `services/api`, a path on the page's own origin (`/`, resolved there, so one build works behind any hostname), or `mock` for the in-tab demo. Unset: the demo in `vite` dev; a build fails                      |
 | `VITE_GITHUB_URL`           | GitHub link in header and footer; default `https://github.com/nwebxyz/clipboard`, empty hides it                                                                                                                                       |
 | `VITE_CONTACT_EMAIL`        | The address on the Contact page; default `hello@clipboard.now`. Empty: no Contact page, and no link to it in the header and footer                                                                                                     |
+| `VITE_SITE_URL`             | The app's own origin, for canonical URLs, the share image, the sitemap and `llms.txt`. Unset: none of these                                                                                                                            |
+| `VITE_PRERENDER`            | `true` writes each page's text into its HTML ([above](#pages-for-crawlers)). Default `false`                                                                                                                                           |
 | `VITE_AUTH_PROVIDER`        | `firebase` or `none` (default). Match the API's `AUTH_PROVIDER`. `firebase` turns login on only with all four `VITE_FIREBASE_*` values; without one, the app runs anonymous-only and logs one warning naming it                        |
 | `VITE_LOGIN_PROVIDERS`      | The ways to log in, comma-separated, in order: `google`, `github`, `microsoft`, `apple`, `facebook`, `twitter`, and `email` (the email field, always last). Default `google`. Another name fails the build. Read only when login is on |
 | `VITE_FIREBASE_API_KEY`     | Needed when `VITE_AUTH_PROVIDER=firebase`                                                                                                                                                                                              |
