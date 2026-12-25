@@ -18,6 +18,7 @@ import { CodeLink } from './start/CodeLink';
 import { ReceiveProvider } from './start/Receive';
 import { StartArea } from './start/StartArea';
 import { theme } from './theme';
+import { useWaitingTitle } from './title';
 
 /**
  * What every part of the page shares, inside an EngineProvider: the theme,
@@ -74,7 +75,7 @@ function HomePage() {
  */
 export function App() {
   const page = usePage();
-  usePageMeta(page);
+  usePageMeta(page, useWaitingTitle());
   return (
     <AppProviders>
       <div className="viewport">

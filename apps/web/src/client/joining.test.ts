@@ -497,6 +497,64 @@ describe('errors and endings', () => {
   });
 });
 
+describe('a clipboard that closes while a device waits for its owner', () => {
+  const noticeOf = (engine: Engine, code: string) =>
+    clipboardOf(engine, `code:${code}`);
+
+  test('a card says so, with whose it was, through a reconnect, until it is dismissed', async () => {
+    const { world, owner, joiners, id, code } = await clipboardWith('Kiwi');
+    const kiwi = first(joiners);
+    await joinAndReveal(kiwi, id, code);
+    await owner.close(id);
+    await vi.waitFor(() =>
+      expect(noticeOf(kiwi, code)).toMatchObject({
+        role: 'none',
+        clipboard: { code, owner: { info: { name: 'Mango' } } },
+        join: { phase: 'ended', error: 'not-let-in', how: 'code' },
+        items: [],
+        log: [],
+      }),
+    );
+    expect(kiwi.getState().clipboards).toHaveLength(1);
+
+    const [old] = world.server.debug.streams(deviceIdOf(kiwi));
+    world.server.debug.dropStream(old?.id ?? '');
+    await reconnected(world, kiwi, old?.id ?? '');
+    expect(noticeOf(kiwi, code).join?.error).toBe('not-let-in');
+
+    await kiwi.cancelJoin(`code:${code}`);
+    expect(kiwi.getState().clipboards).toEqual([]);
+  });
+
+  test('typing its code again replaces the card', async () => {
+    const { owner, joiners, id, code } = await clipboardWith('Kiwi');
+    const kiwi = first(joiners);
+    await joinAndReveal(kiwi, id, code);
+    await owner.close(id);
+    await vi.waitFor(() =>
+      expect(noticeOf(kiwi, code).join?.error).toBe('not-let-in'),
+    );
+    await kiwi.joinByCode(formatCode(code));
+    expect(noticeOf(kiwi, code).join?.error).toBe('closed');
+    expect(kiwi.getState().clipboards).toHaveLength(1);
+  });
+
+  test('a request the owner rejected gets no such card', async () => {
+    const { owner, joiners, id, code } = await clipboardWith('Kiwi');
+    const kiwi = first(joiners);
+    await joinAndReveal(kiwi, id, code);
+    await vi.waitFor(() =>
+      expect(rowOf(owner, id, kiwi).checkCode).toMatch(CHECK_CODE),
+    );
+    await owner.reject(id, rowOf(owner, id, kiwi).member.id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.error).toBe('rejected'),
+    );
+    await owner.close(id);
+    await vi.waitFor(() => expect(kiwi.getState().clipboards).toEqual([]));
+  });
+});
+
 describe('leaving and removing', () => {
   async function joined() {
     const setup = await clipboardWith('Kiwi');
@@ -514,6 +572,12 @@ describe('leaving and removing', () => {
     );
     return { ...setup, kiwi };
   }
+
+  test('a member already let in: the clipboard just goes when it closes', async () => {
+    const { owner, kiwi, id } = await joined();
+    await owner.close(id);
+    await vi.waitFor(() => expect(kiwi.getState().clipboards).toEqual([]));
+  });
 
   test('a removed member drops to none, with its entry REMOVED, which goes after PRESENCE_TTL', async () => {
     const { world, owner, kiwi, id } = await joined();

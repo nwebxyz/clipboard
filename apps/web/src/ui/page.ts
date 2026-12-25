@@ -49,14 +49,16 @@ export function usePage(): Page {
 /**
  * Keeps the document's title, description and address those of `page`. Each
  * page's HTML has its own (site/plugin.ts); going to another loads nothing.
+ * `title`, when there is one, takes the place of the page's own (title.ts).
  */
-export function usePageMeta(page: Page): void {
+export function usePageMeta(page: Page, title?: string): void {
   useEffect(() => {
-    const { title, description } = PAGE_META[page];
-    document.title = title;
+    document.title = title ?? PAGE_META[page].title;
+  }, [page, title]);
+  useEffect(() => {
     document
       .querySelector('meta[name="description"]')
-      ?.setAttribute('content', description);
+      ?.setAttribute('content', PAGE_META[page].description);
     const address = document.querySelector<HTMLLinkElement>(
       'link[rel="canonical"]',
     );

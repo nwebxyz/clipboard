@@ -160,6 +160,20 @@ describe('code sharing', () => {
     expect(writeText).toHaveBeenCalledWith(codeLink(location.origin, '7Q4KX9'));
   });
 
+  test('on a phone, the link has its own line, with Copy link and New code under it', async () => {
+    setPhone();
+    const { engine, user } = renderCards([ownerClipboard()]);
+    const writeText = vi.fn(async () => {});
+    setSystemClipboard({ writeText });
+    const url = document.querySelector<HTMLElement>('.share .url')!;
+    expect(url).toHaveTextContent(`${location.host}/#7Q4-KX9`);
+    expect(within(url).queryByRole('button')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(writeText).toHaveBeenCalledWith(codeLink(location.origin, '7Q4KX9'));
+    await user.click(screen.getByRole('button', { name: 'New code' }));
+    expect(engine.newCode).toHaveBeenCalledWith(OWNER_CLIPBOARD_ID);
+  });
+
   test('a refused copy says so', async () => {
     const { user } = renderCards([ownerClipboard()]);
     setSystemClipboard({
@@ -320,6 +334,19 @@ describe('the countdown', () => {
     expect(chip()).toHaveTextContent('Open');
   });
 
+  test('says to keep the tab open, and on a phone to stay on the page', () => {
+    renderCards([ownerClipboard()]);
+    expect(timer()).toHaveTextContent(
+      'Keep this tab open, or nobody else can join.',
+    );
+    cleanup();
+    setPhone();
+    renderCards([ownerClipboard()]);
+    expect(timer()).toHaveTextContent(
+      'Stay on this page, or nobody else can join.',
+    );
+  });
+
   test('a snapshot that moves the idle close counts from now, not from the last tick', () => {
     vi.useFakeTimers({ now: at(10, 0) });
     const { engine } = renderCards(
@@ -475,6 +502,62 @@ describe('Extend', () => {
     expect(
       screen.getByText('Clipboards last up to 5 hours'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('who waits for an answer', () => {
+  const cardBody = () => cardOf(OWNER_CLIPBOARD_ID).querySelector('.cbody')!;
+  const names = (el: Element) =>
+    [...el.querySelectorAll('.dn')].map((n) => n.textContent);
+  const waiting = () =>
+    ownerClipboard({
+      members: [
+        kiwi(),
+        lychee(),
+        memberView({
+          member: {
+            id: 'member-fig',
+            info: { name: 'Fig' },
+            via: Member_Via.INVITE,
+          },
+          awaitingLetIn: true,
+          checkCode: 'K7Q2',
+        }),
+      ],
+    });
+
+  test('on a phone, first on the card, and once', async () => {
+    setPhone();
+    const { engine, user } = renderCards([waiting()]);
+    const [asking, ...rest] = [...cardBody().children];
+    expect(names(asking!)).toEqual([
+      'Lychee asks to join · check code 9HXW',
+      'Fig accepted · check code K7Q2',
+    ]);
+    expect(rest.flatMap(names)).toEqual(['Kiwi']);
+    await user.click(
+      within(asking as HTMLElement).getByRole('button', { name: 'Approve' }),
+    );
+    expect(engine.approve).toHaveBeenCalledWith(
+      OWNER_CLIPBOARD_ID,
+      'member-lychee',
+    );
+  });
+
+  test('nobody waits: nothing above Add more', () => {
+    setPhone();
+    renderCards([ownerClipboard({ members: [kiwi()] })]);
+    expect(cardBody().children).toHaveLength(2);
+  });
+
+  test('on a desktop, with the others, in "In this clipboard"', () => {
+    renderCards([waiting()]);
+    expect(cardBody().children).toHaveLength(2);
+    expect(names(cardBody().children[1]!)).toEqual([
+      'Kiwi',
+      'Lychee asks to join · check code 9HXW',
+      'Fig accepted · check code K7Q2',
+    ]);
   });
 });
 

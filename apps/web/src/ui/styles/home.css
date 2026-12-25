@@ -633,6 +633,15 @@ h2.sec {
   white-space: nowrap;
   color: var(--deep);
 }
+/* On a phone the link has the line to itself, and is never cut. */
+.url-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.url-actions .btn {
+  flex: 1;
+}
 .link small {
   display: block;
   color: var(--muted);
@@ -656,6 +665,9 @@ h2.sec {
 .timer .t b {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+.timer .keep {
+  font-size: 12.5px;
 }
 .timer.warn {
   background: var(--warnbg);
@@ -1233,6 +1245,10 @@ summary.mrow::-webkit-details-marker {
   .request,
   .share {
     flex-wrap: wrap;
+  }
+  .share .url code {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 /* activity log */

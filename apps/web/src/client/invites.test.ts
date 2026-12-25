@@ -62,6 +62,35 @@ async function revealedOn(owner: Engine, joiner: Engine, id: string) {
   return shown;
 }
 
+describe('an invite whose clipboard closes', () => {
+  test('accepted, and nothing of the owner’s opened yet: a card says it closed', async () => {
+    const { owner, kiwi, id } = await scene();
+    const { code } = clipboardOf(owner, id).clipboard;
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+    await kiwi.acceptInvite(id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, id).join?.phase).toBe('joined'),
+    );
+    await owner.close(id);
+    await vi.waitFor(() =>
+      expect(clipboardOf(kiwi, `code:${code}`).join).toEqual({
+        phase: 'ended',
+        error: 'not-let-in',
+        how: 'invite',
+      }),
+    );
+  });
+
+  test('not answered: its card just goes', async () => {
+    const { owner, kiwi, id } = await scene();
+    await owner.invite(deviceIdOf(kiwi), id);
+    await revealedOn(owner, kiwi, id);
+    await owner.close(id);
+    await vi.waitFor(() => expect(kiwi.getState().clipboards).toEqual([]));
+  });
+});
+
 describe('inviting a device on this network', () => {
   test('the codes match, the invited tab accepts, and Let in approves its key', async () => {
     const { world, owner, kiwi, id } = await scene();

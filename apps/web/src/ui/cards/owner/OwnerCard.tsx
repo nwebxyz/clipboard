@@ -4,6 +4,7 @@ import type { ClipboardState, ItemState } from '../../../client/types';
 import { deviceName } from '../../deviceInfo';
 import { useEngineState } from '../../EngineContext';
 import { plural } from '../../format';
+import { useNarrow } from '../../narrow';
 import { CreationDisabled } from '../../start/CreationDisabled';
 import { ActivityLog } from '../ActivityLog';
 import { AddItems } from '../AddItems';
@@ -14,14 +15,17 @@ import { isListed, ItemRow } from '../ItemRow';
 import { useAction } from '../useAction';
 import { CodeShare } from './CodeShare';
 import { MemberRow } from './MemberRow';
+import { needsAnswer } from './needsAnswer';
 import { GoneRow } from './rowParts';
 
 /*
  * The card of a clipboard this tab started (apps/web/CLAUDE.md, "Owner
  * card"). Left: Add more, its own items, the code with link and QR, the
  * countdown with Extend. Right: "In this clipboard" with the device count,
- * a row per member and per join, Activity, Close clipboard. One started
- * before login stays on this device only: folded, "This device only".
+ * a row per member and per join, Activity, Close clipboard. On a phone, where
+ * that comes far down, the rows that wait for an answer are the first thing on
+ * the card instead. One started before login stays on this device only:
+ * folded, "This device only".
  */
 
 /** "2 of 10 devices": joined members, against max_devices when it's known. */
@@ -49,7 +53,34 @@ function itemsByMember(items: ItemState[]): Map<string, ItemState[]> {
   return by;
 }
 
-function Members({ state }: { state: ClipboardState }) {
+/** On a phone, first on the card: who waits for this device's user. */
+function Asking({ state }: { state: ClipboardState }) {
+  const asking = state.members.filter(needsAnswer);
+  if (asking.length === 0) {
+    return null;
+  }
+  return (
+    <div className="mlist">
+      {asking.map((view) => (
+        <MemberRow
+          key={view.member.id}
+          clipboardId={state.clipboard.id}
+          view={view}
+          items={[]}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** `askingAbove`: the rows that wait for an answer are at the card's top. */
+function Members({
+  state,
+  askingAbove,
+}: {
+  state: ClipboardState;
+  askingAbove: boolean;
+}) {
   const id = state.clipboard.id;
   const sent = itemsByMember(state.items);
   const rows = state.members.map((view) => {
@@ -59,6 +90,9 @@ function Members({ state }: { state: ClipboardState }) {
     const items = joined ? (sent.get(view.member.id) ?? []) : [];
     if (joined) {
       sent.delete(view.member.id);
+    }
+    if (askingAbove && needsAnswer(view)) {
+      return null;
     }
     return (
       <MemberRow
@@ -109,6 +143,7 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
   const createDisabled = useEngineState((s) => s.createDisabled);
   const extend = useAction();
   const close = useAction();
+  const narrow = useNarrow();
   const c = state.clipboard;
   const own = state.items.filter((i) => i.mine && isListed(i));
   const local = state.localOnly;
@@ -144,6 +179,7 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
       }
     >
       <div className="cbody">
+        {narrow && <Asking state={state} />}
         <div>
           {createDisabled ? (
             <CreationDisabled compact />
@@ -167,6 +203,11 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
             clipboard={c}
             idleTtlMs={state.idleTtlMs}
             extending={extend.busy}
+            note={
+              narrow
+                ? 'Stay on this page, or nobody else can join.'
+                : 'Keep this tab open, or nobody else can join.'
+            }
             onExtend={() =>
               extend.run(
                 (engine) => engine.extend(c.id),
@@ -193,7 +234,7 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
             </div>
             <span className="chip">{deviceCount(state)}</span>
           </div>
-          <Members state={state} />
+          <Members state={state} askingAbove={narrow} />
           <ActivityLog state={state} />
           <div className="session-actions">
             {close.error !== null && (

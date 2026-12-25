@@ -135,9 +135,10 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     everything a desktop can.
   - **Owner card** — left: _Add more_ (a drop target of its own), the items, the code with link and QR (_Copy_,
     _New code_; hovering, clicking or tapping the QR shows it 3× as big, "Scan to join"), the idle countdown with
-    _Extend_. Right: "In this clipboard", one collapsible row per member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
+    _Extend_ and "Keep this tab open, or nobody else can join." (on a phone, "Stay on this page, …"). Right: "In this clipboard", one collapsible row per member with _Remove_ and what that member sent back (with _Download_, _Copy_ or _Reveal_, and upload
     progress); join requests with _Approve_ / _Reject_; the device count against the owner's limit; Activity
-    (folded); _Close clipboard_.
+    (folded); _Close clipboard_. On a phone (`useNarrow`) the rows waiting for an answer (`needsAnswer`) come first on
+    the card, above _Add more_, and the link has a line of its own with _Copy link_ and _New code_ under it.
   - **Member card** — left: "From <owner>", the owner's items with _Download_, or _Reveal_ and _Copy_ for a
     secret, then the countdown. Right: "Sent to <owner>", _Send something back_ (a drop target that sends to the
     owner only) and what this device sent, Activity (folded), _Leave clipboard_ (_Leave_ and _Close clipboard_
@@ -148,7 +149,9 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     and the confirmation code) until the owner approves. The link is the home page with the code in the fragment
     (`/#7Q4-KX9`): it fills in "Receive" and joins, exactly like typing the code, then the page scrolls to the
     clipboard's card, whose element ID is the code (`7Q4-KX9`). There's no separate receiver page. A code whose
-    clipboard has closed shows "This clipboard has closed. Ask for a new code."
+    clipboard has closed shows "This clipboard has closed. Ask for a new code." A clipboard that closes while this
+    device waits leaves a card too, "This clipboard closed before <owner> let you in. Ask for a new code.", until
+    _Dismiss_ (`client/joining/notices.ts`).
   - **Confirmation code** (4 characters, such as `K7Q2`), only while a join waits: on the request line in the
     owner card, in normal weight ("Lychee asks to join · check code 9HXW"), and highlighted on the member's waiting
     card and on invites. A tooltip says the other screen shows the same code and to reject or cancel if it
@@ -162,7 +165,9 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     [the confirmation code](../../docs/transfer-protocol.md#the-confirmation-code) and
     [what each tab checks itself](../../docs/joining.md#what-each-tab-checks-itself).
   - **Invite accepted**: the owner's row says "Kiwi accepted · check code K7Q2" with _Let in_. The owner tab sends
-    it no key before that click.
+    it no key before that click. The invited device's card has the chip "Waiting" and "You accepted. Waiting for
+    <owner> to let you in" in place of the items, until the first one opens. _Send something back_ stays: a device let
+    into a clipboard with nothing in it can't tell that it's in.
   - **New own device**: its request row says "New device: <name>" with _Trust & accept_ / _Reject_. _Trust &
     accept_ opens a "Trust this device?" pop-up with the confirmation code, _Trust_ and _Cancel_. The new device
     joins by itself: its card says "Waiting for <owner device> to trust this device" with the same code, in normal
@@ -189,6 +194,11 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   - **Big downloads**: a _Download_ larger than `DOWNLOAD_IN_MEMORY_MAX` opens the browser's save picker on the
     click and streams to the chosen file. A browser without one doesn't start it, and the item says "This file is too
     big to download in this browser. Try desktop Chrome or Edge."
+- **The browser tab's title** (`ui/title.ts`) says who waits for this device's user, for someone who went to another
+  tab after sending the code: "(1) Currant asks to join · clipboard.now", "(1) Kiwi accepted your invite · …", or how
+  many when there are more. It goes back to the page's own once nobody waits. `usePageMeta` (`ui/page.ts`) is the one
+  place that sets `document.title`.
+- **Paste shortcut**: the page names ⌘V or Ctrl+V only on a device with a keyboard (`hasPasteShortcut`).
 - **On this network**: other devices online from the same public IP, each with its status and _Invite_.
   Signed in, _Invite_ opens a menu of the clipboards this device owns plus "+ New clipboard". This device's own
   card has _Rename_.

@@ -23,6 +23,7 @@ import {
   StartError,
 } from '../../client/types';
 import {
+  hasPasteShortcut,
   pasteShortcut,
   readSystemClipboard,
 } from '../../platform/systemClipboard';
@@ -107,9 +108,16 @@ function limitsAfterLogin(
 
 const neverChanges = () => () => {};
 
-/** The paste shortcut, or undefined in HTML a build writes: any device may get it. */
+/**
+ * The paste shortcut, or undefined on a device with no keyboard to press it
+ * on, and in HTML a build writes: any device may get it.
+ */
 function usePasteShortcut(): string | undefined {
-  return useSyncExternalStore(neverChanges, pasteShortcut, () => undefined);
+  return useSyncExternalStore(
+    neverChanges,
+    () => (hasPasteShortcut() ? pasteShortcut() : undefined),
+    () => undefined,
+  );
 }
 
 export function StartArea() {

@@ -284,17 +284,20 @@ describe('a clipboard this tab owned that a snapshot closed', () => {
     });
     const kiwi = await open(world, 'Kiwi', dishonest(t));
     const id = await owner.startClipboard([]);
-    await joinAndReveal(kiwi, id, clipboardOf(owner, id).clipboard.code);
+    const { code } = clipboardOf(owner, id).clipboard;
+    await joinAndReveal(kiwi, id, code);
+    // All that's left is the card saying that it closed (joining/notices.ts).
+    const notice = [`code:${code}`];
 
     // Closed on Kiwi's stream only; the real, open snapshots follow.
     closeNext = true;
     await owner.extend(id);
-    await vi.waitFor(() => expect(idsOf(kiwi)).toEqual([]));
+    await vi.waitFor(() => expect(idsOf(kiwi)).toEqual(notice));
     await owner.approve(id, rowOf(owner, id, kiwi).member.id);
     await vi.waitFor(() => expect(afterClose).toBeGreaterThan(0));
     await world.clock.advance(SECOND);
 
-    expect(idsOf(kiwi)).toEqual([]);
+    expect(idsOf(kiwi)).toEqual(notice);
     expect(world.server.debug.calls('RevealJoin')).toBe(1);
   });
 });

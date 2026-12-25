@@ -102,6 +102,8 @@ export interface CountdownProps {
   extending?: boolean;
   /** Said after "if idle", such as " · Papaya can extend it" (not at the cap). */
   suffix?: ReactNode;
+  /** A line under it, until it closes. */
+  note?: string;
 }
 
 export function Countdown({
@@ -110,6 +112,7 @@ export function Countdown({
   onExtend,
   extending = false,
   suffix,
+  note,
 }: CountdownProps) {
   const t = useTiming(clipboard, idleTtlMs);
   if (t === undefined) {
@@ -171,6 +174,9 @@ export function Countdown({
               Clipboards last up to {formatDuration(t.lifetime)}
             </span>
           </>
+        )}
+        {note !== undefined && t.remaining > 0 && (
+          <div className="keep">{note}</div>
         )}
       </div>
       {button}

@@ -106,6 +106,15 @@ describe('the start area', () => {
     ).toBeVisible();
   });
 
+  test('names no paste shortcut where there is no keyboard', () => {
+    setPhone();
+    renderStart();
+    expect(
+      screen.getByText('Files, text, a secret or your clipboard.'),
+    ).toBeVisible();
+    expect(screen.queryByText(/Or press/)).toBeNull();
+  });
+
   test('names Ctrl+V off Apple devices', () => {
     Object.defineProperty(navigator, 'platform', {
       value: 'Win32',

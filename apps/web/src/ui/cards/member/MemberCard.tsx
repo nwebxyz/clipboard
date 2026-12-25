@@ -1,4 +1,5 @@
 import { MemberState } from '@clipboard/proto-gen';
+import { awaitsOwner } from '../../../client/joining/notices';
 import type { ClipboardState } from '../../../client/types';
 import { useEngineState } from '../../EngineContext';
 import { plural } from '../../format';
@@ -27,6 +28,10 @@ import {
  * account's devices. Once the owner has left, nothing more can be sent:
  * Send something back gives way to a line saying so.
  *
+ * An invite this device accepted says it waits for the owner's Let in, in
+ * place of the items, until the first one opens here. It can send already: a
+ * device let into a clipboard with nothing in it can't tell that it's in.
+ *
  * The check code stays where the docs keep it: an invite's, highlighted,
  * once this device accepted, until an item of the owner's opens here (the
  * owner has let it in); an own device's, in normal weight, for as long as
@@ -52,6 +57,9 @@ export function MemberCard({ state }: { state: ClipboardState }) {
   const gone = c.ownerState === MemberState.GONE;
   const code = state.join?.checkCode;
   const received = state.items.filter((i) => !i.mine && isListed(i));
+  // Nothing of the owner's has opened here since this device accepted.
+  const nothingYet = awaitsOwner(state) && received.length === 0;
+  const waiting = nothingYet && !gone;
   const sent = state.items.filter((i) => i.mine && isListed(i));
 
   // The owner is one of the account's devices, so this device may close it
@@ -72,6 +80,14 @@ export function MemberCard({ state }: { state: ClipboardState }) {
     ? [leave('Leave'), closeButton(id)]
     : [leave('Leave clipboard')];
 
+  const checkCode = how === 'invite' && code !== undefined && (
+    <CheckCode
+      big
+      code={code}
+      tip={tip(owner, 'sees the same code next to your name')}
+    />
+  );
+
   return (
     <ClipboardCard
       id={id}
@@ -83,7 +99,7 @@ export function MemberCard({ state }: { state: ClipboardState }) {
           after={
             <>
               {' · '}
-              {JOINED[how]}
+              {waiting ? 'invited you' : JOINED[how]}
               {how === 'account' && code !== undefined && (
                 <>
                   {' · '}
@@ -97,29 +113,48 @@ export function MemberCard({ state }: { state: ClipboardState }) {
           }
         />
       }
-      chip={<CountdownChip clipboard={c} />}
+      chip={
+        waiting ? (
+          <span className="chip warn">Waiting</span>
+        ) : (
+          <CountdownChip clipboard={c} />
+        )
+      }
     >
       <div className="cbody">
         <div>
-          <div className="sec-head">
-            <div>
-              <h3 className="sec" style={{ fontSize: 15 }}>
-                From {owner}
+          {waiting ? (
+            <div className="wait">
+              <div className="spinner" aria-hidden="true" />
+              <h3 className="sec" style={{ fontSize: '1.35rem', margin: 0 }}>
+                You accepted. Waiting for {owner} to let you in
               </h3>
-              <p className="sub">
-                Decrypted on this device. Nothing opens automatically.
+              <p className="sub" style={{ fontSize: 14.5, marginTop: 6 }}>
+                You&apos;ll see what they&apos;ve shared once they do.
               </p>
+              {checkCode}
             </div>
-            {received.length > 0 && (
-              <span className="chip">{plural(received.length, 'item')}</span>
-            )}
-          </div>
-          {how === 'invite' && code !== undefined && (
-            <CheckCode
-              big
-              code={code}
-              tip={tip(owner, 'sees the same code next to your name')}
-            />
+          ) : (
+            <>
+              <div className="sec-head">
+                <div>
+                  <h3 className="sec" style={{ fontSize: 15 }}>
+                    From {owner}
+                  </h3>
+                  <p className="sub">
+                    {nothingYet
+                      ? 'They left before sharing anything with this device. Ask for a new invite.'
+                      : 'Decrypted on this device. Nothing opens automatically.'}
+                  </p>
+                </div>
+                {received.length > 0 && (
+                  <span className="chip">
+                    {plural(received.length, 'item')}
+                  </span>
+                )}
+              </div>
+              {!nothingYet && checkCode}
+            </>
           )}
           {received.length > 0 && (
             <ul className="items">
@@ -147,8 +182,9 @@ export function MemberCard({ state }: { state: ClipboardState }) {
           </div>
           {gone ? (
             <p className="sub">
-              {owner} has left. You can still download what they shared until it
-              closes.
+              {owner} has left.
+              {!nothingYet &&
+                ' You can still download what they shared until it closes.'}
             </p>
           ) : createDisabled ? (
             <CreationDisabled compact />

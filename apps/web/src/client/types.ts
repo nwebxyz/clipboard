@@ -153,9 +153,13 @@ export interface JoinProgress {
   phase: 'committing' | 'waiting-answer' | 'revealed' | 'joined' | 'ended';
   checkCode?: string;
   warning?: 'key-changed';
-  /** `failed`: the request didn't get through (no refusal the card names). */
+  /**
+   * `failed`: the request didn't get through (no refusal the card names).
+   * `not-let-in`: the clipboard closed while this tab waited for its owner.
+   */
   error?:
     | 'closed'
+    | 'not-let-in'
     | 'full'
     | 'not-found'
     | 'clipboard-limit'

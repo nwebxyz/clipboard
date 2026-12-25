@@ -17,6 +17,7 @@ import { createCards } from './cards';
 import { createClipboardLog } from './clipboardLog';
 import type { Clock } from './clock';
 import type { ClipboardsView, ItemsView, JoiningHooks } from './clipboardsView';
+import { awaitsOwner, isNotice } from './joining/notices';
 import { createKeyring } from './keyring';
 import { createPendingCreates } from './pending';
 import { presenceTtlMs } from './presenceTtl';
@@ -38,7 +39,8 @@ import type { ClipboardState, ClosedClipboard, EngineState } from './types';
  * clipboard closes"): at once, or, while a download in it still runs, once
  * that download ends, shown closed meanwhile. A UI that wants to say so
  * learns that it closed, and why, from `closed` (Engine.onClosed); nothing of
- * its content is kept.
+ * its content is kept. When the tab still waited for its owner, a card says it
+ * closed (joining/notices.ts).
  *
  * Joining (joining/) decorates each state with what only this tab knows (check
  * codes, warnings, its own join) and acts on each snapshot through the hooks.
@@ -194,6 +196,8 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
     existing: ClipboardState | undefined,
   ) {
     const id = c.id;
+    // As it was: the join ends with it.
+    const waited = existing !== undefined && awaitsOwner(existing);
     keyring.close(id);
     views.forget(id);
     const next = stateOf(c, role, [], existing);
@@ -204,6 +208,9 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
       forget(id);
       cards.remove((x) => x === id);
       deps.closed({ id, reason: c.closeReason });
+      if (waited) {
+        joining.closedWaiting(existing);
+      }
     };
     const running = joining.downloadsDone(id);
     if (running === undefined) {
@@ -275,8 +282,9 @@ export function createClipboards(deps: ClipboardsDeps): Clipboards {
         forget(id);
       }
       // The events that follow send again every one that's still open. One
-      // closing goes once its downloads end, not now.
-      const gone = (id: string) => !keyring.holds(id) && !closing.has(id);
+      // closing goes once its downloads end, not now; a notice, on Dismiss.
+      const gone = (id: string) =>
+        !keyring.holds(id) && !closing.has(id) && !isNotice(id);
       for (const c of cards.all()) {
         if (gone(c.clipboard.id)) {
           forget(c.clipboard.id);
