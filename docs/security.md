@@ -100,7 +100,8 @@ one of "my devices").
 ## Metadata the server does see
 
 Being honest about it: the server knows device names, types, OS, public IPs, the account a signed-in user's
-clipboards belong to, clipboard members, when items are added and downloaded, their kinds and their sizes. It
+clipboards belong to, clipboard members, when items are added and downloaded (also when a text is copied or a secret
+revealed), their kinds and their sizes. It
 doesn't know file names (encrypted in each item's metadata header) or content. See
 [metadata](transfer-protocol.md#metadata).
 

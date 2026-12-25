@@ -484,13 +484,16 @@ Each device keeps a log of what happens in each clipboard, a line for each:
 - member leaving, or removed by the owner;
 - invite declined, request rejected, and waiting request or invite cancelled;
 - item ready (once its upload is complete, not when it's added) and item deleted;
-- download by a reader other than the owner (it gives "Kiwi downloaded quarterly-report.pdf");
+- download, once a reader has the whole item for the first time (it gives "Kiwi downloaded quarterly-report.pdf").
+  Copying a text and revealing or copying a secret count too. One that failed or was cancelled isn't logged
+  ([what "downloaded" means](items.md#downloading));
 - new code (the owner's log only), and the clipboard closing, its last line before the log is cleared.
 
 Which lines each device's log has:
 
 - **The owner's log** has everything in the clipboard.
-- **A member's log** has only what involves it: its own join, the owner's items, what it sent and downloaded.
+- **A member's log** has only what involves it: its own join, the owner's items, what it sent and
+  downloaded, and the owner downloading what it sent.
 - The log is built on the device from clipboard events and its own actions. File names in it come from decrypted
   metadata. It's kept in memory only and cleared when the clipboard closes. The API doesn't store a log.
 

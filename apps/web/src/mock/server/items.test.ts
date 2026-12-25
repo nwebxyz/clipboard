@@ -382,14 +382,26 @@ describe('the mock item service and storage', () => {
     const ranged = await get(url, { range: 'bytes=262144-262153' });
     expect(ranged.status).toBe(206);
     expect(ranged.bytes).toEqual(bodies[1]!.slice(0, 10));
-    await vi.waitFor(() =>
-      expect(
-        ownerTab
-          .itemEvents()
-          .at(-1)
-          ?.readers.find((r) => r.memberId === memberId)?.downloadedAt,
-      ).toBeDefined(),
-    );
+    const reader = () =>
+      ownerTab
+        .itemEvents()
+        .at(-1)
+        ?.readers.find((r) => r.memberId === memberId);
+    await vi.waitFor(() => expect(reader()?.downloadingSince).toBeDefined());
+    expect(reader()?.downloadedAt).toBeUndefined();
+    const end = (completed: boolean) =>
+      member.items.endDownload({ ...asMember, completed });
+    await end(false);
+    await vi.waitFor(() => expect(reader()?.downloadingSince).toBeUndefined());
+    await end(true);
+    await vi.waitFor(() => expect(reader()?.downloadedAt).toBeDefined());
+    expect(
+      (
+        await rejection(
+          owner.items.endDownload({ ...asOwner, completed: true }),
+        )
+      ).code,
+    ).toBe(Code.PermissionDenied);
 
     expect((await owner.items.deleteItem(asOwner)).state).toBe(
       Item_State.DELETED,

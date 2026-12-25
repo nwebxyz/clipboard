@@ -386,6 +386,36 @@ describe('items', () => {
     ]);
   });
 
+  test('a download under way is not logged', () => {
+    const before = item('i-1', Item_State.READY, {
+      ready: T,
+      readers: [{ memberId: 'm-kiwi' }],
+    });
+    const after = item('i-1', Item_State.READY, {
+      ready: T,
+      readers: [{ memberId: 'm-kiwi' }],
+    });
+    after.readers[0]!.downloadingSince = timestampFromMs(T + SECOND);
+    expect(
+      activityEntries(view([], [before]), view([], [after]), OWNER),
+    ).toEqual([]);
+  });
+
+  test("the owner's download of what a member sent is logged for that member, with no member ID", () => {
+    const sent = (downloaded?: number) =>
+      item('i-1', Item_State.READY, {
+        memberId: 'm-kiwi',
+        ready: T,
+        readers: [{ memberId: '', downloaded }],
+      });
+    expect(
+      activityEntries(view([], [sent()]), view([], [sent(T + SECOND)]), {
+        role: 'member',
+        memberId: 'm-kiwi',
+      }),
+    ).toEqual([{ atMs: T + SECOND, kind: 'downloaded', itemId: 'i-1' }]);
+  });
+
   test('a reader that downloaded before is not logged again', () => {
     const readers = [{ memberId: 'm-kiwi', downloaded: T + SECOND }];
     const a = item('i-1', Item_State.READY, { ready: T, readers });

@@ -208,7 +208,7 @@ test('a removed member hears no more of the items it had', async () => {
   expect(member.ended()).toBe(false);
 });
 
-test('only the owner sees who downloaded an item', async () => {
+test('only the owner sees who downloads its item, and who has', async () => {
   const { owner, clipboardId } = await owned();
   const [a, b] = [await tab(), await tab()];
   const ids = [await join(clipboardId, a), await join(clipboardId, b)];
@@ -219,6 +219,11 @@ test('only the owner sees who downloaded an item', async () => {
   const before = [a.itemViews().length, b.itemViews().length];
 
   await a.items().getDownloadUrl({ itemId, streamId: a.id });
+  const started = await owner.item((i) =>
+    i.readers.some((r) => r.downloadingSince !== undefined),
+  );
+  expect(started.readers.some((r) => r.downloadedAt !== undefined)).toBe(false);
+  await a.items().endDownload({ itemId, streamId: a.id, completed: true });
   const seen = await owner.item((i) =>
     i.readers.some((r) => r.downloadedAt !== undefined),
   );
@@ -230,6 +235,26 @@ test('only the owner sees who downloaded an item', async () => {
   ]);
   await sleep(QUIET);
   expect([a.itemViews().length, b.itemViews().length]).toEqual(before);
+});
+
+test('a member sees when the owner has downloaded what it sent', async () => {
+  const { owner, clipboardId } = await owned();
+  const [a, b] = [await tab(), await tab()];
+  await join(clipboardId, a);
+  await join(clipboardId, b);
+  const itemId = await addReady(api!, a, clipboardId, {
+    keys: [{ wrappedKey: KEY }],
+  });
+  await owner.item((i) => i.id === itemId);
+  await owner
+    .items()
+    .endDownload({ itemId, streamId: owner.id, completed: true });
+  const seen = await a.item((i) =>
+    i.readers.some((r) => r.downloadedAt !== undefined),
+  );
+  expect(seen.readers.map((r) => r.memberId)).toEqual(['']);
+  await sleep(QUIET);
+  expect(b.itemViews()).toEqual([]);
 });
 
 test('after events may have been lost, the stream looks at every item again', async () => {

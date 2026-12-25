@@ -15,9 +15,13 @@ import {
   type DownloadUrl,
   type DownloadUrlRequest,
   DownloadUrlSchema,
+  type EndDownloadRequest,
+  type EndDownloadResponse,
+  EndDownloadResponseSchema,
   type Item,
   Item_State,
   type ItemRecord,
+  type ItemRecord_Reader,
   ItemRecord_ReaderSchema,
   ItemRecordSchema,
   Member_Status,
@@ -80,8 +84,8 @@ import { endedView, itemView } from './views';
 /*
  * PublicItemService (docs/items.md): adding an item and uploading its parts
  * to signed URLs, completing, cancelling and deleting it, the owner wrapping
- * keys for members who joined later, and download URLs. The bytes never come
- * here. Every call names the caller's own stream, which says who it is in the
+ * keys for members who joined later, download URLs, and readers saying how
+ * their downloads ended. The bytes never come here. Every call names the caller's own stream, which says who it is in the
  * clipboard: the owner tab, or the tab of a joined member.
  */
 
@@ -397,39 +401,42 @@ export class Public_Item
     request: DownloadUrlRequest,
     ctx: HandlerContext,
   ): Promise<DownloadUrl> {
-    const { caller, clipboard, record, role } = await this.at(request, ctx);
-    if (readerOf(record, role) === undefined) {
-      throw noKey();
-    }
-    if (record.state !== Item_State.READY) {
-      throw stillUploading();
-    }
+    const at = await this.readerAt(request, ctx);
+    const { caller, record } = at;
     await this.countDownload(caller, Number(record.size));
-    const { config, items, storage } = this.deps;
+    const { config, storage } = this.deps;
     const expiresAt = Date.now() + config.items.downloadUrlTtl;
     const url = await storage.signDownload(record.storageKey, expiresAt);
-    const done = await items.update(clipboard.record.id, record.id, (r, at) => {
-      const reader = readerOf(r, role);
-      if (reader === undefined) {
-        throw noKey();
-      }
-      const first = reader.downloadedAt === undefined;
+    await this.updateReader(at, (reader, now) => {
+      const first =
+        reader.downloadedAt === undefined &&
+        reader.downloadingSince === undefined;
       if (first) {
-        reader.downloadedAt = timestampFromMs(at);
+        reader.downloadingSince = timestampFromMs(now);
       }
       return first;
     });
-    if (done === undefined) {
-      throw await this.ended(clipboard.record.id);
-    }
-    // Only the owner sees who downloaded what, and only of its own items.
-    if (done.result && role.memberId !== undefined) {
-      await this.life.publish(clipboard, done.record, 'owner');
-    }
     return create(DownloadUrlSchema, {
       url,
       expiresAt: timestampFromMs(expiresAt),
     });
+  }
+
+  async endDownload(
+    request: EndDownloadRequest,
+    ctx: HandlerContext,
+  ): Promise<EndDownloadResponse> {
+    const at = await this.readerAt(request, ctx);
+    await this.updateReader(at, (reader, now) => {
+      const running = reader.downloadingSince !== undefined;
+      const first = request.completed && reader.downloadedAt === undefined;
+      reader.downloadingSince = undefined;
+      if (first) {
+        reader.downloadedAt = timestampFromMs(now);
+      }
+      return running || first;
+    });
+    return create(EndDownloadResponseSchema);
   }
 
   // ── Shared ─────────────────────────────────────────────────────────────
@@ -479,6 +486,48 @@ export class Public_Item
       throw notUploader();
     }
     return at;
+  }
+
+  /** The same, for a tab that may read the item now: it holds a key, and the item is ready. */
+  private async readerAt(
+    request: { readonly itemId: string; readonly streamId: string },
+    ctx: HandlerContext,
+  ): Promise<At> {
+    const at = await this.at(request, ctx);
+    if (readerOf(at.record, at.role) === undefined) {
+      throw noKey();
+    }
+    if (at.record.state !== Item_State.READY) {
+      throw stillUploading();
+    }
+    return at;
+  }
+
+  /**
+   * Changes how far the caller's download of the item is. `change` says
+   * whether it did: only then does the uploader, the one who sees it, hear.
+   */
+  private async updateReader(
+    { clipboard, record, role }: At,
+    change: (reader: ItemRecord_Reader, now: number) => boolean,
+  ): Promise<void> {
+    const done = await this.deps.items.update(
+      clipboard.record.id,
+      record.id,
+      (r, now) => {
+        const reader = readerOf(r, role);
+        if (reader === undefined) {
+          throw noKey();
+        }
+        return change(reader, now);
+      },
+    );
+    if (done === undefined) {
+      throw await this.ended(clipboard.record.id);
+    }
+    if (done.result) {
+      await this.life.publish(clipboard, done.record, 'uploader');
+    }
   }
 
   /** Why an item that was there isn't any more: its clipboard closed, or it ended. */

@@ -111,6 +111,9 @@ test('anonymous item calls never touch the database', async () => {
     .items()
     .addItemKeys({ clipboardId, streamId: owner.id, memberId, keys });
   await member.items().getDownloadUrl({ itemId: ready, streamId: member.id });
+  await member
+    .items()
+    .endDownload({ itemId: ready, streamId: member.id, completed: true });
   await owner.items().deleteItem(on(ready));
   const uploading = (await addItem(owner, clipboardId)).item!.id;
   await owner

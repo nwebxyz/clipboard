@@ -40,6 +40,10 @@ import { downloadEnded, type Known } from './memory';
  * A secret is fetched once and kept in memory (docs/transfer-protocol.md,
  * "Item kinds"): a second Reveal asks nobody. A reveal still on its way when
  * its item ends stops, and keeps nothing.
+ *
+ * Once the item is here whole and decrypted, or a download or reveal that
+ * asked for it gives up, `ended` says which: it's what "downloaded" means to
+ * the uploader (reports.ts).
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -51,8 +55,13 @@ export interface DownloadDeps {
   fetch: typeof fetch;
   /** Its progress or secret changed: show it. */
   changed(k: Known): void;
-  /** The API gave a download URL: the first one is this tab's download. */
+  /** A download or reveal is about to ask the API for it. */
   started(k: Known): void;
+  /**
+   * The download or reveal that `started` ended, with no other running:
+   * `completed` when all of it is here, decrypted.
+   */
+  ended(k: Known, completed: boolean): void;
 }
 
 /** Its content key, while it can be read; throws otherwise. */
@@ -76,7 +85,6 @@ async function fetchBody(
     { itemId: k.item.id, streamId },
     { signal },
   );
-  deps.started(k);
   signal.throwIfAborted();
   const res = await deps.fetch(url, { signal });
   if (!res.ok || res.body === null) {
@@ -201,39 +209,50 @@ export async function downloadItem(
   k.download = progress;
   k.downloads++;
   deps.changed(k);
+  deps.started(k);
+  let completed = false;
   try {
-    return await rideOut(deps, between.signal, async (streamId, progressed) => {
-      try {
-        const res = await fetchBody(deps, k, streamId, reading.signal);
-        const body = res.body!;
-        if (sink.kind === 'writable') {
-          const out = guarded(await openSink(sink, body));
+    const got = await rideOut(
+      deps,
+      between.signal,
+      async (streamId, progressed) => {
+        try {
+          const res = await fetchBody(deps, k, streamId, reading.signal);
+          const body = res.body!;
+          if (sink.kind === 'writable') {
+            const out = guarded(await openSink(sink, body));
+            const plain = body
+              .pipeThrough(counter(deps, k, progressed))
+              .pipeThrough(createDecryptStream(key));
+            // On any failure, drop or abort, pipeTo aborts what it opened.
+            await plain.pipeTo(out, { signal: reading.signal });
+            return;
+          }
           const plain = body
             .pipeThrough(counter(deps, k, progressed))
             .pipeThrough(createDecryptStream(key));
-          // On any failure, drop or abort, pipeTo aborts what it opened.
-          await plain.pipeTo(out, { signal: reading.signal });
-          return;
+          return new Blob(await collect(plain), { type: mimeType });
+        } catch (err) {
+          // Nothing of a failed try is kept: its progress goes at once.
+          if (progress.received > 0) {
+            progress.received = 0;
+            deps.changed(k);
+          }
+          throw err;
         }
-        const plain = body
-          .pipeThrough(counter(deps, k, progressed))
-          .pipeThrough(createDecryptStream(key));
-        return new Blob(await collect(plain), { type: mimeType });
-      } catch (err) {
-        // Nothing of a failed try is kept: its progress goes at once.
-        if (progress.received > 0) {
-          progress.received = 0;
-          deps.changed(k);
-        }
-        throw err;
-      }
-    });
+      },
+    );
+    completed = true;
+    return got;
   } catch (err) {
     throw err instanceof SinkFailed ? err.error : err;
   } finally {
     reading.done();
     between.done();
     downloadEnded(k);
+    if (completed || k.downloads === 0) {
+      deps.ended(k, completed);
+    }
     if (k.download === progress) {
       k.download = undefined;
       deps.changed(k);
@@ -255,6 +274,7 @@ export async function revealSecret(
     throw new Error('Not a secret.');
   }
   const key = readable(k);
+  deps.started(k);
   const reveal = (async () => {
     const streamId = await deps.ready.streamId();
     const res = await fetchBody(deps, k, streamId, k.life.signal);
@@ -273,11 +293,15 @@ export async function revealSecret(
     }
   })();
   k.revealing = reveal;
+  let completed = false;
   try {
-    return await reveal;
+    const text = await reveal;
+    completed = true;
+    return text;
   } finally {
     if (k.revealing === reveal) {
       k.revealing = undefined;
     }
+    deps.ended(k, completed);
   }
 }

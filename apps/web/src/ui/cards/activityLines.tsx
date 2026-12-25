@@ -82,7 +82,9 @@ function ownerLine(s: ClipboardState, e: ActivityEntry): ReactNode {
         </>
       );
     case 'downloaded':
-      return (
+      return e.memberId === undefined ? (
+        <>You downloaded {what}</>
+      ) : (
         <>
           {who} downloaded {what}
         </>
@@ -138,7 +140,13 @@ function memberLine(s: ClipboardState, e: ActivityEntry): ReactNode {
         </>
       );
     case 'downloaded':
-      return `You downloaded ${what}`;
+      return e.memberId === undefined ? (
+        <>
+          {owner} downloaded {what}
+        </>
+      ) : (
+        `You downloaded ${what}`
+      );
     case 'deleted':
       return e.memberId === undefined ? (
         <>

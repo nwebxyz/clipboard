@@ -54,6 +54,8 @@ async function scene(
   k.contentKey = contentKey;
   k.header = create(ItemHeaderSchema, { mimeType: 'application/pdf' });
   const calls = { urls: 0 };
+  /** What the uploader would be told. */
+  const told: string[] = [];
   const deps = {
     client: {
       getDownloadUrl: async () => {
@@ -92,9 +94,11 @@ async function scene(
         }),
       ),
     changed: () => undefined,
-    started: () => undefined,
+    started: () => void told.push('started'),
+    ended: (_: unknown, completed: boolean) =>
+      void told.push(completed ? 'completed' : 'stopped'),
   } as unknown as DownloadDeps;
-  return { k, deps, calls };
+  return { k, deps, calls, told };
 }
 
 /** A writable sink that records what it got, whether it was aborted, and how often it was opened. */
@@ -219,8 +223,9 @@ describe('downloadItem and its sink', () => {
 
 describe('downloadItem', () => {
   test('an authentic body comes out whole, in a Blob of its type', async () => {
-    const { k, deps } = await scene(false);
+    const { k, deps, told } = await scene(false);
     const blob = await downloadItem(deps, k, { kind: 'memory' });
+    expect(told).toEqual(['started', 'completed']);
     expect(blob).toBeInstanceOf(Blob);
     expect((blob as Blob).type).toBe('application/pdf');
     expect(new Uint8Array(await (blob as Blob).arrayBuffer())).toEqual(PLAIN);
@@ -228,10 +233,11 @@ describe('downloadItem', () => {
   });
 
   test('a body that fails at its last chunk gives a memory sink nothing', async () => {
-    const { k, deps } = await scene(true);
+    const { k, deps, told } = await scene(true);
     await expect(downloadItem(deps, k, { kind: 'memory' })).rejects.toThrow(
       "Couldn't decrypt",
     );
+    expect(told).toEqual(['started', 'stopped']);
     expect(k.download).toBe(undefined);
   });
 
@@ -248,10 +254,11 @@ describe('downloadItem', () => {
   });
 
   test('an item it cannot read opens no writable sink and asks for no URL', async () => {
-    const { k, deps, calls } = await scene(false);
+    const { k, deps, calls, told } = await scene(false);
     k.contentKey = undefined;
     const { got, sink } = recordingSink();
     await expect(downloadItem(deps, k, sink)).rejects.toThrow();
+    expect(told).toEqual([]);
     expect(got.opened).toBe(0);
     expect(calls.urls).toBe(0);
   });
@@ -313,8 +320,9 @@ describe('downloadItem', () => {
   });
 
   test('a secret that fails to decrypt is never kept', async () => {
-    const { k, deps } = await scene(true, Item_Kind.SECRET);
+    const { k, deps, told } = await scene(true, Item_Kind.SECRET);
     await expect(revealSecret(deps, k)).rejects.toThrow("Couldn't decrypt");
+    expect(told).toEqual(['started', 'stopped']);
     expect(k.secret).toBe(undefined);
   });
 });

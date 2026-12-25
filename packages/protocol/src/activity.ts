@@ -25,8 +25,8 @@ import {
  * - `declined`: the invited device said no. `rejected`: the owner said no. `cancelled`: withdrawn
  *   while waiting.
  * - `left`, `removed`: a joined member left, or the owner removed it.
- * - `sent`: an item is ready. `downloaded`: a reader started its download. `deleted`: an item was
- *   deleted.
+ * - `sent`: an item is ready. `downloaded`: a reader has the whole item, for the first time.
+ *   `deleted`: an item was deleted.
  * - `new-code`: the code of a clipboard that is still open changed (the owner's log only). `closed`: the
  *   clipboard closed.
  */
@@ -50,9 +50,9 @@ export type ActivityKind =
  * One line of the log.
  *
  * - `atMs`: epoch milliseconds.
- * - `memberId`: the member the line is about. Absent for an item the owner added, and for the
- *   lines about the clipboard itself. For `sent` and `deleted` it is the item's uploader, for
- *   `downloaded` the reader.
+ * - `memberId`: the member the line is about. Absent when it's the owner, and for the lines about
+ *   the clipboard itself. For `sent` and `deleted` it is the item's uploader, for `downloaded` the
+ *   reader.
  * - `itemId`: set on `sent`, `downloaded` and `deleted`.
  */
 export interface ActivityEntry {
@@ -70,8 +70,12 @@ export interface ClipboardView {
 
 /**
  * Who the log is for. The owner tab sees everything. A member tab sees only what involves it: its
- * own entry, the owner's items, its own items and its own downloads (docs/transfer-protocol.md,
- * "Activity log"), plus the clipboard closing. A new code is the owner's alone.
+ * own entry, the owner's items, its own items, its own downloads and the owner's of what it sent
+ * (docs/transfer-protocol.md, "Activity log"), plus the clipboard closing. A new code is the
+ * owner's alone.
+ *
+ * A tab's own downloads aren't in its views, which list only the readers of what it sent: the
+ * client logs those itself.
  */
 export type ActivityViewer =
   { role: 'owner' } | { role: 'member'; memberId: string };
@@ -166,16 +170,13 @@ function itemEntries(
     if (downloadedBefore.has(reader.memberId)) {
       continue;
     }
-    if (!seesMember(reader.memberId)) {
+    // Empty: the owner (Item.Reader).
+    const memberId = reader.memberId === '' ? undefined : reader.memberId;
+    if (memberId !== undefined && !seesMember(memberId)) {
       continue;
     }
     out.push(
-      entry(
-        timestampMs(reader.downloadedAt),
-        'downloaded',
-        reader.memberId,
-        next.id,
-      ),
+      entry(timestampMs(reader.downloadedAt), 'downloaded', memberId, next.id),
     );
   }
   if (next.state === Item_State.DELETED && prev?.state !== Item_State.DELETED) {
