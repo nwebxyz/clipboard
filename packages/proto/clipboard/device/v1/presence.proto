@@ -29,6 +29,9 @@ message PresenceRecord {
   // limit (LIMIT_ANONYMOUS_MAX_CLIPBOARDS per stream), so a stream needs no other record. A clipboard is removed
   // when it closes, the entry ends, or it moves to another stream. An invite isn't listed until the tab answers it.
   repeated string clipboard_ids = 9;
+  // The number of the last ping (stream.v1.Event.Ping) its tab answered. The answer may reach another API instance than
+  // the one holding the stream.
+  uint32 answered_ping = 10;
 }
 
 // A device online from the same public IP. The same fields for everyone: never account data.

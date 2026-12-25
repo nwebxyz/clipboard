@@ -74,6 +74,40 @@ describe('stream and presence', () => {
     await vi.waitFor(() => expect(mango.getState().nearby).toEqual([]));
   });
 
+  test('answers a ping, naming its stream', async () => {
+    const world = createTestWorld();
+    const answers: unknown[] = [];
+    const subscribed: unknown[] = [];
+    const mango = await world.device({
+      name: 'Mango',
+      intercept: (next) => async (req) => {
+        if (req.method.name === 'Subscribe') {
+          return next({
+            ...req,
+            message: (async function* () {
+              for await (const m of req.message as AsyncIterable<never>) {
+                subscribed.push(m);
+                yield m;
+              }
+            })(),
+          } as typeof req);
+        }
+        if (req.method.name === 'AnswerPing') {
+          answers.push(req.message);
+        }
+        return next(req);
+      },
+    });
+    await vi.waitFor(() => expect(mango.getState().connection).toBe('open'));
+    expect(subscribed).toMatchObject([{ answersPings: true }]);
+    const { id } = world.server.debug.streams()[0]!;
+    world.server.debug.ping(id, 7);
+    await vi.waitFor(() =>
+      expect(answers).toMatchObject([{ streamId: id, number: 7 }]),
+    );
+    expect(mango.getState().connection).toBe('open');
+  });
+
   test('a device on another network is not nearby', async () => {
     const world = createTestWorld();
     const mango = await world.device({ name: 'Mango' });

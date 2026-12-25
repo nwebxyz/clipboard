@@ -1,3 +1,4 @@
+import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect';
 import {
   AuthDeviceService,
@@ -5,6 +6,7 @@ import {
   Clipboard_State,
   type Device,
   type Event_Limits,
+  EventSchema,
   type Item,
   type Member,
   PublicClipboardService,
@@ -86,6 +88,8 @@ export interface MockServer {
   debug: {
     calls(method: string): number;
     dropStream(streamId: string): void;
+    /** Sends the stream a ping: the mock sends none by itself. */
+    ping(streamId: string, number: number): void;
     /**
      * Takes `ip` as holding STREAM_MAX_PER_IP open streams (full) or not: a
      * new stream from it is refused with REASON_STREAM_LIMIT, while those open
@@ -231,6 +235,13 @@ export function createMockServer(
           stream,
           new ConnectError('The stream dropped.', Code.Unavailable),
         );
+      },
+      ping(streamId, number) {
+        state.streams
+          .get(streamId)
+          ?.queue.push(
+            create(EventSchema, { event: { case: 'ping', value: { number } } }),
+          );
       },
       setStreamsFull(ip, full) {
         if (full) {

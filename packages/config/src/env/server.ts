@@ -133,6 +133,8 @@ export interface ServerConfig {
      * one per item in this time, merging what changed in between.
      */
     readonly eventInterval: Milliseconds;
+    /** How often a stream asks its tab whether it's still there. */
+    readonly pingInterval: Milliseconds;
     /** At shutdown, how long the API waits for open streams to clean up. */
     readonly cleanupWait: Milliseconds;
   };
@@ -495,6 +497,7 @@ const schema = z.object({
   STREAM_MAX_PER_IP: withDefault(count, '1000'),
   PRESENCE_MAX_NEARBY: withDefault(count, '50'),
   STREAM_EVENT_INTERVAL: withDefault(timerDuration, '1s'),
+  STREAM_PING_INTERVAL: withDefault(timerDuration, '1m'),
   STREAM_CLEANUP_WAIT: withDefault(timerDuration, '5s'),
 
   RATE_LIMIT_ENABLED: withDefault(bool, 'true'),
@@ -613,6 +616,7 @@ export function loadServerConfig(
     },
     streams: {
       eventInterval: e.STREAM_EVENT_INTERVAL,
+      pingInterval: e.STREAM_PING_INTERVAL,
       cleanupWait: e.STREAM_CLEANUP_WAIT,
     },
     items: {

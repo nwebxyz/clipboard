@@ -90,7 +90,7 @@ sequenceDiagram
 
 - **What's on it.** `Event` is one of: `connected` (the tab's `stream_id`, always first), `limits` (the caller's tier
   limits and the API's `PRESENCE_TTL`, right after `connected`), `presence` (the same `PresenceEvent` snapshot as before), `clipboard` (one
-  clipboard's full state) or `heartbeat`. Joining shows up in
+  clipboard's full state), `heartbeat` or `ping` (the tab answers it, see [pings](devices.md#pings)). Joining shows up in
   the `clipboard` snapshots (members, `viewer`), with no event of its own; items add item events. Each one names its clipboard, so the tab routes it by ID.
 - **Which clipboards a tab sees:** the ones it owns, and, when signed in, every open clipboard **on its account**:
   `on_account`, started by this user while logged in, on any of its devices (so it can show, join or close them).

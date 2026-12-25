@@ -12,7 +12,7 @@ import {
 import { type Caller, callerOf } from './callers';
 import { deviceOffline, deviceOnline } from './invites';
 import { expireUploads, itemEventsFor, moveUploads } from './itemLife';
-import { clipboardEvent, publishClipboard } from './lifecycle';
+import { callerStream, clipboardEvent, publishClipboard } from './lifecycle';
 import { limitsFor } from './limits';
 import { checkedInfo } from './names';
 import { deviceSeen, presenceFor, publishPresence } from './presence';
@@ -343,6 +343,15 @@ export function streamService(
         ctx.signal.removeEventListener('abort', onAbort);
         closeStream(state, stream);
       }
+    },
+
+    async answerPing(req, ctx) {
+      callerStream(
+        state,
+        await callerOf(state, ctx.requestHeader),
+        req.streamId,
+      );
+      return {};
     },
   };
 }

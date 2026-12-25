@@ -61,7 +61,7 @@ The mock follows the [docs](../../docs) but leaves these out on purpose:
   gives it out again after `CLIPBOARD_CODE_COOLDOWN`. `ABC-001` is a scripted closed code.
 - **No merging of fast events:** every change goes out at once, where the API sends at most one snapshot per
   second per stream.
-- **No presence expiry:** a device is online exactly while its stream is open.
+- **No presence expiry and no pings:** a device is online exactly while its stream is open.
 - **No second tab:** each tab runs a mock of its own, so tabs never see each other.
 - **Small upload parts,** each taking a moment, so progress bars move.
 - **Closed clipboards are never forgotten.**

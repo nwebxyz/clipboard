@@ -35,6 +35,9 @@ message Event {
     // What this caller may do, so the client checks before it starts (a file's size before encrypting it, the
     // clipboard limit before starting one) and words its messages with the real numbers.
     Limits limits = 6;
+    // Asks the tab whether it's still there: it answers with AnswerPing. Only for a tab that said it does
+    // (SubscribeRequest.answers_pings), every STREAM_PING_INTERVAL.
+    Ping ping = 7;
   }
 
   // Always the first event. On it, the tab drops every clipboard it doesn't hold keys for, and every item: the
@@ -79,4 +82,12 @@ message Event {
   // Keeps the connection busy through proxies that cut idle responses. When nothing at all arrives for
   // PRESENCE_TTL (Limits.presence_ttl), the tab treats the stream as dead and reconnects.
   message Heartbeat {}
+
+  // The API can't rely on seeing a connection close: a host may keep the API's side open after the client went. So it
+  // asks, and ends a stream whose tab hasn't answered one ping by the time the next is due. A tab that was there
+  // after all reconnects.
+  message Ping {
+    // Counts up from 1 on each stream. AnswerPing sends it back.
+    uint32 number = 1;
+  }
 }

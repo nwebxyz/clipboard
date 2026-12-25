@@ -61,6 +61,7 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Stops following the login: set once start has subscribed. */
   let unwatchLogin: (() => void) | undefined;
   let runner: StreamRunner | undefined;
+  let answerPing: ((number: number) => void) | undefined;
   let clipboards: Clipboards | undefined;
   let actions: ClipboardActions | undefined;
   let owner: OwnerJoining | undefined;
@@ -140,6 +141,9 @@ export function createEngine(deps: EngineDeps): Engine {
       case 'item':
         items?.onItem(event.value);
         break;
+      case 'ping':
+        answerPing?.(event.value.number);
+        break;
       // Heartbeats only keep the stream alive.
       default:
         break;
@@ -200,6 +204,15 @@ export function createEngine(deps: EngineDeps): Engine {
     const transport = deps.makeTransport(interceptors);
     const keepalive = deps.makeTransport(interceptors, { keepalive: true });
     const streamClient = createClient(PublicStreamService, transport);
+    // Best effort: with no answer the API ends the stream, and it reopens.
+    answerPing = (number) => {
+      const streamId = runner?.streamId;
+      if (streamId !== undefined) {
+        void streamClient
+          .answerPing({ streamId, number })
+          .catch(() => undefined);
+      }
+    };
 
     const client = createClient(PublicClipboardService, transport);
     // Joining, then items, see every snapshot; they're made just below.
@@ -289,9 +302,14 @@ export function createEngine(deps: EngineDeps): Engine {
           leaving.leaveGivenUp(refusedStreamId, unnamed);
         }
         if (previousStreamId === undefined) {
-          return { info };
+          return { info, answersPings: true };
         }
-        return { info, previousStreamId, clipboardIds: held.heldIds() };
+        return {
+          info,
+          previousStreamId,
+          clipboardIds: held.heldIds(),
+          answersPings: true,
+        };
       },
       open: (req, signal) => streamClient.subscribe(req, { signal }),
       onEvent,
