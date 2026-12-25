@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { DEVICE_NAME_MAX_LENGTH, HOUR, MINUTE } from '@clipboard/config';
 import {
@@ -12,6 +13,7 @@ import {
   DeviceInfo_Type,
   Member_Status,
   Tier,
+  DeviceInfoSchema,
 } from '@clipboard/proto-gen';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
@@ -189,6 +191,13 @@ describe('On this network', () => {
   test('nobody around: only this device', () => {
     renderDevices();
     expect(names(nearby())).toEqual(['Mango']);
+  });
+
+  test('this device before its name is read: no name in its place', () => {
+    renderDevices({
+      self: { deviceId: '', name: '', info: create(DeviceInfoSchema) },
+    });
+    expect(names(nearby())).toEqual(['\u00a0']);
   });
 
   test('with login off it fills the row: "My devices" is hidden', () => {

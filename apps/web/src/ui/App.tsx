@@ -13,7 +13,7 @@ import { Faq } from './layout/Faq';
 import { Footer } from './layout/Footer';
 import { Header } from './layout/Header';
 import { Hero } from './layout/Hero';
-import { usePage } from './page';
+import { usePage, usePageMeta } from './page';
 import { CodeLink } from './start/CodeLink';
 import { ReceiveProvider } from './start/Receive';
 import { StartArea } from './start/StartArea';
@@ -74,6 +74,7 @@ function HomePage() {
  */
 export function App() {
   const page = usePage();
+  usePageMeta(page);
   return (
     <AppProviders>
       <div className="viewport">

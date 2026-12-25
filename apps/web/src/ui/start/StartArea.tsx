@@ -4,7 +4,14 @@ import {
   ClipboardErrorSchema,
 } from '@clipboard/proto-gen';
 import { ConnectError } from '@connectrpc/connect';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { accessReasonOf } from '../../client/access';
 import { clipboardsIn } from '../../client/clipboardsIn';
 import { allTooLarge } from '../../client/starting';
@@ -69,7 +76,15 @@ function startFailure(err: unknown, s: EngineState): string {
   return failureMessage(err, "Couldn't start a clipboard. Try again.");
 }
 
+const neverChanges = () => () => {};
+
+/** The paste shortcut, or undefined in HTML a build writes: any device may get it. */
+function usePasteShortcut(): string | undefined {
+  return useSyncExternalStore(neverChanges, pasteShortcut, () => undefined);
+}
+
 export function StartArea() {
+  const shortcut = usePasteShortcut();
   const engine = useEngine();
   const withRoom = useOneClipboard();
   const blocked = useEngineState((s) => s.blocked);
@@ -291,7 +306,8 @@ export function StartArea() {
         </span>
         <h3>Drop anything</h3>
         <p>
-          Files, text, a secret or your clipboard. Or press {pasteShortcut()}.
+          Files, text, a secret or your clipboard.
+          {shortcut !== undefined && ` Or press ${shortcut}.`}
         </p>
         <div className="quick">
           <button
