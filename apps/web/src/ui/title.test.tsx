@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { Member_Status, Member_Via } from '@clipboard/proto-gen';
+import {
+  Clipboard_State,
+  Member_Status,
+  Member_Via,
+} from '@clipboard/proto-gen';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { MemberView } from '../client/types';
@@ -105,6 +109,23 @@ describe('the browser tab’s title', () => {
         }),
       ],
     });
+    expect(document.title).toBe(HOME);
+  });
+
+  test('nobody once the clipboard closed, though a running download keeps it a while', () => {
+    const members = [device('Currant')];
+    const engine = renderApp(owned(...members));
+    expect(document.title).toBe('(1) Currant asks to join · clipboard.now');
+    act(() =>
+      engine.set({
+        clipboards: [
+          ownerClipboard({
+            clipboard: { state: Clipboard_State.CLOSED },
+            members,
+          }),
+        ],
+      }),
+    );
     expect(document.title).toBe(HOME);
   });
 

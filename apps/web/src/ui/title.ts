@@ -1,4 +1,4 @@
-import { Member_Status } from '@clipboard/proto-gen';
+import { Clipboard_State, Member_Status } from '@clipboard/proto-gen';
 import type { ClipboardState } from '../client/types';
 import { needsAnswer } from './cards/owner/needsAnswer';
 import { deviceName } from './deviceInfo';
@@ -18,7 +18,10 @@ export function waitingTitle(
   clipboards: readonly ClipboardState[],
 ): string | undefined {
   const waiting = clipboards
-    .filter((c) => c.role === 'owner')
+    // A closed one stays while a download from it runs, with who asked.
+    .filter(
+      (c) => c.role === 'owner' && c.clipboard.state !== Clipboard_State.CLOSED,
+    )
     .flatMap((c) => c.members.filter(needsAnswer));
   const [first] = waiting;
   if (first === undefined) {
