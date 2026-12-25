@@ -101,7 +101,11 @@ describe('defaults (open-source)', () => {
       maxPending: 20,
       sweepInterval: 5000,
     });
-    expect(config.streams).toEqual({ eventInterval: 1000, cleanupWait: 5000 });
+    expect(config.streams).toEqual({
+      eventInterval: 1000,
+      pingInterval: MINUTE,
+      cleanupWait: 5000,
+    });
     expect(config.items).toEqual({
       storageGrace: 20 * MINUTE,
       maxItems: 100,
@@ -334,6 +338,7 @@ describe("the API's own intervals and sizes", () => {
       REQUEST_MAX_SIZE: '2MB',
       CORS_PREFLIGHT_MAX_AGE: '10m',
       STREAM_EVENT_INTERVAL: '2s',
+      STREAM_PING_INTERVAL: '5m',
       STREAM_CLEANUP_WAIT: '8s',
       CLIPBOARD_SWEEP_INTERVAL: '30s',
       BLOB_SWEEP_INTERVAL: '5m',
@@ -341,7 +346,11 @@ describe("the API's own intervals and sizes", () => {
     });
     expect(config.requestMaxSize).toBe(2 * 1024 ** 2);
     expect(config.corsPreflightMaxAge).toBe(10 * MINUTE);
-    expect(config.streams).toEqual({ eventInterval: 2000, cleanupWait: 8000 });
+    expect(config.streams).toEqual({
+      eventInterval: 2000,
+      pingInterval: 5 * MINUTE,
+      cleanupWait: 8000,
+    });
     expect(config.clipboards.sweepInterval).toBe(30_000);
     expect(config.items.blobSweepInterval).toBe(5 * MINUTE);
     expect(config.items.blobListInterval).toBe(6 * HOUR);
@@ -425,6 +434,7 @@ describe('startup fails', () => {
     for (const name of [
       'PRESENCE_TTL',
       'STREAM_EVENT_INTERVAL',
+      'STREAM_PING_INTERVAL',
       'STREAM_CLEANUP_WAIT',
       'CLIPBOARD_SWEEP_INTERVAL',
       'BLOB_SWEEP_INTERVAL',

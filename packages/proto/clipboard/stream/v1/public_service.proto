@@ -19,6 +19,10 @@ service PublicStreamService {
   // than the caller's LIMIT_<TIER>_MAX_CLIPBOARDS (anonymous: LIMIT_ANONYMOUS_MAX_CLIPBOARDS), or when info.name is
   // outside 1 to 64 characters.
   rpc Subscribe(SubscribeRequest) returns (stream Event);
+  // Answers Event.ping: the tab is still there. Best effort: when no answer comes, the API ends the stream and the tab
+  // reconnects. Errors: not_found when stream_id isn't an open stream of the caller's device, opened under the same
+  // login.
+  rpc AnswerPing(AnswerPingRequest) returns (AnswerPingResponse);
 }
 
 message SubscribeRequest {
@@ -32,4 +36,16 @@ message SubscribeRequest {
   // and each uploading item previous_stream_id holds; no other tab can take a clipboard or an entry over. A closed one comes back closed, with its reason; one the API no longer knows comes back with only its
   // ID, STATE_CLOSED and CLOSE_REASON_UNKNOWN.
   repeated string clipboard_ids = 3;
+  // This client answers Event.ping with AnswerPing. The API sends no ping without it, so an older client's stream isn't
+  // ended for not answering.
+  bool answers_pings = 4;
 }
+
+message AnswerPingRequest {
+  // The calling tab's stream.
+  string stream_id = 1;
+  // Event.Ping.number.
+  uint32 number = 2;
+}
+
+message AnswerPingResponse {}

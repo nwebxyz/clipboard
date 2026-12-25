@@ -253,7 +253,8 @@ pub/sub. A presence event is an empty "this changed" on a topic per IP group or 
 clipboard's ID, on a topic per device (the owner's device and each device with an entry) and, for a clipboard on the
 account, per owner user, so each stream that hears it rebuilds only that clipboard, in its own view. An item event
 carries both IDs, on the topics of the devices that may see the item. The stream is the tab's presence: while it's open the device is online and the tab's clipboards have an
-active owner. A connection with nothing moving for `PRESENCE_TTL` is closed (a client that stops reading), so a
+active owner. The API may never see a connection close, so it pings the tab every `STREAM_PING_INTERVAL` and ends a
+stream whose last ping has no answer ([pings](../../docs/devices.md#pings)). A connection with nothing moving for `PRESENCE_TTL` is closed (a client that stops reading), so a
 stream never outlives its presence record. A close sweep on every instance closes clipboards that are due (idle or maximum lifetime), from a
 Redis sorted set by close time, every `CLIPBOARD_SWEEP_INTERVAL`, so they close on time even with no stream watching;
 it also ends the invites whose device, and fails the uploads whose tab, has been offline for `PRESENCE_TTL`. A blob

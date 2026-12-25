@@ -1,6 +1,9 @@
 import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import {
+  type AnswerPingRequest,
+  type AnswerPingResponse,
+  AnswerPingResponseSchema,
   type Clipboard,
   type DeviceInfo,
   type DeviceRecord,
@@ -42,6 +45,10 @@ import { isStreamId, newStreamId } from './streamId';
  * Limits, a presence snapshot and every clipboard the tab sees, each followed
  * by its items, then each new presence snapshot, clipboard and item state, and
  * a heartbeat when nothing else was sent.
+ *
+ * The connection closing isn't enough to know the tab went: a host may never
+ * say so. So a tab that answers pings is asked every STREAM_PING_INTERVAL,
+ * and the stream ends when the last ping is unanswered as the next is due.
  */
 
 /** What one open stream knows about itself. */
@@ -92,6 +99,7 @@ export class Public_Stream
     const { presence, events, config } = this.deps;
     const tick = config.presence.ttl / 3;
     const interval = config.streams.eventInterval;
+    const { pingInterval } = config.streams;
     const wake = new Wakeup(ctx.signal);
     const tab: Tab = {
       streamId: stream.id,
@@ -148,6 +156,8 @@ export class Public_Stream
       let lastBuildAt = Date.now();
       let lastSentAt = lastBuildAt;
       let refreshAt = lastBuildAt + tick;
+      let pings = 0;
+      let pingAt = request.answersPings ? lastBuildAt + pingInterval : Infinity;
       /**
        * Refreshes the presence record when it's time. False when it's gone:
        * the same tab reconnected, or it expired while this instance stalled.
@@ -187,6 +197,7 @@ export class Public_Stream
         await wake.until(
           Math.min(
             refreshAt,
+            pingAt,
             lastSentAt + tick,
             dirty ? buildAt : Infinity,
             feed.dueAt,
@@ -199,6 +210,19 @@ export class Public_Stream
 
         if (!(await stillOnline())) {
           return;
+        }
+
+        if (Date.now() >= pingAt) {
+          // The answer may have reached another instance: it's in the record.
+          const answered = (await presence.get(stream.id))?.answeredPing ?? 0;
+          if (answered < pings) {
+            return;
+          }
+          pings++;
+          lastSentAt = Date.now();
+          yield event({ case: 'ping', value: { number: pings } });
+          // From when a slow tab took it in: it has the whole interval to answer.
+          pingAt = Date.now() + pingInterval;
         }
 
         if (dirty && Date.now() >= lastBuildAt + interval) {
@@ -251,6 +275,20 @@ export class Public_Stream
       await this.close(stream, unsubscribe);
       finished();
     }
+  }
+
+  async answerPing(
+    request: AnswerPingRequest,
+    ctx: HandlerContext,
+  ): Promise<AnswerPingResponse> {
+    const { streamId } = await this.clipboards.stream(
+      this.caller(ctx),
+      request.streamId,
+    );
+    await this.deps.presence.update(streamId, (record) => {
+      record.answeredPing = Math.max(record.answeredPing, request.number);
+    });
+    return create(AnswerPingResponseSchema);
   }
 
   /** Writes the stream's record (or refuses at the IP's cap) and returns it. */

@@ -1,7 +1,8 @@
-import { create } from '@bufbuild/protobuf';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { loadServerConfig } from '@clipboard/config/server';
 import {
+  AnswerPingRequestSchema,
   DeviceInfoSchema,
   type DeviceRecord,
   type Event,
@@ -9,6 +10,7 @@ import {
   SubscribeRequestSchema,
   Tier,
 } from '@clipboard/proto-gen';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { PublicCaller } from '../../auth/caller';
 import { memoryDatabase } from '../../db/memory';
@@ -26,7 +28,8 @@ import { StreamRegistry } from './registry';
 
 /*
  * The open stream's loop, on fake time: PRESENCE_TTL is 1 minute, so the
- * refresh tick and the heartbeat are 20 s, and STREAM_EVENT_INTERVAL is 1 s.
+ * refresh tick and the heartbeat are 20 s, STREAM_EVENT_INTERVAL is 1 s and
+ * STREAM_PING_INTERVAL is 1 minute.
  */
 
 const IP = '203.0.113.7';
@@ -140,12 +143,14 @@ async function open(
   handler: Public_Stream,
   caller: PublicCaller = anonymous,
   record?: DeviceRecord,
+  request: MessageInitShape<typeof SubscribeRequestSchema> = {},
 ) {
   const abort = new AbortController();
   const stream = reader(
     handler.subscribe(
       create(SubscribeRequestSchema, {
         info: create(DeviceInfoSchema, { name: 'Mango' }),
+        ...request,
       }),
       handlerContext(caller, {
         signal: abort.signal,
@@ -334,6 +339,95 @@ describe('the open stream', () => {
     const next = await stream.presence(1500);
     expect(next?.myDevices.map((d) => d.id)).toEqual(['laptop', 'phone']);
     expect(listByUser).toHaveBeenCalledTimes(1);
+    close();
+  });
+});
+
+describe('pings', () => {
+  const MINUTE = 60_000;
+  const openPinged = (handler: Public_Stream) =>
+    open(handler, anonymous, undefined, { answersPings: true });
+
+  /** The number of the next ping within `ms`, 'ended', or undefined. */
+  async function nextPing(stream: ReturnType<typeof reader>, ms: number) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const { read } = await stream.within(end - Date.now());
+      if (read === undefined || read === 'ended') {
+        return read;
+      }
+      if (read.event.case === 'ping') {
+        return read.event.value.number;
+      }
+    }
+    return undefined;
+  }
+
+  const answer = (
+    handler: Public_Stream,
+    streamId: string,
+    number: number,
+    caller = anonymous,
+  ) =>
+    handler.answerPing(
+      create(AnswerPingRequestSchema, { streamId, number }),
+      handlerContext(caller),
+    );
+
+  test('a tab that answers is pinged every STREAM_PING_INTERVAL and stays online', async () => {
+    const { handler, presence } = setUp();
+    const { stream, streamId, close } = await openPinged(handler);
+    for (const number of [1, 2, 3, 4]) {
+      expect(await nextPing(stream, MINUTE + 100)).toBe(number);
+      expect(Date.now() - T0).toBeGreaterThanOrEqual(number * MINUTE);
+      await answer(handler, streamId, number);
+    }
+    expect(await presence.get(streamId)).toBeDefined();
+    close();
+  });
+
+  test('a tab that doesn’t answer goes offline when the next ping is due', async () => {
+    const { handler, presence, events, streams } = setUp();
+    const { stream, streamId } = await openPinged(handler);
+    expect(await nextPing(stream, MINUTE + 100)).toBe(1);
+    const heard = vi.fn();
+    await events.subscribe([topics.ip(IP)], heard);
+    expect(await nextPing(stream, MINUTE - 1000)).toBeUndefined();
+    expect(await presence.get(streamId)).toBeDefined();
+    expect(await nextPing(stream, 2000)).toBe('ended');
+    expect(await presence.get(streamId)).toBeUndefined();
+    expect(heard).toHaveBeenCalled();
+    expect(streams.size).toBe(0);
+  });
+
+  test('an answer to an earlier ping doesn’t count for a later one', async () => {
+    const { handler } = setUp();
+    const { stream, streamId } = await openPinged(handler);
+    expect(await nextPing(stream, MINUTE + 100)).toBe(1);
+    await answer(handler, streamId, 1);
+    expect(await nextPing(stream, MINUTE + 100)).toBe(2);
+    await answer(handler, streamId, 1);
+    expect(await nextPing(stream, MINUTE + 100)).toBe('ended');
+  });
+
+  test('a client that doesn’t say it answers is never pinged, nor ended', async () => {
+    const { handler, presence } = setUp();
+    const { stream, streamId, close } = await open(handler);
+    expect(await nextPing(stream, 5 * MINUTE)).toBeUndefined();
+    expect(await presence.get(streamId)).toBeDefined();
+    close();
+  });
+
+  test('another device can’t answer for the tab', async () => {
+    const { handler, presence } = setUp();
+    const { stream, streamId, close } = await openPinged(handler);
+    await nextPing(stream, MINUTE + 100);
+    const err = await answer(handler, streamId, 1, {
+      ...anonymous,
+      device: { id: 'someone' },
+    }).catch((e: unknown) => ConnectError.from(e));
+    expect(err).toMatchObject({ code: Code.NotFound });
+    expect((await presence.get(streamId))?.answeredPing).toBe(0);
     close();
   });
 });

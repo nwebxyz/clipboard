@@ -194,10 +194,43 @@ sequenceDiagram
   opens and when it closes. That's what "Last seen 2 h ago" shows.
 - **Expired records.** Every stream re-reads its IP's index at least once per `PRESENCE_TTL`, so a device whose
   API instance died disappears from the lists within one TTL.
+- **A tab that's gone** is found by [pings](#pings), when the API never sees its connection close.
 - A stream lasts as long as the platform allows (some hosts end streams after an hour). The client
   reconnects at once if the stream stayed open at least one heartbeat interval (`PRESENCE_TTL / 3`; otherwise after
   the `RECONNECT_BACKOFF` steps, see [reconnecting](clipboards.md#reconnecting)), and others see no change if it's
   back within `PRESENCE_TTL`.
+
+### Pings
+
+The API can't count on seeing a tab's connection close. A host may keep the API's side open after the client went
+(Cloud Run does over HTTP/1.1), and a crashed browser or a lost network may close nothing at all. The API would go on
+refreshing the record, and list the device until the host ends the stream. So the API asks:
+
+```mermaid
+sequenceDiagram
+  participant C as Tab
+  participant A as API instance holding the stream
+  participant B as Any API instance
+  participant R as Redis
+  loop Every STREAM_PING_INTERVAL
+    A-->>C: Event: ping(number)
+    C->>B: AnswerPing(stream_id, number)
+    B->>R: Set answered_ping in the PresenceRecord
+  end
+  Note over C: The tab is gone, and the API doesn't know
+  A-->>C: Event: ping(number)
+  Note over A: The next ping is due, and this one has no answer
+  A->>R: Delete the record, publish "presence changed"
+```
+
+- A tab that went without a word is offline one to two `STREAM_PING_INTERVAL`s later.
+- An open tab's stream goes on: a ping changes nothing on the page. If an answer is lost, the API ends the stream and
+  the tab reconnects at once.
+- **Only tabs that answer are asked:** they say so in `SubscribeRequest.answers_pings`. An older client is never
+  pinged, so its stream isn't ended for not answering.
+- Each open tab makes one call per interval, which counts toward `RATE_LIMIT_PUBLIC_PER_IP`. It stores nothing new. A
+  refused answer is a missing one, so with more tabs on one public IP than that limit allows, raise the limit or the
+  interval.
 
 ### Renaming
 
@@ -400,6 +433,7 @@ packages/proto/clipboard/
 | Service               | RPC              | Request → response                                 | Notes                               |
 | --------------------- | ---------------- | -------------------------------------------------- | ----------------------------------- |
 | `PublicStreamService` | `Subscribe`      | `SubscribeRequest` → stream `Event`                | Open = online. Carries `DeviceInfo` |
+| `PublicStreamService` | `AnswerPing`     | `AnswerPingRequest` → `AnswerPingResponse`         | The tab is still there              |
 | `PublicDeviceService` | `UpdatePresence` | `UpdatePresenceRequest` → `UpdatePresenceResponse` | Rename an unregistered device       |
 | `AuthDeviceService`   | `CreateDevice`   | `CreateDeviceRequest` → `Device`                   | After login. Idempotent             |
 | `AuthDeviceService`   | `GetDevices`     | `DevicesRequest` → `DevicesResponse`               | The account's devices               |
