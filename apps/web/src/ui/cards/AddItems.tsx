@@ -1,6 +1,12 @@
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
-import { type CSSProperties, useId, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import type { NewItem } from '../../client/types';
 import { readSystemClipboard } from '../../platform/systemClipboard';
 import {
@@ -10,7 +16,8 @@ import {
   useDraggedOver,
   useSetAddRefused,
 } from '../dropZones';
-import { useEngine } from '../EngineContext';
+import { useEngine, useEngineState } from '../EngineContext';
+import { formatSize } from '../format';
 import { Icon, type IconName } from '../icons';
 import { readFailedMessage } from '../messages';
 import { useNarrow } from '../narrow';
@@ -61,11 +68,28 @@ export function AddItems({ clipboardId, title, icon }: AddItemsProps) {
   const hintId = useId();
   const menuId = useId();
   const narrow = useNarrow();
+  const max = useEngineState((s) => s.limits?.maxItemSize);
   const zone = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const [dialog, setDialog] = useState<'text' | 'secret' | null>(null);
   const [reading, setReading] = useState(false);
+
+  // The API's limit, once the stream has brought it. A phone has nothing to
+  // drop, and less room.
+  let hint: ReactNode = 'Drop here, paste or choose';
+  if (max !== undefined) {
+    const size = formatSize(max);
+    hint = narrow ? (
+      `Up to ${size} per file`
+    ) : (
+      // Out of room, it breaks before the size, not inside it.
+      <>
+        {hint} ·{' '}
+        <span style={{ whiteSpace: 'nowrap' }}>up to {size} per file</span>
+      </>
+    );
+  }
 
   const add = (items: NewItem[]) => addTo(clipboardId, items);
   const chooseFiles = () => files.current?.click();
@@ -157,7 +181,7 @@ export function AddItems({ clipboardId, title, icon }: AddItemsProps) {
                 {title}
               </button>
             </h3>
-            <p id={hintId}>Drop here, paste or choose</p>
+            <p id={hintId}>{hint}</p>
           </div>
         </div>
         {narrow ? (

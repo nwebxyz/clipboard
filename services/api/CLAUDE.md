@@ -219,7 +219,8 @@ must allow the header.
   is set for anonymous streams.
 - Right after `Connected`, every stream gets `Event.Limits`: the caller's tier limits, `create_disabled` and
   `presence_ttl` (the API's `PRESENCE_TTL`: the tab reconnects after that long without an event), so the client
-  checks before it starts. The API still enforces every limit itself.
+  checks before it starts. An anonymous stream also gets `login_max_item_size`, the `DEFAULT_TIER`'s largest item,
+  when login is on and that's higher than its own. The API still enforces every limit itself.
 - Errors the client must tell apart carry a `<Domain>Error` detail
   ([proto rule 11](../../packages/proto/CLAUDE.md)). A bare `resource_exhausted` means "rate limited".
 
