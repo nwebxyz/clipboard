@@ -10,6 +10,7 @@ import { type JoinHow, joinHow } from '../cardKind';
 import { CheckCode } from '../CheckCode';
 import { ClipboardCard } from '../ClipboardCard';
 import { Countdown, CountdownChip } from '../Countdown';
+import { downloadsOf } from '../downloads';
 import { isListed, ItemRow } from '../ItemRow';
 import { OwnerHeading, ownerName } from '../OwnerHeading';
 import {
@@ -197,7 +198,12 @@ export function MemberCard({ state }: { state: ClipboardState }) {
           {sent.length > 0 && (
             <ul className="items">
               {sent.map((i) => (
-                <ItemRow key={i.item.id} item={i} showTime />
+                <ItemRow
+                  key={i.item.id}
+                  item={i}
+                  showTime
+                  downloads={downloadsOf(state, i)}
+                />
               ))}
             </ul>
           )}

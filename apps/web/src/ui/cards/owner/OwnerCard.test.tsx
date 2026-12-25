@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import {
   CLIPBOARD_MAX_LIFETIME,
@@ -15,6 +16,7 @@ import {
   DeviceInfo_Client,
   DeviceInfo_Os,
   DeviceInfo_Type,
+  Event_LimitsSchema,
   Item_Kind,
   Member_Status,
   Member_Via,
@@ -698,6 +700,24 @@ describe('Add more', () => {
     expect(engine.addItems).toHaveBeenCalledWith(OWNER_CLIPBOARD_ID, [
       { kind: 'text', text: 'hello' },
     ]);
+  });
+
+  test('Add more says how large a file may be, once the stream has', () => {
+    const limits = create(Event_LimitsSchema, {
+      maxItemSize: 10n * 1024n ** 2n,
+    });
+    renderCards([ownerClipboard()], { limits });
+    expect(
+      screen.getByRole('button', { name: 'Add more' }),
+    ).toHaveAccessibleDescription(
+      'Drop here, paste or choose · up to 10 MB per file',
+    );
+    cleanup();
+    setPhone();
+    renderCards([ownerClipboard()], { limits });
+    expect(
+      screen.getByRole('button', { name: 'Add more' }),
+    ).toHaveAccessibleDescription('Up to 10 MB per file');
   });
 
   describe('on a phone', () => {

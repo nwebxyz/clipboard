@@ -231,25 +231,36 @@ describe('own items', () => {
     },
   );
 
-  test('too large: the account limit, from the stream’s Limits', () => {
-    const limits = create(Event_LimitsSchema, { maxItemSize: mb(10) });
-    const tooLarge = uploading({
-      upload: { sent: 0, total: 100, failed: 'too-large' },
-    });
-    own([tooLarge], { limits, loginAvailable: true });
-    expect(itemRow('holiday-photos.zip')).toHaveTextContent(
-      'Files over 10 MB need an account',
-    );
-    cleanup();
-    own([tooLarge], {
-      limits,
-      loginAvailable: true,
-      user: { id: 'user-sam', name: 'Sam', tier: Tier.FREE },
-    });
-    expect(itemRow('holiday-photos.zip')).toHaveTextContent(
-      "Files over 10 MB can't be sent.",
-    );
-  });
+  const LOGIN = { loginAvailable: true };
+  test.each([
+    ['a login would send it', 60, 100, LOGIN, '10 MB need an account'],
+    ['too large with a login too', 148, 100, LOGIN, "100 MB can't be sent."],
+    ['a login allows no more', 60, undefined, LOGIN, "10 MB can't be sent."],
+    ['this page has no login', 60, 100, {}, "10 MB can't be sent."],
+    [
+      'logged in',
+      60,
+      undefined,
+      { ...LOGIN, user: { id: 'user-sam', name: 'Sam', tier: Tier.FREE } },
+      "10 MB can't be sent.",
+    ],
+  ])(
+    'too large (%s): the limit, from the stream’s Limits',
+    (_, size, loginMax, state, words) => {
+      const tooLarge = uploading({
+        item: { id: 'item-photos', state: Item_State.FAILED, size: mb(size) },
+        upload: { sent: 0, total: 100, failed: 'too-large' },
+      });
+      const limits = create(Event_LimitsSchema, {
+        maxItemSize: mb(10),
+        ...(loginMax === undefined ? {} : { loginMaxItemSize: mb(loginMax) }),
+      });
+      own([tooLarge], { limits, ...state });
+      expect(itemRow('holiday-photos.zip')).toHaveTextContent(
+        `Files over ${words}`,
+      );
+    },
+  );
 
   test('rate limited, Delete says busy and stays usable', async () => {
     const { engine, user } = own([uploaded()]);

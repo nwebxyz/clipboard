@@ -73,6 +73,10 @@ const forMember = (memberId: string, wrappedKey = KEY) => ({
 });
 const forOwner = { keys: [{ wrappedKey: KEY }] };
 const call = (t: TestTab, itemId: string) => ({ itemId, streamId: t.id });
+const ended = (t: TestTab, itemId: string, completed: boolean) => ({
+  ...call(t, itemId),
+  completed,
+});
 
 /** Changes the clipboard as another call would, right before `method` of the item store runs. */
 function justBefore(
@@ -168,7 +172,10 @@ describe('CreateItem', () => {
     const heard = await listen(owner, member, other);
     const { item } = await addItem(member, id, forOwner);
     expect(item!.memberId).toBe(memberId);
-    expect(item!.readers).toEqual([]);
+    // The owner, who hasn't downloaded it.
+    expect(item!.readers).toHaveLength(1);
+    expect(item!.readers[0]).toMatchObject({ memberId: '' });
+    expect(item!.readers[0]!.downloadedAt).toBeUndefined();
     await vi.waitFor(() =>
       expect([...heard].sort()).toEqual([
         `0: ${id}/${item!.id}`,
@@ -895,7 +902,7 @@ describe('AddItemKeys', () => {
   test('replaces a key that’s there, and keeps when it was downloaded', async () => {
     const s = await setUp();
     const ready = await addReady(api, s.owner, s.id, forMember(s.memberId));
-    await s.member.items().getDownloadUrl(call(s.member, ready));
+    await s.member.items().endDownload(ended(s.member, ready, true));
     const wrappedKey = new Uint8Array(60).fill(8);
     await give(s, [{ itemId: ready, wrappedKey }]);
     const { readers } = (await storedItem(api, ready))!;
@@ -951,11 +958,82 @@ describe('AddItemKeys', () => {
   });
 });
 
+describe('EndDownload', () => {
+  const start = (t: TestTab, itemId: string) =>
+    t.items().getDownloadUrl(call(t, itemId));
+  const end = (t: TestTab, itemId: string, completed: boolean) =>
+    t.items().endDownload(ended(t, itemId, completed));
+  const reader = async (itemId: string) =>
+    (await storedItem(api, itemId))!.readers[0]!;
+
+  async function sent() {
+    const s = await setUp();
+    const itemId = await addReady(api, s.owner, s.id, forMember(s.memberId));
+    return { ...s, itemId };
+  }
+
+  test('completed: downloaded from then on, and the owner hears once', async () => {
+    const { owner, member, id, itemId } = await sent();
+    await start(member, itemId);
+    const heard = await listen(owner, member);
+    await end(member, itemId, true);
+    const { downloadedAt, downloadingSince } = await reader(itemId);
+    expect(downloadedAt).toBeDefined();
+    expect(downloadingSince).toBeUndefined();
+    // Downloaded again, whatever comes of it: nothing to tell.
+    await start(member, itemId);
+    await end(member, itemId, true);
+    await start(member, itemId);
+    await end(member, itemId, false);
+    expect(await reader(itemId)).toMatchObject({ downloadedAt });
+    expect((await reader(itemId)).downloadingSince).toBeUndefined();
+    await vi.waitFor(() => expect(heard).toEqual([`0: ${id}/${itemId}`]));
+  });
+
+  test('not completed: neither downloading nor downloaded, until the next try', async () => {
+    const { owner, member, id, itemId } = await sent();
+    await start(member, itemId);
+    const heard = await listen(owner, member);
+    await end(member, itemId, false);
+    // Said twice: nothing changed the second time.
+    await end(member, itemId, false);
+    expect((await reader(itemId)).downloadingSince).toBeUndefined();
+    expect((await reader(itemId)).downloadedAt).toBeUndefined();
+    await start(member, itemId);
+    expect((await reader(itemId)).downloadingSince).toBeDefined();
+    await vi.waitFor(() =>
+      expect(heard).toEqual([`0: ${id}/${itemId}`, `0: ${id}/${itemId}`]),
+    );
+  });
+
+  test('the owner’s download of a member’s item reaches that member', async () => {
+    const { owner, member, id } = await setUp();
+    const itemId = await addReady(api, member, id, forOwner);
+    const heard = await listen(owner, member);
+    await end(owner, itemId, true);
+    expect((await reader(itemId)).downloadedAt).toBeDefined();
+    await vi.waitFor(() => expect(heard).toEqual([`1: ${id}/${itemId}`]));
+  });
+
+  test('needs a key, a ready item and a place in the clipboard', async () => {
+    const { owner, member, memberId, id } = await setUp();
+    const withoutKey = await addReady(api, owner, id);
+    const { item } = await addItem(owner, id, forMember(memberId));
+    const codeOf = async (t: TestTab, itemId: string) =>
+      (await refusal(end(t, itemId, true))).code;
+    expect(await codeOf(member, withoutKey)).toBe(Code.PermissionDenied);
+    expect(await codeOf(owner, withoutKey)).toBe(Code.PermissionDenied);
+    expect(await codeOf(member, item!.id)).toBe(Code.FailedPrecondition);
+    expect(await codeOf(await tab(), withoutKey)).toBe(Code.PermissionDenied);
+    expect(await codeOf(member, 'a'.repeat(26))).toBe(Code.NotFound);
+  });
+});
+
 describe('GetDownloadUrl', () => {
   const download = (t: TestTab, itemId: string) =>
     t.items().getDownloadUrl(call(t, itemId));
 
-  test('a key holder downloads a ready item; the owner sees the first time only', async () => {
+  test('a key holder downloads a ready item; the owner sees it start, once', async () => {
     const { owner, member, memberId, id } = await setUp();
     const itemId = await addReady(api, owner, id, forMember(memberId));
     const heard = await listen(owner, member);
@@ -965,25 +1043,26 @@ describe('GetDownloadUrl', () => {
     expect(api.stores.storage.get(url).body).toEqual(
       new Uint8Array(10).fill(1),
     );
-    const at = (await storedItem(api, itemId))!.readers[0]!.downloadedAt;
-    expect(at).toBeDefined();
+    const reader = async () => (await storedItem(api, itemId))!.readers[0]!;
+    const since = (await reader()).downloadingSince;
+    expect(since).toBeDefined();
+    // Started isn't downloaded.
+    expect((await reader()).downloadedAt).toBeUndefined();
     await download(member, itemId);
-    expect((await storedItem(api, itemId))!.readers[0]!.downloadedAt).toEqual(
-      at,
-    );
+    expect((await reader()).downloadingSince).toEqual(since);
     await vi.waitFor(() => expect(heard).toEqual([`0: ${id}/${itemId}`]));
   });
 
-  test('the owner downloads a member’s item, and nobody hears', async () => {
+  test('the owner downloads a member’s item, and that member hears', async () => {
     const { owner, member, id } = await setUp();
     const itemId = await addReady(api, member, id, forOwner);
     const heard = await listen(owner, member);
     const { url } = await download(owner, itemId);
     expect(api.stores.storage.get(url).status).toBe(200);
     expect(
-      (await storedItem(api, itemId))!.readers[0]!.downloadedAt,
+      (await storedItem(api, itemId))!.readers[0]!.downloadingSince,
     ).toBeDefined();
-    expect(heard).toEqual([]);
+    await vi.waitFor(() => expect(heard).toEqual([`1: ${id}/${itemId}`]));
   });
 
   test('needs a key and a ready item', async () => {

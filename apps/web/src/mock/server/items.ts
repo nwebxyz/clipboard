@@ -35,7 +35,7 @@ import {
   itemOf,
   outOfTurn,
   partBytes,
-  readerOf,
+  readerOfReady,
   uploaderAt,
   uploadUrls,
 } from './itemRules';
@@ -53,9 +53,9 @@ import { newId, now, nowMs, type ServerState, uploaderKey } from './state';
 /*
  * PublicItemService (docs/items.md): adding an item and uploading its parts
  * to signed URLs, completing, cancelling and deleting it, the owner wrapping
- * keys for members who joined later, and download URLs. The bytes never come
- * here: they go to the mock storage (../storage.ts). The rules are in
- * itemRules.ts.
+ * keys for members who joined later, download URLs, and readers saying how
+ * their downloads ended. The bytes never come here: they go to the mock
+ * storage (../storage.ts). The rules are in itemRules.ts.
  */
 
 export function itemService(
@@ -291,15 +291,12 @@ export function itemService(
         req.itemId,
         req.streamId,
       );
-      const reader = readerOf(entry, stream, rec);
-      if (reader === undefined) {
-        throw denied('No key for this item.');
-      }
-      if (rec.state !== Item_State.READY) {
-        throw outOfTurn('Not ready yet.');
-      }
-      if (reader.downloadedAt === undefined) {
-        reader.downloadedAt = now(state);
+      const reader = readerOfReady(entry, stream, rec);
+      if (
+        reader.downloadedAt === undefined &&
+        reader.downloadingSince === undefined
+      ) {
+        reader.downloadingSince = now(state);
         publishItem(state, entry, rec);
       }
       const expiresAtMs = nowMs(state) + ITEM_DOWNLOAD_URL_TTL;
@@ -307,6 +304,27 @@ export function itemService(
         url: state.storage.signDownload(rec.id, expiresAtMs),
         expiresAt: timestampFromMs(expiresAtMs),
       };
+    },
+
+    async endDownload(req, ctx) {
+      const caller = await callerOf(state, ctx.requestHeader);
+      const { entry, stream, rec } = itemAt(
+        state,
+        caller,
+        req.itemId,
+        req.streamId,
+      );
+      const reader = readerOfReady(entry, stream, rec);
+      const running = reader.downloadingSince !== undefined;
+      const first = req.completed && reader.downloadedAt === undefined;
+      reader.downloadingSince = undefined;
+      if (first) {
+        reader.downloadedAt = now(state);
+      }
+      if (running || first) {
+        publishItem(state, entry, rec);
+      }
+      return {};
     },
   };
 }

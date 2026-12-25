@@ -78,6 +78,7 @@ function itemOf(
     readers: readers.map((r) => ({
       memberId: r.memberId ?? '',
       downloadedAt: r.downloadedAt,
+      downloadingSince: r.downloadingSince,
     })),
     createdAt: rec.createdAt,
     readyAt: rec.readyAt,
@@ -90,11 +91,7 @@ function itemOf(
 /** The owner's view: its own items with their readers, members' with its key. */
 function ownerViewOf(rec: ItemRecord): Item | undefined {
   if (rec.memberId === undefined) {
-    return itemOf(
-      rec,
-      undefined,
-      rec.readers.filter((r) => r.memberId !== undefined),
-    );
+    return itemOf(rec, undefined, rec.readers);
   }
   const key = rec.readers.find((r) => r.memberId === undefined);
   return key && itemOf(rec, key.wrappedKey);
@@ -120,8 +117,9 @@ export function itemViewFor(
   if (m === undefined) {
     return undefined;
   }
+  // Its own, whose one reader is the owner.
   if (rec.memberId === m.id) {
-    return itemOf(rec);
+    return itemOf(rec, undefined, rec.readers);
   }
   if (rec.memberId !== undefined) {
     return undefined;

@@ -41,27 +41,28 @@ export class ItemLife {
   constructor(private readonly deps: ItemDeps) {}
 
   /**
-   * Tells the devices that may see the item that it changed: the owner's, and
-   * unless it's for the owner only, its uploader's and each key holder's. The
-   * change is written already, so one that can't be told is only logged.
+   * Tells the devices that may see the item that it changed: the owner's, its
+   * uploader's and each key holder's, or its uploader's alone for what only
+   * the uploader sees. The change is written already, so one that can't be
+   * told is only logged.
    */
   async publish(
     c: StoredClipboard,
     record: ItemRecord,
-    to: 'everyone' | 'owner' = 'everyone',
+    to: 'everyone' | 'uploader' = 'everyone',
   ): Promise<void> {
+    // As in ItemRecord.member_id: no ID is the owner.
+    const ids = new Set([record.memberId]);
+    if (to === 'everyone') {
+      ids.add(undefined);
+      record.readers.forEach((r) => ids.add(r.memberId));
+    }
     const devices = new Set<string>();
-    if (c.record.owner !== undefined) {
+    if (ids.has(undefined) && c.record.owner !== undefined) {
       devices.add(c.record.owner.deviceId);
     }
-    if (to === 'everyone') {
-      const ids = new Set([
-        record.memberId,
-        ...record.readers.map((r) => r.memberId),
-      ]);
-      for (const m of c.members.filter((x) => ids.has(x.id))) {
-        devices.add(m.deviceId);
-      }
+    for (const m of c.members.filter((x) => ids.has(x.id))) {
+      devices.add(m.deviceId);
     }
     const message = itemMessage(c.record.id, record.id);
     await settleAll(
@@ -219,7 +220,7 @@ export class ItemLife {
       r.readers = r.readers.filter((x) => !isGone(x.memberId));
     });
     if (done !== undefined) {
-      await this.publish(c, done.record, 'owner');
+      await this.publish(c, done.record, 'uploader');
     }
     return done?.record;
   }

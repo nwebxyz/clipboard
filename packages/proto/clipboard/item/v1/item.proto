@@ -34,9 +34,9 @@ message Item {
   // already has the content key, and for a tab that holds no key.
   optional bytes wrapped_key = 9;
   WrapAlgorithm wrap_algorithm = 10;
-  // The owner tab's view of its own items only (empty for everyone else): each member that holds a key for it.
-  // The owner tab compares it with the joined members to find who still needs a key (AddItemKeys), and logs
-  // downloads from downloaded_at.
+  // In the uploader's view only (empty for everyone else): who holds a key for it. The owner tab's own items list each
+  // member with a key, which the owner tab compares with the joined members to find who still needs one (AddItemKeys).
+  // A member's own items list the owner alone. The uploader shows and logs downloads from downloaded_at.
   repeated Reader readers = 11;
   google.protobuf.Timestamp created_at = 12;
   // Unset until the item is ready.
@@ -78,11 +78,16 @@ message Item {
   }
 
   message Reader {
-    // The member entry holding the key (clipboard.v1.Member.id).
+    // The member entry holding the key (clipboard.v1.Member.id). Empty: the owner, on a member's own item.
     string member_id = 1;
-    // The first time this reader asked for a download URL. The bytes go straight from storage, so the API never
-    // sees a download finish: this is when it started. Unset until then.
+    // The first time this reader had the whole item, decrypted (a file or an image downloaded, a text copied, a secret
+    // revealed or copied). The bytes go straight from storage, so the API never sees a download finish: the reader's
+    // tab says so (EndDownload), and the API can't check it. Unset until then.
     google.protobuf.Timestamp downloaded_at = 2;
+    // Its first download is under way since then: from GetDownloadUrl until EndDownload, which clears it. A tab that
+    // goes away never says it stopped, so a reader that's no longer active isn't downloading, whatever this holds.
+    // Never set once downloaded_at is.
+    google.protobuf.Timestamp downloading_since = 3;
   }
 }
 
@@ -138,7 +143,8 @@ message ItemRecord {
     optional string member_id = 1;
     // At most 128 bytes.
     bytes wrapped_key = 2;
-    // Kept for the owner too, though only members' download times are shown (Item.readers).
+    // As in Item.Reader.
     google.protobuf.Timestamp downloaded_at = 3;
+    google.protobuf.Timestamp downloading_since = 4;
   }
 }

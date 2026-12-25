@@ -289,6 +289,23 @@ h2.sec {
   gap: 8px;
   justify-content: center;
 }
+/* How large a file may be. Its line is kept while the number isn't known. */
+.drop .size-limit {
+  margin: 14px 0 0;
+  min-height: 1.5em;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.inline-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--deep);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .drop.compact {
   padding: 14px;
   display: flex;
@@ -344,6 +361,25 @@ h2.sec {
   margin-top: 12px;
   justify-content: center;
 }
+/* a start refused as too large, and the login that would send it */
+.too-large {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--warnbg);
+  color: var(--warn);
+  font-size: 13.5px;
+}
+.too-large > div {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 /* items */
 .items {
@@ -388,6 +424,15 @@ h2.sec {
 .item .info {
   font-size: 12px;
   color: var(--muted);
+}
+.info .downloaded {
+  color: var(--deep);
+  font-weight: 600;
+}
+.info .downloaded .ico {
+  vertical-align: -2px;
+  margin-right: 3px;
+  stroke: var(--brand);
 }
 .bar {
   height: 4px;

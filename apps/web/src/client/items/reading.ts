@@ -8,11 +8,13 @@ import { logViewer } from '../snapshot';
 import type { DownloadDeps } from './download';
 import type { ItemKeys } from './keys';
 import type { Known } from './memory';
+import { createDownloadReports } from './reports';
 
 /*
  * Reading someone else's items: each is opened (its content key unwrapped,
- * its header decrypted) once the tab can, and downloads (download.ts) log a
- * member's own download once per item.
+ * its header decrypted) once the tab can, and a download (download.ts) that
+ * got the whole item is logged here and told to the API (reports.ts), once per
+ * item.
  */
 
 type ItemClient = Client<typeof PublicItemService>;
@@ -35,14 +37,17 @@ export interface Reading {
   open(k: Known): Promise<void>;
   /** What downloads and reveals run with. */
   downloads: DownloadDeps;
+  /** A new snapshot of the clipboard: reports held back go again. */
+  onSnapshot(clipboardId: string): void;
   /** The item left the tab. */
   forget(itemId: string): void;
 }
 
 export function createReading(deps: ReadingDeps): Reading {
   const { clock, view, keys, opened, changed } = deps;
-  /** Items this member tab logged its own download of. */
+  /** Items this tab has had whole: logged and reported. */
   const downloaded = new Set<string>();
+  const reports = createDownloadReports(deps);
 
   async function open(k: Known) {
     const wrapped = k.item.wrappedKey;
@@ -82,22 +87,30 @@ export function createReading(deps: ReadingDeps): Reading {
     clock: deps.clock,
     fetch: deps.fetch,
     changed: (k) => changed(k.clipboardId),
-    started(k) {
+    started: (k) => reports.started(k),
+    ended(k, completed) {
+      const itemId = k.item.id;
+      // Its uploader sees the first time only.
+      if (downloaded.has(itemId)) {
+        return;
+      }
+      reports.ended(k, completed);
+      if (!completed) {
+        return;
+      }
+      downloaded.add(itemId);
       const s = view.find(k.clipboardId);
-      if (s?.role !== 'member' || downloaded.has(k.item.id)) {
+      const viewer = s && logViewer(s.role, s.clipboard);
+      if (viewer === undefined) {
         return;
       }
-      const viewer = logViewer('member', s.clipboard);
-      if (viewer?.role !== 'member') {
-        return;
-      }
-      downloaded.add(k.item.id);
       view.appendLog(k.clipboardId, [
         {
           atMs: clock.now(),
           kind: 'downloaded',
-          memberId: viewer.memberId,
-          itemId: k.item.id,
+          // Absent: the owner.
+          ...(viewer.role === 'member' ? { memberId: viewer.memberId } : {}),
+          itemId,
         },
       ]);
     },
@@ -106,6 +119,10 @@ export function createReading(deps: ReadingDeps): Reading {
   return {
     open,
     downloads,
-    forget: (itemId) => void downloaded.delete(itemId),
+    onSnapshot: (clipboardId) => reports.retry(clipboardId),
+    forget(itemId) {
+      downloaded.delete(itemId);
+      reports.forget(itemId);
+    },
   };
 }

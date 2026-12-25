@@ -53,11 +53,11 @@ flowchart LR
   K -. "encrypts" .-> B
 ```
 
-| Where              | What                                                                                       | Who writes it      | How long                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------ | ------------------ | ----------------------------------------------------------------------- |
-| Tab memory         | The item's content key, and the plaintext while it's encrypted or decrypted                | The client         | Until the clipboard closes or the tab reloads                           |
-| Redis `ItemRecord` | Kind, size, encrypted header, state, progress, each reader's wrapped key and download time | The API            | With its clipboard, or until the item is deleted                        |
-| Object storage     | The encrypted blob, one object per item (uploaded in parts, joined by storage)             | The client, signed | Until the clipboard closes or the item is deleted; the sweep's backstop |
+| Where              | What                                                                                        | Who writes it      | How long                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------- |
+| Tab memory         | The item's content key, and the plaintext while it's encrypted or decrypted                 | The client         | Until the clipboard closes or the tab reloads                           |
+| Redis `ItemRecord` | Kind, size, encrypted header, state, progress, each reader's wrapped key and download times | The API            | With its clipboard, or until the item is deleted                        |
+| Object storage     | The encrypted blob, one object per item (uploaded in parts, joined by storage)              | The client, signed | Until the clipboard closes or the item is deleted; the sweep's backstop |
 
 The API never has a content key, a private key, a file name or a byte of plaintext, and writes nothing about items
 to the database.
@@ -120,14 +120,15 @@ stateDiagram-v2
 | The tab is                                  | Items it sees                                           | `wrapped_key`   | `readers`        |
 | ------------------------------------------- | ------------------------------------------------------- | --------------- | ---------------- |
 | The owner tab                               | Its own items, and every member's items                 | For members'    | On its own items |
-| A joined member tab                         | The owner's items it holds a key for, and its own items | For the owner's | None             |
+| A joined member tab                         | The owner's items it holds a key for, and its own items | For the owner's | On its own items |
 | A member tab that left or was removed       | None (its keys are deleted)                             | None            | None             |
 | Anyone else (waiting, other tab, not in it) | None                                                    | None            | None             |
 
 - The uploader never gets a wrapped key for its own item: it already has the content key.
-- `readers` lists each member that holds a key for an owner's item and when it first asked to download it. It
-  gives "Kiwi downloaded quarterly-report.pdf" in the owner's log, and lets the owner tab see which joined members
-  still need a key.
+- `readers` tells an item's uploader who holds a key for it, who is downloading it for the first time and when each
+  first had all of it ([downloading](#downloading)). On an owner's item that's each member with a key, which also
+  lets the owner tab see which joined members still need one. On a member's item it's the owner alone, with an empty
+  `member_id`. It gives "Downloaded by Kiwi" on the item and "Kiwi downloaded quarterly-report.pdf" in the log.
 - **The owner tab keeps each member's name and public key** for as long as it holds that member's items, even
   after the member's entry ends and drops out of `Clipboard.members`. A key is wrapped with a key agreement between
   the uploader's and the reader's clipboard keys, so unwrapping a member's item takes the owner's private key and
@@ -244,9 +245,12 @@ sequenceDiagram
   R->>A: GetDownloadUrl(item_id)
   Note over A: Holds a key? Item ready? Clipboard open?
   A-->>R: Download URL (short-lived, byte ranges allowed)
-  A-->>A: First time: set this reader's downloaded_at
+  A-->>A: Not downloaded yet: set this reader's downloading_since
   R->>S: GET (streamed)
   Note over R: Unwraps the content key, decrypts chunk by chunk<br/>as the bytes arrive, writes the plaintext to disk
+  R->>A: EndDownload(item_id, completed)
+  A-->>A: Clear downloading_since. Completed, the first time: set downloaded_at
+  Note over A: The uploader sees "Downloaded by Kiwi"
 ```
 
 - **One object, one URL.** Storage joined the parts when the upload completed, so the reader downloads a single
@@ -256,8 +260,16 @@ sequenceDiagram
   resume: it starts a dropped download again from the first byte. The result is trusted only once the last chunk
   opens, and a chunk that fails to decrypt discards the whole download
   ([details](transfer-protocol.md#the-encrypted-body)).
-- **"Downloaded" means "started downloading".** The bytes go straight from storage, so the API never sees a
-  download finish. It records the first time each reader asks.
+- **"Downloaded" means the reader has all of it, decrypted.** The bytes go straight from storage, so the API never
+  sees a download finish: the reader's tab says so with `EndDownload`, by itself. A file or an image counts once the
+  whole of it is saved, a text once it's copied, a secret once it's revealed or copied. Only the first time counts.
+- **A download that fails or is cancelled isn't one.** The tab says that too, and the uploader no longer sees it
+  under way. A tab that goes away says nothing, so clients show "Kiwi is downloading" only while that device is
+  active.
+- **It's the reader's word.** The API can't check it: a dishonest reader can say it has an item it never fetched, or
+  fetch one and say nothing. It's for people to read, and nothing else depends on it.
+- **A report isn't lost with the connection.** The tab sends it again after a dropped connection, and one that was
+  rate limited goes again with the clipboard's next update. A tab that closes before it got through has told nobody.
 - **Downloads aren't activity.** They don't reset the idle timer. A member can download until the clipboard closes,
   owner gone or not.
 - **Access ends with the clipboard, the item or the membership.** After any of those, the API issues no more URLs.
@@ -388,6 +400,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | Abandoned uploads                | Incomplete parts                                                          | Aborted on fail, cancel or close; the 1-day bucket rule as a backstop                                    |
 | Bigger or extra parts            | Nothing                                                                   | The signed size of each part, URLs only for parts that exist, the total checked at `CompleteItem`        |
 | `GetDownloadUrl`                 | Nothing (storage traffic)                                                 | `RATE_LIMIT_DOWNLOADS_PER_IP`; `RATE_LIMIT_DOWNLOAD_BYTES_PER_IP`, the item's size per URL; URL lifetime |
+| `EndDownload`                    | Nothing new: one time on the caller's entry in the `ItemRecord`           | `RATE_LIMIT_PUBLIC_PER_IP`; the uploader hears only of a change, at most once per item per second        |
 | Fetching one URL again and again | Nothing (storage traffic and operations)                                  | `ITEM_DOWNLOAD_URL_TTL` (download) or `ITEM_UPLOAD_URL_TTL` (re-sending a part, which overwrites it)     |
 | Anything in the database         | **Nothing.** Never                                                        |                                                                                                          |
 
@@ -430,7 +443,7 @@ Following [the rule for anonymous use](../CLAUDE.md), everything an anonymous ta
 | Case                                                     | Code                  | Reason                                 | The client                                                                                                                                           |
 | -------------------------------------------------------- | --------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Too many downloads, or the bytes limit                   | `resource_exhausted`  | none                                   | The download or the added item ends and says it's busy, and the person retries; the tab's own steps are sent again on the next snapshot or reconnect |
-| The item is over the tier's size limit                   | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | "Files over 10 MB need an account", with `Limits.max_item_size`; the tab checks it before encrypting                                                 |
+| The item is over the tier's size limit                   | `resource_exhausted`  | `ItemError` `REASON_TOO_LARGE`         | Names the file and the limits in `Limits` (`max_item_size`, and `login_max_item_size` when a login would send it); the tab checks before encrypting  |
 | The caller has added too many items                      | `resource_exhausted`  | `ItemError` `REASON_ITEM_LIMIT`        | "You've added as many items as this clipboard allows."; `Limits` has both item limits                                                                |
 | The owner is gone (a member sending)                     | `failed_precondition` | `ItemError` `REASON_OWNER_GONE`        | Hides _Send something back_                                                                                                                          |
 | Parts are missing at `CompleteItem`                      | `failed_precondition` | `ItemError` `REASON_UPLOAD_INCOMPLETE` | Sends the parts in `missing_parts` again, then completes again; cancels the item if the file changed                                                 |
@@ -462,6 +475,7 @@ packages/proto/clipboard/stream/v1/
 | `PublicItemService` | `DeleteItem`           | `DeleteItemRequest` → `Item`                                   | The uploader, or the owner tab, for a ready item     |
 | `PublicItemService` | `AddItemKeys`          | `AddItemKeysRequest` → `AddItemKeysResponse`                   | The owner tab, for its own items and a joined member |
 | `PublicItemService` | `GetDownloadUrl`       | `DownloadUrlRequest` → `DownloadUrl`                           | A tab holding a key, for a ready item                |
+| `PublicItemService` | `EndDownload`          | `EndDownloadRequest` → `EndDownloadResponse`                   | A tab holding a key, for a ready item                |
 
 - Every request carries the caller's `stream_id`. `CreateItemRequest` and `AddItemKeysRequest` carry the
   `clipboard_id`; the others carry an `item_id`.
@@ -471,14 +485,15 @@ keys`, each an `optional string member_id` (absent: the owner) and a `wrapped_ke
   `UploadUrl` is a `part` number, a `url` and `expires_at`. `UploadUrlsRequest` asks for `first_part` and
   `count` (at most 100).
 - `AddItemKeysRequest`: a `member_id` and `repeated Key keys`, each an `item_id` and a `wrapped_key`.
+- `EndDownloadRequest`: an `item_id` and `completed` (false: the download failed or was cancelled).
 - `Item`: `id`, `clipboard_id`, `optional string member_id` (absent: the owner added it), `Kind kind` (file, text,
   image, secret), `size`, `encrypted_header`, `State state` (uploading, ready, cancelled, failed,
   deleted), `uploaded_size`, `optional bytes wrapped_key` (this tab's own), `wrap_algorithm`, `repeated Reader
-readers` (owner's view only: `member_id`, `downloaded_at`), `created_at`, `ready_at` and `ended_at` (unset until
-  cancelled, failed or deleted). `WrapAlgorithm` is a top-level enum (X25519 and AES-256-GCM).
+readers` (the uploader's view only: `member_id`, `downloaded_at`, `downloading_since`), `created_at`, `ready_at`
+  and `ended_at` (unset until cancelled, failed or deleted). `WrapAlgorithm` is a top-level enum (X25519 and AES-256-GCM).
 - `ItemRecord` (Redis, never returned): the `Item` fields without the per-tab ones, plus `repeated Reader readers`
-  (each reader's `optional member_id`, `wrapped_key`, `downloaded_at`), the `stream_id` of the tab that started the
-  upload, `optional user_id` and `public_ip`, `storage_key`, `upload_id`, `part_size`, `part_count` and
+  (each reader's `optional member_id`, `wrapped_key`, `downloaded_at`, `downloading_since`), the `stream_id` of the
+  tab that started the upload, `optional user_id` and `public_ip`, `storage_key`, `upload_id`, `part_size`, `part_count` and
   `blob_expires_at`.
 - `stream.v1.Event` gains `Item item`: one item's full state, at most once per item per second. On connect, each
   clipboard event is followed by that clipboard's items.
