@@ -66,6 +66,17 @@ Point the platform's health checks at the API's `GET /health`: it answers 200 wi
 The Contact page shows `hello@clipboard.now` unless you pass your own address with
 `--build-arg VITE_CONTACT_EMAIL=you@example.com`. Pass it empty for no Contact page. With Compose, set it in `.env`.
 
+### Pages and search engines
+
+If you serve the web app's files yourself, answer `/contact` with `contact.html`, `/login/email` with
+`login/email.html` (built only with email login), and any address with no file with `404.html` and a 404 status. A
+server that sends `index.html` for everything also works, but then a wrong address looks like the home page to search
+engines.
+
+To be found in search, build with `--build-arg VITE_SITE_URL=https://clip.example.com`, your own address, and
+`--build-arg VITE_PRERENDER=true`, which writes each page's text into its HTML. Both are off by default.
+`robots.txt` lets every crawler in: put your instance behind a login or a firewall to keep it private.
+
 The API is stateless, so run as many instances as you need, pointed at the same Redis, database and storage (and
 cache Redis, if you [use one](#cache-optional)).
 
@@ -114,8 +125,7 @@ Login is off by default (`AUTH_PROVIDER=none`), giving an anonymous-only instanc
    Compose passes them from `.env`.
 
 Login opens the provider in a pop-up window, so the browser must allow pop-ups from the web app. Email login sends a
-sign-in link that opens `/login/email`, a page of the app with no file of its own: the web server must answer it
-with `index.html`, as it does `/contact`.
+sign-in link that opens `/login/email`, a page of the app ([its files](#pages-and-search-engines)).
 
 Login needs a database for the signed-in users and their devices: PostgreSQL by default (`POSTGRES_URL`; with
 Compose, add `--profile postgres`), or MongoDB (`DATABASE_DRIVER=mongodb`, `MONGODB_URI`, `--profile mongodb`). The
