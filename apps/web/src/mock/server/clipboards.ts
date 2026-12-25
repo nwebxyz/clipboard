@@ -34,6 +34,7 @@ import {
   nowMs,
   type ServerState,
 } from './state';
+import { closeStream } from './stream';
 import { closedStub, ownerView, viewFor } from './views';
 
 /*
@@ -204,6 +205,10 @@ export function clipboardService(
         } else {
           memberLeaves(state, entry, req.streamId, caller.deviceId);
         }
+      }
+      const stream = state.streams.get(req.streamId);
+      if (req.tabClosing && stream?.deviceId === caller.deviceId) {
+        closeStream(state, stream);
       }
       return {};
     },

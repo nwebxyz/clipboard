@@ -434,4 +434,20 @@ describe('leaving on unload', () => {
     );
     expect(seen.at(-1)?.id).toBe(id);
   });
+
+  test('in no clipboard, it still tells the API: the others see it go', async () => {
+    const { world, mango, kiwi } = await twoDevices();
+    await vi.waitFor(() => expect(kiwi.getState().nearby).toHaveLength(1));
+    mango.leaveAllOnUnload();
+    await vi.waitFor(() => expect(kiwi.getState().nearby).toEqual([]));
+    expect(world.keepalive.calls).toEqual(['LeaveClipboards']);
+  });
+
+  test('leaving a clipboard keeps the device online', async () => {
+    const { mango, kiwi } = await twoDevices();
+    await vi.waitFor(() => expect(kiwi.getState().nearby).toHaveLength(1));
+    const id = await mango.startClipboard([]);
+    await mango.leave(id);
+    expect(kiwi.getState().nearby).toHaveLength(1);
+  });
 });

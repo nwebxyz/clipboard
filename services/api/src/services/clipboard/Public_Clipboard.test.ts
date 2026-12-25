@@ -10,7 +10,8 @@ import {
   MemberState,
 } from '@clipboard/proto-gen';
 import { Code } from '@connectrpc/connect';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { topics } from '../../stores/events';
 import { newDevice, type TestDevice } from '../../testing/callers';
 import {
   createFrom,
@@ -46,6 +47,14 @@ async function tab(device?: TestDevice, options: TabOptions = {}) {
 }
 
 const MINUTE = 60_000;
+const IP = '203.0.113.7';
+
+/** The devices "On this network" lists in the tab's last presence event. */
+const nearbyOf = (t: TestTab) =>
+  t.events
+    .flatMap((e) => (e.event.case === 'presence' ? [e.event.value] : []))
+    .at(-1)
+    ?.nearby.map((d) => d.id);
 
 describe('CreateClipboard', () => {
   test('starts a clipboard owned by the tab, and sends it on the stream', async () => {
@@ -460,6 +469,56 @@ describe('LeaveClipboards', () => {
       [],
     );
     expect((await createFrom(member)).state).toBe(Clipboard_State.OPEN);
+  });
+
+  // The connection stays open in these: a host may never tell the API that a
+  // tab closed its own.
+  test('a closing tab in no clipboard goes offline at once, its stream still open', async () => {
+    await start();
+    const watcher = await tab(undefined, { ip: IP });
+    const closing = await tab(undefined, { ip: IP });
+    await vi.waitFor(
+      () => expect(nearbyOf(watcher)).toEqual([closing.device.id]),
+      3000,
+    );
+    await closing
+      .calls()
+      .leaveClipboards({ streamId: closing.id, tabClosing: true });
+    expect(await api!.stores.presence.get(closing.id)).toBeUndefined();
+    await vi.waitFor(() => expect(nearbyOf(watcher)).toEqual([]), 3000);
+    expect(closing.ended()).toBe(false);
+  });
+
+  test('a closing tab tells the account’s other devices', async () => {
+    await start();
+    const closing = await tab(undefined, { user: 'u1', ip: IP });
+    const published = vi.spyOn(api!.stores.events, 'publish');
+    await closing
+      .calls()
+      .leaveClipboards({ streamId: closing.id, tabClosing: true });
+    expect(published.mock.calls.map(([topic]) => topic).sort()).toEqual(
+      [topics.ip(IP), topics.user('u1')].sort(),
+    );
+  });
+
+  test('leaving a clipboard keeps the tab online', async () => {
+    await start();
+    const owner = await tab();
+    const created = await createFrom(owner);
+    await owner
+      .calls()
+      .leaveClipboards({ streamId: owner.id, clipboardIds: [created.id] });
+    expect(await api!.stores.presence.get(owner.id)).toBeDefined();
+  });
+
+  test('another device can’t take a tab offline', async () => {
+    await start();
+    const victim = await tab();
+    const stranger = await tab();
+    await stranger
+      .calls()
+      .leaveClipboards({ streamId: victim.id, tabClosing: true });
+    expect(await api!.stores.presence.get(victim.id)).toBeDefined();
   });
 
   test('unknown and malformed IDs are passed over', async () => {
