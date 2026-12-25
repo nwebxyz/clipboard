@@ -70,6 +70,10 @@ message Event {
     // long. It also bounds the tab's wait for a lost response (CreateClipboard, CreateItem). Until the first
     // Limits arrives, the tab uses the default (1 minute).
     google.protobuf.Duration presence_ttl = 7;
+    // The largest item this caller could upload once logged in, in encrypted bytes: LIMIT_<TIER>_MAX_ITEM_SIZE of the
+    // tier a new user gets (DEFAULT_TIER). Only for an anonymous caller, with login on, and only when it's higher
+    // than max_item_size, so a client that has it can offer the login ("or 100 MB with a free login").
+    optional uint64 login_max_item_size = 8;
   }
 
   // Keeps the connection busy through proxies that cut idle responses. When nothing at all arrives for

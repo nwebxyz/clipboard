@@ -86,8 +86,8 @@ export const TIER_ENUM: Record<TierName, Tier> = {
 };
 
 /**
- * The Limits event for a caller of `tier`, with `create_disabled` for
- * anonymous callers and the presence TTL.
+ * The Limits event for a caller of `tier`, with `create_disabled` and what a
+ * login would allow for anonymous callers, and the presence TTL.
  */
 export function limitsFor(
   opts: MockServerOptions,
@@ -96,6 +96,17 @@ export function limitsFor(
   const l = clone(Event_LimitsSchema, opts.limits[tier]);
   l.createDisabled = tier === 'anonymous' && opts.createDisabled === true;
   l.presenceTtl = durationFromMs(opts.presenceTtlMs);
+  // The mock's login is always there, and its user on the free tier (user.ts).
+  const max = l.maxItemSize;
+  const loggedIn = opts.limits.free.maxItemSize;
+  if (
+    tier === 'anonymous' &&
+    max !== undefined &&
+    loggedIn !== undefined &&
+    loggedIn > max
+  ) {
+    l.loginMaxItemSize = loggedIn;
+  }
   return l;
 }
 

@@ -91,6 +91,7 @@ type Failed = NonNullable<ItemState['upload']>['failed'];
 /** Why an own upload failed, in words (docs/items.md, "Errors the client acts on"). */
 function uploadFailure(
   failed: Failed,
+  size: bigint,
   s: Pick<EngineState, 'limits' | 'user' | 'loginAvailable'>,
 ): string {
   switch (failed) {
@@ -101,7 +102,7 @@ function uploadFailure(
     case 'item-limit':
       return "You've added as many items as this clipboard allows.";
     case 'too-large':
-      return tooLargeMessage(s);
+      return tooLargeMessage(s, size);
     case 'owner-gone':
       return "This wasn't sent: the owner has left.";
     default:
@@ -198,7 +199,7 @@ export function ItemRow({
 }: ItemRowProps) {
   const failed = i.upload?.failed;
   const failure = useEngineState((s) =>
-    failed === undefined ? null : uploadFailure(failed, s),
+    failed === undefined ? null : uploadFailure(failed, i.item.size, s),
   );
   const justUploaded = useJustUploaded(i.item.state);
   const action = useAction();

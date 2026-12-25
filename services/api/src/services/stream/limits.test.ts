@@ -1,4 +1,4 @@
-import { GiB } from '@clipboard/config';
+import { GiB, MiB } from '@clipboard/config';
 import { loadServerConfig } from '@clipboard/config/server';
 import { describe, expect, test } from 'vitest';
 import type { PublicCaller } from '../../auth/caller';
@@ -39,5 +39,39 @@ describe('limitsFor', () => {
     const limits = limitsFor(config, free);
     expect(limits.maxClipboards).toBe(10);
     expect(limits.clipboardMaxDevices).toBe(5);
+  });
+
+  describe('what logging in would allow', () => {
+    const LOGIN = { AUTH_PROVIDER: 'firebase', FIREBASE_PROJECT_ID: 'demo' };
+    const SIZES = {
+      LIMIT_ANONYMOUS_MAX_ITEM_SIZE: '10MB',
+      LIMIT_FREE_MAX_ITEM_SIZE: '100MB',
+      LIMIT_PAID_MAX_ITEM_SIZE: '1GB',
+    };
+    const loginMax = (env: Record<string, string>, caller = anonymous) =>
+      limitsFor(loadServerConfig(env).config, caller).loginMaxItemSize;
+
+    test("an anonymous caller gets the free tier's size", () => {
+      expect(loginMax({ ...LOGIN, ...SIZES })).toBe(BigInt(100 * MiB));
+    });
+
+    test("the size is the new user's tier's, when DEFAULT_TIER isn't free", () => {
+      expect(loginMax({ ...LOGIN, ...SIZES, DEFAULT_TIER: 'paid' })).toBe(
+        BigInt(GiB),
+      );
+    });
+
+    test.each([
+      ['login is off', SIZES, anonymous],
+      ['the tiers allow the same (the defaults)', LOGIN, anonymous],
+      [
+        'logged-in users may send less',
+        { ...LOGIN, LIMIT_FREE_MAX_ITEM_SIZE: '1MB' },
+        anonymous,
+      ],
+      ['the caller is logged in', { ...LOGIN, ...SIZES }, free],
+    ])('absent when %s', (_, env, caller) => {
+      expect(loginMax(env, caller)).toBeUndefined();
+    });
   });
 });

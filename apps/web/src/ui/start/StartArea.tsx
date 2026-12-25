@@ -14,12 +14,19 @@ import {
 } from 'react';
 import { accessReasonOf } from '../../client/access';
 import { clipboardsIn } from '../../client/clipboardsIn';
+import { encryptedSizeOf } from '../../client/items/outgoing';
 import { allTooLarge } from '../../client/starting';
-import { type EngineState, type NewItem, StartError } from '../../client/types';
+import {
+  type Engine,
+  type EngineState,
+  type NewItem,
+  StartError,
+} from '../../client/types';
 import {
   pasteShortcut,
   readSystemClipboard,
 } from '../../platform/systemClipboard';
+import { useLogIn } from '../dialogs/LoginDialog';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider';
 import { useAddToClipboard, useShowDragOver } from '../dropZones';
 import { useEngine, useEngineState } from '../EngineContext';
@@ -37,8 +44,10 @@ import { CreationDisabled } from './CreationDisabled';
 import { Receive, useReceive } from './Receive';
 import { SecretDialog } from './SecretDialog';
 import type { SendOutcome } from './SendDialog';
+import { SizeLimit } from './SizeLimit';
 import { BoxHead, StartActions, type StartBox } from './StartActions';
 import { TextDialog } from './TextDialog';
+import { TooLarge } from './TooLarge';
 
 /*
  * The start area (apps/web/CLAUDE.md): a drop zone that always starts a new
@@ -69,11 +78,31 @@ function startFailure(err: unknown, s: EngineState): string {
   if (isClipboardLimit(err)) {
     return clipboardLimitMessage(s);
   }
-  // Nothing in it could be sent: no clipboard was made.
-  if (err instanceof StartError) {
-    return tooLargeMessage(s);
-  }
   return failureMessage(err, "Couldn't start a clipboard. Try again.");
+}
+
+/** Everything in the start is over the limit: no clipboard was made. */
+const TOO_LARGE = { sent: false, tooLarge: true } as const;
+
+/**
+ * The limits a login brings, on the stream it reopens: resolves once they
+ * aren't `before` any more, for someone logged in.
+ */
+function limitsAfterLogin(
+  engine: Engine,
+  before: EngineState['limits'],
+): Promise<void> {
+  return new Promise((resolve) => {
+    const settle = () => {
+      const s = engine.getState();
+      if (s.user !== null && s.limits !== before) {
+        unsubscribe();
+        resolve();
+      }
+    };
+    const unsubscribe = engine.subscribe(settle);
+    settle();
+  });
 }
 
 const neverChanges = () => () => {};
@@ -86,10 +115,14 @@ function usePasteShortcut(): string | undefined {
 export function StartArea() {
   const shortcut = usePasteShortcut();
   const engine = useEngine();
+  const logIn = useLogIn();
   const withRoom = useOneClipboard();
   const blocked = useEngineState((s) => s.blocked);
   const createDisabled = useEngineState((s) => s.createDisabled);
   const [error, setError] = useState<string | null>(null);
+  /** Refused as too large, for the notice that offers a login for them. */
+  const [tooLarge, setTooLarge] = useState<NewItem[] | null>(null);
+  const [resending, setResending] = useState(false);
   const [dialog, setDialog] = useState<'text' | 'secret' | null>(null);
   const files = useRef<HTMLInputElement>(null);
   // One start at a time: another paste, drop or button meanwhile does
@@ -164,7 +197,7 @@ export function StartArea() {
 
   /** Starts a clipboard with `items`, once the one-clipboard pop-up lets it. */
   const start = useCallback(
-    async (items: NewItem[]): Promise<SendOutcome> => {
+    async (items: NewItem[]): Promise<SendOutcome | typeof TOO_LARGE> => {
       const s = engine.getState();
       if (s.blocked) {
         return { sent: false };
@@ -174,15 +207,19 @@ export function StartArea() {
       }
       // The engine would refuse it: nothing to leave a clipboard for.
       if (allTooLarge(items, s.limits)) {
-        return { sent: false, error: tooLargeMessage(s) };
+        return TOO_LARGE;
       }
       try {
         const sent = await withRoom(() => engine.startClipboard(items));
         if (sent) {
           showBox(null);
         }
-        return { sent };
+        return sent ? { sent } : { sent: false };
       } catch (err) {
+        // Its limits came only once it was under way.
+        if (err instanceof StartError) {
+          return TOO_LARGE;
+        }
         return { sent: false, error: startFailure(err, engine.getState()) };
       }
     },
@@ -193,13 +230,32 @@ export function StartArea() {
   const startHere = useCallback(
     async (items: NewItem[]) => {
       setError(null);
+      setTooLarge(null);
       const outcome = await start(items);
-      if (!outcome.sent && outcome.error !== undefined) {
+      if ('tooLarge' in outcome) {
+        setTooLarge(items);
+        showBox('send');
+      } else if (!outcome.sent && outcome.error !== undefined) {
         fail(outcome.error);
       }
     },
-    [start, fail],
+    [start, fail, showBox],
   );
+
+  /** Log in to send it: logs in, then starts with what was too large before. */
+  function logInToSend(items: NewItem[]) {
+    const before = engine.getState().limits;
+    // In the click's turn: the login opens a window.
+    logIn()
+      .then(async () => {
+        setResending(true);
+        await limitsAfterLogin(engine, before);
+        await once(() => startHere(items));
+      })
+      // Given up on: the notice stays, to log in again.
+      .catch(() => {})
+      .finally(() => setResending(false));
+  }
 
   const addTo = useAddToClipboard();
   const over = usePasteAndDrop((to, items) => {
@@ -222,14 +278,21 @@ export function StartArea() {
   useShowDragOver(over);
 
   /** Text or Secret: what goes wrong shows in the pop-up. */
-  const send = (item: NewItem) =>
-    once(() => start([item])).then((outcome) => outcome ?? { sent: false });
+  const send = async (item: NewItem): Promise<SendOutcome> => {
+    const outcome = (await once(() => start([item]))) ?? { sent: false };
+    if ('tooLarge' in outcome) {
+      const size = BigInt(encryptedSizeOf(item));
+      return { sent: false, error: tooLargeMessage(engine.getState(), size) };
+    }
+    return outcome;
+  };
 
   async function pasteSystemClipboard() {
     if (reading.current) {
       return;
     }
     setError(null);
+    setTooLarge(null);
     let items: NewItem[];
     reading.current = true;
     setBusyReading(true);
@@ -277,6 +340,7 @@ export function StartArea() {
 
   function toggleBox(which: StartBox) {
     setError(null);
+    setTooLarge(null);
     showBox(box === which ? null : which);
   }
 
@@ -284,6 +348,7 @@ export function StartArea() {
   function closeBox() {
     (box === 'receive' ? receiveButton : sendButton).current?.focus();
     setError(null);
+    setTooLarge(null);
     showBox(null);
   }
 
@@ -343,6 +408,7 @@ export function StartArea() {
             Secret
           </button>
         </div>
+        <SizeLimit />
       </div>
       <div className="note">
         <Icon name="lock" size={13} strokeWidth={2.2} />
@@ -353,6 +419,13 @@ export function StartArea() {
         <div className="note" role="alert" style={{ color: 'var(--warn)' }}>
           {error}
         </div>
+      )}
+      {tooLarge !== null && (
+        <TooLarge
+          items={tooLarge}
+          busy={resending}
+          onLogIn={() => logInToSend(tooLarge)}
+        />
       )}
     </>
   );

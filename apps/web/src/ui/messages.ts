@@ -3,6 +3,7 @@ import { isRateLimited } from '../client/rateLimit';
 import type { EngineState } from '../client/types';
 import { hasPasteShortcut, pasteShortcut } from '../platform/systemClipboard';
 import { formatSize } from './format';
+import { sizeLimitsOf } from './sizeLimits';
 
 /*
  * Messages more than one part of the page shows, in the words apps/web's
@@ -117,20 +118,21 @@ export function failureMessage(err: unknown, otherwise: string): string {
 
 /**
  * Over the stream's max_item_size: an item that failed as too-large on a
- * card, or a start the engine refused because every item was
- * (`StartError`). Anonymous with login available, an account sends more.
+ * card, or a text or secret whose pop-up couldn't send it. `size` is its
+ * encrypted size: an account is worth naming only when it would send that
+ * much (Limits.login_max_item_size). The drop zone says more (TooLarge.tsx).
  */
 export function tooLargeMessage(
   s: Pick<EngineState, 'limits' | 'user' | 'loginAvailable'>,
+  size: bigint,
 ): string {
-  const max = s.limits?.maxItemSize;
+  const { max, loginMax } = sizeLimitsOf(s);
   if (max === undefined) {
     return 'This file is too big to send.';
   }
-  const size = formatSize(max);
-  return s.user === null && s.loginAvailable
-    ? `Files over ${size} need an account`
-    : `Files over ${size} can't be sent.`;
+  return loginMax !== undefined && size <= loginMax
+    ? `Files over ${formatSize(max)} need an account`
+    : `Files over ${formatSize(loginMax ?? max)} can't be sent.`;
 }
 
 /**
