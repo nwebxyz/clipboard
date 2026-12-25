@@ -37,6 +37,7 @@ import type { PublicCaller } from '../../auth/caller';
 import { PublicHandler } from '../../auth/handlers';
 import { accessError, invalidArgument, unavailable } from '../../errors';
 import type { StoredClipboard } from '../../stores/clipboards';
+import { topics } from '../../stores/events';
 import { isStreamId } from '../stream/streamId';
 import {
   assertOpen,
@@ -278,7 +279,32 @@ export class Public_Clipboard
         }
       }),
     );
+    if (request.tabClosing) {
+      await this.takeOffline(deviceId, streamId);
+    }
     return create(LeaveClipboardsResponseSchema);
+  }
+
+  /**
+   * A closing tab's stream is over, whether or not the API ever sees its
+   * connection close: its record goes, and the devices that list it hear. The
+   * stream ends itself at its next refresh, which finds no record.
+   */
+  private async takeOffline(deviceId: string, streamId: string): Promise<void> {
+    const { presence, events } = this.deps;
+    if ((await presence.get(streamId))?.deviceId !== deviceId) {
+      return;
+    }
+    const record = await presence.remove(streamId);
+    if (record === undefined) {
+      return;
+    }
+    await Promise.all([
+      events.publish(topics.ip(record.publicIp)),
+      ...(record.userId === undefined
+        ? []
+        : [events.publish(topics.user(record.userId))]),
+    ]);
   }
 
   // ── Joining (docs/joining.md) ──────────────────────────────────────────
