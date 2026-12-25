@@ -113,24 +113,47 @@ describe('the page', () => {
     expect(headerLink('Home')).toHaveAttribute('aria-current', 'page');
   });
 
-  test('it has its own title and description, and gives the home page its back', async () => {
-    document.title = 'Home title';
-    const meta = document.createElement('meta');
-    meta.name = 'description';
-    meta.content = 'Home description';
-    document.head.append(meta);
-    try {
-      renderAt('/contact');
-      expect(document.title).toBe('Contact · clipboard.now');
-      expect(meta.content).toBe('Get in touch with the clipboard.now team.');
-      await userEvent.click(headerLink('Home'));
-      expect(document.title).toBe('Home title');
-      expect(meta.content).toBe('Home description');
-    } finally {
-      meta.remove();
-      document.title = '';
-    }
-  });
+  // /contact has an HTML file of its own (site/plugin.ts), so what the page
+  // loaded with says nothing about the home page.
+  test.each(['/', '/contact'])(
+    'opened at %s, each page has its own title, description and address',
+    async (path) => {
+      document.title = 'As loaded';
+      document.head.insertAdjacentHTML(
+        'beforeend',
+        '<meta name="description" content="As loaded"><link rel="canonical" href="https://clip.example.test/loaded">',
+      );
+      const shown = () => ({
+        title: document.title,
+        description: document.querySelector<HTMLMetaElement>(
+          'meta[name="description"]',
+        )?.content,
+        address: document.querySelector<HTMLLinkElement>(
+          'link[rel="canonical"]',
+        )?.href,
+      });
+      const contact = {
+        title: 'Contact · clipboard.now',
+        description: 'Get in touch with the clipboard.now team.',
+        address: 'https://clip.example.test/contact',
+      };
+      const home = {
+        title: 'Online clipboard: send anything to any device · clipboard.now',
+        description: expect.stringMatching(/^Online clipboard: /),
+        address: 'https://clip.example.test/',
+      };
+      try {
+        renderAt(path);
+        expect(shown()).toEqual(path === '/' ? home : contact);
+        await userEvent.click(headerLink('Contact'));
+        expect(shown()).toEqual(contact);
+        await userEvent.click(headerLink('Home'));
+        expect(shown()).toEqual(home);
+      } finally {
+        document.head.replaceChildren();
+      }
+    },
+  );
 });
 
 describe('going there and back', () => {

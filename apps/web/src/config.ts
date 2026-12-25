@@ -27,6 +27,14 @@ export interface AppConfig {
    * to it in the header and footer.
    */
   contactEmail?: string;
+  /**
+   * The origin the app is served from (`https://clipboard.now`), with no
+   * trailing slash: what search engines and link previews are told.
+   * Undefined: they're told no address, and there's no sitemap.
+   */
+  siteUrl?: string;
+  /** Whether the build writes the pages' HTML (`src/prerender.tsx`). */
+  prerender?: boolean;
   auth: AuthConfig;
 }
 
@@ -80,6 +88,9 @@ const BUILD_NEEDS_API_URL =
   'VITE_API_URL is required for a build. Set it to your API\'s URL, or to "mock" for a demo.';
 const BAD_API_URL =
   'VITE_API_URL must be "mock", an absolute http(s) URL such as https://api.example.com, or a path on the web app\'s own origin such as /api.';
+const BAD_SITE_URL =
+  'VITE_SITE_URL must be the http(s) origin the web app is served from, such as https://clip.example.com, with no path.';
+const BAD_PRERENDER = 'VITE_PRERENDER must be "true" or "false".';
 const BAD_LOGIN_PROVIDERS = `VITE_LOGIN_PROVIDERS must list ways to log in, separated by commas, from: ${LOGIN_METHODS.join(', ')}.`;
 
 /** Stands in for the page's origin when there's no page (the build's check). */
@@ -155,6 +166,36 @@ function readApiTarget(
     throw new Error(BAD_API_URL);
   }
   return { kind: 'url', url: value.replace(/\/+$/, '') };
+}
+
+/** `VITE_SITE_URL`: an origin, since the app is served from its root. */
+function readSiteUrl(raw: string | undefined): string | undefined {
+  const value = raw?.trim() ?? '';
+  if (value === '') {
+    return undefined;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(BAD_SITE_URL);
+  }
+  if (
+    (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+    parsed.href !== `${parsed.origin}/`
+  ) {
+    throw new Error(BAD_SITE_URL);
+  }
+  return parsed.origin;
+}
+
+/** `VITE_PRERENDER`: a typo fails the build, or the pages would ship empty. */
+function readPrerender(raw: string | undefined): boolean {
+  const value = raw?.trim() ?? '';
+  if (value !== '' && value !== 'true' && value !== 'false') {
+    throw new Error(BAD_PRERENDER);
+  }
+  return value === 'true';
 }
 
 function isLoginMethod(value: string): value is LoginMethod {
@@ -256,6 +297,8 @@ export function readConfig(
     api: readApiTarget(env['VITE_API_URL'], mode, origin),
     githubUrl,
     contactEmail,
+    siteUrl: readSiteUrl(env['VITE_SITE_URL']),
+    prerender: readPrerender(env['VITE_PRERENDER']),
     auth: readAuth(env),
   };
 }

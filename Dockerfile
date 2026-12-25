@@ -47,6 +47,10 @@ FROM build AS web
 ARG VITE_API_URL=/
 # The address on the Contact page: set your own. Empty for no Contact page.
 ARG VITE_CONTACT_EMAIL=hello@clipboard.now
+# For search engines (docs/configuration.md): the web app's own address, and
+# "true" to write each page's text into its HTML.
+ARG VITE_SITE_URL=
+ARG VITE_PRERENDER=
 # Login (docs/configuration.md): off unless VITE_AUTH_PROVIDER=firebase and all
 # four VITE_FIREBASE_* values are given. None of them is a secret.
 ARG VITE_AUTH_PROVIDER=none
@@ -57,9 +61,9 @@ ARG VITE_FIREBASE_PROJECT_ID=
 ARG VITE_FIREBASE_APP_ID=
 # TODO: RUN yarn workspace @clipboard/web build (it reads the VITE_* above), then
 #       switch to a small static server image (e.g. caddy or nginx) and copy
-#       /repo/apps/web/dist into it. Answer /contact and /login/email (an
-#       email's sign-in link), pages of the app with no file of their own,
-#       with index.html. Expose 8080.
+#       /repo/apps/web/dist into it. Answer /contact with contact.html and
+#       /login/email (an email's sign-in link) with login/email.html, and any
+#       address with no file with 404.html and a 404 status. Expose 8080.
 CMD ["node", "-e", "console.log('clipboard web: skeleton target, not implemented yet')"]
 
 # ── api: ConnectRPC backend ─────────────────────────────────────────────────
