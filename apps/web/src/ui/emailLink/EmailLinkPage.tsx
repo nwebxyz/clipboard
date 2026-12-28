@@ -7,6 +7,8 @@ import {
   useState,
 } from 'react';
 import type { EmailLinkFinish } from '../../client/login';
+import { t, useLanguage } from '../../i18n';
+import type { Message } from '../../i18n/message';
 import { Icon, type IconName, Logo } from '../icons';
 import {
   INVALID_EMAIL_MESSAGE,
@@ -40,6 +42,7 @@ interface EmailLinkPageProps {
 }
 
 export function EmailLinkPage({ finishing }: EmailLinkPageProps) {
+  useLanguage();
   const [shown, setShown] = useState<Shown>({ kind: 'finishing' });
 
   useEffect(() => {
@@ -107,7 +110,7 @@ function card(shown: Shown, setShown: (next: Shown) => void): ReactNode {
         <>
           <Badge icon="mail" />
           <p className="link-text" role="status">
-            Logging you in…
+            {t('emailLink.loggingIn')}
           </p>
         </>
       );
@@ -115,18 +118,12 @@ function card(shown: Shown, setShown: (next: Shown) => void): ReactNode {
       return (
         <>
           <Badge icon="check" />
-          <h1>You&apos;re logged in</h1>
+          <h1>{t('emailLink.doneTitle')}</h1>
           {shown.here === true ? (
             // The browser that asked shares no login with this one.
-            <p className="link-text">
-              This browser is logged in. To log in on the other device too,
-              choose Log in there and open the new link on that device.
-            </p>
+            <p className="link-text">{t('emailLink.doneHere')}</p>
           ) : (
-            <p className="link-text">
-              Your other clipboard.now tab is logged in too. Go back to it to
-              carry on with your clipboards.
-            </p>
+            <p className="link-text">{t('emailLink.doneOtherTab')}</p>
           )}
           <StartNew />
         </>
@@ -135,11 +132,8 @@ function card(shown: Shown, setShown: (next: Shown) => void): ReactNode {
       return (
         <>
           <Badge icon="clock" />
-          <h1>This link has expired</h1>
-          <p className="link-text">
-            A sign-in link works once, and only for a while. Choose Log in on
-            clipboard.now to get a new one.
-          </p>
+          <h1>{t('emailLink.expiredTitle')}</h1>
+          <p className="link-text">{t('emailLink.expiredText')}</p>
           <StartNew />
         </>
       );
@@ -147,11 +141,8 @@ function card(shown: Shown, setShown: (next: Shown) => void): ReactNode {
       return (
         <>
           <Badge icon="mail" />
-          <h1>Finish logging in</h1>
-          <p className="link-text">
-            This link was opened in a different browser from the one that asked
-            for it. Enter your email to log in here.
-          </p>
+          <h1>{t('emailLink.needsEmailTitle')}</h1>
+          <p className="link-text">{t('emailLink.needsEmailText')}</p>
           <ConfirmEmail
             confirm={shown.confirm}
             onSettled={(state) =>
@@ -162,15 +153,13 @@ function card(shown: Shown, setShown: (next: Shown) => void): ReactNode {
               )
             }
           />
-          <p className="link-note">
-            To log in on the other device instead, open the link there.
-          </p>
+          <p className="link-note">{t('emailLink.needsEmailNote')}</p>
         </>
       );
     case 'failed':
       return (
         <p className="link-text" role="alert">
-          {START_FAILED_MESSAGE}
+          {START_FAILED_MESSAGE.say()}
         </p>
       );
   }
@@ -192,9 +181,9 @@ function StartNew() {
   return (
     <>
       <a className="btn btn-primary link-action" href={PAGE_PATHS.home}>
-        Start a new clipboard
+        {t('emailLink.startNew')}
       </a>
-      <p className="link-note">Opens clipboard.now in this tab.</p>
+      <p className="link-note">{t('emailLink.startNewNote')}</p>
     </>
   );
 }
@@ -212,7 +201,7 @@ function ConfirmEmail({
 }) {
   const errorId = useId();
   const [email, setEmail] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
   const submit = (e: FormEvent) => {
@@ -242,11 +231,11 @@ function ConfirmEmail({
       />
       {error !== null && (
         <p className="login-error" id={errorId} role="alert">
-          {error}
+          {error.say()}
         </p>
       )}
       <button type="submit" className="btn btn-primary" disabled={busy}>
-        Log in
+        {t('action.logIn')}
       </button>
     </form>
   );

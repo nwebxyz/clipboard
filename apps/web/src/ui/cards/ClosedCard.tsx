@@ -1,5 +1,6 @@
 import { Clipboard_State, MemberState } from '@clipboard/proto-gen';
 import type { ClipboardState } from '../../client/types';
+import { t } from '../../i18n';
 import { useEngineState } from '../EngineContext';
 import { joinHow } from './cardKind';
 import { joinMessage } from './joinMessages';
@@ -44,7 +45,7 @@ export function ClosedCard({ state }: { state: ClipboardState }) {
       }
       chip={
         c.state === Clipboard_State.CLOSED && (
-          <span className="chip grey">Closed</span>
+          <span className="chip grey">{t('card.closed')}</span>
         )
       }
       buttons={[dismissButton(c.id)]}

@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import type { NewItem } from '../../client/types';
+import { t } from '../../i18n';
 import { readSystemClipboard } from '../../platform/systemClipboard';
 import {
   explainAdd,
@@ -19,7 +20,7 @@ import {
 import { useEngine, useEngineState } from '../EngineContext';
 import { formatSize } from '../format';
 import { Icon, type IconName } from '../icons';
-import { readFailedMessage } from '../messages';
+import { CLIPBOARD_EMPTY_MESSAGE, readFailedMessage } from '../messages';
 import { useNarrow } from '../narrow';
 import { newItemOf } from '../paste';
 import { SecretDialog } from '../start/SecretDialog';
@@ -77,16 +78,18 @@ export function AddItems({ clipboardId, title, icon }: AddItemsProps) {
 
   // The API's limit, once the stream has brought it. A phone has nothing to
   // drop, and less room.
-  let hint: ReactNode = 'Drop here, paste or choose';
+  let hint: ReactNode = t('item.dropHere');
   if (max !== undefined) {
     const size = formatSize(max);
     hint = narrow ? (
-      `Up to ${size} per file`
+      t('item.upToPerFile', { size })
     ) : (
       // Out of room, it breaks before the size, not inside it.
       <>
         {hint} ·{' '}
-        <span style={{ whiteSpace: 'nowrap' }}>up to {size} per file</span>
+        <span style={{ whiteSpace: 'nowrap' }}>
+          {t('item.upToPerFileInline', { size })}
+        </span>
       </>
     );
   }
@@ -117,7 +120,7 @@ export function AddItems({ clipboardId, title, icon }: AddItemsProps) {
       setReading(false);
     }
     if (items.length === 0) {
-      setRefused(clipboardId, 'Your clipboard is empty.');
+      setRefused(clipboardId, CLIPBOARD_EMPTY_MESSAGE);
     } else {
       add(items);
     }
@@ -132,15 +135,24 @@ export function AddItems({ clipboardId, title, icon }: AddItemsProps) {
     disabled?: boolean;
     choose(): void;
   }[] = [
-    { icon: 'file', title: 'Files', item: 'Choose files', choose: chooseFiles },
+    {
+      icon: 'file',
+      title: t('item.files'),
+      item: t('action.chooseFiles'),
+      choose: chooseFiles,
+    },
     {
       icon: 'clip',
-      title: 'Paste clipboard',
+      title: t('action.pasteClipboard'),
       disabled: reading,
       choose: () => void pasteSystemClipboard(),
     },
-    { icon: 'text', title: 'Text', choose: () => setDialog('text') },
-    { icon: 'secret', title: 'Secret', choose: () => setDialog('secret') },
+    { icon: 'text', title: t('start.text'), choose: () => setDialog('text') },
+    {
+      icon: 'secret',
+      title: t('start.secret'),
+      choose: () => setDialog('secret'),
+    },
   ];
 
   return (
@@ -235,7 +247,7 @@ export function AddItems({ clipboardId, title, icon }: AddItemsProps) {
         type="file"
         multiple
         hidden
-        aria-label="Add files"
+        aria-label={t('item.addFiles')}
         onChange={(e) => {
           const chosen = Array.from(e.target.files ?? []);
           // So choosing the same files again is a change too.

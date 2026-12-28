@@ -7,6 +7,9 @@ import {
   useState,
 } from 'react';
 
+import { t } from '../../i18n';
+import type { Message } from '../../i18n/message';
+
 /*
  * The pop-up Text and Secret share: a title, a field, Send and Cancel. The
  * caller sends; the pop-up closes once it went, and otherwise stays open
@@ -14,7 +17,7 @@ import {
  */
 
 /** What became of a send. `sent` closes the pop-up. */
-export type SendOutcome = { sent: true } | { sent: false; error?: string };
+export type SendOutcome = { sent: true } | { sent: false; error?: Message };
 
 export interface SendDialogProps {
   open: boolean;
@@ -101,7 +104,7 @@ function SendForm({
   sending,
 }: FormProps) {
   const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const errorId = useId();
   const empty = value.trim() === '';
@@ -160,7 +163,7 @@ function SendForm({
           role="alert"
           style={{ marginTop: 8, color: 'var(--warn)' }}
         >
-          {error}
+          {error.say()}
         </p>
       )}
       <div className="overlay-actions">
@@ -169,7 +172,7 @@ function SendForm({
           className="btn btn-primary"
           disabled={busy || empty}
         >
-          Send
+          {t('action.send')}
         </button>
         <button
           type="button"
@@ -177,7 +180,7 @@ function SendForm({
           disabled={busy}
           onClick={onClose}
         >
-          Cancel
+          {t('action.cancel')}
         </button>
       </div>
     </form>

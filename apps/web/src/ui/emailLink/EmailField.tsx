@@ -1,3 +1,5 @@
+import { t } from '../../i18n';
+
 /*
  * The email field of an email login (a sign-in link, no password): in the
  * Log in pop-up, and on the link page when it asks for the email.
@@ -25,8 +27,8 @@ export function EmailField({ value, onChange, errorId }: EmailFieldProps) {
       type="email"
       autoComplete="email"
       inputMode="email"
-      placeholder="Email address"
-      aria-label="Email address"
+      placeholder={t('login.emailLabel')}
+      aria-label={t('login.emailLabel')}
       aria-invalid={errorId !== undefined}
       aria-describedby={errorId}
       value={value}

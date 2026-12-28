@@ -9,7 +9,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import type { MemberView } from '../client/types';
 import { App } from './App';
 import { EngineProvider } from './EngineContext';
-import { PAGE_META } from './pageMeta';
+import { textsIn } from '../i18n/all';
+import { pageMeta } from './pageMeta';
 import { createFakeEngine } from './testing/fakeEngine';
 import {
   memberClipboard,
@@ -20,7 +21,7 @@ import {
 
 /* The browser tab says who waits for this device's user (title.ts). */
 
-const HOME = PAGE_META.home.title;
+const HOME = pageMeta(textsIn('en'), 'home').title;
 
 afterEach(() => {
   cleanup();
@@ -53,6 +54,14 @@ function renderApp(state = {}) {
 }
 
 describe('the browser tab’s title', () => {
+  test.each(['<b>x</b>', '{{count}}', '$t(header.home)', '&amp;'])(
+    'shows a name as it is: %s',
+    (odd) => {
+      renderApp(owned(device(odd)));
+      expect(document.title).toBe(`(1) ${odd} asks to join · clipboard.now`);
+    },
+  );
+
   test('names who asks to join, and goes back once nobody waits', () => {
     const engine = renderApp(owned());
     expect(document.title).toBe(HOME);
@@ -134,6 +143,6 @@ describe('the browser tab’s title', () => {
     const engine = renderApp(owned(device('Currant')));
     expect(document.title).toBe('(1) Currant asks to join · clipboard.now');
     act(() => engine.set(owned()));
-    expect(document.title).toBe(PAGE_META.contact.title);
+    expect(document.title).toBe(pageMeta(textsIn('en'), 'contact').title);
   });
 });

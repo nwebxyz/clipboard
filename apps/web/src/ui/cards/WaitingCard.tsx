@@ -1,5 +1,8 @@
 import { formatCode } from '@clipboard/protocol';
 import type { ClipboardState } from '../../client/types';
+import { t } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
+import { messageOf } from '../../i18n/message';
 import { deviceIcon, deviceLabel } from '../deviceInfo';
 import { useEngineState } from '../EngineContext';
 import { Icon } from '../icons';
@@ -27,7 +30,9 @@ import { useAction } from './useAction';
  */
 
 const BIG = { fontSize: '1.35rem' };
-const WAITING = <span className="chip warn">Waiting</span>;
+const waitingChip = () => (
+  <span className="chip warn">{t('card.waiting')}</span>
+);
 
 function CodeJoinWaiting({ state }: { state: ClipboardState }) {
   const self = useEngineState((s) => s.self);
@@ -51,34 +56,45 @@ function CodeJoinWaiting({ state }: { state: ClipboardState }) {
       id={c.id}
       code={c.code}
       heading={<OwnerHeading clipboard={c} />}
-      chip={WAITING}
+      chip={waitingChip()}
     >
       <div className="wait">
         <div className="spinner" aria-hidden="true" />
         <h2 className="sec" style={BIG}>
-          Waiting for {owner} to let you in
+          {t('waiting.title', { owner })}
         </h2>
         <p className="sub" style={{ fontSize: 14.5, marginTop: 6 }}>
-          You&apos;re asking to join clipboard{' '}
-          <span className="sid">{formatCode(c.code)}</span> from{' '}
-          <b>{deviceLabel(c.owner?.info) || owner}</b>.<br />
-          You&apos;ll see what they&apos;ve shared once they approve.
+          <Rich
+            text="waiting.asking"
+            names={{
+              code: <span className="sid">{formatCode(c.code)}</span>,
+              owner: <b>{deviceLabel(c.owner?.info) || owner}</b>,
+            }}
+          />
+          <br />
+          {t('waiting.afterApproval')}
         </p>
         {join?.checkCode !== undefined && (
           <CheckCode
             big
             code={join.checkCode}
-            tip={`${owner} sees the same code next to your request. If it's different, cancel: someone may be in between.`}
+            tip={t('waiting.compareAndCancel', { owner })}
           />
         )}
         <div className="appear">
-          You appear to them as{' '}
-          <span className="pill">
-            <span className="dot">
-              <Icon name={deviceIcon(self.info)} size={12} />
-            </span>
-            {deviceLabel(self.info)}
-          </span>
+          <Rich
+            text="waiting.appearAs"
+            names={{
+              device: (
+                <span className="pill">
+                  <span className="dot">
+                    <Icon name={deviceIcon(self.info)} size={12} />
+                  </span>
+                  {deviceLabel(self.info)}
+                </span>
+              ),
+            }}
+          />
         </div>
         {error !== null && (
           <div className="note" role="alert" style={{ color: 'var(--warn)' }}>
@@ -93,11 +109,11 @@ function CodeJoinWaiting({ state }: { state: ClipboardState }) {
             onClick={() =>
               cancel.run(
                 (engine) => engine.cancelJoin(c.id),
-                "Couldn't cancel. Try again.",
+                messageOf('failed.cancel'),
               )
             }
           >
-            Cancel
+            {t('action.cancel')}
           </button>
         </div>
       </div>
@@ -123,23 +139,23 @@ function OwnDeviceWaiting({ state }: { state: ClipboardState }) {
                 {' · '}
                 <CheckCode
                   code={code}
-                  tip={`${owner} shows the same code for this device. If it's different, reject this device there: someone may be in between.`}
+                  tip={t('waiting.compareAndRejectThere', { owner })}
                 />
               </>
             )
           }
         />
       }
-      chip={WAITING}
+      chip={waitingChip()}
     >
       <div className="wait">
         <div className="spinner" aria-hidden="true" />
         <h2 className="sec" style={BIG}>
-          Waiting for {owner} to trust this device
+          {t('waiting.trustTitle', { owner })}
         </h2>
         {join?.warning === 'key-changed' && (
           <p className="sub" style={{ color: 'var(--warn)', marginTop: 6 }}>
-            {owner}&apos;s key has changed
+            {t('member.keyChanged', { name: owner })}
           </p>
         )}
       </div>

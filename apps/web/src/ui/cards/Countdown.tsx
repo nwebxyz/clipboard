@@ -7,6 +7,8 @@ import {
   remainingMs,
 } from '@clipboard/protocol';
 import { type ReactNode, useEffect, useState } from 'react';
+import { t } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import { formatClock, formatDuration } from '../format';
 import { Icon } from '../icons';
 
@@ -83,14 +85,14 @@ export function useTiming(c: Clipboard, idleTtlMs?: number) {
 
 /** The card's chip: Open, Closing soon, or Closing. */
 export function CountdownChip({ clipboard }: { clipboard: Clipboard }) {
-  const t = useTiming(clipboard);
-  if (t !== undefined && (t.atCap || t.remaining === 0)) {
-    return <span className="chip grey">Closing</span>;
+  const timing = useTiming(clipboard);
+  if (timing !== undefined && (timing.atCap || timing.remaining === 0)) {
+    return <span className="chip grey">{t('card.closing')}</span>;
   }
-  if (t?.soon) {
-    return <span className="chip warn">Closing soon</span>;
+  if (timing?.soon) {
+    return <span className="chip warn">{t('card.closingSoon')}</span>;
   }
-  return <span className="chip">Open</span>;
+  return <span className="chip">{t('card.open')}</span>;
 }
 
 export interface CountdownProps {
@@ -114,27 +116,27 @@ export function Countdown({
   suffix,
   note,
 }: CountdownProps) {
-  const t = useTiming(clipboard, idleTtlMs);
-  if (t === undefined) {
+  const timing = useTiming(clipboard, idleTtlMs);
+  if (timing === undefined) {
     return null;
   }
-  const urgent = t.soon || t.remaining === 0;
-  const tone = t.atCap ? 'timer hard' : urgent ? 'timer warn' : 'timer';
+  const urgent = timing.soon || timing.remaining === 0;
+  const tone = timing.atCap ? 'timer hard' : urgent ? 'timer warn' : 'timer';
   const extendTo =
-    t.extendTo === undefined
+    timing.extendTo === undefined
       ? undefined
-      : `Extend to ${formatClock(t.extendTo)}`;
+      : t('countdown.extendTo', { time: formatClock(timing.extendTo) });
 
   let button: ReactNode = null;
-  if (onExtend !== undefined && t.atCap) {
+  if (onExtend !== undefined && timing.atCap) {
     button = (
       <button
         type="button"
         className="btn btn-text btn-sm"
         disabled
-        title="Maximum clipboard length reached"
+        title={t('countdown.atMaximum')}
       >
-        Extend
+        {t('action.extend')}
       </button>
     );
   } else if (onExtend !== undefined) {
@@ -146,7 +148,7 @@ export function Countdown({
         disabled={extending}
         onClick={onExtend}
       >
-        {urgent ? (extendTo ?? 'Extend') : 'Extend'}
+        {(urgent ? extendTo : undefined) ?? t('action.extend')}
       </button>
     );
   }
@@ -159,23 +161,30 @@ export function Countdown({
         stroke={tone === 'timer warn' ? 'var(--warn)' : 'var(--muted)'}
       />
       <div className="t">
-        {t.remaining === 0 ? (
-          <b>Closing</b>
+        {timing.remaining === 0 ? (
+          <b>{t('card.closing')}</b>
         ) : (
           <>
-            Closes in <b>{formatClock(t.remaining)}</b>
-            {t.atCap ? null : <> if idle{suffix}</>}
+            <Rich
+              text={
+                timing.atCap ? 'countdown.closesIn' : 'countdown.closesInIfIdle'
+              }
+              names={{ time: <b>{formatClock(timing.remaining)}</b> }}
+            />
+            {!timing.atCap && suffix}
           </>
         )}
-        {t.atCap && (
+        {timing.atCap && (
           <>
             <br />
             <span style={{ fontSize: 12 }}>
-              Clipboards last up to {formatDuration(t.lifetime)}
+              {t('countdown.lastUpTo', {
+                duration: formatDuration(timing.lifetime),
+              })}
             </span>
           </>
         )}
-        {note !== undefined && t.remaining > 0 && (
+        {note !== undefined && timing.remaining > 0 && (
           <div className="keep">{note}</div>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import {
   errorProps,
   type FieldProps,
@@ -14,7 +15,7 @@ import {
 function TextField({ value, onChange, onSubmit, errorId }: FieldProps) {
   return (
     <textarea
-      aria-label="Text"
+      aria-label={t('start.text')}
       {...errorProps(errorId)}
       rows={6}
       autoFocus
@@ -35,5 +36,7 @@ function TextField({ value, onChange, onSubmit, errorId }: FieldProps) {
 }
 
 export function TextDialog(props: SendDialogProps) {
-  return <SendDialog {...props} title="Send text" Field={TextField} />;
+  return (
+    <SendDialog {...props} title={t('start.sendText')} Field={TextField} />
+  );
 }

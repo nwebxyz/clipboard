@@ -2,6 +2,9 @@ import { formatCode } from '@clipboard/protocol';
 import Dialog from '@mui/material/Dialog';
 import { useId, useState } from 'react';
 import type { ClipboardState, Engine } from '../../client/types';
+import { t, type TextKey } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
+import { type Message, messageOf } from '../../i18n/message';
 import { useEngine, useEngineState } from '../EngineContext';
 import { useLogIn } from './LoginDialog';
 import { failureMessage } from '../messages';
@@ -19,8 +22,21 @@ export type Choice = { left: string } | 'login' | 'cancel';
 const idOf = (c: ClipboardState) => c.clipboard.id;
 const verbOf = (c: ClipboardState) => (c.role === 'owner' ? 'close' : 'leave');
 const codeOf = (c: ClipboardState) =>
-  c.clipboard.code === '' ? 'this clipboard' : formatCode(c.clipboard.code);
-const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  c.clipboard.code === ''
+    ? t('oneClipboard.thisClipboard')
+    : formatCode(c.clipboard.code);
+
+/** What to do with one of several, by what the person may do with them. */
+const LEAVE_ONE = {
+  leave: 'oneClipboard.leaveOne',
+  close: 'oneClipboard.closeOne',
+  leaveOrClose: 'oneClipboard.leaveOrCloseOne',
+} as const satisfies Record<string, TextKey>;
+const LOG_IN_OR_LEAVE_ONE = {
+  leave: 'oneClipboard.logInOrLeaveOne',
+  close: 'oneClipboard.logInOrCloseOne',
+  leaveOrClose: 'oneClipboard.logInOrLeaveOrCloseOne',
+} as const satisfies Record<string, TextKey>;
 
 /** Leaves `c` the way its role allows: an owner closes it. */
 function leave(engine: Engine, c: ClipboardState): Promise<void> {
@@ -50,7 +66,7 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
   const titleId = useId();
   const textId = useId();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
 
   async function leaveAndContinue(c: ClipboardState) {
     setBusy(true);
@@ -65,9 +81,7 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
       }
     } catch (err) {
       setBusy(false);
-      setError(
-        failureMessage(err, `Couldn't ${verbOf(c)} this clipboard. Try again.`),
-      );
+      setError(failureMessage(err, messageOf(`failed.${verbOf(c)}`)));
       return;
     }
     setBusy(false);
@@ -90,16 +104,16 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
 
   const [one] = list;
   const several = one === undefined || list.length > 1;
-  const howMany = max === 1 ? 'one clipboard' : `${max} clipboards`;
   const roles = new Set(list.map(verbOf));
-  const verbs = roles.size > 1 ? 'leave or close' : ([...roles][0] ?? 'leave');
-  const keep =
-    one === undefined || list.length > 1 ? (
-      'them'
-    ) : (
-      <span className="sid">{codeOf(one)}</span>
-    );
-  const which = several ? 'one' : 'it';
+  const verb = roles.size > 1 ? 'leaveOrClose' : ([...roles][0] ?? 'leave');
+  let way: TextKey;
+  if (loginAvailable) {
+    way = several
+      ? LOG_IN_OR_LEAVE_ONE[verb]
+      : `oneClipboard.logInOr${verbOf(one) === 'close' ? 'Close' : 'Leave'}It`;
+  } else {
+    way = several ? LEAVE_ONE[verb] : `oneClipboard.${verbOf(one)}It`;
+  }
 
   return (
     <Dialog
@@ -113,22 +127,28 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
       aria-describedby={textId}
     >
       <h2 className="sec" id={titleId}>
-        {several
-          ? `You're already in ${list.length} clipboards`
-          : "You're already in a clipboard"}
+        {t('oneClipboard.title', { count: list.length })}
       </h2>
       <p className="sub" id={textId} style={{ marginTop: 8 }}>
-        {loginAvailable ? (
-          <>
-            Without an account you can be in {howMany} at a time. Log in to keep{' '}
-            {keep} and start another, or {verbs} {which} to continue.
-          </>
-        ) : (
-          <>
-            You can be in {howMany} at a time. {capitalized(verbs)}{' '}
-            {several ? 'one' : keep} to continue.
-          </>
-        )}
+        <Rich
+          text="sentencesWithParts"
+          names={{
+            first: t(
+              loginAvailable
+                ? 'oneClipboard.limitWithoutAccount'
+                : 'oneClipboard.limit',
+              { count: max },
+            ),
+            second: (
+              <Rich
+                text={way}
+                names={{
+                  clipboard: one && <span className="sid">{codeOf(one)}</span>,
+                }}
+              />
+            ),
+          }}
+        />
       </p>
       {error !== null && (
         <p
@@ -136,7 +156,7 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
           role="alert"
           style={{ marginTop: 8, color: 'var(--warn)' }}
         >
-          {error}
+          {error.say()}
         </p>
       )}
       <div className="overlay-actions">
@@ -147,7 +167,7 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
             disabled={busy}
             onClick={() => void logIn()}
           >
-            Log in
+            {t('action.logIn')}
           </button>
         )}
         {list.map((c) => (
@@ -158,7 +178,9 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
             disabled={busy}
             onClick={() => void leaveAndContinue(c)}
           >
-            {capitalized(verbOf(c))} {codeOf(c)} and continue
+            {t(`oneClipboard.${verbOf(c)}AndContinue`, {
+              clipboard: codeOf(c),
+            })}
           </button>
         ))}
         <button
@@ -167,7 +189,7 @@ export function OneClipboardDialog({ open, list, onDone }: DialogProps) {
           disabled={busy}
           onClick={() => onDone('cancel')}
         >
-          Cancel
+          {t('action.cancel')}
         </button>
       </div>
     </Dialog>

@@ -1,6 +1,7 @@
+import { t } from '../../i18n';
 import { useEngineState } from '../EngineContext';
 import { Icon } from '../icons';
-import { FEATURES, LEAD, STEPS } from './aboutText';
+import { features, lead, steps } from './aboutText';
 
 /**
  * What clipboard.now is: the lead, three steps and three features. With
@@ -11,11 +12,11 @@ export function About() {
   return (
     <section className="about" id="about">
       <div className="wrap">
-        <div className="overline">About</div>
-        <h2>What is clipboard.now?</h2>
-        <p className="lead">{LEAD}</p>
+        <div className="overline">{t('about.overline')}</div>
+        <h2>{t('about.title')}</h2>
+        <p className="lead">{lead(t)}</p>
         <div className="steps">
-          {STEPS.map((step, i) => (
+          {steps(t).map((step, i) => (
             <div className="step" key={step.title}>
               <span className="n">{i + 1}</span>
               <div>
@@ -26,17 +27,13 @@ export function About() {
           ))}
         </div>
         <div className="features">
-          {FEATURES.map((f) => (
+          {features(t, login).map((f) => (
             <div className="feature" key={f.title}>
               <span className="fi">
                 <Icon name={f.icon} size={22} />
               </span>
               <h3>{f.title}</h3>
-              <p>
-                {login && f.loginText !== undefined
-                  ? `${f.text} ${f.loginText}`
-                  : f.text}
-              </p>
+              <p>{f.text}</p>
             </div>
           ))}
         </div>

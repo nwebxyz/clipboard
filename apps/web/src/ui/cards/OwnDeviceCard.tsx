@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ClipboardState } from '../../client/types';
+import { t } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import { useEngineState } from '../EngineContext';
 import { formatClock } from '../format';
 import type { IconName } from '../icons';
@@ -42,11 +44,14 @@ export function OwnDeviceCard({ state }: { state: ClipboardState }) {
   if (inactive) {
     error = (
       <>
-        Open clipboard.now on <b>{owner}</b> so this device can join.
+        <Rich text="ownDevice.openThere" names={{ owner: <b>{owner}</b> }} />
         {timing !== undefined && timing.remaining > 0 && (
           <>
             {' '}
-            Closes in <b>{formatClock(timing.remaining)}</b> if nothing happens.
+            <Rich
+              text="countdown.closesInIfNothing"
+              names={{ time: <b>{formatClock(timing.remaining)}</b> }}
+            />
           </>
         )}
       </>
@@ -65,17 +70,16 @@ export function OwnDeviceCard({ state }: { state: ClipboardState }) {
       code={c.code}
       folded={inactive}
       heading={<OwnerHeading clipboard={c} />}
-      chip={inactive ? <span className="chip warn">Waiting</span> : undefined}
+      chip={
+        inactive ? (
+          <span className="chip warn">{t('card.waiting')}</span>
+        ) : undefined
+      }
       icon={icon}
       buttons={[closeButton(c.id)]}
     >
       {error !== null && <div>{error}</div>}
-      {changed && (
-        <div>
-          {owner}&apos;s key has changed. This device doesn&apos;t join it by
-          itself. You can still join with the code.
-        </div>
-      )}
+      {changed && <div>{t('ownDevice.keyChanged', { owner })}</div>}
     </NoticeCard>
   );
 }

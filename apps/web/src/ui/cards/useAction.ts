@@ -1,5 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
-import { ApproveError, type Engine } from '../../client/types';
+import {
+  ApproveError,
+  type ApproveErrorReason,
+  type Engine,
+} from '../../client/types';
+import { type Message, messageOf } from '../../i18n/message';
 import { useEngine } from '../EngineContext';
 import { failureMessage } from '../messages';
 
@@ -14,15 +19,29 @@ import { failureMessage } from '../messages';
  * when it was rate limited), or a function that picks them (`null`: say
  * nothing).
  */
-export type Explain = string | ((err: unknown) => string | null);
+export type Explain = Message | ((err: unknown) => Message | null);
+
+const APPROVE_ERRORS: Record<ApproveErrorReason, Message> = {
+  'not-owner': messageOf('cantApprove.notOwner'),
+  'not-answered': messageOf('cantApprove.notAnswered'),
+  'not-waiting': messageOf('cantApprove.notWaiting'),
+  'not-revealed': messageOf('cantApprove.notRevealed'),
+  'key-mismatch': messageOf('cantApprove.keyMismatch'),
+  rejected: messageOf('cantApprove.rejected'),
+  'own-device': messageOf('cantApprove.ownDevice'),
+  'not-new-device': messageOf('cantApprove.notNewDevice'),
+  'device-changed': messageOf('cantApprove.deviceChanged'),
+};
 
 /**
  * For Approve, Reject, Let in and Trust: why the owner tab won't (its
- * ApproveError says it), else `otherwise`.
+ * ApproveError's reason), else `otherwise`.
  */
-export function approveFailure(otherwise: string): Explain {
+export function approveFailure(otherwise: Message): Explain {
   return (err) =>
-    err instanceof ApproveError ? err.message : failureMessage(err, otherwise);
+    err instanceof ApproveError
+      ? APPROVE_ERRORS[err.reason]
+      : failureMessage(err, otherwise);
 }
 
 export interface Action {
@@ -39,7 +58,7 @@ export function useAction(): Action {
   const engine = useEngine();
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
 
   const run = useCallback(
     (work: (engine: Engine) => Promise<unknown>, explain: Explain) => {
@@ -54,9 +73,9 @@ export function useAction(): Action {
           await work(engine);
         } catch (err) {
           setError(
-            typeof explain === 'string'
-              ? failureMessage(err, explain)
-              : explain(err),
+            typeof explain === 'function'
+              ? explain(err)
+              : failureMessage(err, explain),
           );
         } finally {
           running.current = false;
@@ -67,5 +86,5 @@ export function useAction(): Action {
     [engine],
   );
 
-  return { busy, error, run };
+  return { busy, error: error?.say() ?? null, run };
 }

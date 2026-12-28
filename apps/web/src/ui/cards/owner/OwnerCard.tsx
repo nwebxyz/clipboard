@@ -1,13 +1,14 @@
 import { Item_Kind, Member_Status } from '@clipboard/proto-gen';
-import { formatCode } from '@clipboard/protocol';
 import type { ClipboardState, ItemState } from '../../../client/types';
+import { t } from '../../../i18n';
+import { messageOf } from '../../../i18n/message';
 import { deviceName } from '../../deviceInfo';
 import { useEngineState } from '../../EngineContext';
-import { plural } from '../../format';
 import { useNarrow } from '../../narrow';
 import { CreationDisabled } from '../../start/CreationDisabled';
 import { ActivityLog } from '../ActivityLog';
 import { AddItems } from '../AddItems';
+import { ClipboardCode } from '../OwnerHeading';
 import { ClipboardCard } from '../ClipboardCard';
 import { Countdown, CountdownChip } from '../Countdown';
 import { downloadsOf } from '../downloads';
@@ -34,10 +35,9 @@ function deviceCount(s: ClipboardState): string {
     (v) => v.member.status === Member_Status.JOINED,
   ).length;
   const max = s.clipboard.maxDevices;
-  if (max !== undefined) {
-    return `${n} of ${max} devices`;
-  }
-  return n === 1 ? '1 device' : `${n} devices`;
+  return max === undefined
+    ? t('owner.devices', { count: n })
+    : t('owner.devicesOf', { n, count: max });
 }
 
 /** Each member's listed items, by member ID. */
@@ -136,7 +136,7 @@ function holds(items: ItemState[]): string {
   const files = items.every(
     (i) => i.item.kind === Item_Kind.FILE || i.item.kind === Item_Kind.IMAGE,
   );
-  return plural(items.length, files ? 'file' : 'item');
+  return t(files ? 'format.files' : 'format.items', { count: items.length });
 }
 
 export function OwnerCard({ state }: { state: ClipboardState }) {
@@ -157,22 +157,22 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
       heading={
         <div>
           <h2 className="sec">
-            Clipboard <span className="sid">{formatCode(c.code)}</span>
+            <ClipboardCode code={c.code} />
           </h2>
           <p className="sub">
             {local
               ? [
-                  'Started here before you logged in',
+                  t('owner.startedBeforeLogin'),
                   ...(own.length > 0 ? [holds(own)] : []),
-                  "your other devices don't see it",
+                  t('owner.othersDontSee'),
                 ].join(' · ')
-              : 'Started here · everyone you let in gets what you add'}
+              : t('owner.startedHere')}
           </p>
         </div>
       }
       chip={
         local ? (
-          <span className="chip grey">This device only</span>
+          <span className="chip grey">{t('card.thisDeviceOnly')}</span>
         ) : (
           <CountdownChip clipboard={c} />
         )
@@ -184,7 +184,11 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
           {createDisabled ? (
             <CreationDisabled compact />
           ) : (
-            <AddItems clipboardId={c.id} title="Add more" icon="plus" />
+            <AddItems
+              clipboardId={c.id}
+              title={t('owner.addMore')}
+              icon="plus"
+            />
           )}
           {own.length > 0 && (
             <ul className="items">
@@ -203,15 +207,11 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
             clipboard={c}
             idleTtlMs={state.idleTtlMs}
             extending={extend.busy}
-            note={
-              narrow
-                ? 'Stay on this page, or nobody else can join.'
-                : 'Keep this tab open, or nobody else can join.'
-            }
+            note={narrow ? t('owner.stayOnPage') : t('owner.keepOpen')}
             onExtend={() =>
               extend.run(
                 (engine) => engine.extend(c.id),
-                "Couldn't extend this clipboard. Try again.",
+                messageOf('failed.extend'),
               )
             }
           />
@@ -225,12 +225,9 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
           <div className="sec-head">
             <div>
               <h3 className="sec" style={{ fontSize: 15 }}>
-                In this clipboard
+                {t('owner.membersTitle')}
               </h3>
-              <p className="sub">
-                Each device sees only you and what you share. What they send
-                comes only to you.
-              </p>
+              <p className="sub">{t('owner.membersText')}</p>
             </div>
             <span className="chip">{deviceCount(state)}</span>
           </div>
@@ -253,11 +250,11 @@ export function OwnerCard({ state }: { state: ClipboardState }) {
               onClick={() =>
                 close.run(
                   (engine) => engine.close(c.id),
-                  "Couldn't close this clipboard. Try again.",
+                  messageOf('failed.close'),
                 )
               }
             >
-              Close clipboard
+              {t('action.closeClipboard')}
             </button>
           </div>
         </div>

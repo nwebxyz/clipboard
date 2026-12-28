@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import { t } from '../../i18n';
 import { deviceName } from '../deviceInfo';
 import { useLogIn } from '../dialogs/LoginDialog';
 import { useEngineState } from '../EngineContext';
 import { Icon } from '../icons';
 import { AccountDeviceStatus, DeviceCard } from './DeviceCard';
-import { ManageDevicesDialog, NO_OTHER_DEVICES } from './ManageDevicesDialog';
+import { ManageDevicesDialog } from './ManageDevicesDialog';
 import { RenameButton } from './RenameDialog';
 
 /*
@@ -39,10 +40,8 @@ function LoginCard() {
         <Icon name="laptop" size={22} />
       </span>
       <div className="txt">
-        <b>See all your devices here</b>
-        <span>
-          Log in to send to your phone, laptop or work computer from anywhere.
-        </span>
+        <b>{t('myDevices.loginTitle')}</b>
+        <span>{t('myDevices.loginText')}</span>
       </div>
       <button
         type="button"
@@ -53,7 +52,7 @@ function LoginCard() {
           logIn().catch(() => {});
         }}
       >
-        Log in
+        {t('action.logIn')}
       </button>
     </div>
   );
@@ -66,10 +65,9 @@ function AccountNote() {
   const notRemoved = useEngineState((s) => s.notRemoved);
   let text: string | null = null;
   if (user === null && notRemoved !== null) {
-    text = `Couldn't remove ${notRemoved.name} from your account. Remove it from My devices on another device.`;
+    text = t('myDevices.notRemoved', { name: notRemoved.name });
   } else if (user !== null && unregistered === 'device-limit') {
-    text =
-      "This device isn't in My devices: your account has as many devices as it can have.";
+    text = t('myDevices.deviceLimit');
   }
   if (text === null) {
     return null;
@@ -100,11 +98,8 @@ export function MyDevices() {
     <div className="paper">
       <div className="sec-head">
         <div>
-          <h2 className="sec">My devices</h2>
-          <p className="sub">
-            Your devices, wherever they are. They join your clipboards on their
-            own.
-          </p>
+          <h2 className="sec">{t('myDevices.title')}</h2>
+          <p className="sub">{t('myDevices.text')}</p>
         </div>
         {signedIn && (
           <button
@@ -112,13 +107,13 @@ export function MyDevices() {
             className="btn btn-text btn-sm"
             onClick={() => setManaging(true)}
           >
-            Manage
+            {t('action.manage')}
           </button>
         )}
       </div>
       {!signedIn && <LoginCard />}
       {signedIn && others.length === 0 && (
-        <div className="empty">{NO_OTHER_DEVICES}</div>
+        <div className="empty">{t('myDevices.none')}</div>
       )}
       {signedIn && others.length > 0 && (
         <div className="devices">

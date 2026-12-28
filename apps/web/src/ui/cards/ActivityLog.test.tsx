@@ -21,6 +21,9 @@ import {
 } from '../testing/fixtures';
 import { ActivityLog } from './ActivityLog';
 
+/** Names and file names anyone may choose, which look like markup or places. */
+const ODD_NAMES = ['<b>x</b>', '<what/>', '{{count}}', '$t(header.home)', '&'];
+
 afterEach(cleanup);
 
 /** A time today, in this machine's time zone, as epoch milliseconds. */
@@ -245,5 +248,47 @@ describe('a member’s log', () => {
       'Only what involves you. Kept on this device, cleared when the clipboard closes.',
     );
     expect(container.querySelectorAll('.log li')).toHaveLength(0);
+  });
+});
+
+describe('a name that looks like markup or a place shows as it is', () => {
+  test.each(ODD_NAMES)('%s', (odd) => {
+    const state = ownerClipboard({
+      members: [memberView({ member: { info: { name: odd } } })],
+      items: [itemState({ header: { fileName: odd } })],
+      log: [e('sent', memberView().member.id, itemState().item.id)],
+    });
+    expect(lines(state)).toContain(`${odd} sent ${odd}`);
+  });
+});
+
+describe('an item without a name is worded by its kind', () => {
+  const said = (kind: Item_Kind, role: 'owner' | 'member', by?: string) => {
+    const items = [itemState({ item: { kind }, header: null })];
+    const log = [e('deleted', by, itemState().item.id)];
+    const members = [memberView()];
+    return lines(
+      role === 'owner'
+        ? ownerClipboard({ members, items, log })
+        : memberClipboard({ members, items, log }),
+    )[0];
+  };
+  const member = memberView().member;
+
+  test('deleted from the owner’s clipboard', () => {
+    const name = member.info?.name;
+    expect(said(Item_Kind.SECRET, 'owner', member.id)).toBe(
+      `${name}'s secret was deleted`,
+    );
+    expect(said(Item_Kind.FILE, 'owner')).toBe('You deleted a file');
+  });
+
+  test('a member’s own, deleted by the owner', () => {
+    expect(said(Item_Kind.SECRET, 'member', member.id)).toBe(
+      'Your secret was deleted',
+    );
+    expect(said(Item_Kind.IMAGE, 'member', member.id)).toBe(
+      'Your image was deleted',
+    );
   });
 });

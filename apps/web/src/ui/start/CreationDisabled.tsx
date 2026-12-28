@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { useLogIn } from '../dialogs/LoginDialog';
 import { useEngineState } from '../EngineContext';
 import { CREATE_DISABLED_MESSAGE } from '../messages';
@@ -24,21 +25,21 @@ export function CreationDisabled({ compact = false }: { compact?: boolean }) {
       style={compact ? { marginLeft: 'auto', flex: 'none' } : undefined}
       onClick={logIn}
     >
-      Log in
+      {t('action.logIn')}
     </button>
   );
   if (compact) {
     // Not in `.quick`: narrow screens hide a compact zone's quick buttons.
     return (
       <div className="drop compact">
-        <p>{CREATE_DISABLED_MESSAGE}</p>
+        <p>{CREATE_DISABLED_MESSAGE.say()}</p>
         {button}
       </div>
     );
   }
   return (
     <div className="drop">
-      <p>{CREATE_DISABLED_MESSAGE}</p>
+      <p>{CREATE_DISABLED_MESSAGE.say()}</p>
       {button && <div className="quick">{button}</div>}
     </div>
   );

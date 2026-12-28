@@ -3,7 +3,9 @@ import { Item_Kind, Member_Via } from '@clipboard/proto-gen';
 import type { ActivityEntry } from '@clipboard/protocol';
 import type { ReactNode } from 'react';
 import type { ClipboardState, ItemState } from '../../client/types';
-import { UNKNOWN_DEVICE } from '../deviceInfo';
+import { t, type TextKey } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
+import { unknownDevice } from '../deviceInfo';
 import { formatTime } from '../format';
 
 /*
@@ -20,24 +22,25 @@ export interface Line {
   text: ReactNode;
 }
 
-const KIND_WORDS: Record<Item_Kind, string> = {
-  [Item_Kind.UNKNOWN]: 'an item',
-  [Item_Kind.FILE]: 'a file',
-  [Item_Kind.IMAGE]: 'an image',
+/** The wording for each kind of item: `log.youSent_file`, "You sent a file". */
+const KINDS = {
+  [Item_Kind.UNKNOWN]: 'item',
+  [Item_Kind.FILE]: 'file',
+  [Item_Kind.IMAGE]: 'image',
   [Item_Kind.TEXT]: 'text',
-  [Item_Kind.SECRET]: 'a secret',
-};
+  [Item_Kind.SECRET]: 'secret',
+} as const satisfies Record<Item_Kind, string>;
 
 /** An item in a line: its file name, else what it is ("text", "a secret"). */
-function itemWords(item: ItemState | undefined): string {
-  if (item === undefined) {
-    return 'an item';
-  }
-  const kind = item.item.kind;
-  if (kind === Item_Kind.FILE || kind === Item_Kind.IMAGE) {
-    return item.header?.fileName ?? KIND_WORDS[kind];
-  }
-  return KIND_WORDS[kind];
+function itemIn(item: ItemState | undefined) {
+  const kind = item?.item.kind ?? Item_Kind.UNKNOWN;
+  const what =
+    kind === Item_Kind.FILE || kind === Item_Kind.IMAGE
+      ? item?.header?.fileName
+      : undefined;
+  return what === undefined
+    ? { kind: KINDS[kind], what: null }
+    : { kind: 'name' as const, what };
 }
 
 function ownerLine(s: ClipboardState, e: ActivityEntry): ReactNode {
@@ -45,120 +48,106 @@ function ownerLine(s: ClipboardState, e: ActivityEntry): ReactNode {
   const name =
     member?.info?.name ??
     s.departed?.find((d) => d.memberId === e.memberId)?.name;
-  const who = name ? <b>{name}</b> : UNKNOWN_DEVICE;
+  const who = name ? <b>{name}</b> : unknownDevice();
   const item = s.items.find((i) => i.item.id === e.itemId);
-  const what = itemWords(item);
+  const { kind, what } = itemIn(item);
+  const say = (text: TextKey) => <Rich text={text} names={{ who, what }} />;
   switch (e.kind) {
     case 'asked-to-join':
       if (member?.via === Member_Via.ACCOUNT) {
-        return <>{who} asked to join as one of your devices</>;
+        return say('log.askedAsOwnDevice');
       }
-      return <>{who} asked to join with the code</>;
+      return say('log.askedWithCode');
     case 'joined':
-      return <>{who} joined with the code</>;
+      return say('log.joinedWithCode');
     case 'joined-on-its-own':
-      return <>{who} joined on its own</>;
+      return say('log.joinedOnItsOwn');
     case 'accepted-invite':
-      return <>{who} accepted your invite and joined</>;
+      return say('log.acceptedInvite');
     case 'declined':
-      return <>{who} declined your invite</>;
+      return say('log.declinedInvite');
     case 'rejected':
-      return <>{who} was rejected</>;
+      return say('log.wasRejected');
     case 'cancelled':
       if (member?.via === Member_Via.INVITE) {
-        return <>The invite to {who} was cancelled</>;
+        return say('log.inviteCancelled');
       }
-      return <>{who} stopped asking to join</>;
+      return say('log.stoppedAsking');
     case 'left':
-      return <>{who} left</>;
+      return say('log.left');
     case 'removed':
-      return <>You removed {who}</>;
+      return say('log.youRemoved');
     case 'sent':
-      return e.memberId === undefined ? (
-        <>You added {what}</>
-      ) : (
-        <>
-          {who} sent {what}
-        </>
+      return say(
+        e.memberId === undefined ? `log.youAdded_${kind}` : `log.sent_${kind}`,
       );
     case 'downloaded':
-      return e.memberId === undefined ? (
-        <>You downloaded {what}</>
-      ) : (
-        <>
-          {who} downloaded {what}
-        </>
+      return say(
+        e.memberId === undefined
+          ? `log.youDownloaded_${kind}`
+          : `log.downloaded_${kind}`,
       );
     case 'deleted':
-      return e.memberId === undefined ? (
-        <>You deleted {what}</>
-      ) : (
-        <>
-          {who}&apos;s {what} was deleted
-        </>
+      return say(
+        e.memberId === undefined
+          ? `log.youDeleted_${kind}`
+          : `log.theirsDeleted_${kind}`,
       );
     case 'new-code':
-      return 'You made a new code';
+      return t('log.newCode');
     case 'closed':
-      return 'The clipboard closed';
+      return t('log.closed');
   }
 }
 
 function memberLine(s: ClipboardState, e: ActivityEntry): ReactNode {
-  const owner = <b>{s.clipboard.owner?.info?.name ?? 'The owner'}</b>;
-  const what = itemWords(s.items.find((i) => i.item.id === e.itemId));
+  const owner = <b>{s.clipboard.owner?.info?.name ?? t('card.theOwner')}</b>;
+  const { kind, what } = itemIn(s.items.find((i) => i.item.id === e.itemId));
+  const say = (text: TextKey) => (
+    <Rich text={text} names={{ who: owner, what }} />
+  );
   const via = s.members.find((m) => m.member.id === e.memberId)?.member.via;
   switch (e.kind) {
     case 'asked-to-join':
       return via === Member_Via.ACCOUNT
-        ? 'You asked to join as one of your devices'
-        : 'You asked to join with the code';
+        ? t('log.youAskedAsOwnDevice')
+        : t('log.youAskedWithCode');
     case 'joined':
-      return <>{owner} let you in</>;
+      return say('log.letYouIn');
     case 'joined-on-its-own':
-      return 'You joined on your own';
+      return t('log.youJoined');
     case 'accepted-invite':
-      return <>You accepted {owner}&apos;s invite</>;
+      return say('log.youAccepted');
     case 'declined':
-      return 'You declined the invite';
+      return t('log.youDeclined');
     case 'rejected':
-      return <>{owner} rejected your request</>;
+      return say('log.rejectedYou');
     case 'cancelled':
-      return 'Your request was cancelled';
+      return t('log.requestCancelled');
     case 'left':
-      return 'You left';
+      return t('log.youLeft');
     case 'removed':
-      return <>{owner} removed you</>;
+      return say('log.removedYou');
     case 'sent':
-      return e.memberId === undefined ? (
-        <>
-          {owner} sent {what}
-        </>
-      ) : (
-        <>
-          You sent {what} to {owner}
-        </>
+      return say(
+        e.memberId === undefined ? `log.sent_${kind}` : `log.youSent_${kind}`,
       );
     case 'downloaded':
-      return e.memberId === undefined ? (
-        <>
-          {owner} downloaded {what}
-        </>
-      ) : (
-        `You downloaded ${what}`
+      return say(
+        e.memberId === undefined
+          ? `log.downloaded_${kind}`
+          : `log.youDownloaded_${kind}`,
       );
     case 'deleted':
-      return e.memberId === undefined ? (
-        <>
-          {owner} deleted {what}
-        </>
-      ) : (
-        `Your ${what} was deleted`
+      return say(
+        e.memberId === undefined
+          ? `log.deleted_${kind}`
+          : `log.yoursDeleted_${kind}`,
       );
     case 'new-code':
-      return 'The clipboard has a new code';
+      return t('log.clipboardNewCode');
     case 'closed':
-      return 'The clipboard closed';
+      return t('log.closed');
   }
 }
 
@@ -185,13 +174,13 @@ export function linesOf(s: ClipboardState): Line[] {
     if (together) {
       lines[0] = {
         ...lines[0]!,
-        text: <>{lines[0]!.text} · clipboard started</>,
+        text: <Rich text="log.andStarted" names={{ line: lines[0]!.text }} />,
       };
     } else {
       lines.unshift({
         key: 'started',
         atMs: startMs,
-        text: 'Clipboard started',
+        text: t('log.started'),
       });
     }
   }

@@ -1,6 +1,9 @@
 import Dialog from '@mui/material/Dialog';
 import { useId } from 'react';
 import type { MemberView } from '../../client/types';
+import { t } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
+import { messageOf } from '../../i18n/message';
 import { approveFailure, useAction } from '../cards/useAction';
 import { deviceLabel } from '../deviceInfo';
 
@@ -40,13 +43,16 @@ export function TrustDialog({
       aria-describedby={textId}
     >
       <h2 className="sec" id={titleId}>
-        Trust this device?
+        {t('trust.title')}
       </h2>
       <p className="sub" id={textId} style={{ marginTop: 8 }}>
-        <b>{deviceLabel(view.member.info)}</b> is signed in to your account.
-        Check that it shows the code{' '}
-        <span className="sid">{view.checkCode}</span>. Once trusted, it joins
-        your clipboards on its own.
+        <Rich
+          text="trust.text"
+          names={{
+            device: <b>{deviceLabel(view.member.info)}</b>,
+            code: <span className="sid">{view.checkCode}</span>,
+          }}
+        />
       </p>
       {trust.error !== null && (
         <p
@@ -63,13 +69,16 @@ export function TrustDialog({
           className="btn btn-primary"
           disabled={trust.busy || view.checkCode === undefined}
           onClick={() =>
-            trust.run(async (engine) => {
-              await engine.trustAndAccept(clipboardId, memberId);
-              onClose();
-            }, approveFailure("Couldn't trust this device. Try again."))
+            trust.run(
+              async (engine) => {
+                await engine.trustAndAccept(clipboardId, memberId);
+                onClose();
+              },
+              approveFailure(messageOf('failed.trust')),
+            )
           }
         >
-          Trust
+          {t('action.trust')}
         </button>
         <button
           type="button"
@@ -77,7 +86,7 @@ export function TrustDialog({
           disabled={trust.busy}
           onClick={onClose}
         >
-          Cancel
+          {t('action.cancel')}
         </button>
       </div>
     </Dialog>

@@ -1,4 +1,5 @@
 import type { NearbyDevice } from '@clipboard/proto-gen';
+import { t } from '../../i18n';
 import { useAction } from '../cards/useAction';
 import { useEngineState } from '../EngineContext';
 import { CREATE_DISABLED_MESSAGE } from '../messages';
@@ -21,7 +22,7 @@ function NearbyCard({ device }: { device: NearbyDevice }) {
   const action = useAction();
   // Anonymous creation is off: the message with Log in, as in place of
   // anything else that would start a clipboard.
-  const disabled = action.error === CREATE_DISABLED_MESSAGE;
+  const disabled = action.error === CREATE_DISABLED_MESSAGE.say();
   return (
     <DeviceCard
       info={device.info}
@@ -42,18 +43,15 @@ export function NearbyDevices() {
     <div className="paper" style={loginAvailable ? undefined : WHOLE_ROW}>
       <div className="sec-head">
         <div>
-          <h2 className="sec">On this network</h2>
-          <p className="sub">
-            Devices on the same Wi-Fi or office network. Data still travels
-            encrypted.
-          </p>
+          <h2 className="sec">{t('nearby.title')}</h2>
+          <p className="sub">{t('nearby.text')}</p>
         </div>
       </div>
       <div className="devices">
         <DeviceCard
           self
           info={self.info}
-          status={<span className="status">This device</span>}
+          status={<span className="status">{t('device.thisDevice')}</span>}
         >
           <RenameButton deviceId={self.deviceId} name={self.name} />
         </DeviceCard>

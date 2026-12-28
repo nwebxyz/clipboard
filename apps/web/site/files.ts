@@ -1,7 +1,8 @@
 import type { AppConfig } from '../src/config';
-import { FEATURES, LEAD, STEPS } from '../src/ui/layout/aboutText';
+import { textsIn } from '../src/i18n/all';
+import { features, lead, steps } from '../src/ui/layout/aboutText';
 import { questions, securityModelUrl } from '../src/ui/layout/questions';
-import { PAGE_META, PAGE_PATHS } from '../src/ui/pageMeta';
+import { PAGE_PATHS, pageMeta } from '../src/ui/pageMeta';
 
 /*
  * What the build writes for search engines, link previews and AI crawlers
@@ -10,6 +11,7 @@ import { PAGE_META, PAGE_PATHS } from '../src/ui/pageMeta';
  */
 
 const NAME = 'clipboard.now';
+const t = textsIn('en');
 /** In public/, 1200×630. */
 const SHARE_IMAGE = '/share-image.png';
 
@@ -27,7 +29,7 @@ const ESCAPES: Record<string, string> = {
   '>': '&gt;',
   '"': '&quot;',
 };
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 
 const meta = (key: 'name' | 'property', name: string, content: string) =>
@@ -40,13 +42,13 @@ function structuredData(config: AppConfig, siteUrl: string): string {
     '@type': 'WebApplication',
     name: NAME,
     url: `${siteUrl}/`,
-    description: PAGE_META.home.description,
+    description: pageMeta(t, 'home').description,
     image: `${siteUrl}${SHARE_IMAGE}`,
     applicationCategory: 'UtilitiesApplication',
     operatingSystem: 'Any',
     browserRequirements: 'Requires JavaScript',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    featureList: FEATURES.map((feature) => feature.title),
+    featureList: features(t, false).map((feature) => feature.title),
     ...(config.githubUrl !== undefined && { sameAs: [config.githubUrl] }),
   };
   // No "<": nothing in it can end the script element.
@@ -81,7 +83,7 @@ export function headTags(head: Head, config: AppConfig): string {
       meta('property', 'og:image', siteUrl + SHARE_IMAGE),
       meta('property', 'og:image:width', '1200'),
       meta('property', 'og:image:height', '630'),
-      meta('property', 'og:image:alt', PAGE_META.home.title),
+      meta('property', 'og:image:alt', pageMeta(t, 'home').title),
       meta('name', 'twitter:card', 'summary_large_image'),
     );
     if (path === PAGE_PATHS.home) {
@@ -129,19 +131,18 @@ export function llmsTxt(config: AppConfig): string | undefined {
   const login = config.auth.provider !== 'none';
   return [
     `# ${NAME}`,
-    `> ${PAGE_META.home.description}`,
-    LEAD,
+    `> ${pageMeta(t, 'home').description}`,
+    lead(t),
     '## How it works',
-    STEPS.map((step, i) => `${i + 1}. **${step.title}**: ${step.text}`).join(
-      '\n',
-    ),
+    steps(t)
+      .map((step, i) => `${i + 1}. **${step.title}**: ${step.text}`)
+      .join('\n'),
     '## Features',
-    FEATURES.map(({ title, text, loginText }) => {
-      const more = login && loginText !== undefined ? ` ${loginText}` : '';
-      return `- **${title}**: ${text}${more}`;
-    }).join('\n'),
+    features(t, login)
+      .map(({ title, text }) => `- **${title}**: ${text}`)
+      .join('\n'),
     '## Common questions',
-    ...questions(login, githubUrl).flatMap(({ q, a }) => [`### ${q}`, a]),
+    ...questions(t, login, githubUrl).flatMap(({ q, a }) => [`### ${q}`, a]),
     '## Links',
     [
       `- [Open ${NAME}](${siteUrl}${PAGE_PATHS.home})`,

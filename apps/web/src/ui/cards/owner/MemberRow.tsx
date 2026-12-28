@@ -1,6 +1,9 @@
 import { Member_Status, Member_Via } from '@clipboard/proto-gen';
 import { useState } from 'react';
 import type { ItemState, MemberView } from '../../../client/types';
+import { t } from '../../../i18n';
+import { Rich } from '../../../i18n/Rich';
+import { type Message, messageOf } from '../../../i18n/message';
 import { deviceIcon, deviceKind } from '../../deviceInfo';
 import { TrustDialog } from '../../dialogs/TrustDialog';
 import { Icon } from '../../icons';
@@ -15,7 +18,7 @@ import {
   type RowProps,
   sentChip,
   timeOf,
-  VIA,
+  viaOf,
 } from './rowParts';
 
 /*
@@ -25,10 +28,6 @@ import {
  * join waiting shows its confirmation code, and an own device's stays once
  * it's in (docs/transfer-protocol.md, "The confirmation code").
  */
-
-const tip = (screen: string, otherwise: string) =>
-  `${screen} shows the same code. If it's different, ${otherwise}: someone may be in between.`;
-const MEMBER = "The member's screen";
 
 export interface MemberRowProps {
   clipboardId: string;
@@ -46,26 +45,29 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
   const kind = deviceKind(m.info);
   const code = view.checkCode;
   const busy = action.busy;
-  const withCode = (otherwise: string, screen = MEMBER) =>
+  /** Its check code. `tip`: whose screen shows it too, and what to do. */
+  const withCode = (tip: string) =>
     code !== undefined && (
       <>
         {' · '}
-        <CheckCode code={code} tip={tip(screen, otherwise)} />
+        <CheckCode code={code} tip={tip} />
       </>
     );
 
   const run =
-    (verb: string, work: Parameters<Action['run']>[0], approve = false) =>
-    () => {
-      const otherwise = `Couldn't ${verb}. Try again.`;
-      action.run(work, approve ? approveFailure(otherwise) : otherwise);
-    };
+    (failed: Message, work: Parameters<Action['run']>[0], approve = false) =>
+    () =>
+      action.run(work, approve ? approveFailure(failed) : failed);
   const reject = (
     <Button
       disabled={busy}
-      onClick={run('reject', (e) => e.reject(clipboardId, id), true)}
+      onClick={run(
+        messageOf('failed.reject'),
+        (e) => e.reject(clipboardId, id),
+        true,
+      )}
     >
-      Reject
+      {t('action.reject')}
     </Button>
   );
   const remove = (
@@ -74,10 +76,12 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
       onClick={(e) => {
         // In a row's summary: Remove doesn't fold the row.
         e.preventDefault();
-        run('remove it', (en) => en.removeMember(clipboardId, id))();
+        run(messageOf('failed.remove'), (en) =>
+          en.removeMember(clipboardId, id),
+        )();
       }}
     >
-      Remove
+      {t('action.remove')}
     </Button>
   );
   const plain = (props: Omit<RowProps, 'view' | 'action'>) => (
@@ -90,26 +94,31 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
         asking: true,
         name: (
           <>
-            {name} accepted{withCode('remove it')}
+            <Rich text="member.accepted" names={{ name }} />
+            {withCode(t('member.compareAndRemove'))}
           </>
         ),
-        device: line(kind, VIA[m.via]),
+        device: line(kind, viaOf(m.via)),
         buttons: (
           <>
             {remove}
             <Button
               primary
               disabled={busy}
-              onClick={run('let it in', (e) => e.letIn(clipboardId, id), true)}
+              onClick={run(
+                messageOf('failed.letIn'),
+                (e) => e.letIn(clipboardId, id),
+                true,
+              )}
             >
-              Let in
+              {t('action.letIn')}
             </Button>
           </>
         ),
       });
     }
     if (view.warning !== undefined) {
-      return plain({ name, device: line(kind, VIA[m.via]), buttons: remove });
+      return plain({ name, device: line(kind, viaOf(m.via)), buttons: remove });
     }
     const own = m.via === Member_Via.ACCOUNT;
     const joined = timeOf(m.joinedAt);
@@ -122,13 +131,16 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
           <div className="mmeta">
             <div className="dn">
               {name}
-              {own && withCode('remove it', 'Your device')}
+              {own && withCode(t('member.compareOwnAndRemove'))}
             </div>
             <div className="dm">
               {line(
                 kind,
-                VIA[m.via],
-                joined && `${own ? 'joined on its own' : 'joined'} ${joined}`,
+                viaOf(m.via),
+                joined &&
+                  t(own ? 'member.joinedOnItsOwnAt' : 'member.joinedAt', {
+                    time: joined,
+                  }),
               )}
             </div>
             <Notes error={action.error} />
@@ -156,19 +168,19 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
     return plain({
       name: (
         <>
-          Invited: {name}
-          {withCode('cancel')}
+          <Rich text="member.invited" names={{ name }} />
+          {withCode(t('member.compareAndCancel'))}
         </>
       ),
-      device: line(kind, VIA[m.via]),
+      device: line(kind, viaOf(m.via)),
       buttons: (
         <Button
           disabled={busy}
-          onClick={run('cancel the invite', (e) =>
+          onClick={run(messageOf('failed.cancelInvite'), (e) =>
             e.cancelInvite(clipboardId, id),
           )}
         >
-          Cancel
+          {t('action.cancel')}
         </Button>
       ),
     });
@@ -181,11 +193,11 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
           asking: true,
           name: (
             <>
-              New device: {name}
-              {withCode('reject', 'Your new device')}
+              <Rich text="member.newDevice" names={{ name }} />
+              {withCode(t('member.compareNewAndReject'))}
             </>
           ),
-          device: line(kind, 'my device, not trusted yet'),
+          device: line(kind, t('member.myNewDevice')),
           buttons: (
             <>
               {reject}
@@ -194,7 +206,7 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
                 disabled={busy || code === undefined}
                 onClick={() => setTrusting(true)}
               >
-                Trust &amp; accept
+                {t('action.trustAndAccept')}
               </Button>
             </>
           ),
@@ -214,10 +226,10 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
       name: (
         <>
           {name}
-          {withCode('reject', 'Your device')}
+          {withCode(t('member.compareOwnAndReject'))}
         </>
       ),
-      device: line(kind, 'my device', 'joining on its own'),
+      device: line(kind, t('member.myDevice'), t('member.joiningOnItsOwn')),
       buttons: reject,
     });
   }
@@ -226,10 +238,11 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
     asking: true,
     name: (
       <>
-        {name} asks to join{withCode('reject')}
+        <Rich text="member.asksToJoin" names={{ name }} />
+        {withCode(t('member.compareAndReject'))}
       </>
     ),
-    device: line(kind, VIA[m.via], timeOf(m.createdAt)),
+    device: line(kind, viaOf(m.via), timeOf(m.createdAt)),
     buttons: (
       <>
         {reject}
@@ -237,9 +250,13 @@ export function MemberRow({ clipboardId, view, items }: MemberRowProps) {
           <Button
             primary
             disabled={busy || code === undefined}
-            onClick={run('approve', (e) => e.approve(clipboardId, id), true)}
+            onClick={run(
+              messageOf('failed.approve'),
+              (e) => e.approve(clipboardId, id),
+              true,
+            )}
           >
-            Approve
+            {t('action.approve')}
           </Button>
         )}
       </>

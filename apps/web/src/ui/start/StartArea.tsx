@@ -27,6 +27,8 @@ import {
   pasteShortcut,
   readSystemClipboard,
 } from '../../platform/systemClipboard';
+import { t } from '../../i18n';
+import { type Message, messageOf } from '../../i18n/message';
 import { useLogIn } from '../dialogs/LoginDialog';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider';
 import { useAddToClipboard, useShowDragOver } from '../dropZones';
@@ -34,6 +36,7 @@ import { useEngine, useEngineState } from '../EngineContext';
 import { Icon } from '../icons';
 import {
   BLOCKED_MESSAGE,
+  CLIPBOARD_EMPTY_MESSAGE,
   clipboardLimitMessage,
   CREATE_DISABLED_MESSAGE,
   failureMessage,
@@ -72,14 +75,14 @@ function isClipboardLimit(err: unknown): boolean {
 }
 
 /** Why a start failed, in words (docs/clipboards.md, "Errors the client acts on"). */
-function startFailure(err: unknown, s: EngineState): string {
+function startFailure(err: unknown, s: EngineState): Message {
   if (accessReasonOf(err) === AccessError_Reason.LOGIN_REQUIRED) {
     return CREATE_DISABLED_MESSAGE;
   }
   if (isClipboardLimit(err)) {
     return clipboardLimitMessage(s);
   }
-  return failureMessage(err, "Couldn't start a clipboard. Try again.");
+  return failureMessage(err, messageOf('failed.start'));
 }
 
 /** Everything in the start is over the limit: no clipboard was made. */
@@ -127,7 +130,7 @@ export function StartArea() {
   const withRoom = useOneClipboard();
   const blocked = useEngineState((s) => s.blocked);
   const createDisabled = useEngineState((s) => s.createDisabled);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   /** Refused as too large, for the notice that offers a login for them. */
   const [tooLarge, setTooLarge] = useState<NewItem[] | null>(null);
   const [resending, setResending] = useState(false);
@@ -181,7 +184,7 @@ export function StartArea() {
 
   /** What went wrong, under the drop zone: its box opens to show it. */
   const fail = useCallback(
-    (why: string) => {
+    (why: Message) => {
       setError(why);
       showBox('send');
     },
@@ -314,7 +317,7 @@ export function StartArea() {
       setBusyReading(false);
     }
     if (items.length === 0) {
-      fail('Your clipboard is empty.');
+      fail(CLIPBOARD_EMPTY_MESSAGE);
       return;
     }
     await once(() => startHere(items));
@@ -333,7 +336,7 @@ export function StartArea() {
                 stroke="var(--brand)"
               />
             </span>
-            <h3>{BLOCKED_MESSAGE}</h3>
+            <h3>{BLOCKED_MESSAGE.say()}</h3>
           </div>
         </div>
       </div>
@@ -377,10 +380,11 @@ export function StartArea() {
             stroke="var(--brand)"
           />
         </span>
-        <h3>Drop anything</h3>
+        <h3>{t('start.dropAnything')}</h3>
         <p>
-          Files, text, a secret or your clipboard.
-          {shortcut !== undefined && ` Or press ${shortcut}.`}
+          {shortcut === undefined
+            ? t('start.whatToDrop')
+            : t('start.whatToDropShortcut', { shortcut })}
         </p>
         <div className="quick">
           <button
@@ -389,7 +393,7 @@ export function StartArea() {
             disabled={starting}
             onClick={() => files.current?.click()}
           >
-            Choose files
+            {t('action.chooseFiles')}
           </button>
           <button
             type="button"
@@ -397,7 +401,7 @@ export function StartArea() {
             disabled={starting || busyReading}
             onClick={() => void pasteSystemClipboard()}
           >
-            Paste clipboard
+            {t('action.pasteClipboard')}
           </button>
           <button
             type="button"
@@ -405,7 +409,7 @@ export function StartArea() {
             disabled={starting}
             onClick={() => setDialog('text')}
           >
-            Text
+            {t('start.text')}
           </button>
           <button
             type="button"
@@ -413,19 +417,18 @@ export function StartArea() {
             disabled={starting}
             onClick={() => setDialog('secret')}
           >
-            Secret
+            {t('start.secret')}
           </button>
         </div>
         <SizeLimit />
       </div>
       <div className="note">
         <Icon name="lock" size={13} strokeWidth={2.2} />
-        Starts a new clipboard. Encrypted on this device before it&apos;s
-        uploaded.
+        {t('start.note')}
       </div>
       {error !== null && (
         <div className="note" role="alert" style={{ color: 'var(--warn)' }}>
-          {error}
+          {error.say()}
         </div>
       )}
       {tooLarge !== null && (
@@ -454,7 +457,10 @@ export function StartArea() {
             <div className="start box" id={boxId}>
               {box === 'send' ? (
                 <div className="paper">
-                  <BoxHead title="Send something new" onClose={closeBox} />
+                  <BoxHead
+                    title={t('start.sendSomethingNew')}
+                    onClose={closeBox}
+                  />
                   {dropZone}
                 </div>
               ) : (
@@ -477,7 +483,7 @@ export function StartArea() {
           type="file"
           multiple
           hidden
-          aria-label="Choose files"
+          aria-label={t('action.chooseFiles')}
           onChange={(e) => {
             const chosen = Array.from(e.target.files ?? []);
             // So choosing the same files again is a change too.

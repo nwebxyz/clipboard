@@ -1,4 +1,5 @@
 import type { EngineState } from '../client/types';
+import type { Message } from '../i18n/message';
 import { useEngineState } from './EngineContext';
 import { Icon } from './icons';
 import {
@@ -15,7 +16,7 @@ import {
  * a network the API blocked says so in the start area.
  */
 
-const MESSAGES: Partial<Record<EngineState['connection'], string>> = {
+const MESSAGES: Partial<Record<EngineState['connection'], Message>> = {
   busy: NETWORK_BUSY_MESSAGE,
   reconnecting: RECONNECTING_MESSAGE,
 };
@@ -29,7 +30,7 @@ export function ConnectionNotice() {
   return (
     <div className="timer warn" role="status" style={{ margin: '0 0 24px' }}>
       <Icon name="clock" size={18} stroke="var(--warn)" />
-      <div className="t">{message}</div>
+      <div className="t">{message.say()}</div>
     </div>
   );
 }
@@ -47,7 +48,7 @@ export function LoginRefusedNotice() {
   return (
     <div className="timer warn" role="alert" style={{ margin: '0 0 24px' }}>
       <Icon name="user" size={18} stroke="var(--warn)" />
-      <div className="t">{LOGIN_REFUSED_MESSAGE}</div>
+      <div className="t">{LOGIN_REFUSED_MESSAGE.say()}</div>
     </div>
   );
 }

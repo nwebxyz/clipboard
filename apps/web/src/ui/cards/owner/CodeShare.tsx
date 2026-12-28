@@ -1,5 +1,8 @@
 import { codeLink, formatCode } from '@clipboard/protocol';
 import { useState } from 'react';
+import { t } from '../../../i18n';
+import { Rich } from '../../../i18n/Rich';
+import { type Message, messageOf } from '../../../i18n/message';
 import { writeSystemClipboard } from '../../../platform/systemClipboard';
 import { useNarrow } from '../../narrow';
 import { useAction } from '../useAction';
@@ -16,22 +19,22 @@ import { QrCode } from './QrCode';
 export function CodeShare({ id, code }: { id: string; code: string }) {
   const link = codeLink(location.origin, code);
   const shown = formatCode(code);
-  const [copyError, setCopyError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<Message | null>(null);
   const newCode = useAction();
   const narrow = useNarrow();
 
   const copy = () => {
     setCopyError(null);
     writeSystemClipboard(link).catch(() =>
-      setCopyError("Couldn't copy the link. Select it and copy it."),
+      setCopyError(messageOf('failed.copyLink')),
     );
   };
 
-  const error = copyError ?? newCode.error;
+  const error = copyError?.say() ?? newCode.error;
   const buttons = (
     <>
       <button type="button" className="btn btn-outline btn-sm" onClick={copy}>
-        {narrow ? 'Copy link' : 'Copy'}
+        {narrow ? t('action.copyLink') : t('action.copy')}
       </button>
       <button
         type="button"
@@ -40,11 +43,11 @@ export function CodeShare({ id, code }: { id: string; code: string }) {
         onClick={() =>
           newCode.run(
             (engine) => engine.newCode(id),
-            "Couldn't make a new code. Try again.",
+            messageOf('failed.newCode'),
           )
         }
       >
-        New code
+        {t('action.newCode')}
       </button>
     </>
   );
@@ -52,15 +55,17 @@ export function CodeShare({ id, code }: { id: string; code: string }) {
     <div className="share">
       <QrCode text={link} />
       <div className="link">
-        <div className="label">Invite with the code, link or QR</div>
+        <div className="label">{t('owner.inviteWith')}</div>
         <div className="url">
           <code>{link.replace(/^[a-z]+:\/\//, '')}</code>
           {!narrow && buttons}
         </div>
         {narrow && <div className="url-actions">{buttons}</div>}
         <small>
-          Code <span className="sid">{shown}</span>. You approve each person
-          before they get anything.
+          <Rich
+            text="owner.youApprove"
+            names={{ code: <span className="sid">{shown}</span> }}
+          />
         </small>
         {error !== null && (
           <small

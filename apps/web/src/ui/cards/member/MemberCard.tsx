@@ -1,8 +1,9 @@
 import { MemberState } from '@clipboard/proto-gen';
 import { awaitsOwner } from '../../../client/joining/notices';
 import type { ClipboardState } from '../../../client/types';
+import { t, type TextKey } from '../../../i18n';
+import { messageOf } from '../../../i18n/message';
 import { useEngineState } from '../../EngineContext';
-import { plural } from '../../format';
 import { CreationDisabled } from '../../start/CreationDisabled';
 import { ActivityLog } from '../ActivityLog';
 import { AddItems } from '../AddItems';
@@ -38,14 +39,11 @@ import {
  * the clipboard is open. A code join's went once it joined.
  */
 
-const JOINED: Record<JoinHow, string> = {
-  code: 'joined with the code',
-  account: 'joined on its own',
-  invite: 'joined with an invite',
-};
-
-const tip = (owner: string, where: string) =>
-  `${owner} ${where}. If it's different, leave: someone may be in between.`;
+const JOINED = {
+  code: 'joined.withCode',
+  account: 'joined.onItsOwn',
+  invite: 'joined.withInvite',
+} as const satisfies Record<JoinHow, TextKey>;
 
 export function MemberCard({ state }: { state: ClipboardState }) {
   const createDisabled = useEngineState((s) => s.createDisabled);
@@ -74,18 +72,14 @@ export function MemberCard({ state }: { state: ClipboardState }) {
     label,
     danger: !ownersAccount,
     work: (engine) => engine.leave(id),
-    failed: "Couldn't leave this clipboard. Try again.",
+    failed: messageOf('failed.leave'),
   });
   const buttons = ownersAccount
-    ? [leave('Leave'), closeButton(id)]
-    : [leave('Leave clipboard')];
+    ? [leave(t('action.leave')), closeButton(id)]
+    : [leave(t('action.leaveClipboard'))];
 
   const checkCode = how === 'invite' && code !== undefined && (
-    <CheckCode
-      big
-      code={code}
-      tip={tip(owner, 'sees the same code next to your name')}
-    />
+    <CheckCode big code={code} tip={t('joined.compareAndLeave', { owner })} />
   );
 
   return (
@@ -99,13 +93,13 @@ export function MemberCard({ state }: { state: ClipboardState }) {
           after={
             <>
               {' · '}
-              {waiting ? 'invited you' : JOINED[how]}
+              {waiting ? t('joined.invitedYou') : t(JOINED[how])}
               {how === 'account' && code !== undefined && (
                 <>
                   {' · '}
                   <CheckCode
                     code={code}
-                    tip={tip(owner, 'shows the same code for this device')}
+                    tip={t('joined.compareOwnAndLeave', { owner })}
                   />
                 </>
               )}
@@ -115,7 +109,7 @@ export function MemberCard({ state }: { state: ClipboardState }) {
       }
       chip={
         waiting ? (
-          <span className="chip warn">Waiting</span>
+          <span className="chip warn">{t('card.waiting')}</span>
         ) : (
           <CountdownChip clipboard={c} />
         )
@@ -127,10 +121,10 @@ export function MemberCard({ state }: { state: ClipboardState }) {
             <div className="wait">
               <div className="spinner" aria-hidden="true" />
               <h3 className="sec" style={{ fontSize: '1.35rem', margin: 0 }}>
-                You accepted. Waiting for {owner} to let you in
+                {t('joined.acceptedTitle', { owner })}
               </h3>
               <p className="sub" style={{ fontSize: 14.5, marginTop: 6 }}>
-                You&apos;ll see what they&apos;ve shared once they do.
+                {t('joined.acceptedText')}
               </p>
               {checkCode}
             </div>
@@ -139,17 +133,17 @@ export function MemberCard({ state }: { state: ClipboardState }) {
               <div className="sec-head">
                 <div>
                   <h3 className="sec" style={{ fontSize: 15 }}>
-                    From {owner}
+                    {t('card.from', { name: owner })}
                   </h3>
                   <p className="sub">
                     {nothingYet
-                      ? 'They left before sharing anything with this device. Ask for a new invite.'
-                      : 'Decrypted on this device. Nothing opens automatically.'}
+                      ? t('joined.leftBeforeSharing')
+                      : t('joined.decryptedHere')}
                   </p>
                 </div>
                 {received.length > 0 && (
                   <span className="chip">
-                    {plural(received.length, 'item')}
+                    {t('format.items', { count: received.length })}
                   </span>
                 )}
               </div>
@@ -165,33 +159,34 @@ export function MemberCard({ state }: { state: ClipboardState }) {
           )}
           <Countdown
             clipboard={c}
-            suffix={gone ? undefined : <> · {owner} can extend it</>}
+            suffix={
+              gone
+                ? undefined
+                : ` · ${t('countdown.ownerCanExtend', { owner })}`
+            }
           />
         </div>
         <div>
           <div className="sec-head">
             <div>
               <h3 className="sec" style={{ fontSize: 15 }}>
-                Sent to {owner}
+                {t('card.sentTo', { name: owner })}
               </h3>
-              <p className="sub">
-                Only {owner} sees what you send. Nobody else in this clipboard
-                does.
-              </p>
+              <p className="sub">{t('joined.onlyOwnerSees', { owner })}</p>
             </div>
           </div>
           {gone ? (
             <p className="sub">
-              {owner} has left.
-              {!nothingYet &&
-                ' You can still download what they shared until it closes.'}
+              {nothingYet
+                ? t('joined.ownerLeft', { owner })
+                : t('joined.ownerLeftDownload', { owner })}
             </p>
           ) : createDisabled ? (
             <CreationDisabled compact />
           ) : (
             <AddItems
               clipboardId={id}
-              title="Send something back"
+              title={t('joined.sendBack')}
               icon="upload"
             />
           )}

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { t } from '../../i18n';
 import {
   errorProps,
   type FieldProps,
@@ -19,7 +20,7 @@ function SecretField({ value, onChange, errorId }: FieldProps) {
       <input
         id={fieldId}
         type={shown ? 'text' : 'password'}
-        aria-label="Secret"
+        aria-label={t('start.secret')}
         {...errorProps(errorId)}
         autoFocus
         autoComplete="off"
@@ -36,7 +37,7 @@ function SecretField({ value, onChange, errorId }: FieldProps) {
         aria-controls={fieldId}
         onClick={() => setShown((s) => !s)}
       >
-        {shown ? 'Hide' : 'Show'}
+        {shown ? t('action.hide') : t('action.show')}
       </button>
     </>
   );
@@ -46,8 +47,8 @@ export function SecretDialog(props: SendDialogProps) {
   return (
     <SendDialog
       {...props}
-      title="Send a secret"
-      sub="A password or token. It's never shown in previews."
+      title={t('start.sendSecret')}
+      sub={t('start.secretNote')}
       Field={SecretField}
     />
   );

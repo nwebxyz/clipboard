@@ -13,7 +13,7 @@ export function StartFailed() {
           <div className="start">
             <div className="paper" style={{ gridColumn: '1 / -1' }}>
               <div className="drop" role="alert">
-                <h3>{START_FAILED_MESSAGE}</h3>
+                <h3>{START_FAILED_MESSAGE.say()}</h3>
               </div>
             </div>
           </div>

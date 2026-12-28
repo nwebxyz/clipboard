@@ -1,6 +1,7 @@
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import { type MouseEvent, useId, useState } from 'react';
+import { t } from '../../i18n';
 import { useLogIn } from '../dialogs/LoginDialog';
 import { useAppInfo, useEngineState } from '../EngineContext';
 import { Icon, Logo } from '../icons';
@@ -86,7 +87,7 @@ export function Header() {
             onClick={goHome}
             {...markOpen(page === 'home')}
           >
-            Home
+            {t('header.home')}
           </a>
           {contactEmail !== undefined && (
             <a
@@ -94,7 +95,7 @@ export function Header() {
               onClick={goToContact}
               {...markOpen(page === 'contact')}
             >
-              Contact
+              {t('header.contact')}
             </a>
           )}
           {githubUrl !== undefined && (
@@ -116,7 +117,7 @@ export function Header() {
               className="btn btn-primary login-btn"
               onClick={logIn}
             >
-              Log in
+              {t('action.logIn')}
             </button>
           )}
           {user !== null && <UserMenu user={user} />}
@@ -124,7 +125,7 @@ export function Header() {
             type="button"
             id={menuButtonId}
             className="iconbtn burger"
-            aria-label="Menu"
+            aria-label={t('header.menu')}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? menuId : undefined}
@@ -146,7 +147,7 @@ export function Header() {
               href={PAGE_PATHS.home}
               onClick={follow(goHome)}
             >
-              Home
+              {t('header.home')}
             </MenuItem>
             {contactEmail !== undefined && (
               <MenuItem
@@ -154,7 +155,7 @@ export function Header() {
                 href={PAGE_PATHS.contact}
                 onClick={follow(goToContact)}
               >
-                Contact
+                {t('header.contact')}
               </MenuItem>
             )}
             {githubUrl !== undefined && (

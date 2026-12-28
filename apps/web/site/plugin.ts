@@ -4,9 +4,17 @@ import { pathToFileURL } from 'node:url';
 import { build, type Plugin } from 'vite';
 import { EMAIL_LINK_PATH } from '../src/client/login';
 import type { AppConfig } from '../src/config';
+import { textsIn } from '../src/i18n/all';
 import type { renderPage } from '../src/prerender';
-import { type Page, PAGE_META, PAGE_PATHS } from '../src/ui/pageMeta';
-import { type Head, headTags, llmsTxt, robotsTxt, sitemapXml } from './files';
+import { type Page, PAGE_PATHS, pageMeta } from '../src/ui/pageMeta';
+import {
+  escapeHtml,
+  type Head,
+  headTags,
+  llmsTxt,
+  robotsTxt,
+  sitemapXml,
+} from './files';
 
 /*
  * The site around the app: an HTML file for each page, with a head of its own,
@@ -19,9 +27,10 @@ import { type Head, headTags, llmsTxt, robotsTxt, sitemapXml } from './files';
 
 const HEAD = '<!--page-head-->';
 const ROOT = '<div id="root"></div>';
+const t = textsIn('en');
 
 const headOf = (page: Page): Head => ({
-  ...PAGE_META[page],
+  ...pageMeta(t, page),
   path: PAGE_PATHS[page],
 });
 
@@ -38,7 +47,7 @@ function fill(html: string, slot: string, part: string): string {
 
 /** The 404 page: the built page's styles and icons, and none of its scripts. */
 function notFoundHtml(html: string, logo: string, config: AppConfig): string {
-  const head = headTags({ title: 'Page not found · clipboard.now' }, config);
+  const head = headTags({ title: t('meta.notFoundTitle') }, config);
   const still = html
     .replace(/\s*<script\b[^>]*>[\s\S]*?<\/script>/g, '')
     .replace(/\s*<link\b[^>]*\brel="modulepreload"[^>]*>/g, '');
@@ -56,12 +65,9 @@ function notFoundHtml(html: string, logo: string, config: AppConfig): string {
       </header>
       <main class="link-page">
         <div class="link-card">
-          <h1>Page not found</h1>
-          <p class="link-text">
-            There's nothing at this address. Check the link, or start from the
-            home page.
-          </p>
-          <a class="btn btn-primary link-action" href="/">Go to the home page</a>
+          <h1>${escapeHtml(t('notFound.title'))}</h1>
+          <p class="link-text">${escapeHtml(t('notFound.text'))}</p>
+          <a class="btn btn-primary link-action" href="/">${escapeHtml(t('notFound.home'))}</a>
         </div>
       </main>
     </div>`,
@@ -133,7 +139,7 @@ export function sitePages(config: AppConfig): Plugin {
         emit(fileOf(PAGE_PATHS.contact), pageHtml('contact'));
       }
       if (config.auth.provider === 'firebase' && config.auth.emailLink) {
-        const head = headTags({ title: 'Log in · clipboard.now' }, config);
+        const head = headTags({ title: t('meta.emailLinkTitle') }, config);
         emit(fileOf(EMAIL_LINK_PATH), fill(html, HEAD, head));
       }
       const logo = readFileSync(join(publicDir, 'favicon.svg'), 'utf8');

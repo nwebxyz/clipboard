@@ -1,6 +1,8 @@
 import { Item_Kind, Item_State } from '@clipboard/proto-gen';
 import type { ReactNode } from 'react';
 import type { ItemState } from '../../client/types';
+import { t } from '../../i18n';
+import { type Message, messageOf } from '../../i18n/message';
 import {
   chooseSink,
   isCancelled,
@@ -30,16 +32,16 @@ export interface ReceivedActionsProps {
   deleteButton: ReactNode;
 }
 
-const COPY_FAILED = "Couldn't copy this. Try again.";
+const COPY_FAILED = messageOf('failed.copy');
 
-function explainDownload(err: unknown): string | null {
+function explainDownload(err: unknown): Message | null {
   if (isCancelled(err)) {
     return null;
   }
   if (err instanceof TooBigToDownloadError) {
-    return err.message;
+    return messageOf('item.tooBigToDownload');
   }
-  return failureMessage(err, "Couldn't download this. Try again.");
+  return failureMessage(err, messageOf('failed.download'));
 }
 
 export function ReceivedActions({
@@ -84,7 +86,7 @@ export function ReceivedActions({
   const reveal = () =>
     action.run(
       async (engine) => setRevealed(await engine.revealSecret(id)),
-      "Couldn't reveal this. Try again.",
+      messageOf('failed.reveal'),
     );
 
   let buttons: ReactNode;
@@ -98,7 +100,7 @@ export function ReceivedActions({
             disabled={waiting}
             onClick={reveal}
           >
-            Reveal
+            {t('action.reveal')}
           </button>
         ) : (
           <button
@@ -106,7 +108,7 @@ export function ReceivedActions({
             className="btn btn-outline btn-sm"
             onClick={() => setRevealed(null)}
           >
-            Hide
+            {t('action.hide')}
           </button>
         )}
         <button
@@ -115,7 +117,7 @@ export function ReceivedActions({
           disabled={waiting}
           onClick={copySecret}
         >
-          Copy
+          {t('action.copy')}
         </button>
       </span>
     );
@@ -127,7 +129,7 @@ export function ReceivedActions({
         disabled={waiting}
         onClick={copyText}
       >
-        Copy
+        {t('action.copy')}
       </button>
     );
   } else {
@@ -138,7 +140,7 @@ export function ReceivedActions({
         disabled={waiting || i.download !== undefined}
         onClick={download}
       >
-        Download
+        {t('action.download')}
       </button>
     );
   }

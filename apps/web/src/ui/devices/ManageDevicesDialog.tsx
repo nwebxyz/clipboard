@@ -1,6 +1,8 @@
 import type { Device } from '@clipboard/proto-gen';
 import Dialog from '@mui/material/Dialog';
 import { useEffect, useId, useRef, useState } from 'react';
+import { t } from '../../i18n';
+import { messageOf } from '../../i18n/message';
 import { useAction } from '../cards/useAction';
 import { deviceName } from '../deviceInfo';
 import { AccountDeviceStatus, DeviceCard } from './DeviceCard';
@@ -16,12 +18,8 @@ import { AccountDeviceStatus, DeviceCard } from './DeviceCard';
  * list and the question moves focus to the heading of what shows.
  */
 
-/** "My devices" and Manage with only this device on the account. */
-export const NO_OTHER_DEVICES =
-  'Log in on your other devices to see them here.';
-
 /** Removing failed: the engine untrusted it first, the API kept it. */
-const NOT_REMOVED = 'No longer trusted on this device. Still on your account.';
+const NOT_REMOVED = messageOf('myDevices.removeFailed');
 
 export interface ManageDevicesDialogProps {
   /** The account's devices other than this one, as "My devices" has them. */
@@ -78,14 +76,14 @@ export function ManageDevicesDialog({
       {device === undefined ? (
         <>
           <h2 className="sec" id={titleId} ref={heading} tabIndex={-1}>
-            Manage devices
+            {t('myDevices.manageTitle')}
           </h2>
           <p className="sub" id={textId} style={{ marginTop: 8 }}>
-            Remove a device you no longer use, such as a lost phone.
+            {t('myDevices.manageText')}
           </p>
           {devices.length === 0 ? (
             <div className="empty" style={{ marginTop: 14 }}>
-              {NO_OTHER_DEVICES}
+              {t('myDevices.none')}
             </div>
           ) : (
             <div className="devices" style={{ marginTop: 14 }}>
@@ -98,10 +96,12 @@ export function ManageDevicesDialog({
                   <button
                     type="button"
                     className="btn btn-danger btn-sm"
-                    aria-label={`Remove ${deviceName(d.info)}`}
+                    aria-label={t('device.removeName', {
+                      name: deviceName(d.info),
+                    })}
                     onClick={() => ask(d.id)}
                   >
-                    Remove
+                    {t('action.remove')}
                   </button>
                 </DeviceCard>
               ))}
@@ -109,18 +109,17 @@ export function ManageDevicesDialog({
           )}
           <div className="overlay-actions">
             <button type="button" className="btn btn-text" onClick={onClose}>
-              Done
+              {t('action.done')}
             </button>
           </div>
         </>
       ) : (
         <>
           <h2 className="sec" id={titleId} ref={heading} tabIndex={-1}>
-            Remove {deviceName(device.info)}?
+            {t('myDevices.removeTitle', { name: deviceName(device.info) })}
           </h2>
           <p className="sub" id={textId} style={{ marginTop: 8 }}>
-            {deviceName(device.info)} leaves your account, and your other
-            devices stop trusting it.
+            {t('myDevices.removeText', { name: deviceName(device.info) })}
           </p>
           {error !== null && (
             <p
@@ -147,7 +146,7 @@ export function ManageDevicesDialog({
                 }, NOT_REMOVED);
               }}
             >
-              Remove
+              {t('action.remove')}
             </button>
             <button
               type="button"
@@ -155,7 +154,7 @@ export function ManageDevicesDialog({
               disabled={remove.busy}
               onClick={() => setAsking(null)}
             >
-              Cancel
+              {t('action.cancel')}
             </button>
           </div>
         </>

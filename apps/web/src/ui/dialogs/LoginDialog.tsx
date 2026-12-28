@@ -12,6 +12,9 @@ import {
   useState,
 } from 'react';
 import { LoginError, type LoginProvider } from '../../client/login';
+import { t } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
+import type { Message } from '../../i18n/message';
 import { useEngine, useEngineState } from '../EngineContext';
 import { Logo } from '../icons';
 import { EmailField, isEmailAddress } from '../emailLink/EmailField';
@@ -68,7 +71,7 @@ export function useLogIn(): LogIn {
 interface Shown {
   open: boolean;
   busy: boolean;
-  error: string | null;
+  error: Message | null;
 }
 
 const CLOSED: Shown = { open: false, busy: false, error: null };
@@ -168,7 +171,7 @@ export function LoginDialogProvider({ children }: { children?: ReactNode }) {
       <LoginDialog
         open={shown.open}
         busy={shown.busy}
-        error={shown.error}
+        error={shown.error?.say() ?? null}
         onChoose={choose}
         onCancel={cancel}
       />
@@ -225,10 +228,10 @@ function LoginDialog({
         </span>
       </div>
       <h2 className="sec" id={titleId}>
-        Log in
+        {t('action.logIn')}
       </h2>
       <p className="sub" id={textId} style={{ marginTop: 8 }}>
-        Your clipboards stay open here while you log in.
+        {t('login.text')}
       </p>
       {error !== null && (
         <p
@@ -250,11 +253,13 @@ function LoginDialog({
               onClick={() => onChoose(provider)}
             >
               {provider === undefined ? (
-                'Log in'
+                t('action.logIn')
               ) : (
                 <>
                   <ProviderLogo provider={provider} size={18} />
-                  {`Sign in with ${PROVIDER_LABELS[provider]}`}
+                  {t('login.signInWith', {
+                    provider: PROVIDER_LABELS[provider],
+                  })}
                 </>
               )}
             </button>
@@ -262,7 +267,7 @@ function LoginDialog({
         </div>
       )}
       {email && choices.length > 0 && (
-        <div className="login-or">or sign in with</div>
+        <div className="login-or">{t('login.orSignInWith')}</div>
       )}
       {email && <EmailLogin first={choices.length === 0} />}
       <div className="overlay-actions" style={{ marginTop: 8 }}>
@@ -272,7 +277,7 @@ function LoginDialog({
           disabled={busy}
           onClick={onCancel}
         >
-          Cancel
+          {t('action.cancel')}
         </button>
       </div>
     </Dialog>
@@ -289,7 +294,7 @@ function EmailLogin({ first }: { first: boolean }) {
   const errorId = useId();
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [sending, setSending] = useState(false);
 
   const send = (e: FormEvent) => {
@@ -326,8 +331,11 @@ function EmailLogin({ first }: { first: boolean }) {
     >
       {sentTo !== null && (
         <p className="login-sent" role="status">
-          <b>Check your email for the sign-in link.</b> We sent it to {sentTo}.
-          Open it in this browser, and this tab logs in by itself.
+          <Rich
+            text="login.sent"
+            names={{ email: sentTo }}
+            tags={{ check: <b /> }}
+          />
         </p>
       )}
       <EmailField
@@ -337,11 +345,11 @@ function EmailLogin({ first }: { first: boolean }) {
       />
       {error !== null && (
         <p className="login-error" id={errorId} role="alert">
-          {error}
+          {error.say()}
         </p>
       )}
       <button type="submit" className="btn btn-primary" disabled={sending}>
-        {sentTo === null ? 'Sign in' : 'Send the link again'}
+        {sentTo === null ? t('login.signIn') : t('login.sendAgain')}
       </button>
     </form>
   );

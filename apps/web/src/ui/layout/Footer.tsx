@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '../../i18n';
 import { useAppInfo } from '../EngineContext';
 import { followLink, PAGE_PATHS } from '../page';
 
@@ -18,7 +19,7 @@ export function Footer() {
         href={PAGE_PATHS.contact}
         onClick={followLink('contact')}
       >
-        Contact
+        {t('header.contact')}
       </a>,
     );
   }
@@ -38,7 +39,7 @@ export function Footer() {
         target="_blank"
         rel="noopener noreferrer"
       >
-        Security
+        {t('footer.security')}
       </a>,
     );
   }

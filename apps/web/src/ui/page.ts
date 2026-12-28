@@ -5,8 +5,9 @@ import {
   useEffect,
   useSyncExternalStore,
 } from 'react';
+import { t } from '../i18n';
 import { useAppInfo } from './EngineContext';
-import { type Page, PAGE_META, PAGE_PATHS } from './pageMeta';
+import { type Page, PAGE_PATHS, pageMeta } from './pageMeta';
 
 /*
  * The app's pages, by path, and going between them in this tab. A page load
@@ -52,20 +53,21 @@ export function usePage(): Page {
  * `title`, when there is one, takes the place of the page's own (title.ts).
  */
 export function usePageMeta(page: Page, title?: string): void {
+  const { title: ownTitle, description } = pageMeta(t, page);
   useEffect(() => {
-    document.title = title ?? PAGE_META[page].title;
-  }, [page, title]);
+    document.title = title ?? ownTitle;
+  }, [ownTitle, title]);
   useEffect(() => {
     document
       .querySelector('meta[name="description"]')
-      ?.setAttribute('content', PAGE_META[page].description);
+      ?.setAttribute('content', description);
     const address = document.querySelector<HTMLLinkElement>(
       'link[rel="canonical"]',
     );
     if (address !== null) {
       address.href = new URL(PAGE_PATHS[page], address.href).href;
     }
-  }, [page]);
+  }, [page, description]);
 }
 
 /** Shows `page` from its top. The open page only goes back to its top. */

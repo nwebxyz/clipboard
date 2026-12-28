@@ -2,6 +2,7 @@ import { type Timestamp, timestampMs } from '@bufbuild/protobuf/wkt';
 import { Item_State, Member_Via } from '@clipboard/proto-gen';
 import type { MouseEvent, ReactNode } from 'react';
 import type { ItemState, MemberView } from '../../../client/types';
+import { t, type TextKey } from '../../../i18n';
 import { deviceIcon } from '../../deviceInfo';
 import { formatTime } from '../../format';
 import { Icon } from '../../icons';
@@ -14,23 +15,24 @@ import type { Action } from '../useAction';
  * buttons, and the row of a member that has gone but still has items here.
  */
 
-const WARNINGS: Record<
-  NonNullable<MemberView['warning']>,
-  (n: string) => string
-> = {
-  'key-mismatch': () =>
-    "Its key doesn't match the one it committed to: someone may be in between.",
-  'not-approved': () =>
-    "Shown as joined, but you didn't let it in: it gets nothing.",
-  'key-changed': (name) => `${name}'s key has changed`,
-};
+const WARNINGS = {
+  'key-mismatch': 'member.keyMismatch',
+  'not-approved': 'member.notApproved',
+  'key-changed': 'member.keyChanged',
+} as const satisfies Record<NonNullable<MemberView['warning']>, TextKey>;
 
-export const VIA: Record<Member_Via, string> = {
-  [Member_Via.UNKNOWN]: '',
-  [Member_Via.CODE]: 'with the code',
-  [Member_Via.INVITE]: 'this network',
-  [Member_Via.ACCOUNT]: 'my device',
-};
+const VIA = {
+  [Member_Via.UNKNOWN]: undefined,
+  [Member_Via.CODE]: 'member.withTheCode',
+  [Member_Via.INVITE]: 'member.thisNetwork',
+  [Member_Via.ACCOUNT]: 'member.myDevice',
+} as const satisfies Record<Member_Via, TextKey | undefined>;
+
+/** How it joined, or asks to: "with the code". */
+export function viaOf(via: Member_Via): string | undefined {
+  const text = VIA[via];
+  return text && t(text);
+}
 
 export const line = (...parts: (string | undefined)[]) =>
   parts.filter((p) => p !== undefined && p !== '').join(' · ');
@@ -101,7 +103,8 @@ export function PlainRow({
   buttons,
 }: RowProps) {
   const info = view.member.info;
-  const warning = view.warning && WARNINGS[view.warning](info?.name ?? '');
+  const warning =
+    view.warning && t(WARNINGS[view.warning], { name: info?.name ?? '' });
   return (
     <div className={asking ? 'member asking' : 'member'}>
       <div className="mrow">
@@ -128,10 +131,18 @@ export function PlainRow({
 export function sentChip(items: ItemState[]): ReactNode {
   const sending = items.filter((i) => i.item.state === Item_State.UPLOADING);
   if (sending.length > 0) {
-    return <span className="chip">Sending {sending.length}</span>;
+    return (
+      <span className="chip">
+        {t('member.sending', { value: sending.length })}
+      </span>
+    );
   }
   return (
-    items.length > 0 && <span className="chip">Sent you {items.length}</span>
+    items.length > 0 && (
+      <span className="chip">
+        {t('member.sentYou', { value: items.length })}
+      </span>
+    )
   );
 }
 
@@ -145,9 +156,11 @@ export function GoneRow({ name, items }: { name: string; items: ItemState[] }) {
         </span>
         <div className="mmeta">
           <div className="dn">{name}</div>
-          <div className="dm">Not in this clipboard any more</div>
+          <div className="dm">{t('member.gone')}</div>
         </div>
-        <span className="chip">Sent you {items.length}</span>
+        <span className="chip">
+          {t('member.sentYou', { value: items.length })}
+        </span>
         <Icon name="chev" size={16} strokeWidth={2.2} className="chev" />
       </summary>
       <ul className="ritems">

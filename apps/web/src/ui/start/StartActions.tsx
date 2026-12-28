@@ -1,4 +1,5 @@
 import type { Ref } from 'react';
+import { t } from '../../i18n';
 import { Icon } from '../icons';
 
 /*
@@ -40,7 +41,7 @@ export function StartActions({
         onClick={() => onToggle('send')}
       >
         <Icon name="upload" size={18} strokeWidth={2.2} />
-        Send
+        {t('action.send')}
       </button>
       <button
         ref={receiveRef}
@@ -51,7 +52,7 @@ export function StartActions({
         onClick={() => onToggle('receive')}
       >
         <Icon name="download" size={18} strokeWidth={2.2} />
-        Receive
+        {t('receive.title')}
       </button>
     </div>
   );
@@ -69,7 +70,7 @@ export function BoxHead({
     <div className="sec-head">
       <h2 className="sec">{title}</h2>
       <button type="button" className="btn btn-text btn-sm" onClick={onClose}>
-        Close
+        {t('action.close')}
       </button>
     </div>
   );

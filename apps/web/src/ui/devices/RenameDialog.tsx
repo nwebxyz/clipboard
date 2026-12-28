@@ -4,6 +4,8 @@ import {
 } from '@clipboard/config';
 import Dialog from '@mui/material/Dialog';
 import { useId, useState } from 'react';
+import { t } from '../../i18n';
+import { messageOf } from '../../i18n/message';
 import { useAction } from '../cards/useAction';
 import { errorProps } from '../start/SendDialog';
 
@@ -14,7 +16,10 @@ import { errorProps } from '../start/SendDialog';
  * characters (the config's bounds), counted as characters, not UTF-16 units.
  */
 
-const TOO_LONG = `A name has ${DEVICE_NAME_MIN_LENGTH} to ${DEVICE_NAME_MAX_LENGTH} characters.`;
+const TOO_LONG = messageOf('device.nameLength', {
+  min: DEVICE_NAME_MIN_LENGTH,
+  max: DEVICE_NAME_MAX_LENGTH,
+});
 
 /** Rename, and its pop-up, for the device `deviceId` called `name`. */
 export function RenameButton({
@@ -30,10 +35,10 @@ export function RenameButton({
       <button
         type="button"
         className="btn btn-text btn-sm"
-        aria-label={`Rename ${name}`}
+        aria-label={t('device.renameName', { name })}
         onClick={() => setOpen(true)}
       >
-        Rename
+        {t('action.rename')}
       </button>
       {open && (
         <RenameDialog
@@ -62,7 +67,7 @@ export function RenameDialog({ deviceId, name, onClose }: RenameDialogProps) {
   const length = [...next].length;
   const tooLong = length > DEVICE_NAME_MAX_LENGTH;
   const valid = length >= DEVICE_NAME_MIN_LENGTH && !tooLong;
-  const error = tooLong ? TOO_LONG : save.error;
+  const error = tooLong ? TOO_LONG.say() : save.error;
 
   function submit() {
     if (!valid || save.busy) {
@@ -71,10 +76,13 @@ export function RenameDialog({ deviceId, name, onClose }: RenameDialogProps) {
     if (next === name) {
       return onClose();
     }
-    save.run(async (engine) => {
-      await engine.renameDevice(deviceId, next);
-      onClose();
-    }, `Couldn't rename ${name}. Try again.`);
+    save.run(
+      async (engine) => {
+        await engine.renameDevice(deviceId, next);
+        onClose();
+      },
+      messageOf('failed.rename', { name }),
+    );
   }
 
   return (
@@ -95,12 +103,12 @@ export function RenameDialog({ deviceId, name, onClose }: RenameDialogProps) {
         }}
       >
         <h2 className="sec" id={titleId}>
-          Rename {name}
+          {t('device.renameName', { name })}
         </h2>
         <div className="link" style={{ marginTop: 14 }}>
           <div className="url">
             <input
-              aria-label="Name"
+              aria-label={t('device.nameLabel')}
               {...errorProps(error === null ? undefined : errorId)}
               autoFocus
               spellCheck={false}
@@ -128,7 +136,7 @@ export function RenameDialog({ deviceId, name, onClose }: RenameDialogProps) {
             className="btn btn-primary"
             disabled={save.busy || !valid}
           >
-            Save
+            {t('action.save')}
           </button>
           <button
             type="button"
@@ -136,7 +144,7 @@ export function RenameDialog({ deviceId, name, onClose }: RenameDialogProps) {
             disabled={save.busy}
             onClick={onClose}
           >
-            Cancel
+            {t('action.cancel')}
           </button>
         </div>
       </form>
