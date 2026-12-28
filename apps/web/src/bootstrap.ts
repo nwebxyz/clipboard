@@ -17,6 +17,7 @@ import {
 import { createHttpTransport } from './client/transport';
 import type { Engine, EngineDeps } from './client/types';
 import { type AppConfig, type AuthConfig, authWarning } from './config';
+import { currentLanguage } from './i18n';
 import { makeImagePreview } from './platform/imagePreview';
 
 /*
@@ -127,6 +128,7 @@ async function createLogin(
     return createFirebaseLogin(
       auth.firebase,
       auth.providers,
+      currentLanguage,
       auth.emailLink
         ? { origin: page.origin, storage: page.storage }
         : undefined,

@@ -38,26 +38,29 @@ const CONFIG: FirebaseConfig = {
 
 const SAM = { uid: 'sam', displayName: 'Sam' };
 
+const english = () => 'en';
+
 /** Lets Firebase's listeners hear of a change, as they do a moment later. */
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => firebase.reset());
 
 describe('createFirebaseLogin', () => {
-  test('starts Firebase with the config, in the browser’s language, once it has read the login it kept', async () => {
+  test('starts Firebase with the config, once it has read the login it kept', async () => {
     let read!: () => void;
     firebase.ready = new Promise<void>((resolve) => (read = resolve));
     let made = false;
-    const making = createFirebaseLogin(CONFIG, ['google']).then((login) => {
-      made = true;
-      return login;
-    });
+    const making = createFirebaseLogin(CONFIG, ['google'], english).then(
+      (login) => {
+        made = true;
+        return login;
+      },
+    );
     await settle();
     expect(made).toBe(false);
     read();
     const login = await making;
     expect(firebase.apps).toEqual([CONFIG]);
-    expect(firebase.auths[0]?.languageFromDevice).toBe(true);
     expect(login.available).toBe(true);
     expect(login.providers).toEqual(['google']);
     expect(login.current()).toBeNull();
@@ -65,7 +68,7 @@ describe('createFirebaseLogin', () => {
 
   test('a login Firebase kept from an earlier visit is there from the start', async () => {
     firebase.reset({}, SAM);
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     expect(login.current()).toEqual({
       id: 'sam',
       name: 'Sam',
@@ -81,7 +84,11 @@ describe('createFirebaseLogin', () => {
 
 describe('logging in', () => {
   test('opens the pop-up in the caller’s turn, never a redirect, and resolves logged in', async () => {
-    const login = await createFirebaseLogin(CONFIG, ['google', 'github']);
+    const login = await createFirebaseLogin(
+      CONFIG,
+      ['google', 'github'],
+      english,
+    );
     const fn = vi.fn();
     login.onChange(fn);
     const loggingIn = login.login('github');
@@ -95,7 +102,11 @@ describe('logging in', () => {
   });
 
   test('with no provider named: the first one offered', async () => {
-    const login = await createFirebaseLogin(CONFIG, ['microsoft', 'google']);
+    const login = await createFirebaseLogin(
+      CONFIG,
+      ['microsoft', 'google'],
+      english,
+    );
     await login.login();
     expect(firebase.popups).toEqual(['microsoft.com']);
   });
@@ -108,20 +119,20 @@ describe('logging in', () => {
     ['facebook', 'facebook.com'],
     ['twitter', 'twitter.com'],
   ])('%s opens Firebase’s %s provider', async (provider, providerId) => {
-    const login = await createFirebaseLogin(CONFIG, LOGIN_PROVIDERS);
+    const login = await createFirebaseLogin(CONFIG, LOGIN_PROVIDERS, english);
     await login.login(provider);
     expect(firebase.popups).toEqual([providerId]);
   });
 
   test('a way to log in the build doesn’t offer: refused, with no pop-up', async () => {
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     await expect(login.login('github')).rejects.toBeInstanceOf(LoginError);
     expect(firebase.popups).toEqual([]);
   });
 
   test('already logged in: nothing opens', async () => {
     firebase.reset({}, SAM);
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     await login.login();
     expect(firebase.popups).toEqual([]);
   });
@@ -137,7 +148,7 @@ describe('logging in', () => {
   ])(
     'a pop-up that fails with %s: a LoginError (%s), still logged out',
     async (code, reason) => {
-      const login = await createFirebaseLogin(CONFIG, ['google']);
+      const login = await createFirebaseLogin(CONFIG, ['google'], english);
       firebase.nextPopup = { code };
       const err: unknown = await login.login().catch((e: unknown) => e);
       expect(err).toBeInstanceOf(LoginError);
@@ -154,7 +165,7 @@ describe('logging in', () => {
     ) => {
       firebase.reset();
       firebase.nextPopup = { account };
-      const login = await createFirebaseLogin(CONFIG, ['google']);
+      const login = await createFirebaseLogin(CONFIG, ['google'], english);
       await login.login();
       return login.current()?.name;
     };
@@ -178,7 +189,7 @@ describe('logging in', () => {
 describe('logging out', () => {
   test('signs out of Firebase, and resolves logged out', async () => {
     firebase.reset({}, SAM);
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     const fn = vi.fn();
     login.onChange(fn);
     await login.logout();
@@ -192,13 +203,13 @@ describe('logging out', () => {
 
 describe('the token', () => {
   test('none when logged out', async () => {
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     await expect(login.token()).resolves.toBeNull();
   });
 
   test('Firebase’s ID token, the same one while it’s fresh', async () => {
     firebase.reset({}, SAM);
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     const first = await login.token();
     expect(first).toBe(firebase.currentToken);
     await expect(login.token()).resolves.toBe(first);
@@ -207,7 +218,7 @@ describe('the token', () => {
 
   test('renewed before it goes, once it has expired', async () => {
     firebase.reset({}, SAM);
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     const first = await login.token();
     firebase.expireToken();
     const second = await login.token();
@@ -218,7 +229,7 @@ describe('the token', () => {
 
   test('one Firebase can’t renew (the account disabled): rejects, and the login ends', async () => {
     firebase.reset({}, SAM);
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     const fn = vi.fn();
     login.onChange(fn);
     firebase.disabled = true;
@@ -234,7 +245,7 @@ describe('the token', () => {
 
 describe('another tab', () => {
   test('a login or logout there reaches onChange here', async () => {
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     const fn = vi.fn();
     const unsubscribe = login.onChange(fn);
     firebase.signInElsewhere(SAM);
@@ -265,10 +276,22 @@ function memoryStorage(): EmailStorage & { values: Map<string, string> } {
 
 const ORIGIN = 'https://app.example';
 
+test('the provider’s pages and the emails are in the app’s language as it is then', async () => {
+  let language = 'vi';
+  const login = await createFirebaseLogin(CONFIG, ['google'], () => language, {
+    origin: ORIGIN,
+    storage: memoryStorage(),
+  });
+  await login.sendLoginLink('sam@example.com');
+  language = 'fr';
+  await login.login();
+  expect(firebase.asked).toEqual(['vi', 'fr']);
+});
+
 describe('email sign-in links', () => {
   test('sends the trimmed email a link to the link page, and keeps the email for it', async () => {
     const storage = memoryStorage();
-    const login = await createFirebaseLogin(CONFIG, [], {
+    const login = await createFirebaseLogin(CONFIG, [], english, {
       origin: ORIGIN,
       storage,
     });
@@ -289,7 +312,7 @@ describe('email sign-in links', () => {
 
   test('a link Firebase won’t send: why, as a LoginError, and no email kept', async () => {
     const storage = memoryStorage();
-    const login = await createFirebaseLogin(CONFIG, ['google'], {
+    const login = await createFirebaseLogin(CONFIG, ['google'], english, {
       origin: ORIGIN,
       storage,
     });
@@ -309,7 +332,7 @@ describe('email sign-in links', () => {
   });
 
   test('without the email login: no link goes', async () => {
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     expect(login.emailLink).toBe(false);
     await expect(login.sendLoginLink('sam@example.com')).rejects.toBeInstanceOf(
       LoginError,
@@ -320,7 +343,7 @@ describe('email sign-in links', () => {
 
 describe('finishing a sign-in link (the link page)', () => {
   async function sent(storage: EmailStorage) {
-    const tab = await createFirebaseLogin(CONFIG, ['google'], {
+    const tab = await createFirebaseLogin(CONFIG, ['google'], english, {
       origin: ORIGIN,
       storage,
     });
@@ -432,7 +455,7 @@ describe('finishing a sign-in link (the link page)', () => {
         throw new Error('blocked');
       },
     };
-    const tab = await createFirebaseLogin(CONFIG, [], {
+    const tab = await createFirebaseLogin(CONFIG, [], english, {
       origin: ORIGIN,
       storage: blocked,
     });

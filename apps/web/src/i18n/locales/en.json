@@ -54,6 +54,7 @@
     "dismiss": "Couldn't dismiss this. Try again.",
     "download": "Couldn't download this. Try again.",
     "extend": "Couldn't extend this clipboard. Try again.",
+    "language": "Couldn't load {{language}}. Try again, or reload the page.",
     "invite": "Couldn't invite this device. Try again.",
     "leave": "Couldn't leave this clipboard. Try again.",
     "letIn": "Couldn't let it in. Try again.",
@@ -135,6 +136,8 @@
     "home": "Home",
     "contact": "Contact",
     "menu": "Menu",
+    "language": "Language",
+    "languageIs": "Language: {{language}}",
     "yourAccount": "Your account"
   },
   "footer": {

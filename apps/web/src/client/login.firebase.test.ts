@@ -74,9 +74,15 @@ function setup(kept: FakeAccount | null = null) {
   );
 }
 
+const english = () => 'en';
+
 /** A tab: an engine with its own Firebase login, on `store` when given. */
 async function tab(o: { store?: DeviceStore; tokens?: Tokens } = {}) {
-  const login = await createFirebaseLogin(CONFIG, ['google', 'github']);
+  const login = await createFirebaseLogin(
+    CONFIG,
+    ['google', 'github'],
+    english,
+  );
   return world.device({
     name: 'Mango',
     login,
@@ -158,7 +164,7 @@ describe('logging in with an email link', () => {
       setItem: (k: string, v: string) => void values.set(k, v),
       removeItem: (k: string) => void values.delete(k),
     };
-    const login = await createFirebaseLogin(CONFIG, ['google'], {
+    const login = await createFirebaseLogin(CONFIG, ['google'], english, {
       origin: 'https://app.example',
       storage,
     });
@@ -302,7 +308,7 @@ describe('the token', () => {
 
 describe('the engine’s own life', () => {
   test('a login in another tab while the page loads, before the engine listens: followed once it has started', async () => {
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     const mango = await world.device({ name: 'Mango', login, start: false });
     firebase.signInElsewhere(SAM);
     await vi.waitFor(() => expect(login.current()?.id).toBe('sam'));
@@ -316,7 +322,7 @@ describe('the engine’s own life', () => {
   test('a stopped engine follows nothing: a logout elsewhere as it stops changes no device', async () => {
     setup(SAM);
     const store = createMemoryDeviceStore();
-    const login = await createFirebaseLogin(CONFIG, ['google']);
+    const login = await createFirebaseLogin(CONFIG, ['google'], english);
     const mango = await world.device({ name: 'Mango', login, store });
     const before = await store.load();
     // Runs right after the engine's own listener, which queues its follow.
@@ -377,7 +383,7 @@ describe('another tab', () => {
     const store = createMemoryDeviceStore();
     const tabA = await tab({ store });
     // Tab B's Firebase hears of nothing: it never tells this engine.
-    const quiet = await createFirebaseLogin(CONFIG, ['google']);
+    const quiet = await createFirebaseLogin(CONFIG, ['google'], english);
     const tabB = await world.device({
       name: 'Mango',
       store,

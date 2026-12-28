@@ -9,9 +9,15 @@ import { act, cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { readConfig } from '../src/config';
+import { loadLanguage, t } from '../src/i18n';
+import { addressOf, splitAddress } from '../src/i18n/address';
+import { textsIn } from '../src/i18n/all';
+import { htmlLangOf, LANGUAGES } from '../src/i18n/languages';
 import { createStillEngine } from '../src/prerender';
 import { App } from '../src/ui/App';
 import { EngineProvider } from '../src/ui/EngineContext';
+import { PAGES } from '../src/ui/pageMeta';
+import { setTabLanguage } from '../src/ui/tabLanguage';
 
 /*
  * Real builds, as a deployment runs them (`vite build`, in a process of its
@@ -90,6 +96,20 @@ const metaOf = (doc: Document, name: string) =>
     ?.getAttribute('content');
 const canonicalOf = (doc: Document) =>
   doc.querySelector('link[rel="canonical"]')?.getAttribute('href');
+const alternatesOf = (doc: Document) =>
+  [...doc.querySelectorAll('link[rel="alternate"][hreflang]')].map((link) => [
+    link.getAttribute('hreflang'),
+    link.getAttribute('href'),
+  ]);
+/** The app's script, and what a page's head runs before it. */
+const scriptsOf = (doc: Document) => ({
+  app: doc.querySelector('script[type="module"]')?.getAttribute('src'),
+  inline: [...doc.querySelectorAll('script:not([type])')].map(
+    (script) => script.textContent,
+  ),
+});
+const fileAt = (path: string) => `${path.slice(1) || 'index'}.html`;
+const translated = LANGUAGES.map((l) => l.code).filter((l) => l !== 'en');
 const rootOf = (doc: Document) => {
   const root = doc.getElementById('root');
   if (root === null) {
@@ -111,13 +131,17 @@ describe('a build with neither an address nor prerendering', () => {
   }, 60_000);
 
   test('leaves the page to React', () => {
-    for (const file of ['index.html', 'contact.html']) {
-      expect(rootOf(pageOf(built, file)).innerHTML).toBe('');
+    for (const file of ['index.html', 'contact.html', 'vi/contact.html']) {
+      const page = pageOf(built, file);
+      expect(rootOf(page).innerHTML).toBe('');
+      // Nothing to hide from a visitor who gets another language.
+      expect(scriptsOf(page).inline).toEqual([]);
     }
   });
 
   test('names no address', () => {
     expect(canonicalOf(pageOf(built, 'index.html'))).toBeUndefined();
+    expect(alternatesOf(pageOf(built, 'vi.html'))).toEqual([]);
     expect(built('robots.txt')).not.toContain('Sitemap');
     expect(built('sitemap.xml')).toBeUndefined();
     expect(built('llms.txt')).toBeUndefined();
@@ -132,6 +156,8 @@ describe('a build with neither an address nor prerendering', () => {
 test('a build with no contact email has no Contact page', async () => {
   const built = await build({ ...BASE, VITE_CONTACT_EMAIL: '' });
   expect(built('contact.html')).toBeUndefined();
+  expect(built('vi.html')).toBeDefined();
+  expect(built('vi/contact.html')).toBeUndefined();
 }, 60_000);
 
 describe('the hosted build', () => {
@@ -157,17 +183,73 @@ describe('the hosted build', () => {
     expect(canonicalOf(contact)).toBe(`${SITE}/contact`);
   });
 
+  describe.each(translated)('in %s', (language) => {
+    const text = textsIn(language);
+
+    test('each page is a file of its own, in that language', () => {
+      const home = pageOf(built, `${language}.html`);
+      expect(home.documentElement.lang).toBe(htmlLangOf(language));
+      expect(home.title).toBe(text('meta.homeTitle'));
+      expect(metaOf(home, 'description')).toBe(text('meta.homeDescription'));
+      expect(canonicalOf(home)).toBe(`${SITE}/${language}`);
+
+      const contact = pageOf(built, `${language}/contact.html`);
+      expect(contact.documentElement.lang).toBe(htmlLangOf(language));
+      expect(contact.title).toBe(text('meta.contactTitle'));
+      expect(canonicalOf(contact)).toBe(`${SITE}/${language}/contact`);
+    });
+
+    test('its pages have its texts on the way with the app', () => {
+      const page = pageOf(built, `${language}.html`);
+      const preloaded = [
+        ...page.querySelectorAll('link[rel="modulepreload"]'),
+      ].map((link) => built(link.getAttribute('href') ?? '') ?? '');
+      const words = JSON.stringify(text('hero.text')).slice(1, -1);
+      expect(preloaded.some((script) => script.includes(words))).toBe(true);
+    });
+
+    test('its 404 page says so in it, and links to its home page', () => {
+      const page = pageOf(built, `${language}/404.html`);
+      expect(page.documentElement.lang).toBe(htmlLangOf(language));
+      expect(page.querySelector('h1')?.textContent).toBe(
+        text('notFound.title'),
+      );
+      for (const link of page.querySelectorAll('a')) {
+        expect(link.getAttribute('href')).toBe(`/${language}`);
+      }
+      expect(page.querySelector('script')).toBeNull();
+      expect(metaOf(page, 'robots')).toBe('noindex');
+    });
+  });
+
+  test('every version of a page lists the same versions, itself included', () => {
+    for (const { path } of Object.values(PAGES)) {
+      const listed = alternatesOf(pageOf(built, fileAt(path)));
+      expect(listed).toEqual([
+        ...LANGUAGES.map((l) => [l.code, SITE + addressOf(path, l.code)]),
+        ['x-default', SITE + path],
+      ]);
+      for (const language of translated) {
+        const page = pageOf(built, fileAt(addressOf(path, language)));
+        expect(alternatesOf(page)).toEqual(listed);
+      }
+    }
+  });
+
+  test('only addresses with no language look for the visitor’s', () => {
+    for (const file of ['index.html', 'contact.html']) {
+      expect(scriptsOf(pageOf(built, file)).inline).toHaveLength(1);
+    }
+    for (const file of ['vi.html', 'vi/contact.html', 'login/email.html']) {
+      expect(scriptsOf(pageOf(built, file)).inline).toEqual([]);
+    }
+  });
+
   test('every page of the app starts it', () => {
-    const start = pageOf(built, 'index.html')
-      .querySelector('script[type="module"]')
-      ?.getAttribute('src');
+    const start = scriptsOf(pageOf(built, 'index.html')).app;
     expect(start).toMatch(/^\/assets\//);
-    for (const file of ['contact.html', 'login/email.html']) {
-      expect(
-        pageOf(built, file)
-          .querySelector('script[type="module"]')
-          ?.getAttribute('src'),
-      ).toBe(start);
+    for (const file of ['contact.html', 'login/email.html', 'vi.html']) {
+      expect(scriptsOf(pageOf(built, file)).app).toBe(start);
     }
   });
 
@@ -210,7 +292,7 @@ describe('the hosted build', () => {
     for (const file of ['index.html', 'contact.html']) {
       const first = rootOf(pageOf(built, file)).firstElementChild;
       expect(first?.tagName).toBe('STYLE');
-      expect(first?.textContent).toBe('*{transition:none!important}');
+      expect(first?.textContent).toContain('*{transition:none!important}');
     }
   });
 
@@ -218,6 +300,7 @@ describe('the hosted build', () => {
     afterEach(() => {
       cleanup();
       window.history.replaceState(null, '', '/');
+      setTabLanguage('en');
     });
 
     /** Each element's tag and class, without the styles MUI adds for SSR. */
@@ -231,15 +314,23 @@ describe('the hosted build', () => {
       return copy.textContent;
     };
 
-    test.each([
-      ['/', 'index.html', 'Online clipboard: send anything to any device'],
-      ['/contact', 'contact.html', 'Get in touch'],
-    ])('%s', async (path, file, heading) => {
-      const root = rootOf(pageOf(built, file));
+    const headings: [string, string][] = [
+      ['/', 'Online clipboard: send anything to any device'],
+      ['/contact', 'Get in touch'],
+      ...translated.flatMap((l): [string, string][] => [
+        [`/${l}`, textsIn(l)('hero.title').replace(/<\/?keyword>/g, '')],
+        [`/${l}/contact`, textsIn(l)('contact.title')],
+      ]),
+    ];
+    test.each(headings)('%s', async (path, heading) => {
+      const root = rootOf(pageOf(built, fileAt(path)));
       expect(root.querySelectorAll('h1')).toHaveLength(1);
       expect(root.querySelector('h1')?.textContent).toBe(heading);
 
       window.history.replaceState(null, '', path);
+      const language = splitAddress(path).language ?? 'en';
+      await loadLanguage(language);
+      setTabLanguage(language);
       const config = readConfig(HOSTED, 'build');
       const { container } = await act(async () =>
         render(
@@ -255,11 +346,14 @@ describe('the hosted build', () => {
         ),
       );
       // The home page React keeps, hidden, behind Contact: the HTML has none.
-      if (path === '/contact') {
+      if (path.endsWith('/contact')) {
         container.querySelector('#home')?.remove();
       }
       // The one thing only the browser knows: its paste shortcut.
-      const drawn = textOf(container)?.replace(' Or press Ctrl+V.', '');
+      const drawn = textOf(container)?.replace(
+        t('start.whatToDropShortcut', { shortcut: 'Ctrl+V' }),
+        t('start.whatToDrop'),
+      );
       expect(textOf(root)).toBe(drawn);
       expect(shapeOf(root)).toEqual(shapeOf(container));
     });

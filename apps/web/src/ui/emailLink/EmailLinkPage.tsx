@@ -15,7 +15,8 @@ import {
   linkLoginFailureMessage,
   START_FAILED_MESSAGE,
 } from '../messages';
-import { PAGE_PATHS } from '../page';
+import { useTitle } from '../page';
+import { PAGES } from '../pageMeta';
 import { theme } from '../theme';
 import { EmailField, isEmailAddress } from './EmailField';
 import '../styles/home.css';
@@ -43,6 +44,8 @@ interface EmailLinkPageProps {
 
 export function EmailLinkPage({ finishing }: EmailLinkPageProps) {
   useLanguage();
+  // Its HTML file, one for every language, has the English one.
+  useTitle(t('meta.emailLinkTitle'));
   const [shown, setShown] = useState<Shown>({ kind: 'finishing' });
 
   useEffect(() => {
@@ -180,7 +183,7 @@ function Badge({ icon }: { icon: IconName }) {
 function StartNew() {
   return (
     <>
-      <a className="btn btn-primary link-action" href={PAGE_PATHS.home}>
+      <a className="btn btn-primary link-action" href={PAGES.home.path}>
         {t('emailLink.startNew')}
       </a>
       <p className="link-note">{t('emailLink.startNewNote')}</p>

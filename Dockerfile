@@ -61,9 +61,10 @@ ARG VITE_FIREBASE_PROJECT_ID=
 ARG VITE_FIREBASE_APP_ID=
 # TODO: RUN yarn workspace @clipboard/web build (it reads the VITE_* above), then
 #       switch to a small static server image (e.g. caddy or nginx) and copy
-#       /repo/apps/web/dist into it. Answer /contact with contact.html and
-#       /login/email (an email's sign-in link) with login/email.html, and any
-#       address with no file with 404.html and a 404 status. Expose 8080.
+#       /repo/apps/web/dist into it. Answer an address with the file of that
+#       name plus .html: /contact, /login/email (an email's sign-in link), and
+#       each language's /vi and /vi/contact (vi.html, not the vi folder). Any
+#       address with no file gets 404.html and a 404 status. Expose 8080.
 CMD ["node", "-e", "console.log('clipboard web: skeleton target, not implemented yet')"]
 
 # ── api: ConnectRPC backend ─────────────────────────────────────────────────

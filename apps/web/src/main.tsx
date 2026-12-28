@@ -2,10 +2,11 @@ import { createRoot } from 'react-dom/client';
 import { readConfig } from './config';
 import { readDeviceInput } from './platform/deviceInput';
 import { createIndexedDbDeviceStore } from './platform/indexedDbStore';
+import { startLanguage } from './startLanguage';
 import { startPage } from './startPage';
 
 /*
- * The page: its configuration from the `VITE_*` values built in (a path such
+ * The page: its language (startLanguage.ts), its configuration from the `VITE_*` values built in (a path such
  * as `/` resolved on this page's origin), and the browser's parts: its query,
  * what it says about the device, and IndexedDB to keep the device in.
  */
@@ -26,7 +27,8 @@ if (!rootElement) {
   throw new Error('Missing #root element');
 }
 
-void startPage(createRoot(rootElement), async () => ({
+const root = createRoot(rootElement);
+const setup = async () => ({
   config: readConfig(
     import.meta.env,
     import.meta.env.DEV ? 'dev' : 'build',
@@ -40,4 +42,6 @@ void startPage(createRoot(rootElement), async () => ({
     device: await readDeviceInput(navigator),
     deviceStore: createIndexedDbDeviceStore,
   },
-}));
+});
+
+void startLanguage(window).then(() => startPage(root, setup));

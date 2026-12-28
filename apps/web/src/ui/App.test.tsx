@@ -177,7 +177,7 @@ describe('header links', () => {
     expect(screen.queryByRole('link', { name: 'GitHub' })).toBeNull();
   });
 
-  test('the menu button opens Home, Contact and GitHub', async () => {
+  test('the menu button opens Home, Contact, GitHub and the language', async () => {
     renderApp();
     const button = within(header()).getByRole('button', { name: 'Menu' });
     expect(button).toHaveClass('burger');
@@ -187,7 +187,7 @@ describe('header links', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((m) => m.textContent),
-    ).toEqual(['Home', 'Contact', 'GitHub']);
+    ).toEqual(['Home', 'Contact', 'GitHub', 'English']);
     expect(
       within(menu).getByRole('menuitem', { name: 'Contact' }),
     ).toHaveAttribute('href', '/contact');
@@ -207,7 +207,7 @@ describe('header links', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 
-  test('without a contact email or a GitHub URL, the menu has Home only', async () => {
+  test('without a contact email or a GitHub URL, the menu has neither', async () => {
     renderApp({}, {});
     await userEvent.click(
       within(header()).getByRole('button', { name: 'Menu' }),
@@ -216,7 +216,7 @@ describe('header links', () => {
       within(screen.getByRole('menu'))
         .getAllByRole('menuitem')
         .map((m) => m.textContent),
-    ).toEqual(['Home']);
+    ).toEqual(['Home', 'English']);
   });
 });
 
@@ -500,8 +500,13 @@ describe('home.css', () => {
     expect(declarationsOf(wide, '.user-name').join(' ')).toContain(
       'text-overflow: ellipsis;',
     );
-    // What lets it shrink on mobile.
-    expect(declarationsOf(narrow, 'nav').join(' ')).toContain('min-width: 0;');
+    // What lets it shrink, at every width, and nothing else in its place.
+    expect(declarationsOf(wide, 'nav').join(' ')).toContain('min-width: 0;');
+    for (const kept of ['.header-brand', 'nav a', '.language-btn']) {
+      expect(declarationsOf(wide, kept).join(' '), kept).toContain(
+        'flex: none;',
+      );
+    }
     expect(declarationsOf(wide, '.user-chip').join(' ')).toContain(
       'min-width: 0;',
     );
@@ -514,16 +519,18 @@ describe('home.css', () => {
     expect(declarationsOf(narrow, 'nav .gh')).toContain('display: none;');
   });
 
-  test('no demo label on mobile, where the nav links go too: it would clip next to the user chip', () => {
+  test('no demo label on a phone or a tablet: it would clip next to the links or the user chip', () => {
     renderApp({}, { demoLabel: 'Demo · nothing leaves this tab' });
     expect(
       within(header()).getByText('Demo · nothing leaves this tab'),
     ).toHaveClass('chip', 'demo-label');
-    expect(declarationsOf(narrow, 'header .demo-label')).toContain(
-      'display: none;',
+    // The one rule that hides it, and .chip sets no display to outrank.
+    expect(
+      homeCss.match(/header \.demo-label \{\s*display: none;/g),
+    ).toHaveLength(1);
+    expect(homeCss).toMatch(
+      /@container \(max-width: 960px\) \{[^@]*header \.demo-label \{/,
     );
-    // Nothing on desktop hides it, and .chip sets no display to outrank.
-    expect(declarationsOf(wide, 'header .demo-label')).toEqual([]);
     expect(declarationsOf(wide, '.chip').join(' ')).not.toContain('display');
   });
 });

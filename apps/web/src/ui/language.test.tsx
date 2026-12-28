@@ -81,11 +81,21 @@ test('an error already on the page follows the language', async () => {
   expect(document.title).toContain('ASKS TO JOIN');
 });
 
-/** Names, systems, brands and addresses: the same in every language. */
+/** Names, languages, systems, brands and addresses: the same in every one. */
 const SAME = new RegExp(
   [
     ...['Kiwi', 'Papaya', 'Plum', 'Lychee', 'Mango', 'Work', 'MacBook'],
-    ...['macOS', 'Windows', 'Chrome', 'Safari', 'Android', 'iOS', 'iPhone'],
+    ...[
+      'English',
+      'Tiếng Việt',
+      'macOS',
+      'Windows',
+      'Chrome',
+      'Safari',
+      'Android',
+      'iOS',
+      'iPhone',
+    ],
     ...[
       '[\\w.-]+\\.(pdf|png|mp4)',
       'clipboard\\.now',

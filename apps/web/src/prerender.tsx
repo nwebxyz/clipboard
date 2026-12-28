@@ -7,9 +7,13 @@ import { createEngine } from './client/engine';
 import { createAnonymousLogin } from './client/login';
 import type { Engine } from './client/types';
 import type { AppConfig } from './config';
+import { i18n } from './i18n';
+import { TEXTS } from './i18n/all';
+import type { Language } from './i18n/languages';
 import { App } from './ui/App';
 import { EngineProvider } from './ui/EngineContext';
 import { type Page, PrerenderedPage } from './ui/page';
+import { prerenderIn } from './ui/tabLanguage';
 
 /*
  * A page's HTML, written by the build (site/plugin.ts, with
@@ -23,9 +27,12 @@ import { type Page, PrerenderedPage } from './ui/page';
 
 /**
  * As the page loads, the browser would run each element's transition from no
- * style to its own. Inside `#root`, so it goes with the rest when React draws.
+ * style to its own. And English shows only once it's known to be the visitor's
+ * language (site/arrivalScript.ts). Inside `#root`, so both rules go with the
+ * rest when React draws.
  */
-const STILL = '<style>*{transition:none!important}</style>';
+const STILL =
+  '<style>*{transition:none!important}.arriving #root{visibility:hidden}</style>';
 
 const NOT_STARTED = 'A prerendered page starts nothing.';
 
@@ -58,8 +65,14 @@ export function createStillEngine(config: AppConfig): Engine {
   });
 }
 
-/** What goes inside `#root` on `page`. */
-export function renderPage(page: Page, config: AppConfig): string {
+/** What goes inside `#root` on `page` in `language`. */
+export function renderPage(
+  page: Page,
+  language: Language,
+  config: AppConfig,
+): string {
+  i18n.addResourceBundle(language, 'translation', TEXTS[language]);
+  prerenderIn(language);
   const html = renderToString(
     <StrictMode>
       <PrerenderedPage value={page}>

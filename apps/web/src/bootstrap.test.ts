@@ -44,6 +44,7 @@ function firebaseLoginModule() {
     async createFirebaseLogin(
       config: FirebaseConfig,
       providers: readonly LoginProvider[],
+      _language: () => string,
       email?: unknown,
     ) {
       firebaseLogin.created(config, providers, email);

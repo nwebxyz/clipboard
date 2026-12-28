@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { t } from '../../i18n';
 import { useAppInfo } from '../EngineContext';
-import { followLink, PAGE_PATHS } from '../page';
+import { followLink, usePageHref } from '../page';
 
 /** The repository's security policy (SECURITY.md), as GitHub shows it. */
 function securityUrl(githubUrl: string): string {
@@ -11,14 +11,11 @@ function securityUrl(githubUrl: string): string {
 /** Contact, GitHub and Security, each shown only when it's configured. */
 export function Footer() {
   const { githubUrl, contactEmail } = useAppInfo();
+  const contactHref = usePageHref('contact');
   const links: ReactNode[] = [];
   if (contactEmail !== undefined) {
     links.push(
-      <a
-        key="contact"
-        href={PAGE_PATHS.contact}
-        onClick={followLink('contact')}
-      >
+      <a key="contact" href={contactHref} onClick={followLink('contact')}>
         {t('header.contact')}
       </a>,
     );

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { type AppConfig, readConfig } from '../src/config';
-import { headTags, llmsTxt, robotsTxt, sitemapXml } from './files';
+import { addressOf } from '../src/i18n/address';
+import { LANGUAGES } from '../src/i18n/languages';
+import { type Head, headTags, llmsTxt, robotsTxt, sitemapXml } from './files';
 
 const SITE = 'https://clip.example.test';
 
@@ -27,12 +29,19 @@ describe('sitemap.xml', () => {
       (m) => m[1],
     );
 
-  test('lists the pages', () => {
-    expect(urls(config())).toEqual([`${SITE}/`, `${SITE}/contact`]);
+  test('lists the pages, in every language', () => {
+    expect(urls(config())).toEqual(
+      ['/', '/contact'].flatMap((path) =>
+        LANGUAGES.map((l) => SITE + addressOf(path, l.code)),
+      ),
+    );
+    expect(urls(config())).toContain(`${SITE}/vi/contact`);
   });
 
   test('leaves Contact out when there is no such page', () => {
-    expect(urls(config({ VITE_CONTACT_EMAIL: '' }))).toEqual([`${SITE}/`]);
+    const listed = urls(config({ VITE_CONTACT_EMAIL: '' }));
+    expect(listed).toContain(`${SITE}/vi`);
+    expect(listed.filter((url) => url?.includes('contact'))).toEqual([]);
   });
 
   test('needs an address: a sitemap holds full URLs only', () => {
@@ -60,7 +69,12 @@ describe('llms.txt', () => {
 });
 
 describe('the head', () => {
-  const HOME = { title: 'A <b> & "c"', description: 'It\'s "d"', path: '/' };
+  const HOME: Head = {
+    title: 'A <b> & "c"',
+    description: 'It\'s "d"',
+    language: 'en',
+    page: 'home',
+  };
 
   test('escapes what it writes', () => {
     const tags = headTags(HOME, config());
@@ -69,7 +83,7 @@ describe('the head', () => {
   });
 
   test('has the page address and a share image, by full URL', () => {
-    const tags = headTags({ ...HOME, path: '/contact' }, config());
+    const tags = headTags({ ...HOME, page: 'contact' }, config());
     expect(tags).toContain(`<link rel="canonical" href="${SITE}/contact" />`);
     expect(tags).toContain(`property="og:url" content="${SITE}/contact"`);
     expect(tags).toContain(
@@ -81,13 +95,39 @@ describe('the head', () => {
   test('has neither when the build has no address', () => {
     const tags = headTags(HOME, config({ VITE_SITE_URL: '' }));
     expect(tags).toContain('<title>');
-    expect(tags).not.toMatch(/canonical|og:url|og:image|ld\+json/);
+    expect(tags).not.toMatch(/canonical|hreflang|og:url|og:image|ld\+json/);
   });
 
   test('a page with no path is kept out of search', () => {
-    const tags = headTags({ title: 'Page not found' }, config());
+    const tags = headTags(
+      { title: 'Page not found', language: 'en' },
+      config(),
+    );
     expect(tags).toContain('<meta name="robots" content="noindex" />');
-    expect(tags).not.toMatch(/canonical|og:|ld\+json/);
+    expect(tags).not.toMatch(/canonical|hreflang|og:|ld\+json/);
+  });
+
+  test('names the page in its language, and in each other one', () => {
+    const tags = headTags(
+      { ...HOME, language: 'vi', page: 'contact' },
+      config(),
+    );
+    expect(tags).toContain(
+      `<link rel="canonical" href="${SITE}/vi/contact" />`,
+    );
+    expect(tags).toContain(`property="og:url" content="${SITE}/vi/contact"`);
+    expect(tags).toContain('property="og:locale" content="vi_VN"');
+    const others = (html: string) => html.match(/<link rel="alternate".*/g);
+    expect(others(tags)).toContain(
+      `<link rel="alternate" hreflang="vi" href="${SITE}/vi/contact" />`,
+    );
+    expect(others(tags)).toContain(
+      `<link rel="alternate" hreflang="x-default" href="${SITE}/contact" />`,
+    );
+    // Search engines ignore the links unless every version has the same ones.
+    expect(others(tags)).toEqual(
+      others(headTags({ ...HOME, page: 'contact' }, config())),
+    );
   });
 
   test('only the home page describes the app as structured data', () => {
@@ -103,6 +143,13 @@ describe('the head', () => {
       url: `${SITE}/`,
       offers: { price: '0' },
     });
-    expect(headTags({ ...HOME, path: '/contact' }, config())).not.toMatch(data);
+    expect(headTags({ ...HOME, page: 'contact' }, config())).not.toMatch(data);
+
+    const vi = data.exec(headTags({ ...HOME, language: 'vi' }, config()));
+    expect(JSON.parse(vi?.[1] ?? '')).toMatchObject({
+      url: `${SITE}/vi`,
+      inLanguage: 'vi',
+      featureList: ['Mã hóa đầu cuối', 'Không cần tài khoản', 'Mã nguồn mở'],
+    });
   });
 });
