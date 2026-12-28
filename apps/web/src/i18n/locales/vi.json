@@ -39,7 +39,7 @@
     "trustAndAccept": "Tin cậy và chấp nhận"
   },
   "failed": {
-    "accept": "Không nhận được lời mời. Hãy thử lại.",
+    "accept": "Không nhận lời được. Hãy thử lại.",
     "add": "Không thêm được nội dung này. Hãy thử lại.",
     "approve": "Không chấp nhận được. Hãy thử lại.",
     "askToJoin": "Không gửi được yêu cầu tham gia. Hãy thử lại.",
@@ -67,7 +67,7 @@
     "reveal": "Không hiện được nội dung này. Hãy thử lại.",
     "sendLink": "Không gửi được liên kết. Hãy thử lại.",
     "start": "Không tạo được clipboard. Hãy thử lại.",
-    "trust": "Không đánh dấu tin cậy được thiết bị này. Hãy thử lại."
+    "trust": "Không đánh dấu được thiết bị này là tin cậy. Hãy thử lại."
   },
   "message": {
     "blocked": "Mạng của bạn đã bị chặn truy cập.",
@@ -107,7 +107,7 @@
     "minutes_other": "{{count}} phút",
     "seconds_one": "{{count}} giây",
     "seconds_other": "{{count}} giây",
-    "justNow": "vừa xong",
+    "justNow": "vừa mới đây",
     "minutesAgo": "{{value}} phút trước",
     "hoursAgo": "{{value}} giờ trước",
     "daysAgo_one": "{{count}} ngày trước",
@@ -121,7 +121,7 @@
     "moreNames_other": "{{first}} và {{count}} thiết bị khác"
   },
   "meta": {
-    "homeTitle": "Clipboard online: gửi mọi thứ tới mọi thiết bị · clipboard.now",
+    "homeTitle": "Clipboard online: gửi mọi thứ, mọi thiết bị · clipboard.now",
     "homeDescription": "Clipboard online miễn phí: gửi văn bản, tệp và mật khẩu từ điện thoại sang máy tính, hoặc giữa các thiết bị bất kỳ. Mã hóa đầu cuối, không cần tài khoản.",
     "contactTitle": "Liên hệ · clipboard.now",
     "contactDescription": "Liên hệ với đội ngũ clipboard.now.",
@@ -151,7 +151,7 @@
   "about": {
     "overline": "Giới thiệu",
     "title": "clipboard.now là gì?",
-    "lead": "clipboard.now là một clipboard online: cách nhanh chóng để chuyển tệp, văn bản, mật khẩu và bảng nhớ tạm giữa các thiết bị: của bạn, của đồng nghiệp trong cùng mạng, hoặc của bất kỳ ai có liên kết. Mọi thứ đều được mã hóa ngay trên thiết bị của bạn trước khi gửi đi, nên chỉ những người bạn cho vào mới đọc được.",
+    "lead": "clipboard.now là một clipboard online: cách nhanh chóng để chuyển tệp, văn bản, mật khẩu và bảng nhớ tạm giữa các thiết bị: của bạn, của đồng nghiệp trong cùng mạng, hoặc của bất kỳ ai có liên kết. Mọi thứ đều được mã hóa ngay trên thiết bị của bạn trước khi gửi đi, nên chỉ những người được bạn cho vào mới đọc được.",
     "drop": {
       "title": "Thả bất cứ thứ gì",
       "text": "Nội dung được mã hóa tại đây rồi mới tải lên."
@@ -171,7 +171,7 @@
     "noAccount": {
       "title": "Không cần tài khoản",
       "text": "Mở trang là gửi được ngay.",
-      "loginText": "Chỉ cần đăng nhập nếu bạn muốn thấy các thiết bị của mình ở mọi nơi."
+      "loginText": "Bạn chỉ cần đăng nhập khi muốn thấy các thiết bị của mình ở mọi nơi."
     },
     "openSource": {
       "title": "Mã nguồn mở",
@@ -188,7 +188,7 @@
     },
     "code": {
       "q": "Nếu người khác có được mã hoặc liên kết của tôi thì sao?",
-      "a": "Họ chỉ có thể xin tham gia. Họ không nhận được gì nếu bạn chưa chấp nhận, và bạn có thể so mã đối chiếu trên hai màn hình để chắc chắn đó đúng là người bạn muốn gửi."
+      "a": "Họ chỉ có thể xin tham gia. Họ không nhận được gì nếu bạn chưa chấp nhận, và bạn có thể so mã đối chiếu trên hai màn hình để chắc chắn đúng người."
     },
     "kept": {
       "q": "Tệp của tôi được lưu trong bao lâu?",
@@ -208,7 +208,7 @@
       "q": "Tôi có cần cài đặt gì không?",
       "qWithLogin": "Tôi có cần cài đặt gì hay đăng nhập không?",
       "a": "Không, trang chạy ngay trong trình duyệt, cho cả bạn và người nhận.",
-      "aWithLogin": "Không, trang chạy ngay trong trình duyệt, cho cả bạn và người nhận. Chỉ cần đăng nhập nếu bạn muốn gửi tới các thiết bị của mình từ bất cứ đâu."
+      "aWithLogin": "Không, trang chạy ngay trong trình duyệt, cho cả bạn và người nhận. Bạn chỉ cần đăng nhập khi muốn gửi tới các thiết bị của mình từ bất cứ đâu."
     },
     "send": {
       "q": "Tôi có thể gửi những gì?",
@@ -216,12 +216,12 @@
       "aWithLogin": "Tệp, hình ảnh, văn bản và nội dung bí mật như mật khẩu. Nếu tệp quá lớn, ứng dụng sẽ báo cho bạn; giới hạn có thể cao hơn khi bạn đã đăng nhập."
     },
     "nearby": {
-      "q": "Ai có thể thấy thiết bị của tôi trong mục \"Trên mạng này\"?",
+      "q": "Ai có thể thấy thiết bị của tôi trong mục “Trên mạng này”?",
       "a": "Bất kỳ ai dùng chung kết nối internet, chẳng hạn Wi-Fi ở văn phòng hay quán cà phê. Họ chỉ thấy tên thiết bị (tên một loại trái cây ngẫu nhiên), loại máy và hệ điều hành, và không thể tham gia nếu bạn không cho vào."
     },
     "openSource": {
       "q": "Có phải mã nguồn mở không?",
-      "a": "Có. Bạn có thể đọc mã nguồn, kiểm chứng những gì chúng tôi nói, hoặc tự chạy một bản trên máy chủ của mình bằng Docker."
+      "a": "Đúng vậy. Bạn có thể đọc mã nguồn, kiểm chứng những gì chúng tôi nói, hoặc tự chạy một bản trên máy chủ của mình bằng Docker."
     }
   },
   "contact": {
@@ -276,7 +276,7 @@
     "codeLabel": "Mã clipboard",
     "hint": "Hoặc mở liên kết hay quét mã QR họ chia sẻ.",
     "invalid": "Đây không phải là mã clipboard.",
-    "ownerNotListed": "Thiết bị chủ chưa có trong Thiết bị của tôi. Hãy thử lại sau giây lát."
+    "ownerNotListed": "Thiết bị là chủ clipboard chưa có trong mục Thiết bị của tôi. Hãy thử lại sau giây lát."
   },
   "device": {
     "unknown": "Một thiết bị",
@@ -302,13 +302,13 @@
     "loginTitle": "Xem mọi thiết bị của bạn tại đây",
     "loginText": "Đăng nhập để gửi tới điện thoại, laptop hoặc máy tính ở cơ quan từ bất cứ đâu.",
     "none": "Hãy đăng nhập trên các thiết bị khác để thấy chúng ở đây.",
-    "notRemoved": "Không gỡ được {{name}} khỏi tài khoản của bạn. Hãy gỡ trong Thiết bị của tôi trên một thiết bị khác.",
-    "deviceLimit": "Thiết bị này không có trong Thiết bị của tôi: tài khoản của bạn đã đủ số thiết bị tối đa.",
+    "notRemoved": "Không gỡ được {{name}} khỏi tài khoản của bạn. Hãy gỡ trong mục Thiết bị của tôi trên một thiết bị khác.",
+    "deviceLimit": "Thiết bị này không có trong mục Thiết bị của tôi: tài khoản của bạn đã đủ số thiết bị tối đa.",
     "manageTitle": "Quản lý thiết bị",
     "manageText": "Gỡ thiết bị bạn không còn dùng, chẳng hạn điện thoại bị mất.",
     "removeTitle": "Gỡ {{name}}?",
-    "removeText": "{{name}} sẽ rời khỏi tài khoản của bạn, và các thiết bị khác của bạn sẽ không còn tin cậy thiết bị này.",
-    "removeFailed": "Thiết bị này không còn được tin cậy tại đây, nhưng vẫn còn trong tài khoản của bạn."
+    "removeText": "{{name}} sẽ rời khỏi tài khoản của bạn, và các thiết bị khác của bạn sẽ không còn tin cậy thiết bị đó.",
+    "removeFailed": "Không còn được tin cậy trên thiết bị này, nhưng vẫn còn trong tài khoản của bạn."
   },
   "login": {
     "text": "Các clipboard của bạn vẫn mở ở đây trong khi bạn đăng nhập.",
@@ -389,7 +389,7 @@
   },
   "owner": {
     "addMore": "Thêm nội dung",
-    "startedHere": "Tạo tại đây · mọi người bạn cho vào đều nhận được những gì bạn thêm",
+    "startedHere": "Tạo tại đây · ai được bạn cho vào cũng nhận được những gì bạn thêm",
     "startedBeforeLogin": "Tạo tại đây trước khi bạn đăng nhập",
     "othersDontSee": "các thiết bị khác của bạn không thấy",
     "keepOpen": "Hãy giữ thẻ này mở, nếu không sẽ không ai tham gia được nữa.",
@@ -418,23 +418,23 @@
     "joiningOnItsOwn": "đang tự tham gia",
     "joinedAt": "tham gia lúc {{time}}",
     "joinedOnItsOwnAt": "tự tham gia lúc {{time}}",
-    "sending": "Đang gửi {{value}}",
-    "sentYou": "Đã gửi bạn {{value}}",
+    "sending": "Đang gửi {{value}} mục",
+    "sentYou": "Đã gửi bạn {{value}} mục",
     "gone": "Không còn trong clipboard này",
     "keyMismatch": "Khóa của thiết bị không khớp với khóa đã cam kết: có thể có người xen vào giữa.",
-    "notApproved": "Hiện là đã tham gia, nhưng bạn chưa cho vào: thiết bị này không nhận được gì.",
+    "notApproved": "Hiện là đã tham gia, nhưng bạn chưa cho vào: thiết bị đó không nhận được gì.",
     "keyChanged": "Khóa của {{name}} đã thay đổi",
-    "compareAndRemove": "Màn hình của thành viên hiện cùng một mã. Nếu mã khác, hãy gỡ thiết bị: có thể có người xen vào giữa.",
-    "compareAndCancel": "Màn hình của thành viên hiện cùng một mã. Nếu mã khác, hãy hủy: có thể có người xen vào giữa.",
-    "compareAndReject": "Màn hình của thành viên hiện cùng một mã. Nếu mã khác, hãy từ chối: có thể có người xen vào giữa.",
-    "compareOwnAndRemove": "Thiết bị của bạn hiện cùng một mã. Nếu mã khác, hãy gỡ thiết bị: có thể có người xen vào giữa.",
-    "compareOwnAndReject": "Thiết bị của bạn hiện cùng một mã. Nếu mã khác, hãy từ chối: có thể có người xen vào giữa.",
-    "compareNewAndReject": "Thiết bị mới của bạn hiện cùng một mã. Nếu mã khác, hãy từ chối: có thể có người xen vào giữa."
+    "compareAndRemove": "Màn hình của thành viên cũng hiện mã này. Nếu hai mã khác nhau, hãy gỡ thiết bị đó: có thể có người xen vào giữa.",
+    "compareAndCancel": "Màn hình của thành viên cũng hiện mã này. Nếu hai mã khác nhau, hãy hủy: có thể có người xen vào giữa.",
+    "compareAndReject": "Màn hình của thành viên cũng hiện mã này. Nếu hai mã khác nhau, hãy từ chối: có thể có người xen vào giữa.",
+    "compareOwnAndRemove": "Thiết bị của bạn cũng hiện mã này. Nếu hai mã khác nhau, hãy gỡ thiết bị đó: có thể có người xen vào giữa.",
+    "compareOwnAndReject": "Thiết bị của bạn cũng hiện mã này. Nếu hai mã khác nhau, hãy từ chối: có thể có người xen vào giữa.",
+    "compareNewAndReject": "Thiết bị mới của bạn cũng hiện mã này. Nếu hai mã khác nhau, hãy từ chối: có thể có người xen vào giữa."
   },
   "cantApprove": {
     "notOwner": "Chỉ thẻ của chủ clipboard mới làm được việc này.",
     "notAnswered": "Thẻ này không trả lời yêu cầu này.",
-    "notWaiting": "Thiết bị này không chờ được chấp nhận.",
+    "notWaiting": "Thiết bị này hiện không chờ bạn chấp nhận.",
     "notRevealed": "Thiết bị chưa gửi khóa của nó.",
     "keyMismatch": "Khóa của thiết bị không khớp với khóa đã cam kết.",
     "rejected": "Yêu cầu này đã bị từ chối.",
@@ -454,23 +454,23 @@
     "onlyOwnerSees": "Chỉ {{owner}} thấy những gì bạn gửi. Không ai khác trong clipboard này thấy được.",
     "ownerLeft": "{{owner}} đã rời đi.",
     "ownerLeftDownload": "{{owner}} đã rời đi. Bạn vẫn có thể tải xuống những gì họ đã chia sẻ cho đến khi clipboard đóng.",
-    "sendBack": "Gửi lại nội dung",
-    "compareAndLeave": "{{owner}} thấy cùng một mã bên cạnh tên của bạn. Nếu mã khác, hãy rời đi: có thể có người xen vào giữa.",
-    "compareOwnAndLeave": "{{owner}} hiện cùng một mã cho thiết bị này. Nếu mã khác, hãy rời đi: có thể có người xen vào giữa."
+    "sendBack": "Gửi nội dung đáp lại",
+    "compareAndLeave": "{{owner}} cũng thấy mã này bên cạnh tên của bạn. Nếu hai mã khác nhau, hãy rời clipboard: có thể có người xen vào giữa.",
+    "compareOwnAndLeave": "{{owner}} cũng hiện mã này cho thiết bị này. Nếu hai mã khác nhau, hãy rời đi: có thể có người xen vào giữa."
   },
   "invite": {
     "title": "{{owner}} mời bạn vào một clipboard",
     "text": "Bạn sẽ thấy những gì họ chia sẻ khi bạn nhận lời và họ cho bạn vào.",
-    "compareAndDecline": "{{owner}} thấy cùng một mã bên cạnh lời mời. Nếu mã khác, hãy từ chối: có thể có người xen vào giữa."
+    "compareAndDecline": "{{owner}} cũng thấy mã này bên cạnh lời mời. Nếu hai mã khác nhau, hãy từ chối: có thể có người xen vào giữa."
   },
   "waiting": {
     "title": "Đang chờ {{owner}} cho bạn vào",
     "asking": "Bạn đang xin tham gia clipboard <code/> của <owner/>.",
     "afterApproval": "Bạn sẽ thấy những gì họ chia sẻ khi họ chấp nhận.",
-    "appearAs": "Họ thấy bạn là <device/>",
+    "appearAs": "Họ thấy bạn với tên <device/>",
     "trustTitle": "Đang chờ {{owner}} tin cậy thiết bị này",
-    "compareAndCancel": "{{owner}} thấy cùng một mã bên cạnh yêu cầu của bạn. Nếu mã khác, hãy hủy: có thể có người xen vào giữa.",
-    "compareAndRejectThere": "{{owner}} hiện cùng một mã cho thiết bị này. Nếu mã khác, hãy từ chối thiết bị này ở bên đó: có thể có người xen vào giữa."
+    "compareAndCancel": "{{owner}} cũng thấy mã này bên cạnh yêu cầu của bạn. Nếu hai mã khác nhau, hãy hủy: có thể có người xen vào giữa.",
+    "compareAndRejectThere": "{{owner}} cũng hiện mã này cho thiết bị này. Nếu hai mã khác nhau, hãy từ chối thiết bị này ở bên đó: có thể có người xen vào giữa."
   },
   "ownDevice": {
     "openThere": "Hãy mở clipboard.now trên <owner/> để thiết bị này có thể tham gia.",
@@ -502,7 +502,7 @@
     "upToPerFile": "Tối đa {{size}} mỗi tệp",
     "upToPerFileInline": "tối đa {{size}} mỗi tệp",
     "preview": "“{{text}}”",
-    "secretMine": "Đã ẩn · không bao giờ xem trước",
+    "secretMine": "Đã ẩn · không bao giờ hiện bản xem trước",
     "secretReceived": "Đã ẩn · có thể sao chép mà không cần hiện",
     "characters_one": "Văn bản · {{count}} ký tự",
     "characters_other": "Văn bản · {{count}} ký tự",
