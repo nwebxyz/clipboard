@@ -8,7 +8,7 @@ import {
 import { t, useLanguage } from '../i18n';
 import { useAppInfo } from './EngineContext';
 import { alternatesOf, type Page, pageMeta, pagesIn } from './pageMeta';
-import { hrefOf, pageAt, showLanguage } from './tabLanguage';
+import { addressFor, hrefOf, pageAt, showLanguage } from './tabLanguage';
 
 /*
  * The app's pages, by path, and going between them in this tab. A page load
@@ -73,7 +73,7 @@ export function usePageMeta(page: Page, title?: string): void {
       return;
     }
     const site = address.href;
-    address.href = new URL(hrefOf(page), site).href;
+    address.href = new URL(addressFor(page), site).href;
     document
       .querySelectorAll('link[rel="alternate"][hreflang]')
       .forEach((link) => link.remove());

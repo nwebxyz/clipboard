@@ -1,5 +1,6 @@
 import { type Language, loadLanguage } from '../i18n';
-import { keepLanguage } from '../platform/languageCookie';
+import { browserLanguage } from '../i18n/detect';
+import { DEFAULT_LANGUAGE } from '../i18n/languages';
 import { goTo } from './page';
 import { languageFor, pageAt, setTabLanguage } from './tabLanguage';
 
@@ -7,10 +8,10 @@ import { languageFor, pageAt, setTabLanguage } from './tabLanguage';
 let picks = 0;
 
 /**
- * Puts the tab in the language picked in the menu, and keeps it for the next
- * visits. Nothing loads but its texts: the page changes in place, address
- * included, and its clipboards carry on. On a page that doesn't exist in it,
- * the tab goes to its home page.
+ * Puts the tab in the language picked in the menu. Nothing loads but its
+ * texts: the page changes in place, address included, and its clipboards carry
+ * on. On a page that doesn't exist in it, the tab goes to its home page.
+ * It's kept nowhere: the next visit gets the browser's language again.
  *
  * False when the texts couldn't be loaded: then nothing changed. A pick that
  * another one overtook changes nothing either, and there's nothing to say.
@@ -23,8 +24,11 @@ export async function switchLanguage(language: Language): Promise<boolean> {
     return pick !== picks;
   }
   if (pick === picks) {
-    keepLanguage(window, language);
-    setTabLanguage(language);
+    setTabLanguage(
+      language,
+      language === DEFAULT_LANGUAGE &&
+        browserLanguage(navigator.languages) !== DEFAULT_LANGUAGE,
+    );
     if (languageFor(pageAt(window.location.pathname)) !== language) {
       goTo('home');
     }

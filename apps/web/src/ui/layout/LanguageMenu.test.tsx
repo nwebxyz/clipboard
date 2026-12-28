@@ -62,7 +62,6 @@ afterEach(() => {
   setTabLanguage('en');
   i18n.removeResourceBundle('vi', 'translation');
   i18n.removeResourceBundle('fr', 'translation');
-  document.cookie = 'lang=; Max-Age=0';
 });
 
 describe('the list', () => {
@@ -105,7 +104,35 @@ describe('the list', () => {
 });
 
 describe('a pick', () => {
-  test('changes the page in place, its address and the cookie', async () => {
+  test('of English, where the browser’s language is another, stays in the address', async () => {
+    vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['vi-VN']);
+    const user = renderApp('/?a=1#about');
+    await user.click(openMenu());
+    await user.click(entry('Tiếng Việt'));
+    await waitFor(() => expect(address()).toBe('/vi?a=1#about'));
+    await user.click(openMenu());
+    await user.click(entry('English'));
+    // A reload at the plain address would show Vietnamese again.
+    await waitFor(() => expect(address()).toBe('/?a=1&lang=en#about'));
+    expect(heading()).toBe(ENGLISH);
+
+    await user.click(header().getByRole('link', { name: 'Contact' }));
+    expect(address()).toBe('/contact?lang=en');
+    await user.click(openMenu());
+    await user.click(entry('Tiếng Việt'));
+    await waitFor(() => expect(address()).toBe('/vi/contact'));
+  });
+
+  test('is kept nowhere: the next visit gets the browser’s language', async () => {
+    const user = renderApp();
+    await user.click(openMenu());
+    await user.click(entry('Tiếng Việt'));
+    await waitFor(() => expect(heading()).toBe(VIETNAMESE));
+    expect(document.cookie).toBe('');
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  });
+
+  test('changes the page in place, and its address', async () => {
     const user = renderApp('/?a=1#about');
     const entries = window.history.length;
     await user.click(openMenu());
@@ -113,7 +140,6 @@ describe('a pick', () => {
     await waitFor(() => expect(heading()).toBe(VIETNAMESE));
     expect(address()).toBe('/vi?a=1#about');
     expect(window.history.length).toBe(entries);
-    expect(document.cookie).toBe('lang=vi');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 
     await user.click(openMenu());
@@ -121,7 +147,6 @@ describe('a pick', () => {
     await user.click(entry('English'));
     await waitFor(() => expect(heading()).toBe(ENGLISH));
     expect(address()).toBe('/?a=1#about');
-    expect(document.cookie).toBe('lang=en');
   });
 
   test('with ⌘ or Ctrl held is the browser’s, for a new tab', async () => {
@@ -142,7 +167,6 @@ describe('a pick', () => {
       expect(prevented).toHaveBeenCalledTimes(1);
     }
     expect(currentLanguage()).toBe('en');
-    expect(document.cookie).toBe('');
   });
 
   test('of two in a row on a slow network, the last one stays', async () => {
@@ -155,7 +179,6 @@ describe('a pick', () => {
     await act(async () => slow.resolve({ default: {} }));
     expect(currentLanguage()).toBe('en');
     expect(address()).toBe('/');
-    expect(document.cookie).toBe('lang=en');
   });
 
   test('whose texts don’t load says so, changes nothing, and can be tried again', async () => {
@@ -168,7 +191,6 @@ describe('a pick', () => {
     );
     expect(heading()).toBe(ENGLISH);
     expect(address()).toBe('/');
-    expect(document.cookie).toBe('');
 
     await user.click(entry('Tiếng Việt'));
     await waitFor(() => expect(heading()).toBe(VIETNAMESE));

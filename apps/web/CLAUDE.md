@@ -89,27 +89,27 @@ first.
 ### A page's address in each language
 
 English is at `/contact`, every other language at `/<code>/contact` (`src/i18n/address.ts`). An address with a language
-always shows that language. At one without, `src/startLanguage.ts` settles it before anything is drawn:
+always shows that language. At one without, `src/startLanguage.ts` takes the first of the browser's languages that we
+have, else English, before anything is drawn. Another language than English then goes into the address (`/` becomes
+`/vi`), with no page load.
 
-1. the `lang` cookie, which only a pick in the menu writes (`src/platform/languageCookie.ts`), kept for a year from the
-   last visit;
-2. the browser's languages, in the person's order;
-3. English.
-
-Another language than English then goes into the address (`/` becomes `/vi`), with no page load. After that only the
-menu changes the tab's language (`src/ui/layout/LanguageMenu.tsx`, `src/ui/switchLanguage.ts`): in place, because a
-page load would end the tab's clipboards. Back and Forward show their page in the tab's language.
+After that only the menu changes the tab's language (`src/ui/layout/LanguageMenu.tsx`, `src/ui/switchLanguage.ts`): in
+place, because a page load would end the tab's clipboards. Back and Forward show their page in the tab's language. A
+pick is kept nowhere (no cookie, no storage): the address says it, and the next visit to `/` gets the browser's
+language again.
 
 - **Link to a page** with `usePageHref` and `followLink` (`src/ui/page.ts`), never a path written out: the first keeps
   the tab's language.
 - **Share links and QR codes name no language** (`/#CODE`), so whoever opens one gets their own.
-- The menu's link to English is the page's address with `?lang=en`, for a new tab: its plain address would find the
-  browser's language again. It counts as a pick, and leaves the address.
+- **English where the browser's language is another** says `?lang=en` in the address, in the menu's link to it and in a
+  tab where it was picked: at the plain address, a new tab or a reload would find the browser's language again. No
+  canonical address, `hreflang` link or share link has it.
 - `/login/email` is one address for every language: Firebase is set up with it.
 - **To add a page**: its path and its languages in `PAGES` (`src/ui/pageMeta.ts`), its title and description in
-  `pageMeta`, and its component in `App`. The build, the sitemap, the `hreflang` links, detection and the menu follow the list. A page that isn't in every language
-  is shown in English to the others, at its English address, and their next link leads back to their language. Long
-  texts, such as an article's, go in files of their own, loaded with their page, not in the app's language files.
+  `pageMeta`, and its component in `App`. The build, the sitemap, the `hreflang` links, detection and the menu follow
+  the list. A page that isn't in every language is shown in English to the others, at its English address, and their
+  next link leads back to their language. Long texts, such as an article's, go in files of their own, loaded with their
+  page, not in the app's language files.
 
 ## Pages for crawlers
 

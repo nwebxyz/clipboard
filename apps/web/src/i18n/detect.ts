@@ -1,4 +1,3 @@
-import { readLanguageCookie } from '../platform/languageCookie';
 import { splitAddress } from './address';
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from './languages';
 
@@ -6,44 +5,39 @@ import { DEFAULT_LANGUAGE, isLanguage, type Language } from './languages';
 export interface Visit {
   pathname: string;
   search: string;
-  /** Every cookie of the page (`document.cookie`). */
-  cookie: string;
   /** The browser's languages, the person's favourite first (`navigator.languages`). */
   browser: readonly string[];
 }
 
-/** A supported language for a browser's: `pt-PT` gives `pt`. */
-function supported(tag: string): Language | undefined {
-  const code = tag.split('-')[0]?.toLowerCase();
-  return isLanguage(code) ? code : undefined;
+/** The first of the browser's languages that we have, else English: `pt-PT` gives `pt`. */
+export function browserLanguage(browser: readonly string[]): Language {
+  return (
+    browser
+      .map((tag) => tag.split('-')[0]?.toLowerCase())
+      .find((code) => isLanguage(code)) ?? DEFAULT_LANGUAGE
+  );
 }
 
 /**
- * The language a page opens in: its address's, else the one picked before (the
- * cookie), else the first of the browser's that we have, else English.
+ * The language a page opens in: its address's, else the browser's. A pick in
+ * the menu is kept nowhere: the address says it.
  *
- * `picked`: the address asks for English (`?lang=en`), as the menu's link to
- * it does. English has no address of its own, so a new tab at its plain
- * address would get the browser's language.
+ * `picked`: the address asks for English (`?lang=en`). English has no address
+ * of its own, so its plain one gets the browser's language; the menu's link
+ * to it, and a tab where it was picked, need another.
  *
  * site/arrivalScript.ts decides the same in the page's head: change both.
  */
-export function detectLanguage(visit: Visit): {
+export function detectLanguage({ pathname, search, browser }: Visit): {
   language: Language;
   picked: boolean;
 } {
-  const { language } = splitAddress(visit.pathname);
+  const { language } = splitAddress(pathname);
   if (language !== null) {
     return { language, picked: false };
   }
-  if (new URLSearchParams(visit.search).get('lang') === DEFAULT_LANGUAGE) {
+  if (new URLSearchParams(search).get('lang') === DEFAULT_LANGUAGE) {
     return { language: DEFAULT_LANGUAGE, picked: true };
   }
-  return {
-    language:
-      readLanguageCookie(visit.cookie) ??
-      visit.browser.map(supported).find((code) => code !== undefined) ??
-      DEFAULT_LANGUAGE,
-    picked: false,
-  };
+  return { language: browserLanguage(browser), picked: false };
 }

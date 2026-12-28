@@ -152,6 +152,17 @@ describe('the document', () => {
     ]);
   });
 
+  test('names the plain address where it asks for English', () => {
+    document.head.innerHTML = `<link rel="canonical" href="${SITE}/" />`;
+    renderApp('/contact');
+    act(() => setTabLanguage('en', true));
+    expect(window.location.search).toBe('?lang=en');
+    expect(document.head.querySelector('link')).toHaveAttribute(
+      'href',
+      `${SITE}/contact`,
+    );
+  });
+
   test('names none in a build with no address of its own', () => {
     renderApp();
     expect(alternates()).toEqual([]);

@@ -21,14 +21,9 @@ export function arrivalScript(page: Page): string {
   try {
     if (new URLSearchParams(location.search).get('lang') === ${english}) return;
     var known = function (code) { return ${all}.indexOf(code) >= 0; };
-    var language =
-      document.cookie.split(';').map(function (pair) {
-        var parts = pair.trim().split('=');
-        return parts[0] === 'lang' ? parts[1] : '';
-      }).filter(known)[0] ||
-      navigator.languages.map(function (tag) {
-        return tag.split('-')[0].toLowerCase();
-      }).filter(known)[0] || ${english};
+    var language = navigator.languages.map(function (tag) {
+      return tag.split('-')[0].toLowerCase();
+    }).filter(known)[0] || ${english};
     if (language === ${english} || ${here}.indexOf(language) < 0) return;
     var classes = document.documentElement.classList;
     classes.add('arriving');

@@ -13,11 +13,10 @@ import { arrivalScript } from './arrivalScript';
 const hidden = () => document.documentElement.classList.contains('arriving');
 
 /** Runs the script as a browser that speaks `browser` does, at `path`. */
-function arrive(path: string, browser: string[], cookie = '') {
+function arrive(path: string, browser: string[]) {
   document.documentElement.className = '';
   window.history.replaceState(null, '', path);
   vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(browser);
-  vi.spyOn(document, 'cookie', 'get').mockReturnValue(cookie);
   window.eval(arrivalScript('home'));
   return hidden();
 }
@@ -32,13 +31,12 @@ afterEach(() => {
 
 test('hides the page from someone about to get another language', () => {
   expect(arrive('/', ['vi-VN', 'en'])).toBe(true);
-  expect(arrive('/', ['en'], 'a=1; lang=vi')).toBe(true);
+  expect(arrive('/?a=1', ['VI'])).toBe(true);
 });
 
 test('never from an English visitor or a crawler', () => {
   expect(arrive('/', ['en-US', 'vi'])).toBe(false);
   expect(arrive('/', [])).toBe(false);
-  expect(arrive('/', ['vi'], 'lang=en')).toBe(false);
   expect(arrive('/?lang=en', ['vi'])).toBe(false);
 });
 
@@ -55,38 +53,21 @@ test('shows it again after 3 seconds, if the app hasn’t drawn', () => {
   expect(hidden()).toBe(false);
 });
 
-test('leaves the page alone when cookies are blocked', () => {
-  document.documentElement.className = '';
-  vi.spyOn(document, 'cookie', 'get').mockImplementation(() => {
-    throw new DOMException('blocked', 'SecurityError');
-  });
-  expect(() => window.eval(arrivalScript('home'))).not.toThrow();
-  expect(hidden()).toBe(false);
-});
-
 test('agrees with the app on every visitor', () => {
   for (const search of ['', '?lang=en', '?lang=vi', '?a=lang&lang=en']) {
-    for (const cookie of [
-      '',
-      'lang=vi',
-      'lang=en',
-      'lang=xx',
-      'lang=',
-      'lang=xx; lang=vi',
-      'xlang=vi',
+    for (const browser of [
+      ['en'],
+      ['VI'],
+      ['xx', 'vi-VN'],
+      ['en', 'vi'],
+      ['vienna'],
+      [],
     ]) {
-      for (const browser of [['en'], ['VI'], ['xx', 'vi-VN'], ['en', 'vi']]) {
-        const { language } = detectLanguage({
-          pathname: '/',
-          search,
-          cookie,
-          browser,
-        });
-        expect(
-          arrive(`/${search}`, browser, cookie),
-          JSON.stringify({ search, cookie, browser }),
-        ).toBe(language !== 'en');
-      }
+      const { language } = detectLanguage({ pathname: '/', search, browser });
+      expect(
+        arrive(`/${search}`, browser),
+        JSON.stringify({ search, browser }),
+      ).toBe(language !== 'en');
     }
   }
 });
