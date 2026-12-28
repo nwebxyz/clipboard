@@ -68,13 +68,17 @@ The Contact page shows `hello@clipboard.now` unless you pass your own address wi
 
 ### Pages and search engines
 
-If you serve the web app's files yourself, answer `/contact` with `contact.html`, `/login/email` with
-`login/email.html` (built only with email login), and any address with no file with `404.html` and a 404 status. A
-server that sends `index.html` for everything also works, but then a wrong address looks like the home page to search
-engines.
+If you serve the web app's files yourself, answer each address with the file of that name plus `.html`: `/contact` with
+`contact.html`, `/login/email` with `login/email.html` (built only with email login), and each language's pages the same
+way, `/vi` with `vi.html` and `/vi/contact` with `vi/contact.html`. There's a `vi` folder too, so look for the file
+first (`try_files $uri $uri.html =404` in nginx). Answer any address with no file with `404.html` and a 404 status, or
+with the nearest one (`vi/404.html` under `/vi/`). A server that sends `index.html` for everything also works, but then
+a wrong address looks like the home page to search engines, and so does every language.
 
 To be found in search, build with `--build-arg VITE_SITE_URL=https://clip.example.com`, your own address, and
-`--build-arg VITE_PRERENDER=true`, which writes each page's text into its HTML. Both are off by default.
+`--build-arg VITE_PRERENDER=true`, which writes each page's text into its HTML. Both are off by default. With the
+second, pages have a few lines of inline script that keep English from flashing by before a visitor's own language. A
+content security policy that blocks inline scripts brings the flash back, and breaks nothing.
 `robots.txt` lets every crawler in: put your instance behind a login or a firewall to keep it private.
 
 The API is stateless, so run as many instances as you need, pointed at the same Redis, database and storage (and

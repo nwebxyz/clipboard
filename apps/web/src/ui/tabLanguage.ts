@@ -4,6 +4,8 @@ import { addressOf, splitAddress } from '../i18n/address';
 import { DEFAULT_LANGUAGE, type Language } from '../i18n/languages';
 import { type Page, PAGES } from './pageMeta';
 
+const EVERY_PAGE = Object.keys(PAGES) as Page[];
+
 /*
  * The language this tab is in: settled as the page loads (startLanguage.ts),
  * then changed by the menu alone (switchLanguage.ts). Links lead to pages in
@@ -18,7 +20,7 @@ let tabLanguage: Language = DEFAULT_LANGUAGE;
 /** The page at `pathname`, in any language: any other path is the home page. */
 export function pageAt(pathname: string): Page {
   const { path } = splitAddress(pathname);
-  return path === PAGES.contact.path ? 'contact' : 'home';
+  return EVERY_PAGE.find((page) => PAGES[page].path === path) ?? 'home';
 }
 
 /** The language `page` is shown in. */
@@ -37,6 +39,12 @@ export function hrefOf(page: Page): string {
 export function setTabLanguage(language: Language): void {
   tabLanguage = language;
   showLanguage();
+}
+
+/** For the build, where there's no address: what's drawn next is in `language`. */
+export function prerenderIn(language: Language): void {
+  tabLanguage = language;
+  void i18n.changeLanguage(language);
 }
 
 /**

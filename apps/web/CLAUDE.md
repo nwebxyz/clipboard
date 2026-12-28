@@ -17,9 +17,10 @@ nearby and registered devices, and sends files, text, images or secrets to them.
 
 Vite + React + TypeScript. MUI for the pop-ups and menus, themed with the mockup's design tokens
 (`src/ui/theme.ts`); everything else is the mockup's own markup and CSS (`src/ui/styles/home.css`). No router
-library: `src/ui/page.ts` goes between the two pages, Home (`/`) and Contact (`/contact`), and a `/#CODE` link is
-read from the fragment. An email's sign-in link opens `/login/email`, a page of its own with no engine
-([below](#the-email-link-page)). Vitest + Testing Library (jsdom for the UI tests).
+library: `src/ui/page.ts` goes between the two pages, Home (`/`) and Contact (`/contact`), each in every language
+([`/vi`, `/vi/contact`](#a-pages-address-in-each-language)), and a `/#CODE` link is read from the fragment.
+An email's sign-in link opens `/login/email`, a page of its own with no engine ([below](#the-email-link-page)). Vitest +
+Testing Library (jsdom for the UI tests).
 ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
 
 ## Code layout
@@ -59,6 +60,7 @@ follows those (`devices.ts`). A login from the link page reaches the tab that as
 
 Every text comes from `src/i18n/locales/<code>.json`, one file per language, with the same keys in each. English
 (`en.json`) is the source, and shows for a text another language lacks. `src/i18n/languages.ts` lists the languages.
+English is in the bundle; the page downloads another language's file only when it's in it.
 
 - **Say it where it's shown.** `t('header.home')` while rendering, never in a constant made when a module loads: the
   language can change on an open page, and a constant would keep the first one. For what waits in state, such as why
@@ -78,24 +80,63 @@ misses one, or has other places, tags or plural forms than English; `local/no-un
 text written into `src/ui`; `src/ui/language.test.tsx` fails when a busy page keeps a text that doesn't change with
 the language.
 
+**To add a language**: its entry in `languages.ts`, its `locales/<code>.json`, and the lines `yarn typecheck` then asks
+for (`load.ts`, `all.ts`). Addresses, detection, the menu, the build and the tests read the list. Lead its title and
+heading with what people search for in it, not with a word-for-word "Online clipboard", and look at every page on a
+phone and a desktop: other languages run longer. The layout doesn't mirror yet, so a right-to-left language needs that
+first.
+
+### A page's address in each language
+
+English is at `/contact`, every other language at `/<code>/contact` (`src/i18n/address.ts`). An address with a language
+always shows that language. At one without, `src/startLanguage.ts` settles it before anything is drawn:
+
+1. the `lang` cookie, which only a pick in the menu writes (`src/platform/languageCookie.ts`), kept for a year from the
+   last visit;
+2. the browser's languages, in the person's order;
+3. English.
+
+Another language than English then goes into the address (`/` becomes `/vi`), with no page load. After that only the
+menu changes the tab's language (`src/ui/layout/LanguageMenu.tsx`, `src/ui/switchLanguage.ts`): in place, because a
+page load would end the tab's clipboards. Back and Forward show their page in the tab's language.
+
+- **Link to a page** with `usePageHref` and `followLink` (`src/ui/page.ts`), never a path written out: the first keeps
+  the tab's language.
+- **Share links and QR codes name no language** (`/#CODE`), so whoever opens one gets their own.
+- The menu's link to English is the page's address with `?lang=en`, for a new tab: its plain address would find the
+  browser's language again. It counts as a pick, and leaves the address.
+- `/login/email` is one address for every language: Firebase is set up with it.
+- **To add a page**: its path and its languages in `PAGES` (`src/ui/pageMeta.ts`), its title and description in
+  `pageMeta`, and its component in `App`. The build, the sitemap, the `hreflang` links, detection and the menu follow the list. A page that isn't in every language
+  is shown in English to the others, at its English address, and their next link leads back to their language. Long
+  texts, such as an article's, go in files of their own, loaded with their page, not in the app's language files.
+
 ## Pages for crawlers
 
 `site/plugin.ts`, a Vite plugin, writes the files around the app, in every build:
 
-- **An HTML file for each page**: `index.html`, `contact.html` (with a contact email) and `login/email.html` (with the
-  email login), each with its own title. **A new page needs its file here**: the 404 page stops static hosts such as
-  Cloudflare Pages from answering an address without one with `index.html`.
-- **`404.html`**: "Page not found", with no script. It and the email link page are `noindex`.
+- **An HTML file for each page in each language**: `index.html` and `vi.html`, `contact.html` and `vi/contact.html`
+  (with a contact email), and `login/email.html` (with the email login; one for all languages), each with its own
+  title. They follow `PAGES`. A page needs its file: the 404 page stops static hosts such as Cloudflare Pages from
+  answering an address without one with `index.html`.
+- **`404.html`**: "Page not found", with no script, and one per language (`vi/404.html`) for hosts that look for the
+  nearest. They and the email link page are `noindex`.
 - **`robots.txt`**: every crawler may read everything, AI ones too.
-- With `VITE_SITE_URL` only, what needs a full URL: canonical URLs, the share image, structured data, `sitemap.xml` and
-  `llms.txt` (`site/files.ts`; its text is About's and the FAQ's, from `aboutText.ts` and `questions.ts`).
+- With `VITE_SITE_URL` only, what needs a full URL: canonical URLs, the links between a page's languages (`hreflang`:
+  search engines ignore them unless every version lists the same ones, so all come from `alternatesOf`), the share
+  image, structured data, `sitemap.xml` and `llms.txt` (`site/files.ts`; its text is About's and the FAQ's, from
+  `aboutText.ts` and `questions.ts`, in English only).
 
 **Prerendering** (`VITE_PRERENDER=true`, for the hosted app): the build renders `<App />` with `react-dom/server`
 (`src/prerender.tsx`), as it is before its engine starts, into `#root`, for crawlers that run no JavaScript. In a
 browser, `createRoot` draws the page again in its place: nothing is hydrated. So what `ui` renders first must also
 render in Node: give what only the browser knows a server value (`usePasteShortcut`, `usePage`), never read `window`
 or `navigator` while rendering. `site/build.test.ts` runs real builds and fails when that HTML and React's first render
-differ.
+differ, in any language.
+
+A prerendered page with no language in its address holds English. Its head runs a few lines (`site/arrivalScript.ts`)
+that hide it from a visitor who is about to get another language, for 3 seconds at most. They decide as
+`src/i18n/detect.ts` does: change both.
 
 Titles and descriptions are in `src/ui/pageMeta.ts`. The icons in `public/` are `favicon.svg` on white (`favicon.ico`:
 on nothing). `site.webmanifest` says `"display": "browser"` on purpose: an installed window has no tabs for the login
@@ -106,7 +147,7 @@ pop-up and the email link to come back to.
 One simple page. No plans, no payments. The clickable mockup is [`design/home.html`](../../design/home.html).
 
 ```
-┌ clipboard.now                Home  Contact  GitHub     [Log in] ┐
+┌ clipboard.now    Home  Contact  GitHub  🌐 English ▾   [Log in] ┐
 │ Online clipboard: send anything to any device                   │
 │ ┌ ⬆ Drop anything ─────────────────────┐ ┌ Receive ───────────┐ │
 │ │ Choose files · Paste · Text · Secret │ │ [ABC-123]   [Join] │ │
@@ -234,6 +275,8 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
   one, such as a lost phone, takes it off the account, and the other devices stop trusting it (see
   [logging in and out](../../docs/devices.md#logging-in-and-out)). A removal that fails says "No longer trusted on
   this device. Still on your account." (the busy message when it's rate limited).
+- **The language** (🌐 and its name) opens a list of the languages, each by its name in itself, with no flags, the page's
+  own ticked. One whose texts don't load says so in the list, and the page stays as it was.
 - **About and Q&A** below, then the footer. The header menu is Home, Contact (the
   [Contact page](#contact-page); hidden without `VITE_CONTACT_EMAIL`) and a GitHub link (`VITE_GITHUB_URL`; hidden
   when empty). On mobile the three are in the ☰ menu, and _Log in_, or the user chip, stays beside it; a long name is
@@ -284,11 +327,11 @@ and one with the source code's GitHub page (`VITE_GITHUB_URL`; hidden when empty
 such page: its links are hidden, and the build has no `contact.html`.
 
 - **Going between pages never loads one**: a page load would end the tab's clipboards. Link to a page with
-  `followLink` and `PAGE_PATHS` (`src/ui/page.ts`), never a bare `href`.
+  `followLink` and `usePageHref` (`src/ui/page.ts`), never a bare `href`.
 - **The home page stays, hidden**, while Contact is open (React's `Activity`), so its cards are as they were on the
   way back. Its effects are off meanwhile: a paste or drop on Contact starts nothing, and a revealed secret hides. A
   file dropped on Contact is refused, or the browser would open it in place of the app.
-- The web server must answer `/contact` with `contact.html`. Cloudflare Pages does; Vite's dev server sends
+- The web server must answer `/contact` with `contact.html`, and `/vi/contact` with `vi/contact.html`. Cloudflare Pages does; Vite's dev server sends
   `index.html`, which works too.
 
 ## The email link page

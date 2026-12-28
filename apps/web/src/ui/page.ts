@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { t, useLanguage } from '../i18n';
 import { useAppInfo } from './EngineContext';
-import { alternatesOf, type Page, pageMeta } from './pageMeta';
+import { alternatesOf, type Page, pageMeta, pagesIn } from './pageMeta';
 import { hrefOf, pageAt, showLanguage } from './tabLanguage';
 
 /*
@@ -41,12 +41,12 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/** The page to show. Without a contact email there is no Contact page. */
+/** The page to show: the home page in place of one this build doesn't have. */
 export function usePage(): Page {
   const { contactEmail } = useAppInfo();
   const prerendered = useContext(PrerenderedPage);
   const page = useSyncExternalStore(subscribe, currentPage, () => prerendered);
-  return contactEmail === undefined ? 'home' : page;
+  return pagesIn({ contactEmail }).includes(page) ? page : 'home';
 }
 
 /**

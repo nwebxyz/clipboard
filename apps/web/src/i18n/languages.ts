@@ -9,11 +9,13 @@ export interface LanguageInfo {
   label: string;
   /** What `<html lang>` says: which script or country it's written for. */
   htmlLang: string;
+  /** What `og:locale` says, which wants a country: link previews read it. */
+  ogLocale: string;
 }
 
 export const LANGUAGES = [
-  { code: 'en', label: 'English', htmlLang: 'en' },
-  { code: 'vi', label: 'Tiếng Việt', htmlLang: 'vi' },
+  { code: 'en', label: 'English', htmlLang: 'en', ogLocale: 'en_US' },
+  { code: 'vi', label: 'Tiếng Việt', htmlLang: 'vi', ogLocale: 'vi_VN' },
 ] as const satisfies readonly LanguageInfo[];
 
 export type Language = (typeof LANGUAGES)[number]['code'];

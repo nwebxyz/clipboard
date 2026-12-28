@@ -24,6 +24,13 @@ export const PAGES: Record<Page, PageInfo> = {
   contact: { path: '/contact', languages: EVERY_LANGUAGE },
 };
 
+/** The pages a build has: Contact only with a contact email. */
+export function pagesIn({ contactEmail }: { contactEmail?: string }): Page[] {
+  return (Object.keys(PAGES) as Page[]).filter(
+    (page) => page !== 'contact' || contactEmail !== undefined,
+  );
+}
+
 /**
  * The same page in each of its languages, as every one of them lists it for
  * search engines (`hreflang`), itself included. `x-default` is for anyone
@@ -44,10 +51,16 @@ export interface PageMeta {
 
 /** Home leads with "Online clipboard": the search term it's built around. */
 export function pageMeta(t: T, page: Page): PageMeta {
-  return page === 'home'
-    ? { title: t('meta.homeTitle'), description: t('meta.homeDescription') }
-    : {
+  switch (page) {
+    case 'home':
+      return {
+        title: t('meta.homeTitle'),
+        description: t('meta.homeDescription'),
+      };
+    case 'contact':
+      return {
         title: t('meta.contactTitle'),
         description: t('meta.contactDescription'),
       };
+  }
 }
