@@ -1,7 +1,9 @@
 import { type Clock, realClock } from '../client/clock';
 import type { DeviceStore } from '../client/identity';
 import type { Engine, EngineDeps } from '../client/types';
+import type { Message } from '../i18n/message';
 import { makeImagePreview } from '../platform/imagePreview';
+import { DEMO_LABEL } from './label';
 import { readMockParams } from './params';
 import { createScript } from './script';
 import { createCast, PAGE_IP, routerTransports } from './script/fakes';
@@ -18,13 +20,10 @@ import { createMockLogin, SAM } from './user';
  * leaves the tab. The fake devices are engines of their own (script.ts).
  */
 
-/** The header's chip in the demo; no real build has the text. */
-export const DEMO_LABEL = 'Demo · nothing leaves this tab';
-
 export interface MockBackend {
   /** The page's engine dependencies, but for its device info and names. */
   deps: Omit<EngineDeps, 'deviceInfo' | 'makeName' | 'uniqueName'>;
-  demoLabel: string;
+  demoLabel: Message;
   /** Hands the page's engine to the script. Call once, with the engine on `deps`. */
   start(engine: Engine): void;
 }

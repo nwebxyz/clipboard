@@ -82,10 +82,10 @@ export function Header() {
           {demoLabel !== undefined && (
             <span
               className="chip demo-label"
-              title={demoLabel}
+              title={demoLabel.say()}
               style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}
             >
-              {demoLabel}
+              {demoLabel.say()}
             </span>
           )}
         </div>

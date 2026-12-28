@@ -6,6 +6,7 @@ import {
   type LoginProvider,
 } from '../client/login';
 import type { FirebaseConfig } from '../config';
+import type { Language } from '../i18n/languages';
 import {
   createFirebaseLogin,
   EMAIL_FOR_SIGN_IN_KEY,
@@ -38,7 +39,7 @@ const CONFIG: FirebaseConfig = {
 
 const SAM = { uid: 'sam', displayName: 'Sam' };
 
-const english = () => 'en';
+const english = () => 'en' as const;
 
 /** Lets Firebase's listeners hear of a change, as they do a moment later. */
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -277,7 +278,7 @@ function memoryStorage(): EmailStorage & { values: Map<string, string> } {
 const ORIGIN = 'https://app.example';
 
 test('the provider’s pages and the emails are in the app’s language as it is then', async () => {
-  let language = 'vi';
+  let language: Language = 'vi';
   const login = await createFirebaseLogin(CONFIG, ['google'], () => language, {
     origin: ORIGIN,
     storage: memoryStorage(),
@@ -285,7 +286,12 @@ test('the provider’s pages and the emails are in the app’s language as it is
   await login.sendLoginLink('sam@example.com');
   language = 'fr';
   await login.login();
-  expect(firebase.asked).toEqual(['vi', 'fr']);
+  // Google tells these two apart by region.
+  language = 'zh';
+  await login.sendLoginLink('sam@example.com');
+  language = 'pt';
+  await login.sendLoginLink('sam@example.com');
+  expect(firebase.asked).toEqual(['vi', 'fr', 'zh-CN', 'pt-BR']);
 });
 
 describe('email sign-in links', () => {

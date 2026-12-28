@@ -14,6 +14,8 @@ import {
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { EngineState } from '../client/types';
+import { currentLanguage, i18n } from '../i18n';
+import type { Message } from '../i18n/message';
 import { App } from './App';
 import { type AppInfo, EngineProvider } from './EngineContext';
 import { Icon } from './icons';
@@ -103,12 +105,30 @@ describe('hero', () => {
   });
 });
 
+/** The demo's label, as src/mock gives it. */
+const DEMO_LABEL: Message = {
+  say: () =>
+    currentLanguage() === 'en'
+      ? 'Demo · nothing leaves this tab'
+      : 'Démo · rien ne quitte cet onglet',
+};
+
 describe('demo label', () => {
   test('the header shows the label it is given', () => {
-    renderApp({}, { demoLabel: 'Demo · nothing leaves this tab' });
+    renderApp({}, { demoLabel: DEMO_LABEL });
     expect(
       within(header()).getByText('Demo · nothing leaves this tab'),
     ).toBeInTheDocument();
+  });
+
+  test('it follows the language', async () => {
+    renderApp({}, { demoLabel: DEMO_LABEL });
+    await act(() => i18n.changeLanguage('fr'));
+    const label = within(header()).getByText(
+      'Démo · rien ne quitte cet onglet',
+    );
+    expect(label).toHaveAttribute('title', 'Démo · rien ne quitte cet onglet');
+    await act(() => i18n.changeLanguage('en'));
   });
 
   test('without one, the header shows no demo label', () => {
@@ -520,7 +540,7 @@ describe('home.css', () => {
   });
 
   test('no demo label on a phone or a tablet: it would clip next to the links or the user chip', () => {
-    renderApp({}, { demoLabel: 'Demo · nothing leaves this tab' });
+    renderApp({}, { demoLabel: DEMO_LABEL });
     expect(
       within(header()).getByText('Demo · nothing leaves this tab'),
     ).toHaveClass('chip', 'demo-label');

@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { Engine, EngineState } from '../client/types';
+import type { Message } from '../i18n/message';
 
 /*
  * Hands the engine, and what the page shows around it, to every component.
@@ -20,7 +21,7 @@ export interface AppInfo {
    * A label the header shows, from the mock backend (the demo). Never set
    * in a real build, so no demo text ships with it.
    */
-  demoLabel?: string;
+  demoLabel?: Message;
   /** The source code link (`VITE_GITHUB_URL`). Undefined hides it. */
   githubUrl?: string;
   /**

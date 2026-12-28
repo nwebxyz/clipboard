@@ -79,8 +79,18 @@ describe('the list', () => {
       // A new tab at /contact would find the browser's language again.
       ['English', '/contact?lang=en', 'true'],
       ['Tiếng Việt', '/vi/contact', 'false'],
+      ['中文', '/zh/contact', 'false'],
+      ['Español', '/es/contact', 'false'],
+      ['Português', '/pt/contact', 'false'],
+      ['Bahasa Indonesia', '/id/contact', 'false'],
+      ['Français', '/fr/contact', 'false'],
+      ['日本語', '/ja/contact', 'false'],
+      ['Deutsch', '/de/contact', 'false'],
+      ['Italiano', '/it/contact', 'false'],
     ]);
+    // A screen reader says each name in its own voice.
     expect(screen.getByText('Tiếng Việt')).toHaveAttribute('lang', 'vi');
+    expect(screen.getByText('中文')).toHaveAttribute('lang', 'zh-Hans');
   });
 
   test('leads to the home page in a language this page lacks', async () => {

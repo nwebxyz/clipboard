@@ -9,6 +9,7 @@ import { realClock } from './client/clock';
 import { createMemoryDeviceStore, type DeviceStore } from './client/identity';
 import { createAnonymousLogin, type LoginProvider } from './client/login';
 import type { AppConfig, AuthConfig, FirebaseConfig } from './config';
+import type { Message } from './i18n/message';
 import { createFakeEngine } from './ui/testing/fakeEngine';
 import { memberClipboard, ownerClipboard } from './ui/testing/fixtures';
 
@@ -96,12 +97,14 @@ function demoModule() {
           store: o.store,
           clock: realClock,
         },
-        demoLabel: 'A demo, in this tab',
+        demoLabel: DEMO_LABEL,
         start: demo.started,
       };
     },
   };
 }
+
+const DEMO_LABEL: Message = { say: () => 'A demo, in this tab' };
 
 const API_URL = 'https://api.example.test';
 const ANDROID_PHONE_UA =
@@ -342,7 +345,7 @@ describe('createApp with the demo', () => {
       search: '?user=anonymous',
       store: p.deviceStore.mock.results[0]?.value,
     });
-    expect(demoLabel).toBe('A demo, in this tab');
+    expect(demoLabel).toBe(DEMO_LABEL);
     expect(demo.started).toHaveBeenCalledWith(engine);
     // Its simulated login, not the real one.
     expect(engine.getState().loginAvailable).toBe(true);
@@ -380,7 +383,7 @@ describe('createApp with the demo', () => {
     const { createApp } = await bootstrap();
     const { demoLabel } = await createApp(mock(), page());
     expect(demo.imported).toHaveBeenCalledTimes(1);
-    expect(demoLabel).toBe('A demo, in this tab');
+    expect(demoLabel).toBe(DEMO_LABEL);
   });
 
   test('a build for a real API has no demo to load', async () => {

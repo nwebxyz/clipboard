@@ -111,6 +111,10 @@ nav a:hover {
 .nav-gap {
   width: 8px;
 }
+.login-btn {
+  flex: none;
+  white-space: nowrap;
+}
 .language-btn {
   flex: none;
   display: inline-flex;
@@ -186,10 +190,13 @@ nav .burger {
   color: var(--deep);
   padding: 8px 12px;
 }
+/* A small button never breaks its words: the row it's in gives it room. */
 .btn-sm {
+  flex: none;
   padding: 6px 12px;
   font-size: 13px;
   border-radius: 8px;
+  white-space: nowrap;
 }
 .btn-danger {
   background: transparent;
@@ -355,8 +362,12 @@ h2.sec {
   gap: 12px;
   text-align: left;
 }
+.drop.compact:not(.pick) {
+  flex-wrap: wrap;
+}
 .drop.compact .pick {
   display: flex;
+  flex: 1 1 200px;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -432,9 +443,12 @@ h2.sec {
   flex-direction: column;
   gap: 6px;
 }
+/* Its buttons go under it where they'd leave the text no room. */
 .item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   padding: 10px 12px;
   border-radius: 14px;
@@ -454,7 +468,7 @@ h2.sec {
 }
 .item .meta {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 110px;
 }
 .item .name {
   font-weight: 600;
@@ -678,11 +692,12 @@ h2.sec {
 /* On a phone the link has the line to itself, and is never cut. */
 .url-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
 }
 .url-actions .btn {
-  flex: 1;
+  flex: 1 0 auto;
 }
 .link small {
   display: block;
@@ -723,6 +738,7 @@ h2.sec {
 }
 .session-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   margin-top: 8px;
 }
@@ -825,6 +841,7 @@ h2.sec {
 }
 .login-card .txt {
   flex: 1;
+  min-width: 0;
 }
 .login-card b {
   display: block;
@@ -1103,13 +1120,15 @@ footer a {
 }
 
 /* confirmation code (check code) */
+/* On one line, or on lines of its own where a row is too narrow for that. */
 .check {
   position: relative;
+  display: inline-block;
+  max-width: 100%;
   font-weight: 400;
   font-size: inherit;
   color: var(--muted);
   cursor: help;
-  white-space: nowrap;
   border-bottom: 1px dotted var(--line2);
 }
 .check[data-tip]:hover::after,
@@ -1134,7 +1153,6 @@ footer a {
   margin-top: 16px;
 }
 .check-big .check {
-  display: inline-block;
   padding: 10px 16px;
   border: 1px solid var(--line2);
   border-bottom: 1px solid var(--line2);
@@ -1236,7 +1254,9 @@ summary.mrow::-webkit-details-marker {
 }
 .ritems li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   padding: 8px 10px;
   border-radius: 12px;
@@ -1254,7 +1274,7 @@ summary.mrow::-webkit-details-marker {
   flex: none;
 }
 .ritems .meta {
-  flex: 1;
+  flex: 1 1 110px;
   min-width: 0;
 }
 .ritems .name {
@@ -1268,14 +1288,12 @@ summary.mrow::-webkit-details-marker {
   font-size: 12px;
   color: var(--muted);
 }
-@container (max-width: 760px) {
-  .ritems {
-    padding-left: 14px;
-  }
-  .mrow .chip {
-    display: none;
-  }
-  .member.asking .mrow {
+/* A tablet's two columns are as narrow as a phone's one: what waits for an
+   answer has its buttons on a line of their own there too. */
+@container (max-width: 960px) {
+  .member.asking .mrow,
+  .request,
+  .login-card {
     flex-wrap: wrap;
   }
   .member.asking .mmeta {
@@ -1284,7 +1302,17 @@ summary.mrow::-webkit-details-marker {
   .member.asking .mrow .btn {
     flex: 1;
   }
-  .request,
+  .login-card .txt {
+    flex: 1 1 calc(100% - 64px);
+  }
+}
+@container (max-width: 760px) {
+  .ritems {
+    padding-left: 14px;
+  }
+  .mrow .chip {
+    display: none;
+  }
   .share {
     flex-wrap: wrap;
   }
@@ -1562,7 +1590,7 @@ details.clip:not([open]) {
    way to log in with the provider's logo, two to a row when there's room.
    `.MuiDialog-paper` outranks the theme's narrower paper. */
 .MuiDialog-paper.login-paper {
-  max-width: 520px;
+  max-width: 580px;
   text-align: center;
 }
 .login-logo {
@@ -1864,19 +1892,32 @@ details.clip:not([open]) {
     grid-area: 1 / 2;
   }
 }
+/* Small phones: "Log in" is longer in other languages. */
+@container (max-width: 380px) {
+  header .wrap {
+    gap: 8px;
+  }
+  nav .login-btn {
+    padding: 8px 10px;
+  }
+}
 /* The narrowest phones (320px). */
 @container (max-width: 350px) {
+  header .logo {
+    gap: 6px;
+  }
+  header .logo svg {
+    width: 22px;
+    height: 22px;
+  }
   header .wordmark {
     font-size: 1.05rem;
   }
   details.clip > summary {
     column-gap: 8px;
   }
-  details.clip > summary .chip,
-  details.clip > summary .check {
-    white-space: normal;
-  }
   details.clip > summary .chip {
+    white-space: normal;
     text-align: center;
   }
 }
