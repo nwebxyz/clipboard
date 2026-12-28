@@ -49,6 +49,13 @@ export function usePage(): Page {
   return pagesIn({ contactEmail }).includes(page) ? page : 'home';
 }
 
+/** Keeps `title` in the browser's tab. */
+export function useTitle(title: string): void {
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+}
+
 /**
  * Keeps the document's title, description and addresses those of `page`, in
  * the language shown. Each page's HTML has its own (site/plugin.ts); going to
@@ -58,9 +65,7 @@ export function usePage(): Page {
 export function usePageMeta(page: Page, title?: string): void {
   const language = useLanguage();
   const { title: ownTitle, description } = pageMeta(t, page);
-  useEffect(() => {
-    document.title = title ?? ownTitle;
-  }, [ownTitle, title]);
+  useTitle(title ?? ownTitle);
   useEffect(() => {
     document
       .querySelector('meta[name="description"]')
