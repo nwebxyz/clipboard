@@ -140,16 +140,25 @@ describe('the document', () => {
     expect(alternates()).toEqual([
       ['en', `${SITE}/`],
       ['vi', `${SITE}/vi`],
+      ['zh', `${SITE}/zh`],
+      ['es', `${SITE}/es`],
+      ['pt', `${SITE}/pt`],
+      ['id', `${SITE}/id`],
+      ['fr', `${SITE}/fr`],
+      ['ja', `${SITE}/ja`],
+      ['de', `${SITE}/de`],
+      ['it', `${SITE}/it`],
       ['x-default', `${SITE}/`],
     ]);
 
     await userEvent.click(header().getByRole('link', { name: 'Liên hệ' }));
     expect(canonical).toHaveAttribute('href', `${SITE}/vi/contact`);
-    expect(alternates()).toEqual([
+    expect(alternates().slice(0, 3)).toEqual([
       ['en', `${SITE}/contact`],
       ['vi', `${SITE}/vi/contact`],
-      ['x-default', `${SITE}/contact`],
+      ['zh', `${SITE}/zh/contact`],
     ]);
+    expect(alternates().at(-1)).toEqual(['x-default', `${SITE}/contact`]);
   });
 
   test('names the plain address where it asks for English', () => {

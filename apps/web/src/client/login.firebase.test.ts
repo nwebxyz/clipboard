@@ -74,7 +74,7 @@ function setup(kept: FakeAccount | null = null) {
   );
 }
 
-const english = () => 'en';
+const english = () => 'en' as const;
 
 /** A tab: an engine with its own Firebase login, on `store` when given. */
 async function tab(o: { store?: DeviceStore; tokens?: Tokens } = {}) {

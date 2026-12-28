@@ -10,6 +10,7 @@ import {
   type EngineState,
 } from '../client/types';
 import { i18n } from '../i18n';
+import { LANGUAGES } from '../i18n/languages';
 import en from '../i18n/locales/en.json';
 import { App } from './App';
 import { approveFailure } from './cards/useAction';
@@ -86,8 +87,7 @@ const SAME = new RegExp(
   [
     ...['Kiwi', 'Papaya', 'Plum', 'Lychee', 'Mango', 'Work', 'MacBook'],
     ...[
-      'English',
-      'Tiếng Việt',
+      ...LANGUAGES.map((l) => l.label),
       'macOS',
       'Windows',
       'Chrome',

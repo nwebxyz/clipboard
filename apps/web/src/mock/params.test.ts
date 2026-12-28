@@ -58,7 +58,7 @@ describe('the mock parameters', () => {
 
   test('the timers reach the mock server, and the backend says it is a demo', async () => {
     const { backend, page } = await openPage('?user=anonymous&idle=2m&life=5m');
-    expect(backend.demoLabel).toBe('Demo · nothing leaves this tab');
+    expect(backend.demoLabel.say()).toBe('Demo · nothing leaves this tab');
     const id = await page.startClipboard([]);
     const c = clipboardOf(page, id);
     expect(c.idleTtlMs).toBe(2 * MINUTE);

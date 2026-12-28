@@ -14,6 +14,8 @@ import {
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { EngineState } from '../client/types';
+import { currentLanguage, i18n } from '../i18n';
+import type { Message } from '../i18n/message';
 import { App } from './App';
 import { type AppInfo, EngineProvider } from './EngineContext';
 import { Icon } from './icons';
@@ -103,12 +105,30 @@ describe('hero', () => {
   });
 });
 
+/** The demo's label, as src/mock gives it. */
+const DEMO_LABEL: Message = {
+  say: () =>
+    currentLanguage() === 'en'
+      ? 'Demo · nothing leaves this tab'
+      : 'Démo · rien ne quitte cet onglet',
+};
+
 describe('demo label', () => {
   test('the header shows the label it is given', () => {
-    renderApp({}, { demoLabel: 'Demo · nothing leaves this tab' });
+    renderApp({}, { demoLabel: DEMO_LABEL });
     expect(
       within(header()).getByText('Demo · nothing leaves this tab'),
     ).toBeInTheDocument();
+  });
+
+  test('it follows the language', async () => {
+    renderApp({}, { demoLabel: DEMO_LABEL });
+    await act(() => i18n.changeLanguage('fr'));
+    const label = within(header()).getByText(
+      'Démo · rien ne quitte cet onglet',
+    );
+    expect(label).toHaveAttribute('title', 'Démo · rien ne quitte cet onglet');
+    await act(() => i18n.changeLanguage('en'));
   });
 
   test('without one, the header shows no demo label', () => {
@@ -514,16 +534,18 @@ describe('home.css', () => {
     expect(declarationsOf(narrow, 'nav .gh')).toContain('display: none;');
   });
 
-  test('no demo label on mobile, where the nav links go too: it would clip next to the user chip', () => {
-    renderApp({}, { demoLabel: 'Demo · nothing leaves this tab' });
+  test('no demo label on a phone or a tablet: it would clip next to the links or the user chip', () => {
+    renderApp({}, { demoLabel: DEMO_LABEL });
     expect(
       within(header()).getByText('Demo · nothing leaves this tab'),
     ).toHaveClass('chip', 'demo-label');
-    expect(declarationsOf(narrow, 'header .demo-label')).toContain(
-      'display: none;',
+    // The one rule that hides it, and .chip sets no display to outrank.
+    expect(
+      homeCss.match(/header \.demo-label \{\s*display: none;/g),
+    ).toHaveLength(1);
+    expect(homeCss).toMatch(
+      /@container \(max-width: 960px\) \{[^@]*header \.demo-label \{/,
     );
-    // Nothing on desktop hides it, and .chip sets no display to outrank.
-    expect(declarationsOf(wide, 'header .demo-label')).toEqual([]);
     expect(declarationsOf(wide, '.chip').join(' ')).not.toContain('display');
   });
 });
