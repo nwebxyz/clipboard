@@ -89,3 +89,7 @@ session started outside this folder doesn't load the repo's skills, so read the 
     per public IP (never per device) and expires; anonymous calls never touch the database. A design doc that adds
     something an anonymous caller can create says what bounds it (see the flood tables in
     [docs/devices.md](docs/devices.md) and [docs/clipboards.md](docs/clipboards.md)).
+12. **Every text is translated.** Any text a person can see or hear in an app (web or mobile), a server error
+    included, comes from the language files, in every language the app has, in the same change. Never hard-code
+    one in a component, and never show the API's own text: the app has words of its own for each error code. How to
+    do it on the web: [apps/web/CLAUDE.md](apps/web/CLAUDE.md#languages).

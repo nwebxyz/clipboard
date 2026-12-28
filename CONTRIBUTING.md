@@ -31,6 +31,8 @@ Before pushing, run what CI runs:
 - Tests: Vitest. Protocol and crypto changes need tests; crypto changes also need test vectors and a second
   reviewer.
 - Commits: short imperative subject with a type prefix (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`).
+- Every text a person can see comes from the language files, in every language
+  ([how](apps/web/CLAUDE.md#languages)). AI translations are fine; say so in the pull request.
 - One topic per pull request. Update the docs in the same PR when behavior or config changes.
 
 ## License

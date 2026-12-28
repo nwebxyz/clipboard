@@ -29,6 +29,7 @@ ConnectRPC client: `@connectrpc/connect-web` with `@clipboard/proto-gen`.
 | `src/client/`                                           | The engine: the protocol against the API (the stream, devices, joining, items), encrypting through `@clipboard/crypto`. Plain TypeScript with no React, MUI or browser globals (ESLint enforces it), so it runs in node and behind any UI. What it needs from the browser comes in as dependencies (`EngineDeps` in `types.ts`). |
 | `src/platform/`                                         | The browser's parts: the IndexedDB device store, the system clipboard, image previews, saving downloads, what the browser says about the device, and the Firebase login (`firebaseLogin.ts`, the engine's `Login`; `testing/fakeFirebase.ts` stands in for the SDK in tests).                                                    |
 | `src/ui/`                                               | The home page in React, from the mockup: the start area, the clipboard cards, the device lists, the pop-ups, the header, About and the FAQ. It reads the engine's state and calls its actions; it never calls the API itself.                                                                                                    |
+| `src/i18n/`                                             | The languages and their texts ([below](#languages)).                                                                                                                                                                                                                                                                             |
 | `src/mock/`                                             | The in-tab demo: a mock of the API and its storage (`server/`, `storage.ts`), a simulated login (`user.ts`), the fake devices and what they do (`script.ts`, `script/`), and its URL parameters (`params.ts`). See the [README](README.md#the-demo).                                                                             |
 | `site/`                                                 | The build's own part: the pages' HTML files and what crawlers ask for ([below](#pages-for-crawlers)). It never ships.                                                                                                                                                                                                            |
 | `src/config.ts`                                         | `readConfig`: the `VITE_*` values, checked. `vite.config.ts` runs it too, so a bad build fails before anything is bundled.                                                                                                                                                                                                       |
@@ -53,6 +54,29 @@ click's turn), `emailLink` and `sendLoginLink(email)` (the email login's sign-in
 `localStorage` for the link page), `token()` (Firebase's ID token, renewed when it's within five minutes of
 expiring) and `onChange`, which also tells of a login or logout in another tab, or one Firebase ended; the engine
 follows those (`devices.ts`). A login from the link page reaches the tab that asked that way.
+
+## Languages
+
+Every text comes from `src/i18n/locales/<code>.json`, one file per language, with the same keys in each. English
+(`en.json`) is the source, and shows for a text another language lacks. `src/i18n/languages.ts` lists the languages.
+
+- **Say it where it's shown.** `t('header.home')` while rendering, never in a constant made when a module loads: the
+  language can change on an open page, and a constant would keep the first one. For what waits in state, such as why
+  an action failed, keep a `Message` (`messageOf('failed.copy')`, `src/i18n/message.ts`) and call `say()` when it's
+  shown.
+- **Whole sentences.** One key per sentence, with a wording for each case (`log.sent_file`, `log.sent_text`). Never
+  glue parts together: other languages put them in another order.
+- **Names in a sentence** in bold, or a link: `<Rich text="log.left" names={{ who: <b>{name}</b> }} />`
+  (`src/i18n/Rich.tsx`). Anyone may name their device `<b>x</b>` or `{{count}}`, and `Rich` never reads a name.
+- **Counts** use `count`, with the plural forms the language needs (`_one`, `_many`, `_other`). Sizes, times and
+  lengths of time come from `src/ui/format.ts`.
+- **Errors** are worded in `src/ui` by their code or `reason`. The API's text, and an `Error`'s `message`, never show.
+- Device names, file names, product and browser names stay as they are.
+
+To add or change a text, change it in **every** file, in the same change. `locales.test.ts` fails when a language
+misses one, or has other places, tags or plural forms than English; `local/no-untranslated-text` (ESLint) fails on a
+text written into `src/ui`; `src/ui/language.test.tsx` fails when a busy page keeps a text that doesn't change with
+the language.
 
 ## Pages for crawlers
 
