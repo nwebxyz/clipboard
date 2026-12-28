@@ -15,7 +15,7 @@ import {
   linkLoginFailureMessage,
   START_FAILED_MESSAGE,
 } from '../messages';
-import { PAGES } from '../page';
+import { PAGES } from '../pageMeta';
 import { theme } from '../theme';
 import { EmailField, isEmailAddress } from './EmailField';
 import '../styles/home.css';

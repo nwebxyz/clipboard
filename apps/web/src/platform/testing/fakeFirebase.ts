@@ -56,7 +56,7 @@ type Listener = (user: FakeUser | null) => void;
 
 class FakeAuth {
   readonly listeners = new Set<Listener>();
-  languageFromDevice = false;
+  languageCode: string | null = null;
 
   constructor(private readonly fb: FakeFirebase) {}
 
@@ -66,10 +66,6 @@ class FakeAuth {
 
   authStateReady(): Promise<void> {
     return this.fb.ready;
-  }
-
-  useDeviceLanguage() {
-    this.languageFromDevice = true;
   }
 }
 
@@ -85,6 +81,8 @@ export class FakeFirebase {
   auths: FakeAuth[] = [];
   /** The provider IDs of every pop-up opened, in order. */
   popups: string[] = [];
+  /** The language of each pop-up and email asked for, in order. */
+  asked: (string | null)[] = [];
   /** `signInWithRedirect` calls: never, for the app. */
   redirects = 0;
   /** `signOut` calls. */
@@ -122,6 +120,7 @@ export class FakeFirebase {
     this.apps = [];
     this.auths = [];
     this.popups = [];
+    this.asked = [];
     this.redirects = 0;
     this.signOuts = 0;
     this.tokensIssued = 0;
@@ -190,7 +189,8 @@ export class FakeFirebase {
     return () => auth.listeners.delete(fn);
   }
 
-  signInWithPopup(_auth: FakeAuth, provider: FakeProvider) {
+  signInWithPopup(auth: FakeAuth, provider: FakeProvider) {
+    this.asked.push(auth.languageCode);
     // Recorded at once: a pop-up opens only in the click's turn.
     this.popups.push(provider.providerId);
     const outcome = this.nextPopup;
@@ -204,10 +204,11 @@ export class FakeFirebase {
   }
 
   sendSignInLinkToEmail(
-    _auth: FakeAuth,
+    auth: FakeAuth,
     email: string,
     settings: { url: string; handleCodeInApp?: boolean },
   ) {
+    this.asked.push(auth.languageCode);
     const failure = this.nextLinkFailure;
     this.nextLinkFailure = null;
     if (failure !== null) {

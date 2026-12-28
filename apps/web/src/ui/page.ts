@@ -5,9 +5,10 @@ import {
   useEffect,
   useSyncExternalStore,
 } from 'react';
-import { t } from '../i18n';
+import { t, useLanguage } from '../i18n';
 import { useAppInfo } from './EngineContext';
-import { type Page, PAGES, pageMeta } from './pageMeta';
+import { alternatesOf, type Page, pageMeta } from './pageMeta';
+import { hrefOf, pageAt, showLanguage } from './tabLanguage';
 
 /*
  * The app's pages, by path, and going between them in this tab. A page load
@@ -15,27 +16,28 @@ import { type Page, PAGES, pageMeta } from './pageMeta';
  * link to a page changes the address and what's shown, and loads nothing.
  */
 
-export { type Page, PAGES };
+export type { Page };
 
 /** The page a build writes the HTML of (`src/prerender.tsx`): it has no address. */
 export const PrerenderedPage = createContext<Page>('home');
 
-/** The page at this tab's address: any other path is the home page. */
-function currentPage(): Page {
-  const path = window.location.pathname.replace(/\/+$/, '');
-  return path === PAGES.contact.path ? 'contact' : 'home';
-}
+/** The page at this tab's address. */
+const currentPage = () => pageAt(window.location.pathname);
 
 /** Told when `goTo` changes the address, which fires no event of its own. */
 const listeners = new Set<() => void>();
 
 function subscribe(onChange: () => void): () => void {
+  // The browser's Back and Forward: the page may be from before a pick.
+  const onPopState = () => {
+    showLanguage();
+    onChange();
+  };
   listeners.add(onChange);
-  // The browser's Back and Forward.
-  window.addEventListener('popstate', onChange);
+  window.addEventListener('popstate', onPopState);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener('popstate', onChange);
+    window.removeEventListener('popstate', onPopState);
   };
 }
 
@@ -48,11 +50,13 @@ export function usePage(): Page {
 }
 
 /**
- * Keeps the document's title, description and address those of `page`. Each
- * page's HTML has its own (site/plugin.ts); going to another loads nothing.
+ * Keeps the document's title, description and addresses those of `page`, in
+ * the language shown. Each page's HTML has its own (site/plugin.ts); going to
+ * another, or picking a language, loads nothing.
  * `title`, when there is one, takes the place of the page's own (title.ts).
  */
 export function usePageMeta(page: Page, title?: string): void {
+  const language = useLanguage();
   const { title: ownTitle, description } = pageMeta(t, page);
   useEffect(() => {
     document.title = title ?? ownTitle;
@@ -64,21 +68,44 @@ export function usePageMeta(page: Page, title?: string): void {
     const address = document.querySelector<HTMLLinkElement>(
       'link[rel="canonical"]',
     );
-    if (address !== null) {
-      address.href = new URL(PAGES[page].path, address.href).href;
+    // Only a build that knows its own address names any.
+    if (address === null) {
+      return;
     }
-  }, [page, description]);
+    const site = address.href;
+    address.href = new URL(hrefOf(page), site).href;
+    document
+      .querySelectorAll('link[rel="alternate"][hreflang]')
+      .forEach((link) => link.remove());
+    for (const { hreflang, path } of alternatesOf(page)) {
+      const link = document.createElement('link');
+      link.rel = 'alternate';
+      link.hreflang = hreflang;
+      link.href = new URL(path, site).href;
+      document.head.append(link);
+    }
+  }, [page, description, language]);
 }
 
 /** Shows `page` from its top. The open page only goes back to its top. */
 function goTo(page: Page): void {
   if (currentPage() !== page) {
-    window.history.pushState(null, '', PAGES[page].path);
+    window.history.pushState(null, '', hrefOf(page));
+    showLanguage();
     for (const onChange of [...listeners]) {
       onChange();
     }
   }
   window.scrollTo({ top: 0 });
+}
+
+/**
+ * Where a link to `page` leads: to it in the tab's language, or in English
+ * when it doesn't exist in it.
+ */
+export function usePageHref(page: Page): string {
+  useLanguage();
+  return hrefOf(page);
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { T } from '../i18n';
-import { type Language, LANGUAGES } from '../i18n/languages';
+import { addressOf } from '../i18n/address';
+import { DEFAULT_LANGUAGE, type Language, LANGUAGES } from '../i18n/languages';
 
 /*
  * The app's pages: where each is, the languages it's in, and what a browser
@@ -22,6 +23,19 @@ export const PAGES: Record<Page, PageInfo> = {
   home: { path: '/', languages: EVERY_LANGUAGE },
   contact: { path: '/contact', languages: EVERY_LANGUAGE },
 };
+
+/**
+ * The same page in each of its languages, as every one of them lists it for
+ * search engines (`hreflang`), itself included. `x-default` is for anyone
+ * else: English's address, where a visitor's language is found.
+ */
+export function alternatesOf(page: Page): { hreflang: string; path: string }[] {
+  const { path, languages } = PAGES[page];
+  return [
+    ...languages.map((l) => ({ hreflang: l, path: addressOf(path, l) })),
+    { hreflang: 'x-default', path: addressOf(path, DEFAULT_LANGUAGE) },
+  ];
+}
 
 export interface PageMeta {
   title: string;

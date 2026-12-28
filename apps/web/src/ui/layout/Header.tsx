@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { useLogIn } from '../dialogs/LoginDialog';
 import { useAppInfo, useEngineState } from '../EngineContext';
 import { Icon, Logo } from '../icons';
-import { followLink, PAGES, usePage } from '../page';
+import { followLink, usePage, usePageHref } from '../page';
 import { UserMenu } from './UserMenu';
 
 const goHome = followLink('home');
@@ -29,6 +29,8 @@ export function Header() {
   const loginAvailable = useEngineState((s) => s.loginAvailable);
   const user = useEngineState((s) => s.user);
   const page = usePage();
+  const homeHref = usePageHref('home');
+  const contactHref = usePageHref('contact');
   const menuId = useId();
   const menuButtonId = useId();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -62,7 +64,7 @@ export function Header() {
         >
           <a
             className="logo"
-            href={PAGES.home.path}
+            href={homeHref}
             style={{ flex: 'none' }}
             onClick={goHome}
           >
@@ -82,16 +84,12 @@ export function Header() {
           )}
         </div>
         <nav>
-          <a
-            href={PAGES.home.path}
-            onClick={goHome}
-            {...markOpen(page === 'home')}
-          >
+          <a href={homeHref} onClick={goHome} {...markOpen(page === 'home')}>
             {t('header.home')}
           </a>
           {contactEmail !== undefined && (
             <a
-              href={PAGES.contact.path}
+              href={contactHref}
               onClick={goToContact}
               {...markOpen(page === 'contact')}
             >
@@ -142,17 +140,13 @@ export function Header() {
             transformOrigin={{ vertical: 'top', horizontal: 'right' }}
             slotProps={{ list: { 'aria-labelledby': menuButtonId } }}
           >
-            <MenuItem
-              component="a"
-              href={PAGES.home.path}
-              onClick={follow(goHome)}
-            >
+            <MenuItem component="a" href={homeHref} onClick={follow(goHome)}>
               {t('header.home')}
             </MenuItem>
             {contactEmail !== undefined && (
               <MenuItem
                 component="a"
-                href={PAGES.contact.path}
+                href={contactHref}
                 onClick={follow(goToContact)}
               >
                 {t('header.contact')}

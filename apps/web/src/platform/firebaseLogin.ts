@@ -164,21 +164,21 @@ function sameUser(a: LoginUser | null, b: LoginUser | null): boolean {
 /** Firebase for `config`, once it has read the login it kept. */
 async function startAuth(config: FirebaseConfig) {
   const auth = getAuth(initializeApp(config));
-  // The provider's pages, and the emails, in the browser's language.
-  auth.useDeviceLanguage();
   await auth.authStateReady();
   return auth;
 }
 
 /**
  * The login for `config`, offering `providers` in that order, and the email
- * field with `email`. Resolves once Firebase has read the login it kept, so
+ * field with `email`. The provider's pages and the emails are in the app's
+ * `language` as each is asked for. Resolves once Firebase has read the login it kept, so
  * `current()` is right from the start and the engine opens its first stream
  * logged in or out as it is.
  */
 export async function createFirebaseLogin(
   config: FirebaseConfig,
   providers: readonly LoginProvider[],
+  language: () => string,
   email?: EmailLinkOptions,
 ): Promise<Login> {
   const auth = await startAuth(config);
@@ -214,6 +214,7 @@ export async function createFirebaseLogin(
       if (provider === undefined || !providers.includes(provider)) {
         return Promise.reject(new LoginError('failed'));
       }
+      auth.languageCode = language();
       // In this turn, before any await: browsers open a pop-up only inside
       // the click that asked for it. Never signInWithRedirect: leaving the
       // page would end the tab's clipboards and keys.
@@ -231,6 +232,7 @@ export async function createFirebaseLogin(
         throw new LoginError('failed');
       }
       const to = address.trim();
+      auth.languageCode = language();
       try {
         await sendSignInLinkToEmail(auth, to, {
           url: `${email.origin}${EMAIL_LINK_PATH}`,
