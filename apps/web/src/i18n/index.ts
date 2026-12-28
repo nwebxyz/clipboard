@@ -1,4 +1,4 @@
-import type { TFunction } from 'i18next';
+import type { ParseKeys, TFunction } from 'i18next';
 import { initReactI18next, useTranslation } from 'react-i18next';
 import { createTexts } from './create';
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from './languages';
@@ -19,6 +19,8 @@ initReactI18next.init(i18n);
 
 export type T = TFunction;
 export const t: T = i18n.t;
+/** The key of a text, for what takes one as a prop. */
+export type TextKey = ParseKeys;
 
 export { type Language, LANGUAGES } from './languages';
 

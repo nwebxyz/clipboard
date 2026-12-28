@@ -2,6 +2,7 @@ import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import { useId, useState } from 'react';
 import type { LoginUser } from '../../client/login';
+import { t } from '../../i18n';
 import { useLogout } from '../dialogs/LogoutDialog';
 
 /*
@@ -12,6 +13,7 @@ import { useLogout } from '../dialogs/LogoutDialog';
 
 export function UserMenu({ user }: { user: LoginUser }) {
   const logout = useLogout();
+  const name = user.name || t('header.yourAccount');
   const menuId = useId();
   const buttonId = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -30,9 +32,9 @@ export function UserMenu({ user }: { user: LoginUser }) {
         onClick={(e) => setAnchor(e.currentTarget)}
       >
         <span className="dot" aria-hidden="true">
-          {[...user.name][0]?.toUpperCase()}
+          {[...name][0]?.toUpperCase()}
         </span>
-        <span className="user-name">{user.name}</span>
+        <span className="user-name">{name}</span>
       </button>
       <Menu
         id={menuId}
@@ -49,7 +51,7 @@ export function UserMenu({ user }: { user: LoginUser }) {
             logout.start();
           }}
         >
-          Log out
+          {t('action.logOut')}
         </MenuItem>
       </Menu>
       {logout.dialog}

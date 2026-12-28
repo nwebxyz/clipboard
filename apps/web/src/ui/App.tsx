@@ -1,6 +1,7 @@
 import './styles/home.css';
 import { ThemeProvider } from '@mui/material/styles';
 import { Activity, type ReactNode } from 'react';
+import { useLanguage } from '../i18n';
 import { Clipboards } from './cards/Clipboards';
 import { ConnectionNotice, LoginRefusedNotice } from './ConnectionNotice';
 import { ContactPage } from './contact/ContactPage';
@@ -74,6 +75,8 @@ function HomePage() {
  * or drop.
  */
 export function App() {
+  // Its language changed: everything on the page is drawn again.
+  useLanguage();
   const page = usePage();
   usePageMeta(page, useWaitingTitle());
   return (

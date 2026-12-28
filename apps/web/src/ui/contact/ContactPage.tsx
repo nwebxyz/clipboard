@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '../../i18n';
 import { useAppInfo } from '../EngineContext';
 import { Icon, type IconName } from '../icons';
 import { useRefuseFileDrops } from '../paste';
@@ -40,19 +41,16 @@ export function ContactPage() {
     <main id="contact">
       <div className="contact-banner">
         <div className="wrap">
-          <h1>Get in touch</h1>
-          <p>
-            Reach out on your favorite channel. We respond within one business
-            day.
-          </p>
+          <h1>{t('contact.title')}</h1>
+          <p>{t('contact.text')}</p>
         </div>
       </div>
       <div className="wrap channels">
         {githubUrl !== undefined && (
           <Channel
             label="GitHub"
-            title="Find us on GitHub"
-            text="Read the code, report a bug or suggest an improvement."
+            title={t('contact.githubTitle')}
+            text={t('contact.githubText')}
             icon="github"
           >
             <a href={githubUrl} target="_blank" rel="noopener noreferrer">
@@ -61,9 +59,9 @@ export function ContactPage() {
           </Channel>
         )}
         <Channel
-          label="Email"
-          title="Send us an email"
-          text="Feedback, feature ideas, or just a hi: every message reaches a human, and we reply."
+          label={t('contact.emailLabel')}
+          title={t('contact.emailTitle')}
+          text={t('contact.emailText')}
           icon="mail"
         >
           <a href={`mailto:${contactEmail}`}>{contactEmail}</a>

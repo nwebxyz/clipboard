@@ -171,7 +171,7 @@ describe('logging in', () => {
     expect(await nameAfter({ uid: 'a', email: 'sam@example.test' })).toBe(
       'sam@example.test',
     );
-    expect(await nameAfter({ uid: 'a' })).toBe('Your account');
+    expect(await nameAfter({ uid: 'a' })).toBe('');
   });
 });
 

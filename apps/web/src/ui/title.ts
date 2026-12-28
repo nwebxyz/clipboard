@@ -1,5 +1,6 @@
 import { Clipboard_State, Member_Status } from '@clipboard/proto-gen';
 import type { ClipboardState } from '../client/types';
+import { t } from '../i18n';
 import { needsAnswer } from './cards/owner/needsAnswer';
 import { deviceName } from './deviceInfo';
 import { useEngineState } from './EngineContext';
@@ -10,8 +11,6 @@ import { useEngineState } from './EngineContext';
  * to another tab after sending the code sees it there. It goes back once
  * nobody waits.
  */
-
-const SITE = 'clipboard.now';
 
 /** Who waits for this device's user, or undefined when nobody does. */
 export function waitingTitle(
@@ -28,13 +27,12 @@ export function waitingTitle(
     return undefined;
   }
   if (waiting.length > 1) {
-    return `(${waiting.length}) ${waiting.length} devices are waiting for you · ${SITE}`;
+    return t('meta.waiting', { count: waiting.length });
   }
-  const does =
-    first.member.status === Member_Status.JOINED
-      ? 'accepted your invite'
-      : 'asks to join';
-  return `(1) ${deviceName(first.member.info)} ${does} · ${SITE}`;
+  const name = deviceName(first.member.info);
+  return first.member.status === Member_Status.JOINED
+    ? t('meta.acceptedInvite', { name })
+    : t('meta.asksToJoin', { name });
 }
 
 /** `waitingTitle` of this tab's clipboards. `usePageMeta` puts it in place. */

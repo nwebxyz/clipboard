@@ -121,9 +121,6 @@ function forgetEmail(storage: EmailStorage) {
   }
 }
 
-/** The name the header shows when the provider gives none. */
-const NO_NAME = 'Your account';
-
 /**
  * Why a login failed, as the engine's `LoginError`. Firebase's own message
  * isn't kept: it may hold the person's email.
@@ -138,6 +135,7 @@ function codeOf(err: unknown): string {
     : '';
 }
 
+/** Empty when the provider gives none: the header has words for that. */
 function nameOf(user: User): string {
   const names = [
     user.displayName,
@@ -145,7 +143,7 @@ function nameOf(user: User): string {
     user.email,
     ...user.providerData.map((p) => p.email),
   ];
-  return names.map((n) => n?.trim()).find((n) => !!n) ?? NO_NAME;
+  return names.map((n) => n?.trim()).find((n) => !!n) ?? '';
 }
 
 /**
