@@ -15,6 +15,7 @@ import {
   linkLoginFailureMessage,
   START_FAILED_MESSAGE,
 } from '../messages';
+import { useTitle } from '../page';
 import { PAGES } from '../pageMeta';
 import { theme } from '../theme';
 import { EmailField, isEmailAddress } from './EmailField';
@@ -43,6 +44,8 @@ interface EmailLinkPageProps {
 
 export function EmailLinkPage({ finishing }: EmailLinkPageProps) {
   useLanguage();
+  // Its HTML file, one for every language, has the English one.
+  useTitle(t('meta.emailLinkTitle'));
   const [shown, setShown] = useState<Shown>({ kind: 'finishing' });
 
   useEffect(() => {

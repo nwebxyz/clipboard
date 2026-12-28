@@ -75,12 +75,19 @@ header .wrap {
 .wordmark span {
   color: var(--brand);
 }
+/* The name in the user's chip is what gives way in the header (.user-name):
+   the logo and the links keep their room. */
+.header-brand {
+  flex: none;
+}
 nav {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
 }
 nav a {
+  flex: none;
   color: var(--ink);
   text-decoration: none;
   font-weight: 600;
@@ -109,6 +116,7 @@ nav a:hover {
   white-space: nowrap;
 }
 .language-btn {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1283,10 +1291,6 @@ summary.mrow::-webkit-details-marker {
 /* A tablet's two columns are as narrow as a phone's one: what waits for an
    answer has its buttons on a line of their own there too. */
 @container (max-width: 960px) {
-  /* The links, or the user chip, need its room. */
-  header .demo-label {
-    display: none;
-  }
   .member.asking .mrow,
   .request,
   .login-card {
@@ -1741,6 +1745,14 @@ details.clip:not([open]) {
   }
 }
 
+/* ---------- tablet ---------- */
+@container (max-width: 960px) {
+  /* The links, or the user chip, need its room. */
+  header .demo-label {
+    display: none;
+  }
+}
+
 /* ---------- narrow (mobile) ---------- */
 @container (max-width: 760px) {
   /* The links are in the menu. nav .gh outranks .gh, which would show the
@@ -1759,9 +1771,6 @@ details.clip:not([open]) {
   header .wrap {
     min-height: 64px;
     gap: 12px;
-  }
-  .header-brand {
-    flex: none;
   }
   header .logo svg {
     width: 28px;

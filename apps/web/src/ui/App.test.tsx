@@ -520,8 +520,13 @@ describe('home.css', () => {
     expect(declarationsOf(wide, '.user-name').join(' ')).toContain(
       'text-overflow: ellipsis;',
     );
-    // What lets it shrink on mobile.
-    expect(declarationsOf(narrow, 'nav').join(' ')).toContain('min-width: 0;');
+    // What lets it shrink, at every width, and nothing else in its place.
+    expect(declarationsOf(wide, 'nav').join(' ')).toContain('min-width: 0;');
+    for (const kept of ['.header-brand', 'nav a', '.language-btn']) {
+      expect(declarationsOf(wide, kept).join(' '), kept).toContain(
+        'flex: none;',
+      );
+    }
     expect(declarationsOf(wide, '.user-chip').join(' ')).toContain(
       'min-width: 0;',
     );

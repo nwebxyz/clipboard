@@ -261,7 +261,7 @@ One simple page. No plans, no payments. The clickable mockup is [`design/home.ht
     big to download in this browser. Try desktop Chrome or Edge."
 - **The browser tab's title** (`ui/title.ts`) says who waits for this device's user, for someone who went to another
   tab after sending the code: "(1) Currant asks to join · clipboard.now", "(1) Kiwi accepted your invite · …", or how
-  many when there are more. It goes back to the page's own once nobody waits. `usePageMeta` (`ui/page.ts`) is the one
+  many when there are more. It goes back to the page's own once nobody waits. `useTitle` (`ui/page.ts`) is the one
   place that sets `document.title`.
 - **Paste shortcut**: the page names ⌘V or Ctrl+V only on a device with a keyboard (`hasPasteShortcut`).
 - **On this network**: other devices online from the same public IP, each with its status and _Invite_.

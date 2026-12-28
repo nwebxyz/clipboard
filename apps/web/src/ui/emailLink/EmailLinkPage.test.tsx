@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { type EmailLinkFinish, LoginError } from '../../client/login';
+import { i18n, loadLanguage } from '../../i18n';
 import { EmailLinkPage } from './EmailLinkPage';
 
 /*
@@ -12,8 +13,9 @@ import { EmailLinkPage } from './EmailLinkPage';
  * that asked, or to start a new clipboard here.
  */
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await i18n.changeLanguage('en');
   window.history.replaceState(null, '', '/');
 });
 
@@ -37,6 +39,17 @@ function renderPage(finishing: Promise<EmailLinkFinish>) {
 const heading = (name: string) => screen.findByRole('heading', { name });
 
 describe('the link page', () => {
+  // Its one HTML file has the English title.
+  test('the tab’s title is in the page’s language', async () => {
+    document.title = 'Log in · clipboard.now';
+    await loadLanguage('vi');
+    await i18n.changeLanguage('vi');
+    renderPage(new Promise(() => {}));
+    expect(document.title).toBe('Đăng nhập · clipboard.now');
+    await act(() => i18n.changeLanguage('en'));
+    expect(document.title).toBe('Log in · clipboard.now');
+  });
+
   test('while it logs in: says so', () => {
     renderPage(new Promise(() => {}));
     expect(screen.getByRole('status')).toHaveTextContent('Logging you in…');
