@@ -54,6 +54,7 @@
     "dismiss": "Không bỏ qua được. Hãy thử lại.",
     "download": "Không tải xuống được mục này. Hãy thử lại.",
     "extend": "Không gia hạn được clipboard này. Hãy thử lại.",
+    "language": "Không tải được {{language}}. Hãy thử lại, hoặc tải lại trang.",
     "invite": "Không mời được thiết bị này. Hãy thử lại.",
     "leave": "Không rời được clipboard này. Hãy thử lại.",
     "letIn": "Không cho thiết bị vào được. Hãy thử lại.",
@@ -135,6 +136,8 @@
     "home": "Trang chủ",
     "contact": "Liên hệ",
     "menu": "Menu",
+    "language": "Ngôn ngữ",
+    "languageIs": "Ngôn ngữ: {{language}}",
     "yourAccount": "Tài khoản của bạn"
   },
   "footer": {

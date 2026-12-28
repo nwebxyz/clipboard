@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { File as StreamableFile } from 'node:buffer';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createRoot, type Root } from 'react-dom/client';
 import {
   afterEach,
@@ -14,6 +22,7 @@ import {
 import { createMemoryDeviceStore, type DeviceStore } from './client/identity';
 import type { AppConfig } from './config';
 import { type PageSetup, startPage } from './startPage';
+import { setTabLanguage } from './ui/tabLanguage';
 
 /*
  * The page's start: the app, then the engine's start. What the page asks
@@ -247,4 +256,49 @@ describe('the demo on a busy network', () => {
       ),
     ).toBeInTheDocument();
   });
+});
+
+describe('another language, picked in the menu', () => {
+  afterEach(() => act(async () => setTabLanguage('en')));
+
+  test('an open clipboard, its upload and a half-typed code carry on', async () => {
+    window.history.replaceState(null, '', '/?user=anonymous');
+    await start(setup(demo, createMemoryDeviceStore()));
+    const input = await waitFor(() => {
+      const found = document.querySelector('input[type="file"]');
+      expect(found).not.toBeNull();
+      return found as Element;
+    });
+    // Node's File: jsdom's can't be read as a stream, as an upload is.
+    const file = new StreamableFile([new Uint8Array(3 * 2 ** 20)], 'a.pdf');
+    await act(async () =>
+      fireEvent.change(input, { target: { files: [file] } }),
+    );
+    const row = await screen.findByText('a.pdf');
+    const card = row.closest('[id]:not([id=""])');
+    expect(card).toHaveTextContent(/uploading \d+%/);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Receive' }),
+    );
+    const field = screen.getByRole('textbox', { name: 'Clipboard code' });
+    await userEvent.type(field, '7Q4');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Language: English' }),
+    );
+    await userEvent.click(
+      within(screen.getByRole('menu', { name: 'Language' })).getByRole(
+        'menuitemradio',
+        { name: 'Tiếng Việt' },
+      ),
+    );
+    // The same elements, not new ones in their place.
+    await waitFor(() => expect(card).toHaveTextContent(/đang tải lên \d+%/));
+    expect(card).toBeInTheDocument();
+    expect(field).toBeInTheDocument();
+    expect(field).toHaveValue('7Q4');
+    await waitFor(() => expect(card).toHaveTextContent(/đã tải lên/i), {
+      timeout: 5000,
+    });
+  }, 10_000);
 });

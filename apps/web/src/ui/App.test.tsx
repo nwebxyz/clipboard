@@ -177,7 +177,7 @@ describe('header links', () => {
     expect(screen.queryByRole('link', { name: 'GitHub' })).toBeNull();
   });
 
-  test('the menu button opens Home, Contact and GitHub', async () => {
+  test('the menu button opens Home, Contact, GitHub and the language', async () => {
     renderApp();
     const button = within(header()).getByRole('button', { name: 'Menu' });
     expect(button).toHaveClass('burger');
@@ -187,7 +187,7 @@ describe('header links', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((m) => m.textContent),
-    ).toEqual(['Home', 'Contact', 'GitHub']);
+    ).toEqual(['Home', 'Contact', 'GitHub', 'English']);
     expect(
       within(menu).getByRole('menuitem', { name: 'Contact' }),
     ).toHaveAttribute('href', '/contact');
@@ -207,7 +207,7 @@ describe('header links', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 
-  test('without a contact email or a GitHub URL, the menu has Home only', async () => {
+  test('without a contact email or a GitHub URL, the menu has neither', async () => {
     renderApp({}, {});
     await userEvent.click(
       within(header()).getByRole('button', { name: 'Menu' }),
@@ -216,7 +216,7 @@ describe('header links', () => {
       within(screen.getByRole('menu'))
         .getAllByRole('menuitem')
         .map((m) => m.textContent),
-    ).toEqual(['Home']);
+    ).toEqual(['Home', 'English']);
   });
 });
 

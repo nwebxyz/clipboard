@@ -87,6 +87,7 @@ nav a {
   padding: 10px 14px;
   border-radius: 10px;
   font-size: 15px;
+  white-space: nowrap;
 }
 nav a.active {
   color: var(--deep);
@@ -102,6 +103,39 @@ nav a:hover {
 }
 .nav-gap {
   width: 8px;
+}
+.language-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.language-btn:hover {
+  background: var(--tint2);
+}
+/* The list of languages (ui/layout/LanguageMenu.tsx): the page's is ticked,
+   and the names line up. */
+.language {
+  gap: 8px;
+}
+.language-check {
+  display: inline-flex;
+  width: 16px;
+  color: var(--brand);
+}
+.language-failed {
+  max-width: 220px;
+  padding: 6px 12px;
+  color: var(--warn);
+  font-size: 13px;
+  list-style: none;
 }
 .user-chip {
   min-width: 0;
@@ -1681,6 +1715,7 @@ details.clip:not([open]) {
      GitHub icon here too. */
   nav a,
   nav .gh,
+  nav .language-btn,
   .nav-gap {
     display: none;
   }

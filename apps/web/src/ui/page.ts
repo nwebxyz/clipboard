@@ -88,7 +88,7 @@ export function usePageMeta(page: Page, title?: string): void {
 }
 
 /** Shows `page` from its top. The open page only goes back to its top. */
-function goTo(page: Page): void {
+export function goTo(page: Page): void {
   if (currentPage() !== page) {
     window.history.pushState(null, '', hrefOf(page));
     showLanguage();
@@ -108,13 +108,18 @@ export function usePageHref(page: Page): string {
   return hrefOf(page);
 }
 
+/** Whether a click on a link opens a new tab or window: the browser's own. */
+export function opensElsewhere(e: MouseEvent<HTMLElement>): boolean {
+  return e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+}
+
 /**
  * What a link to `page` does on a click: goes there in this tab. A click
  * that opens a new tab or window is left to the browser.
  */
 export function followLink(page: Page): (e: MouseEvent<HTMLElement>) => void {
   return (e) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+    if (opensElsewhere(e)) {
       return;
     }
     e.preventDefault();
