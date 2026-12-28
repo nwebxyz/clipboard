@@ -4,6 +4,7 @@ import {
   DeviceInfo_Os,
   DeviceInfo_Type,
 } from '@clipboard/proto-gen';
+import { t } from '../i18n';
 import type { IconName } from './icons';
 
 /*
@@ -24,7 +25,8 @@ const OS: Record<DeviceInfo_Os, string> = {
 
 const CLIENT: Record<DeviceInfo_Client, string> = {
   [DeviceInfo_Client.UNKNOWN]: '',
-  [DeviceInfo_Client.APP]: 'app',
+  /** In words: `clientOf`. */
+  [DeviceInfo_Client.APP]: '',
   [DeviceInfo_Client.CHROME]: 'Chrome',
   [DeviceInfo_Client.SAFARI]: 'Safari',
   [DeviceInfo_Client.FIREFOX]: 'Firefox',
@@ -32,19 +34,22 @@ const CLIENT: Record<DeviceInfo_Client, string> = {
 };
 
 /** What the page calls a device whose name it doesn't have. */
-export const UNKNOWN_DEVICE = 'A device';
+export const unknownDevice = (): string => t('device.unknown');
 
 /** Its name, or "A device" when it has none. */
 export function deviceName(info: DeviceInfo | undefined): string {
-  return info?.name || UNKNOWN_DEVICE;
+  return info?.name || unknownDevice();
 }
+
+const clientOf = (client: DeviceInfo_Client) =>
+  client === DeviceInfo_Client.APP ? t('device.app') : CLIENT[client];
 
 /** Its OS and browser, what's known of them: `Windows · Edge`. */
 export function deviceKind(info: DeviceInfo | undefined): string {
   if (info === undefined) {
     return '';
   }
-  return [OS[info.os], CLIENT[info.client]]
+  return [OS[info.os], clientOf(info.client)]
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
 }

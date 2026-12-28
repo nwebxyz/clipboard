@@ -1,4 +1,6 @@
 import type { Engine } from '../../client/types';
+import { t } from '../../i18n';
+import { type Message, messageOf } from '../../i18n/message';
 import { useAction } from './useAction';
 
 /*
@@ -13,7 +15,7 @@ export interface CardButton {
   danger?: boolean;
   work(engine: Engine): Promise<unknown>;
   /** What to say when it fails (the busy message when rate limited). */
-  failed: string;
+  failed: Message;
 }
 
 export function SessionActions({ buttons }: { buttons: CardButton[] }) {
@@ -42,15 +44,15 @@ export function SessionActions({ buttons }: { buttons: CardButton[] }) {
 
 /** Close clipboard: the owner tab, or any device logged in as its owner user. */
 export const closeButton = (id: string): CardButton => ({
-  label: 'Close clipboard',
+  label: t('action.closeClipboard'),
   danger: true,
   work: (engine) => engine.close(id),
-  failed: "Couldn't close this clipboard. Try again.",
+  failed: messageOf('failed.close'),
 });
 
 /** Dismiss: a join that's over leaves the page (`cancelJoin` drops its card). */
 export const dismissButton = (id: string): CardButton => ({
-  label: 'Dismiss',
+  label: t('action.dismiss'),
   work: (engine) => engine.cancelJoin(id),
-  failed: "Couldn't dismiss this. Try again.",
+  failed: messageOf('failed.dismiss'),
 });

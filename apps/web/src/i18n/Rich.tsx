@@ -1,4 +1,4 @@
-import { cloneElement, type ReactElement, type ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Trans } from 'react-i18next';
 import { i18n, t, type TextKey } from '.';
 
@@ -24,21 +24,10 @@ export interface RichProps {
   names?: Record<string, ReactNode>;
   tags?: Record<string, ReactElement>;
   count?: number;
-  /** For a text with a wording per case: `sent_file`, `sent_text`. */
-  context?: string;
 }
 
-export function Rich({
-  text,
-  names = {},
-  tags = {},
-  count,
-  context,
-}: RichProps) {
-  const components: Record<string, ReactElement> = {};
-  for (const [tag, element] of Object.entries(tags)) {
-    components[tag] = cloneElement(element);
-  }
+export function Rich({ text, names = {}, tags = {}, count }: RichProps) {
+  const components: Record<string, ReactElement> = { ...tags };
   for (const [place, node] of Object.entries(names)) {
     components[place] = <Name node={node} />;
   }
@@ -49,7 +38,6 @@ export function Rich({
       i18nKey={text as never}
       components={components}
       count={count}
-      context={context as never}
     />
   );
 }

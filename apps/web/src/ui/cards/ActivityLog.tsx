@@ -1,4 +1,5 @@
 import type { ClipboardState } from '../../client/types';
+import { t } from '../../i18n';
 import { formatTime } from '../format';
 import { Icon } from '../icons';
 import { linesOf } from './activityLines';
@@ -16,12 +17,10 @@ export function ActivityLog({ state }: { state: ClipboardState }) {
       <summary className="sec-head">
         <div>
           <h3 className="sec" style={{ fontSize: 15 }}>
-            Activity
+            {t('log.title')}
           </h3>
           <p className="sub">
-            {owner
-              ? 'Kept on this device only. Cleared when the clipboard closes.'
-              : 'Only what involves you. Kept on this device, cleared when the clipboard closes.'}
+            {owner ? t('log.ownerNote') : t('log.memberNote')}
           </p>
         </div>
         <Icon name="chev" size={16} strokeWidth={2.2} className="chev" />

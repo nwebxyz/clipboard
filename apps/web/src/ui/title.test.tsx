@@ -54,6 +54,14 @@ function renderApp(state = {}) {
 }
 
 describe('the browser tab’s title', () => {
+  test.each(['<b>x</b>', '{{count}}', '$t(header.home)', '&amp;'])(
+    'shows a name as it is: %s',
+    (odd) => {
+      renderApp(owned(device(odd)));
+      expect(document.title).toBe(`(1) ${odd} asks to join · clipboard.now`);
+    },
+  );
+
   test('names who asks to join, and goes back once nobody waits', () => {
     const engine = renderApp(owned());
     expect(document.title).toBe(HOME);

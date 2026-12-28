@@ -12,6 +12,9 @@ import MenuItem from '@mui/material/MenuItem';
 import { useId, useMemo, useState } from 'react';
 import { accessReasonOf } from '../../client/access';
 import type { ClipboardState, EngineState } from '../../client/types';
+import { t } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
+import { type Message, messageOf } from '../../i18n/message';
 import type { Action } from '../cards/useAction';
 import { deviceName } from '../deviceInfo';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider';
@@ -51,7 +54,7 @@ function clipboardReasonOf(err: unknown): ClipboardError_Reason | undefined {
  * on"). A device no longer on this network says nothing: the engine takes
  * it off the list.
  */
-function inviteFailure(err: unknown, s: EngineState): string | null {
+function inviteFailure(err: unknown, s: EngineState): Message | null {
   if (accessReasonOf(err) === AccessError_Reason.LOGIN_REQUIRED) {
     return CREATE_DISABLED_MESSAGE;
   }
@@ -63,7 +66,7 @@ function inviteFailure(err: unknown, s: EngineState): string | null {
     case ClipboardError_Reason.FULL:
       return FULL_MESSAGE;
     default:
-      return failureMessage(err, "Couldn't invite this device. Try again.");
+      return failureMessage(err, messageOf('failed.invite'));
   }
 }
 
@@ -118,7 +121,7 @@ export function InviteButton({
       <button
         type="button"
         className="btn btn-outline btn-sm invite"
-        aria-label={`Invite ${name}`}
+        aria-label={t('device.inviteName', { name })}
         disabled={action.busy}
         {...(withMenu && {
           'aria-haspopup': 'menu' as const,
@@ -133,7 +136,7 @@ export function InviteButton({
           }
         }}
       >
-        Invite
+        {t('action.invite')}
       </button>
       {withMenu && (
         <Menu
@@ -146,7 +149,7 @@ export function InviteButton({
           slotProps={{ list: { 'aria-labelledby': labelId } }}
         >
           <li className="label" id={labelId} role="presentation">
-            Invite {name} to
+            {t('device.inviteNameTo', { name })}
           </li>
           {owned.map((c) => (
             <MenuItem
@@ -158,8 +161,16 @@ export function InviteButton({
             >
               {/* One flex item, so the space stays. */}
               <span>
-                Clipboard{' '}
-                <span className="sid">{formatCode(c.clipboard.code)}</span>
+                <Rich
+                  text="card.clipboardCode"
+                  names={{
+                    code: (
+                      <span className="sid">
+                        {formatCode(c.clipboard.code)}
+                      </span>
+                    ),
+                  }}
+                />
               </span>
             </MenuItem>
           ))}
@@ -169,7 +180,7 @@ export function InviteButton({
               invite('new');
             }}
           >
-            + New clipboard
+            {t('action.newClipboard')}
           </MenuItem>
         </Menu>
       )}

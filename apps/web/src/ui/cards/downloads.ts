@@ -1,6 +1,7 @@
 import { Item_State, Member_Status, MemberState } from '@clipboard/proto-gen';
 import type { ClipboardState, ItemState } from '../../client/types';
-import { UNKNOWN_DEVICE } from '../deviceInfo';
+import { t } from '../../i18n';
+import { unknownDevice } from '../deviceInfo';
 
 /*
  * Who has downloaded what this tab sent, for the item's row (docs/items.md,
@@ -20,12 +21,12 @@ export interface Downloads {
 /** The reader's name. No ID: the owner. */
 function nameOf(s: ClipboardState, memberId: string | undefined): string {
   if (memberId === undefined) {
-    return s.clipboard.owner?.info?.name || UNKNOWN_DEVICE;
+    return s.clipboard.owner?.info?.name || unknownDevice();
   }
   return (
     s.members.find((v) => v.member.id === memberId)?.member.info?.name ||
     s.departed?.find((d) => d.memberId === memberId)?.name ||
-    UNKNOWN_DEVICE
+    unknownDevice()
   );
 }
 
@@ -78,5 +79,7 @@ export function namesOf([first = '', ...rest]: readonly string[]): string {
   if (rest.length === 0) {
     return first;
   }
-  return `${first} and ${rest.length === 1 ? rest[0] : `${rest.length} more`}`;
+  return rest.length === 1
+    ? t('format.twoNames', { first, second: rest[0] })
+    : t('format.moreNames', { first, count: rest.length });
 }

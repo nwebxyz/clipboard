@@ -71,7 +71,7 @@ describe('the connection notice', () => {
 
   test('blocked: only the blocked message, nothing about the connection', () => {
     renderApp({ connection: 'stopped', blocked: true });
-    expect(screen.getByText(BLOCKED_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(BLOCKED_MESSAGE.say())).toBeInTheDocument();
     expect(screen.queryByText(BUSY)).not.toBeInTheDocument();
     expect(screen.queryByText(RECONNECTING)).not.toBeInTheDocument();
   });

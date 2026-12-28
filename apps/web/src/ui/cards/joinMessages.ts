@@ -1,4 +1,5 @@
 import type { EngineState, JoinView } from '../../client/types';
+import { t } from '../../i18n';
 import { clipboardLimitMessage, FULL_MESSAGE } from '../messages';
 import type { JoinHow } from './cardKind';
 
@@ -24,38 +25,38 @@ export function joinMessage(
 ): string {
   switch (error) {
     case 'closed':
-      return 'This clipboard has closed. Ask for a new code.';
+      return t('joinEnded.closed');
     case 'not-let-in':
       // An invited device can't tell whether it was let in (notices.ts).
       return how === 'invite'
-        ? 'This clipboard has closed. Ask for a new invite.'
-        : `This clipboard closed before ${owner} let you in. Ask for a new code.`;
+        ? t('joinEnded.closedInvite')
+        : t('joinEnded.closedBeforeLetIn', { owner });
     case 'not-found':
-      return 'No clipboard with this code';
+      return t('joinEnded.notFound');
     case 'full':
-      return FULL_MESSAGE;
+      return FULL_MESSAGE.say();
     case 'owner-inactive':
-      return `Open clipboard.now on ${owner} so this device can join`;
+      return t('joinEnded.ownerInactive', { owner });
     case 'other-tab':
-      return 'Open in another tab';
+      return t('card.openInAnotherTab');
     case 'too-many-requests':
-      return 'Too many requests to join. Try again later.';
+      return t('joinEnded.tooManyRequests');
     case 'failed':
-      return "Couldn't ask to join. Try again.";
+      return t('failed.askToJoin');
     case 'clipboard-limit':
-      return clipboardLimitMessage(state);
+      return clipboardLimitMessage(state).say();
     case 'rejected':
-      return `${owner} rejected your request`;
+      return t('joinEnded.rejected', { owner });
     case 'declined':
-      return 'You declined the invite';
+      return t('joinEnded.declined');
     case 'cancelled':
       if (how === 'invite') {
-        return 'The invite was cancelled';
+        return t('joinEnded.inviteCancelled');
       }
       return ownerGone
-        ? `${owner} left before letting you in. Ask for a new code.`
-        : 'Your request was cancelled';
+        ? t('joinEnded.ownerLeft', { owner })
+        : t('joinEnded.cancelled');
     case undefined:
-      return "You're not in this clipboard any more";
+      return t('joinEnded.notIn');
   }
 }

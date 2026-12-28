@@ -1,6 +1,8 @@
 import type { Clipboard } from '@clipboard/proto-gen';
 import { formatCode } from '@clipboard/protocol';
 import type { ReactNode } from 'react';
+import { t } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import { deviceIcon, deviceLabel } from '../deviceInfo';
 import { Icon } from '../icons';
 
@@ -12,21 +14,18 @@ import { Icon } from '../icons';
 
 /** The owner device's name, as a card says it. */
 export function ownerName(c: Clipboard): string {
-  return c.owner?.info?.name || 'The owner';
+  return c.owner?.info?.name || t('card.theOwner');
 }
 
 /** "Clipboard R8F-2ZD", or just "Clipboard" without a code. */
 export function ClipboardCode({ code }: { code: string }) {
-  return (
-    <>
-      Clipboard
-      {code !== '' && (
-        <>
-          {' '}
-          <span className="sid">{formatCode(code)}</span>
-        </>
-      )}
-    </>
+  return code === '' ? (
+    t('card.clipboard')
+  ) : (
+    <Rich
+      text="card.clipboardCode"
+      names={{ code: <span className="sid">{formatCode(code)}</span> }}
+    />
   );
 }
 
@@ -48,7 +47,9 @@ export function OwnerHeading({ clipboard: c, after }: OwnerHeadingProps) {
           <ClipboardCode code={c.code} />
           {after}
         </p>
-        <h2 className="sec">From {deviceLabel(info) || ownerName(c)}</h2>
+        <h2 className="sec">
+          {t('card.from', { name: deviceLabel(info) || ownerName(c) })}
+        </h2>
       </div>
     </div>
   );

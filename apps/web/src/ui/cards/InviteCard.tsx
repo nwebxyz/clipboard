@@ -1,5 +1,7 @@
 import { Member_Status } from '@clipboard/proto-gen';
 import type { ClipboardState } from '../../client/types';
+import { t } from '../../i18n';
+import { messageOf } from '../../i18n/message';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider';
 import { useEngineState } from '../EngineContext';
 import { ownEntry } from './cardKind';
@@ -56,18 +58,12 @@ export function InviteCard({ state }: { state: ClipboardState }) {
   const accept = () =>
     action.run(
       (engine) => withRoom(() => engine.acceptInvite(id)),
-      retry
-        ? joinMessage('failed', {
-            owner,
-            how: 'invite',
-            state: { user, limits },
-          })
-        : "Couldn't accept the invite. Try again.",
+      retry ? messageOf('failed.askToJoin') : messageOf('failed.accept'),
     );
   const decline = () =>
     action.run(
       (engine) => engine.declineInvite(id),
-      "Couldn't decline the invite. Try again.",
+      messageOf('failed.decline'),
     );
 
   return (
@@ -78,17 +74,16 @@ export function InviteCard({ state }: { state: ClipboardState }) {
     >
       <div className="wait">
         <h2 className="sec" style={BIG}>
-          {owner} invites you to a clipboard
+          {t('invite.title', { owner })}
         </h2>
         <p className="sub" style={{ fontSize: 14.5, marginTop: 6 }}>
-          You&apos;ll see what they&apos;ve shared once you accept and they let
-          you in.
+          {t('invite.text')}
         </p>
         {join?.checkCode !== undefined && (
           <CheckCode
             big
             code={join.checkCode}
-            tip={`${owner} sees the same code next to the invite. If it's different, decline: someone may be in between.`}
+            tip={t('invite.compareAndDecline', { owner })}
           />
         )}
         {error !== null && (
@@ -103,7 +98,7 @@ export function InviteCard({ state }: { state: ClipboardState }) {
             disabled={action.busy}
             onClick={decline}
           >
-            Decline
+            {t('action.decline')}
           </button>{' '}
           <button
             type="button"
@@ -111,7 +106,7 @@ export function InviteCard({ state }: { state: ClipboardState }) {
             disabled={action.busy || !(join?.phase === 'revealed' || retry)}
             onClick={accept}
           >
-            Accept
+            {t('action.accept')}
           </button>
         </div>
       </div>

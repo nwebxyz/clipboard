@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { t } from '../../../i18n';
 import { Icon } from '../../icons';
 
 /*
@@ -95,7 +96,7 @@ export function QrCode({ text }: { text: string }) {
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
       role="img"
-      aria-label="QR code"
+      aria-label={t('owner.qrCode')}
     >
       <path style={{ fill: 'var(--ink)' }} d={d} />
     </svg>
@@ -113,7 +114,7 @@ export function QrCode({ text }: { text: string }) {
           ref={button}
           type="button"
           className="qr-open"
-          aria-label="Show a bigger QR code"
+          aria-label={t('owner.biggerQrCode')}
           aria-expanded={open}
           aria-controls={open ? popupId : undefined}
           onClick={() => setOpen(true)}
@@ -124,18 +125,18 @@ export function QrCode({ text }: { text: string }) {
           id={popupId}
           className="qr-pop"
           role="dialog"
-          aria-label="QR code"
+          aria-label={t('owner.qrCode')}
           open={open}
           anchorEl={() => button.current!}
           placement="bottom-start"
           modifiers={OVER_THE_CODE}
         >
           <div className="qr-head">
-            Scan to join
+            {t('owner.scanToJoin')}
             <button
               type="button"
               className="qr-close"
-              aria-label="Close"
+              aria-label={t('action.close')}
               onClick={() => {
                 setOpen(false);
                 button.current?.focus({ preventScroll: true });

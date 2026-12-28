@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { accessReasonOf } from '../client/access';
 import type { NewItem } from '../client/types';
+import { type Message, messageOf } from '../i18n/message';
 import { useEngine } from './EngineContext';
 import { CREATE_DISABLED_MESSAGE, failureMessage } from './messages';
 import type { Destination } from './paste';
@@ -29,8 +30,8 @@ interface DropZones {
   over: Destination | null;
   show(over: Destination | null): void;
   /** Why the last add to each clipboard was refused, by clipboard ID. */
-  refused: ReadonlyMap<string, string>;
-  setRefused(id: string, why: string | null): void;
+  refused: ReadonlyMap<string, Message>;
+  setRefused(id: string, why: Message | null): void;
 }
 
 const DropZonesContext = createContext<DropZones>({
@@ -42,8 +43,8 @@ const DropZonesContext = createContext<DropZones>({
 
 export function DropZonesProvider({ children }: { children?: ReactNode }) {
   const [over, show] = useState<Destination | null>(null);
-  const [refused, setAll] = useState<ReadonlyMap<string, string>>(new Map());
-  const setRefused = useCallback((id: string, why: string | null) => {
+  const [refused, setAll] = useState<ReadonlyMap<string, Message>>(new Map());
+  const setRefused = useCallback((id: string, why: Message | null) => {
     setAll((prev) => {
       if (why === null && !prev.has(id)) {
         return prev;
@@ -77,11 +78,11 @@ export function useDraggedOver(id: string): boolean {
 }
 
 /** Why adding items was refused, in words: nothing was added. */
-export function explainAdd(err: unknown): string {
+export function explainAdd(err: unknown): Message {
   if (accessReasonOf(err) === AccessError_Reason.LOGIN_REQUIRED) {
     return CREATE_DISABLED_MESSAGE;
   }
-  return failureMessage(err, "Couldn't add this. Try again.");
+  return failureMessage(err, messageOf('failed.add'));
 }
 
 /** Adds items to a clipboard; a refusal shows on its card (`useAddRefused`). */
@@ -101,13 +102,13 @@ export function useAddToClipboard(): (id: string, items: NewItem[]) => void {
 
 /** Why the last add to clipboard `id` didn't happen, or null. */
 export function useAddRefused(id: string): string | null {
-  return useContext(DropZonesContext).refused.get(id) ?? null;
+  return useContext(DropZonesContext).refused.get(id)?.say() ?? null;
 }
 
 /**
  * Says on a card why an add didn't happen (a system clipboard that couldn't
  * be read), or clears it (null) once one went through another way.
  */
-export function useSetAddRefused(): (id: string, why: string | null) => void {
+export function useSetAddRefused(): (id: string, why: Message | null) => void {
   return useContext(DropZonesContext).setRefused;
 }

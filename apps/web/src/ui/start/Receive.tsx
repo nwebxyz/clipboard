@@ -10,8 +10,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { JoinError } from '../../client/types';
+import { JoinError, type JoinErrorReason } from '../../client/types';
 import { clipboardsIn } from '../../client/clipboardsIn';
+import { t } from '../../i18n';
+import { type Message, messageOf } from '../../i18n/message';
 import { useOneClipboard } from '../dialogs/OneClipboardProvider';
 import { useEngine } from '../EngineContext';
 import { failureMessage } from '../messages';
@@ -32,21 +34,25 @@ import { BoxHead } from './StartActions';
  * a link's too, opens it to say why.
  */
 
-const INVALID = "This isn't a clipboard code.";
-const FAILED = "Couldn't ask to join. Try again.";
+const INVALID = messageOf('receive.invalid');
+const FAILED = messageOf('failed.askToJoin');
+
+const JOIN_ERRORS: Record<JoinErrorReason, Message> = {
+  'owner-not-listed': messageOf('receive.ownerNotListed'),
+};
 
 /** Why a join didn't go out, in words. */
-function joinFailure(err: unknown): string {
-  // The engine's own words: one of the account's clipboards, not ready yet.
+function joinFailure(err: unknown): Message {
+  // One of the account's clipboards, not ready yet.
   if (err instanceof JoinError) {
-    return err.message;
+    return JOIN_ERRORS[err.reason];
   }
   return failureMessage(err, FAILED);
 }
 
 interface ReceiveState {
   value: string;
-  error: string | null;
+  error: Message | null;
   joining: boolean;
   /** Whether its box is open, where Receive is one. */
   open: boolean;
@@ -79,7 +85,7 @@ export function ReceiveProvider({ children }: { children?: ReactNode }) {
   const engine = useEngine();
   const withRoom = useOneClipboard();
   const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [joining, setJoining] = useState(false);
   const [open, setOpen] = useState(false);
   const [arriving, setArriving] = useState<string | null>(null);
@@ -192,13 +198,11 @@ export function Receive({ onClose }: { onClose?: () => void }) {
   return (
     <div className="paper receive">
       {onClose === undefined ? (
-        <h2 className="sec">Receive</h2>
+        <h2 className="sec">{t('receive.title')}</h2>
       ) : (
-        <BoxHead title="Receive" onClose={onClose} />
+        <BoxHead title={t('receive.title')} onClose={onClose} />
       )}
-      <p className="sub">
-        Enter the code shown on the other device. Its owner lets you in.
-      </p>
+      <p className="sub">{t('receive.text')}</p>
       <form
         className="link"
         noValidate
@@ -213,7 +217,7 @@ export function Receive({ onClose }: { onClose?: () => void }) {
             autoFocus={onClose !== undefined}
             className="code-input"
             placeholder="ABC-123"
-            aria-label="Clipboard code"
+            aria-label={t('receive.codeLabel')}
             aria-invalid={error === INVALID}
             aria-describedby={error === null ? undefined : errorId}
             autoComplete="off"
@@ -242,14 +246,14 @@ export function Receive({ onClose }: { onClose?: () => void }) {
             className="btn btn-primary btn-sm"
             disabled={joining}
           >
-            Join
+            {t('action.join')}
           </button>
         </div>
         {error === null ? (
-          <small>Or open the link or scan the QR code they share.</small>
+          <small>{t('receive.hint')}</small>
         ) : (
           <small id={errorId} role="alert" style={{ color: 'var(--warn)' }}>
-            {error}
+            {error.say()}
           </small>
         )}
       </form>

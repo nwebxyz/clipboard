@@ -1,5 +1,7 @@
 import Dialog from '@mui/material/Dialog';
 import { type ReactNode, useId, useRef, useState } from 'react';
+import { t } from '../../i18n';
+import { type Message, messageOf } from '../../i18n/message';
 import { useEngine, useEngineState } from '../EngineContext';
 import { failureMessage } from '../messages';
 import { clipboardsIn } from '../../client/clipboardsIn';
@@ -23,7 +25,7 @@ export function useLogout(): Logout {
   const engine = useEngine();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const running = useRef(false);
 
   function logOut() {
@@ -38,7 +40,7 @@ export function useLogout(): Logout {
       .then(
         () => setOpen(false),
         (err: unknown) => {
-          setError(failureMessage(err, "Couldn't log out. Try again."));
+          setError(failureMessage(err, messageOf('failed.logOut')));
           setOpen(true);
         },
       )
@@ -72,7 +74,7 @@ export function useLogout(): Logout {
       <LogoutDialog
         open={open}
         busy={busy}
-        error={error}
+        error={error?.say() ?? null}
         onLogOut={logOut}
         onCancel={cancel}
       />
@@ -106,11 +108,11 @@ function LogoutDialog({
       aria-describedby={inAny ? textId : undefined}
     >
       <h2 className="sec" id={titleId}>
-        Log out?
+        {t('logout.title')}
       </h2>
       {inAny && (
         <p className="sub" id={textId} style={{ marginTop: 8 }}>
-          Logging out leaves every clipboard you&apos;re in.
+          {t('logout.text')}
         </p>
       )}
       {error !== null && (
@@ -129,7 +131,7 @@ function LogoutDialog({
           disabled={busy}
           onClick={onLogOut}
         >
-          Log out
+          {t('action.logOut')}
         </button>
         <button
           type="button"
@@ -137,7 +139,7 @@ function LogoutDialog({
           disabled={busy}
           onClick={onCancel}
         >
-          Cancel
+          {t('action.cancel')}
         </button>
       </div>
     </Dialog>

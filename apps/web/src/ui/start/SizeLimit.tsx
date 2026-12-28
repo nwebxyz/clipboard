@@ -1,3 +1,4 @@
+import { Rich } from '../../i18n/Rich';
 import { useLogIn } from '../dialogs/LoginDialog';
 import { useEngineState } from '../EngineContext';
 import { formatSize } from '../format';
@@ -18,21 +19,26 @@ export function SizeLimit() {
     // Known and absent: unlimited.
     return known ? null : <p className="size-limit" />;
   }
+  const size = <b>{formatSize(max)}</b>;
   return (
     <p className="size-limit">
-      Up to <b>{formatSize(max)}</b> per file
-      {loginMax !== undefined && (
-        <>
-          , or <b>{formatSize(loginMax)}</b> with a{' '}
-          <button
-            type="button"
-            className="inline-link"
-            // One the person gives up on leaves things as they were.
-            onClick={() => void logInAsAsked().catch(() => {})}
-          >
-            free login
-          </button>
-        </>
+      {loginMax === undefined ? (
+        <Rich text="start.sizeLimit" names={{ size }} />
+      ) : (
+        <Rich
+          text="start.sizeLimitLogin"
+          names={{ size, loginSize: <b>{formatSize(loginMax)}</b> }}
+          tags={{
+            login: (
+              <button
+                type="button"
+                className="inline-link"
+                // One the person gives up on leaves things as they were.
+                onClick={() => void logInAsAsked().catch(() => {})}
+              />
+            ),
+          }}
+        />
       )}
     </p>
   );

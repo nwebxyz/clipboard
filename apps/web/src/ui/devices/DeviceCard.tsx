@@ -2,6 +2,7 @@ import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { MINUTE } from '@clipboard/config';
 import type { Device, DeviceInfo } from '@clipboard/proto-gen';
 import { type ReactNode, useEffect, useState } from 'react';
+import { t } from '../../i18n';
 import { deviceIcon, deviceKind, deviceName } from '../deviceInfo';
 import { formatAgo } from '../format';
 import { Icon } from '../icons';
@@ -71,7 +72,7 @@ export function OnlineStatus() {
   return (
     <span className="status">
       <span className="online" />
-      Online
+      {t('device.online')}
     </span>
   );
 }
@@ -97,8 +98,8 @@ export function AccountDeviceStatus({ device }: { device: Device }) {
     <span className="status">
       <span className="offline" />
       {seen === undefined
-        ? 'Offline'
-        : `Last seen ${formatAgo(Math.max(0, now - seen))}`}
+        ? t('device.offline')
+        : t('device.lastSeen', { ago: formatAgo(Math.max(0, now - seen)) })}
     </span>
   );
 }

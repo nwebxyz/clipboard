@@ -1,3 +1,5 @@
+import { Rich } from '../../i18n/Rich';
+
 /*
  * The confirmation code (docs/transfer-protocol.md, "The confirmation
  * code"), with the mockup's tooltip (`.check[data-tip]`), which screen
@@ -26,7 +28,10 @@ export function CheckCode({ code, tip, big = false }: CheckCodeProps) {
           data-tip={tip}
           aria-description={tip}
         >
-          Check code <b className="sid">{code}</b>
+          <Rich
+            text="card.checkCodeBig"
+            names={{ code: <b className="sid">{code}</b> }}
+          />
         </span>
       </div>
     );
@@ -39,7 +44,10 @@ export function CheckCode({ code, tip, big = false }: CheckCodeProps) {
       aria-description={tip}
       onClick={keepRow}
     >
-      check code <span className="sid">{code}</span>
+      <Rich
+        text="card.checkCode"
+        names={{ code: <span className="sid">{code}</span> }}
+      />
     </span>
   );
 }

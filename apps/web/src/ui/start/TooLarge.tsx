@@ -1,6 +1,8 @@
 import { encryptedSizeOf } from '../../client/items/outgoing';
 import { allTooLarge } from '../../client/starting';
 import type { NewItem } from '../../client/types';
+import { t } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import { useEngineState } from '../EngineContext';
 import { formatSize } from '../format';
 import { loginSends, sizeLimitsOf } from '../sizeLimits';
@@ -16,18 +18,19 @@ import { loginSends, sizeLimitsOf } from '../sizeLimits';
 function refused(items: readonly NewItem[], max: bigint): string {
   const [first] = items;
   if (first === undefined || items.length > 1) {
-    const all = items.length === 2 ? 'Both' : `All ${items.length}`;
-    return `${all} files are too big.`;
+    return items.length === 2
+      ? t('tooLarge.both')
+      : t('tooLarge.all', { count: items.length });
   }
-  const name =
-    'file' in first ? first.file.name || 'This file' : `This ${first.kind}`;
+  const name = 'file' in first ? first.file.name : '';
+  const kind = name !== '' ? 'name' : 'file' in first ? 'file' : first.kind;
   const size = formatSize(
     'file' in first ? first.file.size : encryptedSizeOf(first),
   );
   // A little over the limit, both read the same.
   return size === formatSize(max)
-    ? `${name} is just over ${size}.`
-    : `${name} is ${size}.`;
+    ? t(`tooLarge.justOver_${kind}`, { name, size })
+    : t(`tooLarge.is_${kind}`, { name, size });
 }
 
 export interface TooLargeProps {
@@ -47,16 +50,22 @@ export function TooLarge({ items, onLogIn, busy }: TooLargeProps) {
   }
   const most = formatSize(max);
   const canLogIn = busy || loginSends(items, { max, loginMax });
-  let rest = `Files can be up to ${most}.`;
+  let rest = t('tooLarge.limit', { size: most });
   if (canLogIn) {
-    rest = `Without a login, files can be up to ${most}.`;
+    rest = t('tooLarge.limitWithoutLogin', { size: most });
   } else if (loginMax !== undefined) {
-    rest = `Files can be up to ${most}, or ${formatSize(loginMax)} with a free login.`;
+    rest = t('tooLarge.limitOrLogin', {
+      size: most,
+      loginSize: formatSize(loginMax),
+    });
   }
   return (
     <div className="too-large" role="alert">
       <div>
-        <b>{refused(items, max)}</b> {rest}
+        <Rich
+          text="sentencesWithParts"
+          names={{ first: <b>{refused(items, max)}</b>, second: rest }}
+        />
       </div>
       {canLogIn && (
         <button
@@ -65,7 +74,9 @@ export function TooLarge({ items, onLogIn, busy }: TooLargeProps) {
           disabled={busy}
           onClick={onLogIn}
         >
-          {items.length > 1 ? 'Log in to send them' : 'Log in to send it'}
+          {items.length > 1
+            ? t('tooLarge.logInToSendThem')
+            : t('tooLarge.logInToSendIt')}
         </button>
       )}
     </div>

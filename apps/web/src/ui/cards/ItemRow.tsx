@@ -2,6 +2,8 @@ import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Item_Kind, Item_State } from '@clipboard/proto-gen';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import type { EngineState, ItemState } from '../../client/types';
+import { t, type TextKey } from '../../i18n';
+import { type Message, messageOf } from '../../i18n/message';
 import { useEngineState } from '../EngineContext';
 import { formatSize, formatTime } from '../format';
 import { Icon, type IconName } from '../icons';
@@ -55,24 +57,26 @@ const ICONS: Record<Item_Kind, IconName> = {
   [Item_Kind.SECRET]: 'secret',
 };
 
-const KIND_NAMES: Record<Item_Kind, string> = {
-  [Item_Kind.UNKNOWN]: 'Item',
-  [Item_Kind.FILE]: 'File',
-  [Item_Kind.IMAGE]: 'Image',
-  [Item_Kind.TEXT]: 'Text',
-  [Item_Kind.SECRET]: 'Secret',
-};
+const KIND_NAMES = {
+  [Item_Kind.UNKNOWN]: 'item.item',
+  [Item_Kind.FILE]: 'item.file',
+  [Item_Kind.IMAGE]: 'item.image',
+  [Item_Kind.TEXT]: 'item.text',
+  [Item_Kind.SECRET]: 'item.secret',
+} as const satisfies Record<Item_Kind, TextKey>;
 
 /** Its name: the file name, the text's preview in quotes, or what it is. */
 export function itemName({ item, header }: ItemState): string {
   if (item.kind === Item_Kind.SECRET) {
-    return 'Secret';
+    return t('item.secret');
   }
   if (item.kind === Item_Kind.TEXT && header?.textPreview !== undefined) {
     const cut = [...header.textPreview].length < (header.textLength ?? 0);
-    return `"${header.textPreview}${cut ? '…' : ''}"`;
+    return t('item.preview', {
+      text: `${header.textPreview}${cut ? '…' : ''}`,
+    });
   }
-  return header?.fileName ?? KIND_NAMES[item.kind];
+  return header?.fileName ?? t(KIND_NAMES[item.kind]);
 }
 
 const percent = (done: number, total: number) =>
@@ -93,20 +97,20 @@ function uploadFailure(
   failed: Failed,
   size: bigint,
   s: Pick<EngineState, 'limits' | 'user' | 'loginAvailable'>,
-): string {
+): Message {
   switch (failed) {
     case 'changed':
-      return 'This file changed while it was sending. Send it again.';
+      return messageOf('item.changed');
     case 'busy':
       return BUSY_MESSAGE;
     case 'item-limit':
-      return "You've added as many items as this clipboard allows.";
+      return messageOf('item.itemLimit');
     case 'too-large':
       return tooLargeMessage(s, size);
     case 'owner-gone':
-      return "This wasn't sent: the owner has left.";
+      return messageOf('item.ownerGone');
     default:
-      return "Couldn't send this. Send it again.";
+      return messageOf('item.notSent');
   }
 }
 
@@ -123,11 +127,9 @@ function infoOf(
   const { item, header } = i;
   let what: string;
   if (item.kind === Item_Kind.SECRET) {
-    what = i.mine
-      ? 'Hidden · never previewed'
-      : 'Hidden · copy it without showing it';
+    what = i.mine ? t('item.secretMine') : t('item.secretReceived');
   } else if (item.kind === Item_Kind.TEXT) {
-    what = `Text · ${header?.textLength ?? 0} characters`;
+    what = t('item.characters', { count: header?.textLength ?? 0 });
   } else {
     what = formatSize(header?.contentSize ?? item.size);
   }
@@ -136,13 +138,15 @@ function infoOf(
     return what;
   }
   if (progress !== undefined) {
-    return uploader === undefined || i.mine
-      ? `${what} · uploading ${progress}%`
-      : `${what} · ${uploader} is still uploading (${progress}%)`;
+    const uploading =
+      uploader === undefined || i.mine
+        ? t('item.uploading', { percent: progress })
+        : t('item.stillUploading', { name: uploader, percent: progress });
+    return `${what} · ${uploading}`;
   }
   if (i.download !== undefined) {
     const { received, total } = i.download;
-    return `${what} · downloading ${percent(received, total)}%`;
+    return `${what} · ${t('item.downloading', { percent: percent(received, total) })}`;
   }
   if (showTime && item.readyAt !== undefined) {
     return `${what} · ${formatTime(timestampMs(item.readyAt))}`;
@@ -154,7 +158,7 @@ function infoOf(
     item.state === Item_State.READY &&
     downloads === undefined
   ) {
-    return `${what} · uploaded`;
+    return `${what} · ${t('item.uploaded')}`;
   }
   return what;
 }
@@ -179,12 +183,12 @@ function DownloadedBy({ done, running }: Downloads) {
           {' · '}
           <span className="downloaded">
             <Icon name="check" size={13} strokeWidth={2.6} />
-            Downloaded by {namesOf(done)}
+            {t('item.downloadedBy', { names: namesOf(done) })}
           </span>
         </>
       )}
       {running.length > 0 &&
-        ` · ${namesOf(running)} ${running.length === 1 ? 'is' : 'are'} downloading`}
+        ` · ${t('item.isDownloading', { count: running.length, names: namesOf(running) })}`}
     </>
   );
 }
@@ -199,7 +203,7 @@ export function ItemRow({
 }: ItemRowProps) {
   const failed = i.upload?.failed;
   const failure = useEngineState((s) =>
-    failed === undefined ? null : uploadFailure(failed, i.item.size, s),
+    failed === undefined ? null : uploadFailure(failed, i.item.size, s).say(),
   );
   const justUploaded = useJustUploaded(i.item.state);
   const action = useAction();
@@ -214,14 +218,14 @@ export function ItemRow({
   const remove = () =>
     action.run(
       (engine) => engine.deleteItem(i.item.id),
-      "Couldn't delete this. Try again.",
+      messageOf('failed.delete'),
     );
   const deleteButton = (
     <button
       type="button"
       className="del"
-      title="Delete"
-      aria-label="Delete"
+      title={t('action.delete')}
+      aria-label={t('action.delete')}
       disabled={action.busy}
       onClick={remove}
     >
@@ -240,16 +244,16 @@ export function ItemRow({
           onClick={() =>
             action.run(
               (engine) => engine.cancelItem(i.item.id),
-              "Couldn't cancel this. Try again.",
+              messageOf('failed.cancelItem'),
             )
           }
         >
-          Cancel
+          {t('action.cancel')}
         </button>
       );
     } else if (justUploaded) {
       own = (
-        <span className="ok" role="img" aria-label="Uploaded">
+        <span className="ok" role="img" aria-label={t('item.uploadedLabel')}>
           <Icon name="check" size={18} strokeWidth={2.4} />
         </span>
       );
@@ -296,7 +300,7 @@ export function ItemRow({
       </div>
       {i.mine ? (
         <>
-          <span className="from me">You</span>
+          <span className="from me">{t('card.you')}</span>
           {own}
         </>
       ) : (

@@ -1,4 +1,5 @@
 import type { ClipboardState } from '../../client/types';
+import { t } from '../../i18n';
 import { useEngineState } from '../EngineContext';
 import { ClipboardCard } from './ClipboardCard';
 import { ClipboardCode, OwnerHeading } from './OwnerHeading';
@@ -30,7 +31,7 @@ export function OtherTabCard({ state }: { state: ClipboardState }) {
           <OwnerHeading clipboard={c} />
         )
       }
-      chip={<span className="chip grey">Open in another tab</span>}
+      chip={<span className="chip grey">{t('card.openInAnotherTab')}</span>}
     />
   );
 }

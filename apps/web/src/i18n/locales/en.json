@@ -501,7 +501,7 @@
     "preview": "\"{{text}}\"",
     "secretMine": "Hidden · never previewed",
     "secretReceived": "Hidden · copy it without showing it",
-    "characters_one": "Text · {{count}} characters",
+    "characters_one": "Text · {{count}} character",
     "characters_other": "Text · {{count}} characters",
     "uploading": "uploading {{percent}}%",
     "stillUploading": "{{name}} is still uploading ({{percent}}%)",
@@ -590,16 +590,16 @@
     "deleted_text": "<who/> deleted text",
     "deleted_secret": "<who/> deleted a secret",
     "theirsDeleted_name": "<who/>'s <what/> was deleted",
-    "theirsDeleted_item": "<who/>'s an item was deleted",
-    "theirsDeleted_file": "<who/>'s a file was deleted",
-    "theirsDeleted_image": "<who/>'s an image was deleted",
+    "theirsDeleted_item": "<who/>'s item was deleted",
+    "theirsDeleted_file": "<who/>'s file was deleted",
+    "theirsDeleted_image": "<who/>'s image was deleted",
     "theirsDeleted_text": "<who/>'s text was deleted",
-    "theirsDeleted_secret": "<who/>'s a secret was deleted",
+    "theirsDeleted_secret": "<who/>'s secret was deleted",
     "yoursDeleted_name": "Your <what/> was deleted",
-    "yoursDeleted_item": "Your an item was deleted",
-    "yoursDeleted_file": "Your a file was deleted",
-    "yoursDeleted_image": "Your an image was deleted",
+    "yoursDeleted_item": "Your item was deleted",
+    "yoursDeleted_file": "Your file was deleted",
+    "yoursDeleted_image": "Your image was deleted",
     "yoursDeleted_text": "Your text was deleted",
-    "yoursDeleted_secret": "Your a secret was deleted"
+    "yoursDeleted_secret": "Your secret was deleted"
   }
 }
