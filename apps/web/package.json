@@ -24,9 +24,11 @@
     "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@mui/material": "^9.6.0",
     "firebase": "^13.5.1",
+    "i18next": "^27.2.17",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.5"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
