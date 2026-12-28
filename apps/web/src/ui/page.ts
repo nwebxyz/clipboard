@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { t } from '../i18n';
 import { useAppInfo } from './EngineContext';
-import { type Page, PAGE_PATHS, pageMeta } from './pageMeta';
+import { type Page, PAGES, pageMeta } from './pageMeta';
 
 /*
  * The app's pages, by path, and going between them in this tab. A page load
@@ -15,7 +15,7 @@ import { type Page, PAGE_PATHS, pageMeta } from './pageMeta';
  * link to a page changes the address and what's shown, and loads nothing.
  */
 
-export { type Page, PAGE_PATHS };
+export { type Page, PAGES };
 
 /** The page a build writes the HTML of (`src/prerender.tsx`): it has no address. */
 export const PrerenderedPage = createContext<Page>('home');
@@ -23,7 +23,7 @@ export const PrerenderedPage = createContext<Page>('home');
 /** The page at this tab's address: any other path is the home page. */
 function currentPage(): Page {
   const path = window.location.pathname.replace(/\/+$/, '');
-  return path === PAGE_PATHS.contact ? 'contact' : 'home';
+  return path === PAGES.contact.path ? 'contact' : 'home';
 }
 
 /** Told when `goTo` changes the address, which fires no event of its own. */
@@ -65,7 +65,7 @@ export function usePageMeta(page: Page, title?: string): void {
       'link[rel="canonical"]',
     );
     if (address !== null) {
-      address.href = new URL(PAGE_PATHS[page], address.href).href;
+      address.href = new URL(PAGES[page].path, address.href).href;
     }
   }, [page, description]);
 }
@@ -73,7 +73,7 @@ export function usePageMeta(page: Page, title?: string): void {
 /** Shows `page` from its top. The open page only goes back to its top. */
 function goTo(page: Page): void {
   if (currentPage() !== page) {
-    window.history.pushState(null, '', PAGE_PATHS[page]);
+    window.history.pushState(null, '', PAGES[page].path);
     for (const onChange of [...listeners]) {
       onChange();
     }

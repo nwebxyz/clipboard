@@ -2,6 +2,7 @@ import type { ParseKeys, TFunction } from 'i18next';
 import { initReactI18next, useTranslation } from 'react-i18next';
 import { createTexts } from './create';
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from './languages';
+import { LOADERS } from './load';
 import en from './locales/en.json';
 
 /*
@@ -26,6 +27,17 @@ export { type Language, LANGUAGES } from './languages';
 
 export function currentLanguage(): Language {
   return isLanguage(i18n.language) ? i18n.language : DEFAULT_LANGUAGE;
+}
+
+/**
+ * Has `language`'s texts ready to show. Rejects when they can't be downloaded:
+ * offline, or a new release has replaced the page's files.
+ */
+export async function loadLanguage(language: Language): Promise<void> {
+  if (language !== 'en' && !i18n.hasResourceBundle(language, 'translation')) {
+    const { default: texts } = await LOADERS[language]();
+    i18n.addResourceBundle(language, 'translation', texts);
+  }
 }
 
 /** The page's language: what calls it renders again when it changes. */

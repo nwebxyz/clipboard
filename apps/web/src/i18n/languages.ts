@@ -13,6 +13,7 @@ export interface LanguageInfo {
 
 export const LANGUAGES = [
   { code: 'en', label: 'English', htmlLang: 'en' },
+  { code: 'vi', label: 'Tiếng Việt', htmlLang: 'vi' },
 ] as const satisfies readonly LanguageInfo[];
 
 export type Language = (typeof LANGUAGES)[number]['code'];

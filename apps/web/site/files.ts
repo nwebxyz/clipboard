@@ -2,7 +2,7 @@ import type { AppConfig } from '../src/config';
 import { textsIn } from '../src/i18n/all';
 import { features, lead, steps } from '../src/ui/layout/aboutText';
 import { questions, securityModelUrl } from '../src/ui/layout/questions';
-import { PAGE_PATHS, pageMeta } from '../src/ui/pageMeta';
+import { PAGES, pageMeta } from '../src/ui/pageMeta';
 
 /*
  * What the build writes for search engines, link previews and AI crawlers
@@ -86,7 +86,7 @@ export function headTags(head: Head, config: AppConfig): string {
       meta('property', 'og:image:alt', pageMeta(t, 'home').title),
       meta('name', 'twitter:card', 'summary_large_image'),
     );
-    if (path === PAGE_PATHS.home) {
+    if (path === PAGES.home.path) {
       tags.push(structuredData(config, siteUrl));
     }
   }
@@ -108,8 +108,8 @@ export function sitemapXml(config: AppConfig): string | undefined {
     return undefined;
   }
   const paths = [
-    PAGE_PATHS.home,
-    ...(contactEmail === undefined ? [] : [PAGE_PATHS.contact]),
+    PAGES.home.path,
+    ...(contactEmail === undefined ? [] : [PAGES.contact.path]),
   ];
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -145,10 +145,10 @@ export function llmsTxt(config: AppConfig): string | undefined {
     ...questions(t, login, githubUrl).flatMap(({ q, a }) => [`### ${q}`, a]),
     '## Links',
     [
-      `- [Open ${NAME}](${siteUrl}${PAGE_PATHS.home})`,
+      `- [Open ${NAME}](${siteUrl}${PAGES.home.path})`,
       ...(contactEmail === undefined
         ? []
-        : [`- [Contact](${siteUrl}${PAGE_PATHS.contact})`]),
+        : [`- [Contact](${siteUrl}${PAGES.contact.path})`]),
       ...(githubUrl === undefined
         ? []
         : [

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { t } from '../../i18n';
 import { useAppInfo } from '../EngineContext';
-import { followLink, PAGE_PATHS } from '../page';
+import { followLink, PAGES } from '../page';
 
 /** The repository's security policy (SECURITY.md), as GitHub shows it. */
 function securityUrl(githubUrl: string): string {
@@ -16,7 +16,7 @@ export function Footer() {
     links.push(
       <a
         key="contact"
-        href={PAGE_PATHS.contact}
+        href={PAGES.contact.path}
         onClick={followLink('contact')}
       >
         {t('header.contact')}

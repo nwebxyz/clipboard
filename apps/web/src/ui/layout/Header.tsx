@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { useLogIn } from '../dialogs/LoginDialog';
 import { useAppInfo, useEngineState } from '../EngineContext';
 import { Icon, Logo } from '../icons';
-import { followLink, PAGE_PATHS, usePage } from '../page';
+import { followLink, PAGES, usePage } from '../page';
 import { UserMenu } from './UserMenu';
 
 const goHome = followLink('home');
@@ -62,7 +62,7 @@ export function Header() {
         >
           <a
             className="logo"
-            href={PAGE_PATHS.home}
+            href={PAGES.home.path}
             style={{ flex: 'none' }}
             onClick={goHome}
           >
@@ -83,7 +83,7 @@ export function Header() {
         </div>
         <nav>
           <a
-            href={PAGE_PATHS.home}
+            href={PAGES.home.path}
             onClick={goHome}
             {...markOpen(page === 'home')}
           >
@@ -91,7 +91,7 @@ export function Header() {
           </a>
           {contactEmail !== undefined && (
             <a
-              href={PAGE_PATHS.contact}
+              href={PAGES.contact.path}
               onClick={goToContact}
               {...markOpen(page === 'contact')}
             >
@@ -144,7 +144,7 @@ export function Header() {
           >
             <MenuItem
               component="a"
-              href={PAGE_PATHS.home}
+              href={PAGES.home.path}
               onClick={follow(goHome)}
             >
               {t('header.home')}
@@ -152,7 +152,7 @@ export function Header() {
             {contactEmail !== undefined && (
               <MenuItem
                 component="a"
-                href={PAGE_PATHS.contact}
+                href={PAGES.contact.path}
                 onClick={follow(goToContact)}
               >
                 {t('header.contact')}

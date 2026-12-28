@@ -6,7 +6,7 @@ import { EMAIL_LINK_PATH } from '../src/client/login';
 import type { AppConfig } from '../src/config';
 import { textsIn } from '../src/i18n/all';
 import type { renderPage } from '../src/prerender';
-import { type Page, PAGE_PATHS, pageMeta } from '../src/ui/pageMeta';
+import { type Page, PAGES, pageMeta } from '../src/ui/pageMeta';
 import {
   escapeHtml,
   type Head,
@@ -31,7 +31,7 @@ const t = textsIn('en');
 
 const headOf = (page: Page): Head => ({
   ...pageMeta(t, page),
-  path: PAGE_PATHS[page],
+  path: PAGES[page].path,
 });
 
 /** `/contact` → `contact.html`, which a static host serves at `/contact`. */
@@ -136,7 +136,7 @@ export function sitePages(config: AppConfig): Plugin {
 
       index.source = pageHtml('home');
       if (config.contactEmail !== undefined) {
-        emit(fileOf(PAGE_PATHS.contact), pageHtml('contact'));
+        emit(fileOf(PAGES.contact.path), pageHtml('contact'));
       }
       if (config.auth.provider === 'firebase' && config.auth.emailLink) {
         const head = headTags({ title: t('meta.emailLinkTitle') }, config);
